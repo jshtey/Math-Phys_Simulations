@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>3D Random Walk — Deluxe</title>
+<style>
+html, body { margin:0; width:100%; height:100%; overflow:hidden; background:#04060b; color:#eef2ff; font-family:Inter,system-ui,sans-serif; }
+#panel { position:absolute; top:12px; left:12px; z-index:20; width:390px; background:rgba(8,10,16,0.78); border:1px solid rgba(255,255,255,0.12); border-radius:14px; padding:12px 14px; backdrop-filter: blur(5px); box-shadow:0 12px 36px rgba(0,0,0,0.35); }
+#panel h3 { margin:0 0 10px 0; font-size:16px; color:#dbeafe; }
+.row { display:flex; align-items:center; gap:8px; margin:7px 0; flex-wrap:wrap; }
+.row label { min-width:120px; color:rgba(255,255,255,0.88); font-size:13px; }
+.controls-note { color:rgba(255,255,255,0.7); font-size:12px; line-height:1.35; margin-top:6px; }
+input[type="number"]{ width:84px; background:#0f172a; color:#fff; border:1px solid rgba(255,255,255,0.14); border-radius:8px; padding:5px 8px; }
+input[type="range"] { width:160px; }
+input[type="checkbox"] { transform: translateY(1px); }
+.pill { font-size:11px; background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.08); color:#e5e7eb; border-radius:999px; padding:2px 8px; }
+button { background:#111827; color:#fff; border:1px solid rgba(255,255,255,0.14); border-radius:8px; padding:6px 10px; cursor:pointer; }
+button:hover { background:#1b2438; }
+#stats { position:absolute; top:12px; right:12px; z-index:10; min-width:210px; background:rgba(8,10,16,0.72); border:1px solid rgba(255,255,255,0.10); border-radius:12px; padding:9px 11px; font-size:12px; color:#e5e7eb; }
+#help { position:absolute; left:12px; bottom:12px; z-index:10; background:rgba(8,10,16,0.62); border:1px solid rgba(255,255,255,0.10); border-radius:10px; padding:8px 10px; font-size:12px; color:#dbe3ef; max-width:520px; }
+#error { display:none; position:absolute; inset:0; z-index:999; background:#000; color:#fff; align-items:center; justify-content:center; text-align:center; padding:24px; font-size:14px; }
+</style>
+</head>
+<body>
+<div id="panel">
+  <h3>3D Random Walk — Deluxe Controls</h3>
+  <div class="row">
+    <label>Particles</label>
+    <input id="particleCount" type="number" min="1" max="300" step="1" value="36">
+    <button id="resetBtn">Reset</button>
+    <button id="pauseBtn">⏸ Pause</button>
+  </div>
+  <div class="row">
+    <label>Spawn radius</label>
+    <input id="spawnRadius" type="range" min="0" max="12" step="0.1" value="1.5">
+    <span id="spawnRadiusLabel" class="pill">1.5</span>
+    <span class="pill">0 = super dense</span>
+  </div>
+  <div class="row">
+    <label>Step size</label>
+    <input id="stepSize" type="range" min="0.02" max="2.0" step="0.01" value="0.30">
+    <span id="stepSizeLabel" class="pill">0.30</span>
+  </div>
+  <div class="row">
+    <label>Tail length</label>
+    <input id="tailLength" type="range" min="1" max="250" step="1" value="70">
+    <span id="tailLengthLabel" class="pill">70</span>
+    <label style="min-width:auto; display:flex; align-items:center; gap:6px;"><input id="tailsForever" type="checkbox"> Forever</label>
+  </div>
+  <div class="row">
+    <label>Tail fade</label>
+    <input id="tailFade" type="range" min="0" max="1" step="0.01" value="0.65">
+    <span id="tailFadeLabel" class="pill">0.65</span>
+  </div>
+  <div class="row">
+    <label>Auto size heads</label>
+    <label style="min-width:auto; display:flex; align-items:center; gap:6px;"><input id="autoScale" type="checkbox" checked> step + zoom aware</label>
+    <button id="cameraResetBtn">Reset View</button>
+  </div>
+  <div class="controls-note">
+    Reset applies particle count, spawn radius, tail mode/length.<br>
+    Step size updates live and also scales particle size. Zooming out keeps particles visible.
+  </div>
+</div>
+<div id="stats"></div>
+<div id="help">Drag = rotate • Scroll = zoom • Right-drag = pan • Space = pause/play • R = reset view</div>
+<div id="error"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+(() => {
+  const errorBox = document.getElementById("error");
+  function fail(msg){ errorBox.style.display="flex"; errorBox.textContent=msg; throw new Error(msg); }
+  if (!window.THREE) fail("Three.js failed to load. Open while connected to the internet.");
+  if (!THREE.OrbitControls) fail("OrbitControls failed to load.");
+
+  const els = {
+    particleCount: document.getElementById("particleCount"),
+    resetBtn: document.getElementById("resetBtn"),
+    pauseBtn: document.getElementById("pauseBtn"),
+    spawnRadius: document.getElementById("spawnRadius"),
+    spawnRadiusLabel: document.getElementById("spawnRadiusLabel"),
+    stepSize: document.getElementById("stepSize"),
+    stepSizeLabel: document.getElementById("stepSizeLabel"),
+    tailLength: document.getElementById("tailLength"),
+    tailLengthLabel: document.getElementById("tailLengthLabel"),
+    tailsForever: document.getElementById("tailsForever"),
+    tailFade: document.getElementById("tailFade"),
+    tailFadeLabel: document.getElementById("tailFadeLabel"),
+    autoScale: document.getElementById("autoScale"),
+    cameraResetBtn: document.getElementById("cameraResetBtn"),
+    stats: document.getElementById("stats")
+  };
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x04060b);
+  scene.fog = new THREE.FogExp2(0x04060b, 0.018);
+
+  const camera = new THREE.PerspectiveCamera(58, innerWidth/innerHeight, 0.1, 3000);
+  camera.position.set(26, 19, 23);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(innerWidth, innerHeight);
+  document.body.appendChild(renderer.domElement);
+
+  const controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.055;
+  controls.minDistance = 5;
+  controls.maxDistance = 420;
+  controls.target.set(0,0,0);
+
+  scene.add(new THREE.AmbientLight(0xffffff, 0.36));
+  const key = new THREE.DirectionalLight(0xffffff, 0.42);
+  key.position.set(12, 14, 8);
+  scene.add(key);
+
+  const boxSize = 28;
+  scene.add(new THREE.Box3Helper(new THREE.Box3(
+    new THREE.Vector3(-boxSize,-boxSize,-boxSize),
+    new THREE.Vector3( boxSize, boxSize, boxSize)
+  ), 0x24324a));
+
+  const grid = new THREE.GridHelper(boxSize*2, 14, 0x2f456a, 0x162033);
+  grid.position.y = -boxSize;
+  grid.material.transparent = true;
+  grid.material.opacity = 0.22;
+  scene.add(grid);
+
+  const axes = new THREE.AxesHelper(6);
+  axes.material.transparent = true;
+  axes.material.opacity = 0.22;
+  scene.add(axes);
+
+  let particles = [];
+  let paused = false;
+  let ticks = 0;
+  let msd = 0;
+
+  function clamp(v, lo, hi, fallback){
+    if (!Number.isFinite(v)) v = (fallback !== undefined ? fallback : lo);
+    return Math.max(lo, Math.min(hi, v));
+  }
+  function clampInt(v, lo, hi, fallback){
+    if (!Number.isFinite(v)) v = (fallback !== undefined ? fallback : lo);
+    v = Math.round(v);
+    return Math.max(lo, Math.min(hi, v));
+  }
+
+  function getState(){
+    return {
+      count: clampInt(parseInt(els.particleCount.value), 1, 300, 36),
+      spawnRadius: clamp(parseFloat(els.spawnRadius.value), 0, 12, 1.5),
+      stepSize: clamp(parseFloat(els.stepSize.value), 0.02, 2.0, 0.30),
+      tailLength: clampInt(parseInt(els.tailLength.value), 1, 250, 70),
+      tailsForever: !!els.tailsForever.checked,
+      tailFade: clamp(parseFloat(els.tailFade.value), 0, 1, 0.65),
+      autoScale: !!els.autoScale.checked
+    };
+  }
+
+  function syncLabels(){
+    const s = getState();
+    els.spawnRadiusLabel.textContent = s.spawnRadius.toFixed(1);
+    els.stepSizeLabel.textContent = s.stepSize.toFixed(2);
+    els.tailLengthLabel.textContent = String(s.tailLength);
+    els.tailFadeLabel.textContent = s.tailFade.toFixed(2);
+    els.tailLength.disabled = s.tailsForever;
+    els.tailLengthLabel.style.opacity = s.tailsForever ? "0.55" : "1";
+    els.pauseBtn.textContent = paused ? "▶ Play" : "⏸ Pause";
+  }
+
+  function randomColor(i, total){
+    const h = (i / Math.max(total,1) + Math.random()*0.05) % 1;
+    const c = new THREE.Color();
+    c.setHSL(h, 0.88, 0.62);
+    return c;
+  }
+
+  function randomPointInSphere(radius){
+    if (radius <= 0) return new THREE.Vector3(0,0,0);
+    while (true){
+      const x = (Math.random()*2 - 1) * radius;
+      const y = (Math.random()*2 - 1) * radius;
+      const z = (Math.random()*2 - 1) * radius;
+      if (x*x + y*y + z*z <= radius*radius) return new THREE.Vector3(x,y,z);
+    }
+  }
+
+  function reflect(v){
+    if (v.x > boxSize) v.x = boxSize - (v.x - boxSize);
+    if (v.x < -boxSize) v.x = -boxSize - (v.x + boxSize);
+    if (v.y > boxSize) v.y = boxSize - (v.y - boxSize);
+    if (v.y < -boxSize) v.y = -boxSize - (v.y + boxSize);
+    if (v.z > boxSize) v.z = boxSize - (v.z - boxSize);
+    if (v.z < -boxSize) v.z = -boxSize - (v.z + boxSize);
+  }
+
+  function visualScaleFromStep(step){
+    // Preserve the nicer larger size for normal steps, but reduce much more for tiny steps.
+    // step=0.02 -> ~0.18, step=0.10 -> ~0.32, step=0.30 -> ~0.49, step=1.0 -> ~0.80
+    return clamp(0.05 + 0.75 * Math.pow(Math.max(step, 0), 0.45), 0.16, 0.95);
+  }
+  function zoomCompScale(){
+    const d = camera.position.distanceTo(controls.target);
+    // Stronger compensation so particles remain visible when zoomed far out.
+    return clamp(Math.pow(d / 24, 1.10), 0.95, 7.0);
+  }
+  function effectiveHeadScale(step, autoScale){
+    if (!autoScale) return 0.62;
+    return visualScaleFromStep(step) * zoomCompScale();
+  }
+
+  function makeGlowTexture(){
+    const size = 128;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    const g = ctx.createRadialGradient(size/2, size/2, 0, size/2, size/2, size/2);
+    g.addColorStop(0.0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.2, 'rgba(255,255,255,0.9)');
+    g.addColorStop(0.55, 'rgba(255,255,255,0.25)');
+    g.addColorStop(1.0, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(0,0,size,size);
+    return new THREE.CanvasTexture(canvas);
+  }
+  const glowTexture = makeGlowTexture();
+
+  function makeParticle(i, total, state){
+    const color = randomColor(i, total);
+    const start = randomPointInSphere(state.spawnRadius);
+
+    const head = new THREE.Mesh(
+      new THREE.SphereGeometry(0.26, 10, 10),
+      new THREE.MeshBasicMaterial({ color })
+    );
+    head.position.copy(start);
+    scene.add(head);
+
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glowTexture, color, transparent:true, opacity:0.18, depthWrite:false
+    }));
+    glow.position.copy(start);
+    scene.add(glow);
+
+    const trailCap = state.tailsForever ? 5000 : state.tailLength;
+    const trail = new Float32Array(trailCap * 3);
+    const trailColors = new Float32Array(trailCap * 3);
+    for (let k=0; k<trailCap; k++){
+      trail[3*k] = start.x; trail[3*k+1] = start.y; trail[3*k+2] = start.z;
+      trailColors[3*k] = color.r; trailColors[3*k+1] = color.g; trailColors[3*k+2] = color.b;
+    }
+
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(trail, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(trailColors, 3));
+    g.setDrawRange(0, 1);
+
+    const line = new THREE.Line(g, new THREE.LineBasicMaterial({
+      vertexColors:true, transparent:true, opacity:0.82
+    }));
+    scene.add(line);
+
+    return {
+      p: start.clone(),
+      p0: start.clone(),
+      head, glow, line, color,
+      trail, trailColors, trailCap,
+      historyLength: 1,
+      baseGlow: 1.25 + Math.random()*0.25
+    };
+  }
+
+  function refreshTrailAppearance(p, state){
+    const n = p.trailCap;
+    const fade = state.tailFade;
+    const c = p.color;
+    for (let k=0; k<n; k++){
+      const t = n <= 1 ? 1 : (k/(n-1));
+      const brightness = 0.45 + 0.55 * Math.pow(t, 0.55 + 1.6*fade);
+      p.trailColors[3*k] = c.r * brightness;
+      p.trailColors[3*k+1] = c.g * brightness;
+      p.trailColors[3*k+2] = c.b * brightness;
+    }
+    p.line.geometry.attributes.color.needsUpdate = true;
+  }
+
+  function clearParticles(){
+    for (const p of particles){
+      scene.remove(p.head); scene.remove(p.glow); scene.remove(p.line);
+      p.head.geometry.dispose(); p.head.material.dispose();
+      p.glow.material.dispose();
+      p.line.geometry.dispose(); p.line.material.dispose();
+    }
+    particles = [];
+  }
+
+  function applyVisualScales(state){
+    const hs = effectiveHeadScale(state.stepSize, state.autoScale);
+    const pulse = 1 + 0.07 * Math.sin(performance.now() * 0.0045);
+    for (const p of particles){
+      p.head.scale.setScalar(hs);
+      const gs = (p.baseGlow * (1.05 + 1.15*hs)) * pulse;
+      p.glow.scale.set(gs, gs, gs);
+      p.glow.material.opacity = clamp(0.10 + 0.16*Math.pow(hs, 0.55), 0.10, 0.34);
+    }
+  }
+
+  function rebuildParticles(){
+    const s = getState();
+    clearParticles();
+    particles = [];
+    for (let i=0; i<s.count; i++){
+      const p = makeParticle(i, s.count, s);
+      refreshTrailAppearance(p, s);
+      particles.push(p);
+    }
+    ticks = 0; msd = 0;
+    applyVisualScales(s);
+    updateStats();
+  }
+
+  function pushPointFinite(p, s){
+    const L = s.tailLength;
+    const a = p.trail;
+    for (let j=(L-1)*3; j>=3; j-=3){
+      a[j] = a[j-3]; a[j+1] = a[j-2]; a[j+2] = a[j-1];
+    }
+    a[0] = p.p.x; a[1] = p.p.y; a[2] = p.p.z;
+    p.line.geometry.setDrawRange(0, L);
+  }
+
+  function pushPointForever(p){
+    const a = p.trail;
+    const cap = p.trailCap;
+    if (p.historyLength >= cap){
+      for (let j=0; j<(cap-1)*3; j++) a[j] = a[j+3];
+      p.historyLength = cap - 1;
+    }
+    const idx = p.historyLength * 3;
+    a[idx] = p.p.x; a[idx+1] = p.p.y; a[idx+2] = p.p.z;
+    p.historyLength += 1;
+    p.line.geometry.setDrawRange(0, p.historyLength);
+  }
+
+  function updateParticle(p, s){
+    const axis = Math.floor(Math.random()*3);
+    const delta = (Math.random() < 0.5 ? -1 : 1) * s.stepSize;
+    if (axis === 0) p.p.x += delta;
+    else if (axis === 1) p.p.y += delta;
+    else p.p.z += delta;
+    reflect(p.p);
+
+    if (s.tailsForever) pushPointForever(p);
+    else pushPointFinite(p, s);
+
+    p.line.geometry.attributes.position.needsUpdate = true;
+    p.head.position.copy(p.p);
+    p.glow.position.copy(p.p);
+  }
+
+  function updateStats(){
+    const s = getState();
+    els.stats.innerHTML =
+      "<b>Random Walk</b><br>" +
+      "Particles: " + particles.length + "<br>" +
+      "Steps: " + ticks + "<br>" +
+      "MSD ≈ " + msd.toFixed(3) + "<br>" +
+      "Spawn radius: " + s.spawnRadius.toFixed(1) + "<br>" +
+      "Step size: " + s.stepSize.toFixed(2) + "<br>" +
+      "Tail: " + (s.tailsForever ? "Forever" : s.tailLength) + "<br>" +
+      "Fade: " + s.tailFade.toFixed(2);
+  }
+
+  els.resetBtn.addEventListener("click", () => {
+    els.particleCount.value = String(clampInt(parseInt(els.particleCount.value), 1, 300, 36));
+    syncLabels(); rebuildParticles();
+  });
+  els.pauseBtn.addEventListener("click", () => { paused = !paused; syncLabels(); });
+  els.cameraResetBtn.addEventListener("click", () => { camera.position.set(26,19,23); controls.target.set(0,0,0); });
+
+  els.spawnRadius.addEventListener("input", () => { syncLabels(); updateStats(); });
+  els.stepSize.addEventListener("input", () => { syncLabels(); applyVisualScales(getState()); updateStats(); });
+  els.tailLength.addEventListener("input", () => { syncLabels(); updateStats(); });
+  els.tailsForever.addEventListener("change", () => { syncLabels(); updateStats(); });
+  els.tailFade.addEventListener("input", () => {
+    syncLabels();
+    const s = getState();
+    for (const p of particles) refreshTrailAppearance(p, s);
+    updateStats();
+  });
+  els.autoScale.addEventListener("change", () => { applyVisualScales(getState()); updateStats(); });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.code === "Space"){ e.preventDefault(); paused = !paused; syncLabels(); }
+    else if (e.key.toLowerCase() === "r"){ camera.position.set(26,19,23); controls.target.set(0,0,0); }
+  });
+
+  renderer.domElement.addEventListener("contextmenu", (e) => e.preventDefault());
+  window.addEventListener("resize", () => {
+    camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight);
+  });
+
+  syncLabels();
+  rebuildParticles();
+
+  function animate(){
+    requestAnimationFrame(animate);
+    const s = getState();
+
+    if (!paused){
+      ticks++;
+      let sum = 0;
+      for (const p of particles){
+        updateParticle(p, s);
+        const dx = p.p.x - p.p0.x, dy = p.p.y - p.p0.y, dz = p.p.z - p.p0.z;
+        sum += dx*dx + dy*dy + dz*dz;
+      }
+      msd = particles.length ? sum / particles.length : 0;
+    }
+
+    applyVisualScales(s);
+    updateStats();
+    controls.update();
+    renderer.render(scene, camera);
+  }
+  animate();
+})();
+</script>
+</body>
+</html>
