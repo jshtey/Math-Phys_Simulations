@@ -42,7 +42,7 @@ const PRESETS = [
     note: "An attractive 1/|x| pull with its spike rounded off." },
 ];
 const EXAMPLES = ["0.5x^2 + 3exp(-4x^2)", "0.5(x - 2sin(0.7t))^2", "6step(|x|-1)step(2-|x|)", "4cos(pi x)^2 + 0.4x"];
-const MIXES = [["Ground state", { 0: 1 }], ["0 + 1", { 0: 1, 1: 1 }], ["0 + 2", { 0: 1, 2: 1 }], ["First five", { 0: 1, 1: 1, 2: 1, 3: 1, 4: 1 }], ["Random", null]];
+const MIXES = [["Ground state", { 0: 1 }], ["0 + 1", { 0: 1, 1: 1 }], ["0 + 2", { 0: 1, 2: 1 }], ["First five", { 0: 1, 1: 1, 2: 1, 3: 1, 4: 1 }], ["Random", null], ["None", {}]];
 
 /* ---------- state ----------
  * S is plain JSON: everything needed to rebuild the scene.
@@ -82,13 +82,16 @@ function fillV(time, out) {
   if (d.type === "shake") { const a = d.A * Math.sin(d.w * time); for (let i = 0; i < n; i++) out[i] += a * g.x[i]; }
   if (d.type === "pulse") { const a = 1 + d.A * Math.sin(d.w * time); for (let i = 0; i < n; i++) out[i] *= a; }
 }
+/* No states chosen: psi is zero everywhere, which is no particle at all, so there is nothing to average or measure. */
+let empty = false;
+function look(V) { obs = empty ? { norm: 0, x: 0, p: 0, dx: 0, dp: 0, V: 0, T: 0, E: 0 } : QM.observe(g, V, re, im); }
 /* psi on the grid is the truth; c_n(0) follows from it */
 function adopt() {
   const c = QM.project(st.psi, re, im, g.h); cr = c.cr; ci = c.ci; t = 0;
   share = 0; for (let k = 0; k < cr.length; k++) share += cr[k] ** 2 + ci[k] ** 2;
-  engine = driven() || share < 0.99999 ? "step" : "modes"; fresh = false;
-  if (engine === "modes") { const q = 1 / Math.sqrt(share); for (let k = 0; k < cr.length; k++) { cr[k] *= q; ci[k] *= q; } }
-  fillV(0, Vt); obs = QM.observe(g, Vt, re, im); tuneStep(); dirty = true;
+  empty = share < 1e-9; engine = !empty && (driven() || share < 0.99999) ? "step" : "modes"; fresh = false;
+  if (engine === "modes" && !empty) { const q = 1 / Math.sqrt(share); for (let k = 0; k < cr.length; k++) { cr[k] *= q; ci[k] *= q; } }
+  fillV(0, Vt); look(Vt); tuneStep(); dirty = true;
   if (!barDrag && chooseShown(chances({ cr, ci }))) target();
 }
 /* Which S.n states to show: the ground state and the ones above it. In the open presets (barrier, lattice, no-echo well)
@@ -97,7 +100,8 @@ let shown = [], barDrag = null;
 const room = () => (G ? clamp(Math.floor((G.bot - G.top) / 17), 3, NBARS) : NBARS); // as many as can be labelled and tapped at this size
 const count = () => Math.min(S.n, room(), st.E.length);
 function chooseShown(p) { // p[k] = |c_k|^2; returns true if the choice changed
-  const n = count(), top = S.pot.type === "preset" && preset().open ? [0, ...[...p.keys()].filter((k) => k && p[k] > 0.004).sort((a, b) => p[b] - p[a] || a - b)].slice(0, n) : [];
+  const n = count(); if (empty && shown.length === n && shown[n - 1] < st.E.length) return false; // keep the numbers in place so a state can be put back
+  const top = S.pot.type === "preset" && preset().open ? [0, ...[...p.keys()].filter((k) => k && p[k] > 0.004).sort((a, b) => p[b] - p[a] || a - b)].slice(0, n) : [];
   for (let k = 0; top.length < n; k++) if (!top.includes(k)) top.push(k);
   top.sort((a, b) => a - b); if (top.join() === shown.join()) return false;
   shown = top; if (!shown.includes(sel)) sel = shown.reduce((a, b) => (p[b] > p[a] ? b : a), shown[0]);
@@ -138,7 +142,7 @@ function restore(json) { S = JSON.parse(json); if (S.pot.V) S.pot.V = Array.from
 
 /* ---------- time ---------- */
 function advance(sec) {
-  let left = sec * S.speed; slow = false;
+  let left = sec * S.speed; slow = false; if (empty) return;
   if (engine === "modes") { t += left; QM.superpose({ E: st.E, psi: st.psi }, cr, ci, t, re, im); return; }
   const t0 = performance.now();
   while (left > 1e-9) {
@@ -176,7 +180,7 @@ function target(p) {
   let lo = Infinity, hi = st.E[shown[shown.length - 1]]; const n = g.n, capE = st.E[Math.min(23, st.E.length - 1)] * 1.5 + 5;
   for (const v of V0) lo = Math.min(lo, v);
   for (let i = 1; i < n - 1; i++) if (V0[i] > hi && V0[i] < capE && V0[i] >= V0[i - 1] && V0[i] >= V0[i + 1]) hi = V0[i];
-  if (obs) hi = Math.max(hi, Math.min(obs.E, lo + 1.35 * (hi - lo))); // make some room for a fast packet, but keep the states spread out
+  if (obs && !empty) hi = Math.max(hi, Math.min(obs.E, lo + 1.35 * (hi - lo))); // make some room for a fast packet, but keep the states spread out
   if (tool === "draw") { lo = Math.min(lo, -3); hi = Math.max(hi, lo + 14); }
   const m = hi - lo || 1; goal = [lo - 0.07 * m, hi + 0.13 * m]; if (!view) { view = goal.slice(); xv = xgoal.slice(); } dirty = true;
 }
@@ -204,7 +208,7 @@ function draw() {
   const parts = S.view === "parts"; let pk = 0;
   for (let i = 0; i < g.n; i++) pk = Math.max(pk, re[i] * re[i] + im[i] * im[i]);
   peak = peak ? Math.max(pk, peak + (pk - peak) * 0.03) : pk;
-  const h = mid - y0, base = parts ? y0 + h / 2 : mid, sP = (h - 6) / (peak * 1.05), sA = (h / 2 - 4) / Math.sqrt(peak * 1.05);
+  const h = mid - y0, base = parts ? y0 + h / 2 : mid, big = (peak || 1) * 1.05, sP = (h - 6) / big, sA = (h / 2 - 4) / Math.sqrt(big);
   c.strokeStyle = T.mute; line(l, Math.round(base) + 0.5, r, Math.round(base) + 0.5);
   c.save(); c.beginPath(); c.rect(l, y0 - 4, r - l, mid - y0 + 6); c.clip();
   const a0 = Math.max(Math.ceil(xl), Math.floor(l) - 1), a1 = Math.min(Math.floor(xr), Math.ceil(r) + 1), curve = (f) => { c.beginPath(); c.moveTo(xl, f(0, 0)); for (let u = a0; u <= a1; u++) { const q = at(xAt(u)), i = Math.floor(q), w = q - i, A = re[i] || 0, B = im[i] || 0; c.lineTo(u, f(A + ((re[i + 1] || 0) - A) * w, B + ((im[i + 1] || 0) - B) * w)); } c.lineTo(xr, f(0, 0)); };
@@ -221,7 +225,8 @@ function draw() {
     txt(c, "Re ψ", l + 2, 10, FM(17), HUE[0]); txt(c, "Im ψ", l + 50, 10, FM(17), T.acc); txt(c, "±|ψ|", l + 100, 10, FM(17), T.mute);
   }
   txt(c, `t = ${t < 1000 ? t.toFixed(1) : t.toFixed(0)}`, r, 10, FM(17), T.ink, "right");
-  if (obs.x >= xv[0] && obs.x <= xv[1]) { const u = X(obs.x), side = u > r - 30; c.fillStyle = T.ink; c.beginPath(); c.moveTo(u, mid + 2); c.lineTo(u - 5, mid + 10); c.lineTo(u + 5, mid + 10); c.fill(); txt(c, "⟨x⟩", u + (side ? -10 : 10), mid + 9, FM(14), T.mute, side ? "right" : "left"); }
+  if (empty) ["No states in the wave.", "Tap a number to add one."].forEach((q, i) => txt(c, q, (l + r) / 2, y0 + h / 2 - 11 + 22 * i, FU(14), T.mute, "center"));
+  else if (obs.x >= xv[0] && obs.x <= xv[1]) { const u = X(obs.x), side = u > r - 30; c.fillStyle = T.ink; c.beginPath(); c.moveTo(u, mid + 2); c.lineTo(u - 5, mid + 10); c.lineTo(u + 5, mid + 10); c.fill(); txt(c, "⟨x⟩", u + (side ? -10 : 10), mid + 9, FM(14), T.mute, side ? "right" : "left"); }
 
   /* potential */
   c.save(); c.beginPath(); c.rect(l, top - 2, r - l, bot - top + 2); c.clip();
@@ -247,7 +252,7 @@ function draw() {
     }
     c.globalAlpha = 1;
   }
-  if ((engine === "step" || !S.wave.mix) && obs.E > view[1]) txt(c, `⟨E⟩ = ${fx(obs.E, 1)} ↑`, r - 4, top + 8, FM(14), T.acc, "right");
+  if (empty); else if ((engine === "step" || !S.wave.mix) && obs.E > view[1]) txt(c, `⟨E⟩ = ${fx(obs.E, 1)} ↑`, r - 4, top + 8, FM(14), T.acc, "right");
   else if (engine === "step" || !S.wave.mix) { c.setLineDash([5, 4]); c.strokeStyle = T.acc; c.lineWidth = 1.4; line(l, Y(obs.E), r, Y(obs.E)); c.setLineDash([]); txt(c, "⟨E⟩", r - 4, Y(obs.E) - 9, FM(14), T.acc, "right"); }
   c.restore();
   // one tappable number per state, spread apart where the levels crowd, with a thin line back to its level
@@ -281,7 +286,7 @@ function frame(now) {
   if (playing && !(held && held.kind === "throw")) { advance(sec); dirty = true; }
   if (view && goal && !held) for (const [a, b] of [[view, goal], [xv, xgoal]]) for (let i = 0; i < 2; i++) { const d = b[i] - a[i]; if (d) { a[i] = Math.abs(d) < 1e-3 * (b[1] - b[0]) ? b[i] : a[i] + d * 0.18; dirty = true; } }
   if (!dirty) return; dirty = false;
-  currentC(); obs = QM.observe(g, driven() ? Vt : V0, re, im); if (engine === "step" && tick % 20 === 0) tuneStep();
+  currentC(); look(driven() ? Vt : V0); if (engine === "step" && tick % 20 === 0) tuneStep();
   if (engine === "step" && driven() && !held && !barDrag && tick % 20 === 10) followDrive();
   draw(); bars(); if (tick++ % 6 === 0 || !playing) facts();
 }
@@ -290,7 +295,7 @@ function frame(now) {
 const FACTS = [["⟨<i>E</i>⟩", (o) => fx(o.E)], ["⟨<i>x</i>⟩", (o) => fx(o.x)], ["⟨<i>p</i>⟩", (o) => fx(o.p)], ["Δ<i>x</i>", (o) => fx(o.dx)], ["Δ<i>p</i>", (o) => fx(o.dp)], ["Δ<i>x</i> Δ<i>p</i>", (o) => fx(o.dx * o.dp, 3)], ["Norm", (o) => fx(o.norm, 6)]];
 $("#facts").innerHTML = FACTS.map(([n]) => `<div><dt>${n}</dt><dd></dd></div>`).join("");
 const dds = [...document.querySelectorAll("#facts dd")];
-function facts() { FACTS.forEach(([, f], i) => (dds[i].textContent = f(obs))); if (slow) $("#speedout").textContent = "at limit"; else speedOut(); }
+function facts() { FACTS.forEach(([, f], i) => (dds[i].textContent = empty ? "–" : f(obs))); if (slow) $("#speedout").textContent = "at limit"; else speedOut(); }
 const speedOut = () => ($("#speedout").textContent = (S.speed < 1 ? S.speed.toFixed(2) : S.speed.toFixed(1)));
 
 let cols = [];
@@ -308,23 +313,23 @@ function bars() {
     const v = p >= 0.005 ? String(Math.round(p * 100)) : ""; if (s.textContent !== v) s.textContent = v; s.style.bottom = `calc(${y}% + 5px)`;
     sum += p; e.classList.toggle("on", k === sel);
   });
-  const left = Math.round((1 - sum) * 100), tx = left > 0 ? `The other ${left}% is in states not shown. ` + (count() < room() ? "Press + under the plot to see more." : "") : ""; if ($("#rest").textContent !== tx) $("#rest").textContent = tx;
+  const left = empty ? 0 : Math.round((1 - sum) * 100), tx = left > 0 ? `The other ${left}% is in states not shown. ` + (count() < room() ? "Press + under the plot to see more." : "") : ""; if ($("#rest").textContent !== tx) $("#rest").textContent = tx;
 }
 /* the mix as it stands now, as {n: [probability, phase at t = 0]} */
 function asMix() {
   if (S.wave.mix && fresh) return structuredClone(S.wave.mix);
   const m = {}, c = QM.project(st.psi, re, im, g.h); for (let k = 0; k < c.cr.length; k++) { const p = c.cr[k] ** 2 + c.ci[k] ** 2; if (p > 0.002) m[k] = [p, Math.atan2(c.ci[k], c.cr[k])]; }
-  return Object.keys(m).length ? m : { 0: [1, 0] };
+  return m;
 }
 function setProb(n, p) { // set |c_n|^2 and rescale the others to fill the rest
   const m = asMix(), others = Object.keys(m).filter((k) => +k !== n), s = others.reduce((a, k) => a + m[k][0], 0);
-  if (!others.length) { if (p < 0.995 && m[n]) return say("That's the only state in the mix, so it's certain. Add another first."); m[n] = [1, m[n] ? m[n][1] : 0]; }
+  if (!others.length) { if (p < 0.005) delete m[n]; else { if (p < 0.995 && m[n]) say(`State ${n} is alone, so it holds 100%. Go to 0 to remove it.`); m[n] = [1, m[n] ? m[n][1] : 0]; } }
   else { p = clamp(p, 0, 0.99); for (const k of others) m[k][0] *= (1 - p) / s; if (p < 0.005) delete m[n]; else m[n] = [p, m[n] ? m[n][1] : 0]; }
-  S.wave = { mix: m }; startWave(); syncMix();
+  S.wave = { mix: m }; startWave(); currentC(); syncMix();
 }
 function toggle(n) {
   pushUndo(); const m = asMix(), c = Object.keys(m).length; sel = n;
-  if (m[n] && m[n][0] > 0.004) { if (c === 1) return say(`State ${n} is the only one in the mix.`); setProb(n, 0); say(`Dropped state ${n}.`); }
+  if (m[n] && m[n][0] > 0.004) { setProb(n, 0); say(c === 1 ? `Dropped state ${n}. The wave is empty now.` : `Dropped state ${n}.`); }
   else { setProb(n, 1 / (c + 1)); say(`Added state ${n}, with energy ${fx(st.E[n], 3)}.`); }
 }
 function syncMix() {
@@ -375,7 +380,7 @@ function pick(id) {
   setPotential({ type: "preset", id, p: defaults(p) }, { wave: w }); syncAll();
 }
 
-const MOUT = $("#mout").textContent;
+const MOUT = $("#mout").textContent, NOTHING = "There is no wave to measure. Add a state or throw a packet first.";
 
 /* events */
 const seg = (id, f) => $(id).addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) f(b.dataset.v); });
@@ -403,7 +408,7 @@ $("#om").addEventListener("input", (e) => { pushUndo("om"); S.drive.w = +e.targe
 $("#match").addEventListener("click", () => { pushUndo(); currentC(); S.drive.w = clamp(gap()[2], 0.02, 15); adopt(); syncDrive(); });
 $("#mixes").addEventListener("click", (e) => { const b = e.target.closest(".chip"); if (!b) return; pushUndo(); let m = MIXES[b.dataset.i][1];
   if (m) m = toWave({ mix: m }).mix; else { m = {}; while (Object.keys(m).length < 4) m[Math.floor(Math.random() * 9)] = [0.2 + Math.random(), Math.random() * TAU - Math.PI]; }
-  S.wave = { mix: m }; sel = Math.min(...Object.keys(m).map(Number)); startWave(); currentC(); target(); syncMix(); });
+  S.wave = { mix: m }; sel = Math.min(NBARS - 1, ...Object.keys(m).map(Number)); if (!Object.keys(m).length) sel = shown[0]; startWave(); currentC(); target(); syncMix(); });
 const ctl = $("#ctl"), showTab = (v) => { ctl.dataset.tab = v; press("#tabs", v); };
 seg("#tabs", showTab);
 $("#prob").addEventListener("input", (e) => { pushUndo("p" + sel); setProb(sel, e.target.value / 100); });
@@ -428,6 +433,7 @@ function resetAll() { // the whole sim back to how it first opens; Undo brings t
 $("#reset").addEventListener("click", resetAll);
 $("#undo").addEventListener("click", () => { const s = hist.pop(); hist.key = null; if (s) restore(s); else say("Nothing to undo."); });
 $("#mx").addEventListener("click", () => {
+  if (empty) return ($("#mout").textContent = NOTHING);
   let s = 0, u = Math.random(), i = 0; for (let j = 0; j < g.n; j++) s += re[j] ** 2 + im[j] ** 2; u *= s; while (i < g.n - 1 && (u -= re[i] ** 2 + im[i] ** 2) > 0) i++;
   const x = g.x[i] + DETECTOR * Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(TAU * Math.random()); s = 0;
   for (let j = 0; j < g.n; j++) { const w = Math.exp(-(((g.x[j] - x) / (2 * DETECTOR)) ** 2)); re[j] *= w; im[j] *= w; s += re[j] ** 2 + im[j] ** 2; }
@@ -435,6 +441,7 @@ $("#mx").addEventListener("click", () => {
   adopt(); $("#mout").textContent = `Found it at x = ${fx(x)}. The wave is now narrow there, so its momentum is uncertain and it spreads fast.`;
 });
 $("#me").addEventListener("click", () => {
+  if (empty) return ($("#mout").textContent = NOTHING);
   const c = QM.project(st.psi, re, im, g.h); let s = 0, n = 0; for (let k = 0; k < c.cr.length; k++) s += c.cr[k] ** 2 + c.ci[k] ** 2;
   let u = Math.random() * s; while (n < c.cr.length - 1 && (u -= c.cr[n] ** 2 + c.ci[n] ** 2) > 0) n++;
   const p = c.cr[n] ** 2 + c.ci[n] ** 2; re.set(st.psi[n]); im.fill(0); adopt(); sel = n; syncMix();
