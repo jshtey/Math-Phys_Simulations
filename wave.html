@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2D Wave Sandbox</title>
+<meta name="description" content="A 2D wave equation sandbox: drag to make ripples, then send them through slits, around walls and off a curved mirror.">
+<link rel="stylesheet" href="wave.css">
+<style>
+.cv{height:auto;aspect-ratio:3/2;background:#1a2030}
+.cv canvas{image-rendering:auto}
+@media (max-width:960px){.cv{height:auto}}
+</style>
+</head>
+<body>
+<nav class="band top"><a href="index.html">All simulations</a><a href="https://github.com/jshtey/Math-Phys_Simulations/blob/main/wave_sim_2d.py">Python version</a></nav>
+<header class="band simhead">
+<h1>2D Wave Sandbox</h1>
+<p>Drag on the water to make ripples, and choose or draw walls for them to bend around.</p>
+</header>
+<main class="band app">
+<section class="stage" aria-label="Simulation">
+  <div class="cv"><canvas id="view" width="240" height="160" role="img" aria-label="Water surface seen from above. Crests are gold, troughs are blue and walls are grey"></canvas></div>
+  <div class="bar">
+    <button class="ib pri" id="play" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="pico" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
+    <span class="seg" id="tool" role="group" aria-label="What dragging does"><button data-v="up" aria-pressed="true">Push up</button><button data-v="down" aria-pressed="false">Push down</button><button data-v="wall" aria-pressed="false">Wall</button><button data-v="erase" aria-pressed="false">Erase</button></span>
+    <button class="btn" id="calm">Calm the water</button>
+  </div>
+</section>
+<div class="ctl">
+<section><h2>Walls</h2><div class="chips" id="presets"></div><button class="btn" id="clear">Clear drawn walls</button></section>
+<section><h2>Settings</h2>
+  <div class="sl"><label for="brush">Brush size</label><input type="range" id="brush" min="2" max="40" step="1" value="7"><output id="brushout"></output></div>
+  <div class="sl"><label for="c">Wave speed</label><input type="range" id="c" min="0.05" max="0.70" step="0.01" value="0.55"><output id="cout"></output></div>
+  <div class="sl"><label for="damp">Damping</label><input type="range" id="damp" min="0" max="0.03" step="0.001" value="0.004"><output id="dampout"></output></div>
+  <label class="tick"><input type="checkbox" id="wrap">Waves leaving one edge come back at the opposite one</label>
+</section>
+</div>
+</main>
+<section class="band notes">
+<p>The surface is a 240 by 160 grid that follows the wave equation, <i>u<sub>tt</sub></i> = <i>c</i>²(<i>u<sub>xx</sub></i> + <i>u<sub>yy</sub></i>). Each cell accelerates in proportion to how far it sits from the average of its neighbours. Walls hold the surface at zero, so waves reflect from them upside down.</p>
+</section>
+<script src="wave-physics.js"></script>
+<script src="wave.js"></script>
+</body>
+</html>

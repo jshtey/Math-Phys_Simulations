@@ -25,6 +25,34 @@
       max-width: 800px;
       margin: 0 auto;
     }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 28px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--line);
+    }
+    header canvas {
+      width: 220px;
+      height: 90px;
+      flex: 0 1 220px;
+      min-width: 0;
+      object-fit: contain;
+    }
+    .name {
+      margin: 0;
+      font-size: clamp(26px, 6.5vw, 40px);
+      font-weight: 700;
+      line-height: 1.1;
+      letter-spacing: -0.02em;
+    }
+    .role {
+      margin: 6px 0 0;
+      font-size: 17px;
+      color: var(--accent);
+    }
     h1 {
       font-size: 32px;
       margin-bottom: 8px;
@@ -80,6 +108,13 @@
 </head>
 <body>
   <div class="container">
+    <header>
+      <div>
+        <p class="name">Jakob Shteynberg</p>
+        <p class="role">Physics &amp; Math Undergrad at UW</p>
+      </div>
+      <canvas id="orbit" width="440" height="180" aria-hidden="true"></canvas>
+    </header>
     <h1>Math & Physics Simulations</h1>
     <p class="subtitle">A collection of epic simulations.</p>
     
@@ -104,19 +139,25 @@
         <p>A 3D random walk simulation with adjustable particle counts, step sizes, and tail lengths. Interestingly, we see that mean squared displacement is linear with time, as expected.</p>
       </a>
 
-     <a href="wave_sim_2d.py" class="card">
-        <span class="tag">Python Code</span>
+      <a href="quantum/index.html" class="card">
+        <span class="tag">Interactive Web</span>
+        <h2>Quantum Mechanics Sim</h2>
+        <p>Set a potential, solve the 1D Schrödinger equation for its eigenstates, then mix them into any wave function and watch it evolve in time.</p>
+      </a>
+
+     <a href="wave.html" class="card">
+        <span class="tag">Interactive Web</span>
         <h2>2D Wave Sandbox</h2>
         <p>Splits the box into a grid of cells and solves the discrete wave equation: each cell's acceleration is proportional to how far its displacement differs from the average of its neighbors.</p>
       </a>
       
-      <!-- Downloadable Python Code -->
-      <a href="gravity_sim.py" class="card">
-        <span class="tag">Python Code</span>
+      <a href="gravity_sim.html" class="card">
+        <span class="tag">Interactive Web</span>
         <h2>Gravity Simulation (Original)</h2>
         <p>2D N-body Newtonian gravity simulation, uses kick-drift-kick leapfrog integration to move forward. Click to add planets, use [] to change planet mass, -+ to change speed.</p>
       </a>
 
+      <!-- Downloadable Python Code -->
       <a href="gravity_sim_v6_5.py" class="card">
         <span class="tag">Python Code</span>
         <h2>Gravity Simulation V6.5</h2>
@@ -127,5 +168,43 @@
 
     </div>
   </div>
+  <script>
+  // Three equal suns on the figure-eight orbit (G = m = 1), integrated with kick-drift-kick leapfrog.
+  {
+    const cv = document.getElementById('orbit'), ctx = cv.getContext('2d');
+    const T = 6.32591398, STEPS = 4000, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const p = [[-0.97000436, 0.24308753], [0.97000436, -0.24308753], [0, 0]];
+    const v = [[0.466203685, 0.43236573], [0.466203685, 0.43236573], [-0.93240737, -0.86473146]];
+    const pull = () => p.map((a, i) => p.reduce((f, b, j) => {
+      if (i === j) return f;
+      const x = b[0] - a[0], y = b[1] - a[1], r3 = Math.hypot(x, y) ** 3;
+      return [f[0] + x / r3, f[1] + y / r3];
+    }, [0, 0]));
+    const h = T / STEPS, path = [];
+    for (let k = 0, a = pull(); k < STEPS; k++) {
+      if (k % 10 === 0) path.push([p[0][0], p[0][1]]);
+      for (let i = 0; i < 3; i++) for (let d = 0; d < 2; d++) { v[i][d] += a[i][d] * h / 2; p[i][d] += v[i][d] * h; }
+      a = pull();
+      for (let i = 0; i < 3; i++) for (let d = 0; d < 2; d++) v[i][d] += a[i][d] * h / 2;
+    }
+    // All three follow the same path, a third of a period apart.
+    const X = q => 220 + q[0] * 188, Y = q => 90 - q[1] * 188, n = path.length, colors = ['#2B4C7E', '#D1462F', '#B97A00'];
+    const draw = now => {
+      const head = now / 9000 * n;
+      ctx.clearRect(0, 0, 440, 180);
+      ctx.lineWidth = 2; ctx.strokeStyle = '#C3CEDA'; ctx.beginPath();
+      for (const q of path) ctx.lineTo(X(q), Y(q));
+      ctx.closePath(); ctx.stroke();
+      colors.forEach((c, i) => {
+        const at = k => path[((Math.floor(head + i * n / 3 - k) % n) + n) % n];
+        ctx.strokeStyle = ctx.fillStyle = c; ctx.lineWidth = 4;
+        for (let k = 0; k < 60; k++) { ctx.globalAlpha = 1 - k / 60; ctx.beginPath(); ctx.moveTo(X(at(k)), Y(at(k))); ctx.lineTo(X(at(k + 1)), Y(at(k + 1))); ctx.stroke(); }
+        ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(X(at(0)), Y(at(0)), 10, 0, 7); ctx.fill();
+      });
+      if (!still) requestAnimationFrame(draw);
+    };
+    requestAnimationFrame(draw);
+  }
+  </script>
 </body>
 </html>

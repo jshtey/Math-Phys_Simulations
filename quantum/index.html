@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quantum mechanics sim</title>
+<meta name="claude:search" content="An interactive 1D quantum mechanics simulator. Pick, draw or type a potential V(x, t), see its energy eigenstates, mix them or throw a Gaussian packet, and watch the wave function evolve, coloured by phase. Includes tunnelling, a driven potential with Rabi flopping, and position and energy measurements. A plot of the wave sits above a plot of the potential and its levels. Also: Schrodinger equation solver, particle in a box, wave packet sandbox.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,500;0,600;1,400;1,500&display=swap">
+<link rel="stylesheet" href="sim.css">
+</head>
+<body>
+<header class="band">
+<h1>Quantum mechanics sim</h1>
+<p>Shape a potential, get its eigenstates, then mix them or throw a wave packet and let it run.</p>
+</header>
+
+<main class="band app">
+<section class="stage" aria-label="Simulation">
+  <div class="cv" id="stagebox"><canvas id="stage" role="img" aria-label="Top: the wave function, coloured by phase. Bottom: the potential with its energy levels and eigenstates."></canvas></div>
+  <div class="dock">
+  <div class="bar">
+    <button class="ib pri" id="play" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="pico" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
+    <button class="ib" id="restart" aria-label="Replay this setup from t = 0"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2.6v14H6zM19 5v14L9.5 12z"/></svg></button>
+    <span class="seg" id="tool" role="group" aria-label="What touching the plot does"><button data-v="look" aria-pressed="true">Levels</button><button data-v="draw" aria-pressed="false">Draw <i>V</i></button><button data-v="throw" aria-pressed="false">Throw</button></span>
+    <button class="ib" id="undo" aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 9.5 9 15v-3.7h5a3.2 3.2 0 0 1 0 6.4H8V21h6a6.5 6.5 0 0 0 0-13H9z"/></svg></button>
+  </div>
+  <div class="under"><span class="seg" id="count" role="group" aria-label="How many states to show"><button id="fewer" aria-label="Show fewer states">−</button><output id="howmany">6 states</output><button id="more" aria-label="Show more states">+</button></span><button class="btn" id="reset">Reset</button></div>
+  </div>
+  <p class="say" id="say" role="status"></p>
+</section>
+
+<div class="ctl" id="ctl" data-tab="pot">
+<nav class="seg" id="tabs" aria-label="Controls"><button data-v="pot" aria-pressed="true">Potential</button><button data-v="wave" aria-pressed="false">Wave</button><button data-v="drive" aria-pressed="false">Drive</button><button data-v="measure" aria-pressed="false">Measure</button></nav>
+<section id="s-pot">
+  <h2>Potential</h2>
+  <div class="chips pics" id="presets"></div>
+  <p class="note" id="note"></p>
+  <div id="params"></div>
+  <label class="lab" for="formula">Or type <i>V</i>(<i>x</i>, <i>t</i>)</label>
+  <div class="row"><input id="formula" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="0.5x^2 + 3exp(-4x^2)"><button class="btn" id="useformula">Use it</button></div>
+  <div class="chips" id="examples"></div>
+  <div class="lab">When the potential changes</div>
+  <span class="seg" id="keep" role="group" aria-label="When the potential changes"><button data-v="reset" aria-pressed="true">Start the wave over</button><button data-v="wave" aria-pressed="false">Keep it going</button></span>
+</section>
+
+<section id="s-wave">
+  <h2>Wave function</h2>
+  <span class="seg" id="wtab" role="group" aria-label="How to set the wave function"><button data-v="mix" aria-pressed="true">Mix eigenstates</button><button data-v="packet" aria-pressed="false">Throw a packet</button></span>
+  <div id="mixpane">
+    <p class="hint">Drag a bar to set how likely each state is. Tap a number to pick its sliders.</p>
+    <div class="scroll" id="strip"></div>
+    <p class="hint" id="rest"></p>
+    <div class="sl"><label for="prob" id="problab"></label><input type="range" id="prob" min="0" max="100" step="1"><output id="probout"></output></div>
+    <div class="sl"><label for="phase">Its phase at <i>t</i> = 0</label><input type="range" id="phase" min="-1" max="1" step="0.0625"><output id="phaseout"></output></div>
+    <div class="chips" id="mixes"></div>
+  </div>
+  <div id="packpane" hidden>
+    <p class="hint">Or choose Throw under the plot, then press where it starts and drag for its momentum.</p>
+    <div class="sl"><label for="px0">Start <i>x</i>₀</label><input type="range" id="px0" min="-9" max="9" step="0.1"><output id="px0out"></output></div>
+    <div class="sl"><label for="pk">Momentum <i>k</i></label><input type="range" id="pk" min="-8" max="8" step="0.1"><output id="pkout"></output></div>
+    <div class="sl"><label for="ps">Width Δ<i>x</i></label><input type="range" id="ps" min="0.25" max="3" step="0.05"><output id="psout"></output></div>
+    <button class="btn pri" id="launch">Throw it</button>
+  </div>
+  <div class="lab">Show</div>
+  <span class="seg" id="view" role="group" aria-label="What to plot"><button data-v="prob" aria-pressed="true">|<i>ψ</i>|² and phase</button><button data-v="parts" aria-pressed="false">Re, Im <i>ψ</i></button></span>
+  <div class="sl"><label for="speed">Time units per second</label><input type="range" id="speed" min="-1.3" max="1.7" step="0.02"><output id="speedout"></output></div>
+</section>
+
+<section id="s-drive">
+  <h2>Drive it in time</h2>
+  <span class="seg" id="drive" role="group" aria-label="Time dependence"><button data-v="off" aria-pressed="true">Off</button><button data-v="shake" aria-pressed="false">Push side to side</button><button data-v="pulse" aria-pressed="false">Pulse</button></span>
+  <p class="hint" id="drivehint"></p>
+  <div id="drivepane" hidden>
+    <div class="sl"><label for="amp">Strength</label><input type="range" id="amp" min="0" max="1" step="0.01"><output id="ampout"></output></div>
+    <div class="sl"><label for="om">Frequency <i>ω</i></label><input type="range" id="om" min="0.02" max="15" step="0.01"><output id="omout"></output></div>
+    <button class="btn" id="match"></button>
+  </div>
+</section>
+
+<section id="s-measure">
+  <h2>Measure it</h2>
+  <div class="row"><button class="btn" id="mx">Measure position</button><button class="btn" id="me">Measure energy</button></div>
+  <p class="hint" id="mout">Each measurement picks one outcome at random with the right odds, then collapses the wave.</p>
+  <dl class="facts" id="facts"></dl>
+</section>
+</div>
+</main>
+
+<section class="band notes">
+<h2>What it computes</h2>
+<div class="cols">
+<div>
+<p class="eq"><i>i</i> ∂<i>ψ</i>/∂<i>t</i> = −½ ∂²<i>ψ</i>/∂<i>x</i>² + <i>V</i>(<i>x</i>, <i>t</i>) <i>ψ</i></p>
+<p><b>Units.</b> <i>ħ</i> = <i>m</i> = 1. If you call one length unit 1 nm and the particle an electron, one energy unit is 0.0762 eV and one time unit is 8.64 fs.</p>
+<p><b>Walls.</b> The plot is a box from −10 to 10 with <i>ψ</i> = 0 at both ends (for the infinite well, the box is the well). Packets bounce off those walls, and levels above an open well are the box's version of the continuum, not true bound states.</p>
+<p><b>Levels.</b> States count from <i>n</i> = 0, the ground state. While the potential is driven, levels and bars refer to the potential at <i>t</i> = 0 with the drive off.</p>
+</div>
+<div>
+<p><b>Method.</b> 999 grid points with Numerov's fourth-order scheme, and the lowest 80 eigenstates. With a fixed potential each state just turns at its own rate, so time adds no error. If the potential is driven, or a packet needs more than 80 states, it steps with Crank and Nicolson's scheme, which conserves the norm.</p>
+<p><b>States shown.</b> The plot shows 6 states unless you ask for more: the likeliest ones in the wave, then the lowest. All 80 still take part in the motion.</p>
+<p><b>Limits.</b> Sharp edges in <i>V</i> are averaged over one grid cell, which costs about 0.001 in energy for a well of depth 10. Momenta above about 25 are not reliable. <i>V</i> is cut off at ±1000. The position detector has a resolution of 0.35.</p>
+<p><b>Checked against exact answers</b></p>
+<ul>
+<li>Infinite well: 80 levels within 0.002%</li>
+<li>Harmonic oscillator: first 10 levels within 10⁻⁶</li>
+<li>Pöschl–Teller, Morse and linear potentials: within 10⁻⁶</li>
+<li>Driven oscillator: ⟨<i>x</i>⟩ follows the classical solution within 0.0005 up to <i>t</i> = 100, and the norm holds to 10⁻¹²</li>
+</ul>
+</div>
+</div>
+</section>
+<div id="probe" aria-hidden="true"><i data-t="bg" style="color:var(--bg)"></i><i data-t="ink" style="color:var(--ink)"></i><i data-t="mute" style="color:var(--mute)"></i><i data-t="rule" style="color:var(--rule)"></i><i data-t="panel" style="color:var(--panel)"></i><i data-t="acc" style="color:var(--acc)"></i><i data-t="hill" style="color:var(--hill)"></i></div>
+<script src="quantum-solver.js"></script>
+<script src="sim.js"></script>
+</body>
+</html>
