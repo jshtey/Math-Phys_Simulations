@@ -34,12 +34,23 @@
       padding-bottom: 20px;
       border-bottom: 1px solid var(--line);
     }
-    header canvas {
+    .motion {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex: none;
+    }
+    .motion canvas {
+      display: block;
       width: 220px;
       height: 90px;
-      flex: 0 1 220px;
-      min-width: 0;
       object-fit: contain;
+    }
+    .motion #pendulum { width: 112px; height: 104px; }
+    @media (max-width: 760px) {
+      .motion { display: block; width: 38%; max-width: 220px; }
+      .motion canvas, .motion #pendulum { width: 100%; height: 56px; }
+      .motion #pendulum { height: 84px; }
     }
     .name {
       margin: 0;
@@ -62,6 +73,29 @@
       color: var(--muted);
       font-size: 16px;
       margin-bottom: 40px;
+    }
+    .intro {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 40px;
+    }
+    header div:first-child, .intro div { flex: 1; }
+    .intro h1 { margin: 0; }
+    .intro .subtitle { margin: 16px 0 0; }
+    #spiro {
+      flex: none;
+      width: 200px;
+      height: 200px;
+      margin: -20px 0 -35px;
+    }
+    @media (max-width: 560px) {
+      .intro { gap: 8px; }
+      #spiro { width: 96px; height: 96px; margin: 0; }
+    }
+    @media (max-width: 380px) {
+      #spiro { width: 84px; height: 84px; }
     }
     .grid {
       display: grid;
@@ -113,10 +147,18 @@
         <p class="name">Jakob Shteynberg</p>
         <p class="role">Physics &amp; Mathematics Undergrad at UW</p>
       </div>
-      <canvas id="orbit" width="440" height="180" aria-hidden="true"></canvas>
+      <div class="motion">
+        <canvas id="pendulum" width="224" height="208" aria-hidden="true"></canvas>
+        <canvas id="orbit" width="440" height="180" aria-hidden="true"></canvas>
+      </div>
     </header>
-    <h1>Math & Physics Simulations</h1>
-    <p class="subtitle">A collection of epic simulations.</p>
+    <div class="intro">
+      <div>
+        <h1>Math & Physics Simulations</h1>
+        <p class="subtitle">A collection of epic simulations.</p>
+      </div>
+      <canvas id="spiro" width="400" height="400" aria-hidden="true"></canvas>
+    </div>
     
     <div class="grid">
       
@@ -210,6 +252,91 @@
     };
     requestAnimationFrame(draw);
   }
+
+  // Triple pendulum with the rods, masses and equations of Triple-pendulum.html (RK4), but no damping.
+  // Let go at rest from these angles, it is at rest again after HALF seconds. Newton's laws run the same backwards,
+  // so it then retraces its path to the start: the motion really repeats, and half a loop is all that has to be worked out.
+  setTimeout(() => {
+    const cv = document.getElementById('pendulum'), ctx = cv.getContext('2d');
+    const HALF = 4.9934340532438588, STEPS = 3000, KEEP = 2, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let t = [2.7593855624257584, 2.1325732019634533, 1.7180336434390986], w = [0, 0, 0];
+    const G = 9.81, L = [1.3, 1.1, 0.9], M = [3, 1.8, 0.8], h = HALF / STEPS, half = [];   // M: mass hanging from each rod
+    const step = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+    const acc = (t, w) => {
+      const A = t.map((a, i) => {
+        const row = [0, 0, 0, -M[i] * G * L[i] * Math.sin(a)];
+        for (let j = 0; j < 3; j++) { const c = M[Math.max(i, j)] * L[i] * L[j]; row[j] = c * Math.cos(a - t[j]); row[3] -= c * Math.sin(a - t[j]) * w[j] * w[j]; }
+        return row;
+      });
+      for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) if (r !== c) { const f = A[r][c] / A[c][c]; for (let k = c; k < 4; k++) A[r][k] -= f * A[c][k]; }
+      return [A[0][3] / A[0][0], A[1][3] / A[1][1], A[2][3] / A[2][2]];
+    };
+    // Joints on the canvas, 36 px to a metre
+    const joints = t => { let x = 112, y = 93; return t.map((a, i) => [x += 36 * L[i] * Math.sin(a), y += 36 * L[i] * Math.cos(a)]); };
+    for (let n = 0; n <= STEPS; n++) {
+      if (n % KEEP === 0) half.push(joints(t));
+      const k1 = acc(t, w), w2 = step(w, k1, h / 2), k2 = acc(step(t, w, h / 2), w2), w3 = step(w, k2, h / 2);
+      const k3 = acc(step(t, w2, h / 2), w3), w4 = step(w, k3, h), k4 = acc(step(t, w3, h), w4);
+      t = t.map((q, i) => q + h / 6 * (w[i] + 2 * w2[i] + 2 * w3[i] + w4[i]));
+      w = w.map((q, i) => q + h / 6 * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]));
+    }
+    const m = half.length - 1, colors = ['#2B4C7E', '#D1462F', '#B97A00'];
+    const at = k => { k = ((Math.round(k) % (2 * m)) + 2 * m) % (2 * m); return half[k > m ? 2 * m - k : k]; };
+    let t0;
+    const draw = now => {
+      t0 ??= now;
+      const head = still ? 0.16 * m : (now - t0) / 1000 / HALF * m, q = at(head);
+      ctx.clearRect(0, 0, 224, 208);
+      ctx.strokeStyle = colors[2]; ctx.lineWidth = 3;
+      for (let k = 0; k < 36; k++) { const a = at(head - 5 * k)[2], b = at(head - 5 * k - 5)[2]; ctx.globalAlpha = 0.7 * (1 - k / 36); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
+      ctx.globalAlpha = 1; ctx.strokeStyle = '#5B6B7A';
+      ctx.beginPath(); ctx.moveTo(112, 93); for (const p of q) ctx.lineTo(p[0], p[1]); ctx.stroke();
+      ctx.fillStyle = '#5B6B7A'; ctx.beginPath(); ctx.arc(112, 93, 4, 0, 7); ctx.fill();
+      q.forEach((p, i) => { ctx.fillStyle = colors[i]; ctx.beginPath(); ctx.arc(p[0], p[1], 7, 0, 7); ctx.fill(); });
+      if (!still) requestAnimationFrame(draw);
+    };
+    requestAnimationFrame(draw);
+  });
+
+  // Four phasors joined tip to tail, as in the spirograph generator: lengths 100, 56, 26, 75 at speeds -1, -35, -69, 101,
+  // all starting at -45 degrees. The speeds differ by multiples of 34, so the curve closes after one turn with 34-fold symmetry.
+  setTimeout(() => {
+    const cv = document.getElementById('spiro'), ctx = cv.getContext('2d'), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const arrows = [[100, -1], [56, -35], [26, -69], [75, 101]], N = 13600, K = 192 / 257, LAP = 60, TAIL = 90;
+    const tips = f => {
+      let x = 200, y = 200;
+      return arrows.map(([len, speed]) => { const a = 2 * Math.PI * speed * f - Math.PI / 4; return [x += K * len * Math.cos(a), y -= K * len * Math.sin(a)]; });
+    };
+    const curve = Array.from({ length: N }, (_, n) => tips(n / N)[3]);
+    // The first turn builds the shape up on its own layer, a little each frame. After that the pen keeps going round over it.
+    const layer = document.createElement('canvas');
+    layer.width = layer.height = 400;
+    const ink = layer.getContext('2d'), hue = ink.createRadialGradient(200, 200, 0, 200, 200, 192);
+    hue.addColorStop(0, '#B97A00'); hue.addColorStop(0.3, '#D1462F'); hue.addColorStop(0.6, '#7A3B8F'); hue.addColorStop(0.95, '#2B4C7E');
+    ink.strokeStyle = hue; ink.lineWidth = 1.1; ink.lineJoin = 'round';
+    let done = 0, t0;
+    const draw = now => {
+      t0 ??= now;
+      const turns = still ? 1 : (now - t0) / 1000 / LAP, to = Math.min(N, Math.floor(turns * N));
+      if (to > done) { ink.beginPath(); for (let n = done; n <= to; n++) ink.lineTo(curve[n % N][0], curve[n % N][1]); ink.stroke(); done = to; }
+      ctx.clearRect(0, 0, 400, 400);
+      ctx.drawImage(layer, 0, 0);
+      if (still) return;
+      const p = tips(turns % 1), head = Math.floor(turns * N);
+      ctx.strokeStyle = '#D1462F'; ctx.lineWidth = 3; ctx.lineCap = ctx.lineJoin = 'round';
+      for (let k = 0; k < TAIL; k += 10) {   // a short bright tail behind the pen
+        ctx.globalAlpha = 0.8 * (1 - k / TAIL); ctx.beginPath();
+        for (let n = head - k; n >= Math.max(0, head - k - 10); n--) ctx.lineTo(curve[n % N][0], curve[n % N][1]);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 0.85; ctx.strokeStyle = ctx.fillStyle = '#1B2430'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(200, 200); for (const q of p) ctx.lineTo(q[0], q[1]); ctx.stroke();
+      ctx.beginPath(); for (const q of [[200, 200], p[0], p[1], p[2]]) { ctx.moveTo(q[0] + 4.5, q[1]); ctx.arc(q[0], q[1], 4.5, 0, 7); } ctx.fill();
+      ctx.globalAlpha = 1; ctx.fillStyle = '#D1462F'; ctx.beginPath(); ctx.arc(p[3][0], p[3][1], 7, 0, 7); ctx.fill();
+      requestAnimationFrame(draw);
+    };
+    requestAnimationFrame(draw);
+  });
   </script>
 </body>
 </html>
