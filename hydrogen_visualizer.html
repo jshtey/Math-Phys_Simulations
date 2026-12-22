@@ -1,0 +1,2551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spherical Harmonics Visualizer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=STIX+Two+Text:ital,wght@0,400;1,400;1,600&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Layout: a stage with a textbook-style plate (symbol + formula) beside or above the 3D view,
+     never over it; an instrument panel docked right. Chrome is monochrome ink, so the only
+     colour on the page is the function itself. */
+  --paper: #e9edf0;
+  --paper-hi: #fbfcfd;
+  --panel: #f5f6f7;
+  --ink: #12171c;
+  --ink-2: #55606b;
+  --line: rgba(18, 23, 28, .15);
+  --pos: #ec4647;
+  --neg: #257de0;
+  --mid: #efefef;
+  --font-ui: "B612", "Segoe UI", system-ui, sans-serif;
+  --font-math: "STIX Two Text", "Cambria Math", Cambria, Georgia, serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0c0f12; --paper-hi: #1c2228; --panel: #12161a; --ink: #e8ecef; --ink-2: #8f9aa5;
+    --line: rgba(255, 255, 255, .15); --pos: #eb6263; --neg: #338ced; --mid: #383838;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0c0f12; --paper-hi: #1c2228; --panel: #12161a; --ink: #e8ecef; --ink-2: #8f9aa5;
+  --line: rgba(255, 255, 255, .15); --pos: #eb6263; --neg: #338ced; --mid: #383838;
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--paper); color: var(--ink);
+  font: 400 13px/1.45 var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+}
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+.app { display: grid; grid-template-columns: minmax(0, 1fr) 348px; height: 100%; }
+
+/* ---------- stage: the plate, then the view. Nothing is set over the figure but its legend and axis letters ---------- */
+.stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.view {
+  position: relative; flex: 1 1 0; min-width: 0; min-height: 0;
+  background: radial-gradient(ellipse 62% 66% at 50% 50%, var(--paper-hi), var(--paper) 78%);
+}
+#gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+#gl.dragging { cursor: grabbing; }
+.axis-labels span {
+  position: absolute; left: 0; top: 0; font: italic 400 17px/1 var(--font-math); color: var(--ink-2);
+  pointer-events: none; will-change: transform;
+}
+/* a band above the view: the symbol, and the formula beside it where there is room */
+.plate { flex: none; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 34px; padding: 20px 28px 6px; }
+.title { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.eyebrow, .group h2 {
+  margin: 0; font: 700 10.5px/1.2 var(--font-ui); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2);
+}
+.symbol {
+  margin: 0; font: italic 400 clamp(52px, 6.2vw, 84px)/0.95 var(--font-math); letter-spacing: -.01em;
+  display: flex; align-items: flex-start; white-space: nowrap;
+}
+.symbol .idx { display: inline-flex; flex-direction: column; justify-content: space-between; align-self: stretch; margin-left: .04em; padding: .02em 0 0; font-size: .4em; line-height: 1; }
+.symbol .idx span { display: block; }
+.symbol .args { font-size: .34em; align-self: center; margin-left: .5em; color: var(--ink-2); letter-spacing: 0; }
+.card { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+/* a formula too long for its line wraps, after = or at a + or −, and hangs under its first line */
+.formula { max-width: 100%; min-width: 0; overflow-x: auto; font: 400 19px/1.3 var(--font-math); scrollbar-width: thin; }
+.formula > div { padding-left: 1.3em; text-indent: -1.3em; }
+.formula > div > * { text-indent: 0; }
+.formula .op::after, .formula .gap::before { content: "\200B"; }
+.formula i { font-style: italic; }
+.formula .frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; font-size: .86em; line-height: 1.12; margin: 0 .1em; }
+.formula .frac > span:first-child { border-bottom: 1px solid currentColor; padding: 0 .22em .06em; }
+.formula .frac > span:last-child { padding: .06em .22em 0; }
+.formula .sqrt { display: inline-flex; align-items: stretch; vertical-align: middle; margin: 0 .12em 0 .06em; }
+.formula .sqrt svg { width: .62em; height: auto; flex: none; overflow: visible; }
+.formula .sqrt > span { border-top: 1px solid currentColor; padding: .1em .12em 0 .06em; display: inline-flex; align-items: center; }
+.formula sup, .formula sub { font-size: .68em; line-height: 0; }
+.formula .op { margin: 0 .3em; }
+.formula .gap { margin-left: .22em; }
+.alias { margin: 0; color: var(--ink-2); max-width: 46ch; }
+.alias:empty { display: none; }
+.alias b { color: var(--ink); font: italic 600 1.22em/1 var(--font-math); }
+.alias i { font: italic 400 1.18em/1 var(--font-math); }
+.alias sup { font: 400 .86em/0 var(--font-math); }
+
+.legend { position: absolute; left: 28px; bottom: 24px; width: min(250px, calc(100% - 56px)); display: grid; gap: 5px; pointer-events: none; }
+.legend canvas { width: 100%; height: 10px; display: block; border-radius: 2px; box-shadow: 0 0 0 1px var(--line); }
+.legend .ticks { display: flex; justify-content: space-between; font: 400 11px/1 var(--font-ui); color: var(--ink-2); }
+.legend .cap { color: var(--ink-2); font-size: 11.5px; }
+.legend .cap i { font: italic 400 1.2em/1 var(--font-math); color: var(--ink); }
+.hint { position: absolute; right: 24px; bottom: 22px; margin: 0; color: var(--ink-2); font-size: 11.5px; text-align: right; pointer-events: none; }
+.fail { position: absolute; inset: 0; margin: auto; height: max-content; max-width: 40ch; padding: 0 24px; text-align: center; font-size: 15px; }
+
+/* ---------- panel ---------- */
+.panel {
+  background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; min-height: 0;
+  padding: 22px 20px 28px; display: flex; flex-direction: column; gap: 22px;
+}
+.group { display: grid; gap: 10px; }
+.group + .group { border-top: 1px solid var(--line); padding-top: 18px; }
+.row { display: grid; gap: 7px; }
+
+.steppers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.stepper { display: grid; grid-template-columns: auto 30px 1fr 30px; align-items: center; border: 1px solid var(--line); border-radius: 4px; }
+.stepper .var { font: italic 400 21px/1 var(--font-math); padding: 0 6px 2px 11px; }
+.stepper output { text-align: center; font: 400 16px/1 var(--font-ui); font-variant-numeric: tabular-nums; }
+.stepper button { height: 34px; border: 0; background: none; cursor: pointer; font-size: 17px; line-height: 1; border-radius: 3px; }
+.stepper button:hover:not(:disabled) { background: var(--line); }
+.stepper button:disabled { opacity: .28; cursor: default; }
+
+/* the triangle of harmonics is drawn on a canvas: up to 1,681 cells, coloured like the figure */
+/* it runs the full width of the panel, through the padding: at 41 rows that makes a cell 4px and not 3px */
+.pyramid { display: block; width: calc(100% + 40px); height: 172px; margin: 2px -20px 0; cursor: pointer; touch-action: manipulation; }
+.pyramid-cap { display: flex; justify-content: space-between; gap: 8px; color: var(--ink-2); font-size: 11.5px; white-space: nowrap; }
+.pyramid-cap i { font: italic 400 1.2em/1 var(--font-math); }
+.pyramid-cap .read { margin: 0 auto; color: var(--ink); }
+
+.terms { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.term { display: grid; grid-template-columns: 64px minmax(0, 1fr) 46px 22px; align-items: center; gap: 3px 8px; }
+.term .pick {
+  height: 30px; padding: 0 4px 2px; border: 1px solid var(--line); border-radius: 4px; background: none; cursor: pointer;
+  font: italic 400 17px/1 var(--font-math); display: flex; align-items: center; justify-content: center; white-space: nowrap;
+}
+.term .pick:hover { border-color: var(--ink); }
+.term .pick[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--panel); }
+.term .pick sub { font-size: .66em; align-self: flex-end; }
+.term output { text-align: right; font-variant-numeric: tabular-nums; }
+.term .drop { border: 0; background: none; cursor: pointer; color: var(--ink-2); font-size: 17px; line-height: 1; padding: 2px 0 3px; border-radius: 3px; }
+.term .drop:hover { color: var(--ink); background: var(--line); }
+.term .phl { grid-column: 1; text-align: right; color: var(--ink-2); font-size: 11.5px; }
+input[type="range"] { width: 100%; min-width: 0; height: 18px; margin: 0; accent-color: var(--ink); cursor: pointer; }
+.ix { display: inline-flex; flex-direction: column; font-size: .66em; line-height: .95; vertical-align: middle; margin-left: .08em; text-align: left; }
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.chips .cap { color: var(--ink-2); font-size: 11.5px; margin-right: 2px; }
+.chip { border: 1px solid var(--line); background: none; border-radius: 4px; padding: 5px 9px; cursor: pointer; }
+.chip:hover:not(:disabled) { border-color: var(--ink); }
+.chip:disabled { opacity: .35; cursor: default; }
+.chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--panel); }
+.chips.nav { justify-content: space-between; }
+.detail { display: grid; grid-template-columns: auto minmax(0, 1fr) 46px; align-items: center; gap: 10px; }
+.detail output { text-align: right; font-variant-numeric: tabular-nums; }
+.note.tight { min-height: 0; }
+
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--line); border-radius: 4px; padding: 2px; gap: 2px; }
+.seg button { border: 0; background: none; padding: 7px 4px; border-radius: 2px; cursor: pointer; }
+.seg button:hover { background: var(--line); }
+.seg button[aria-checked="true"] { background: var(--ink); color: var(--panel); }
+.note { margin: 0; color: var(--ink-2); font-size: 12px; min-height: 2.9em; }
+.note i, .facts i, .detail i { font: italic 400 1.18em/1 var(--font-math); }
+
+.switches { display: grid; grid-template-columns: 1fr 1fr; gap: 9px 12px; }
+/* position: relative keeps the hidden checkbox inside the panel's scrolling content, not the page's */
+.sw { position: relative; display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
+.sw input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.sw .knob { flex: none; width: 26px; height: 14px; border-radius: 8px; border: 1px solid var(--ink-2); position: relative; transition: background .15s; }
+.sw .knob::after { content: ""; position: absolute; left: 2px; top: 2px; width: 8px; height: 8px; border-radius: 50%; background: var(--ink-2); transition: transform .15s, background .15s; }
+.sw input:checked + .knob { background: var(--ink); border-color: var(--ink); }
+.sw input:checked + .knob::after { transform: translateX(12px); background: var(--panel); }
+.sw input:focus-visible + .knob { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+.facts { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; }
+.facts dt { color: var(--ink-2); }
+.facts dd { margin: 0; text-align: right; font-family: var(--font-ui); font-variant-numeric: tabular-nums; }
+.reset { justify-self: start; border: 1px solid var(--line); background: none; border-radius: 4px; padding: 7px 12px; cursor: pointer; }
+.reset:hover { border-color: var(--ink); }
+
+/* ---------- hydrogen ---------- */
+.steppers.three { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.steppers.three .stepper { grid-template-columns: auto 22px minmax(0, 1fr) 22px; }
+.steppers.three .var { padding: 0 1px 2px 7px; font-size: 19px; }
+.steppers.three output { font-size: 15px; }
+.formula .def { font-size: .86em; margin-top: .32em; }
+/* the radial part: two small plots on one canvas, each with its name set over its top-left corner */
+.plot { position: relative; }
+.plot canvas { display: block; width: 100%; height: 190px; touch-action: pan-y; cursor: crosshair; }
+.plot .cap { position: absolute; left: 0; color: var(--ink-2); font-size: 11.5px; line-height: 14px; pointer-events: none; white-space: nowrap; }
+.plot .cap .m { font: 400 1.22em/1 var(--font-math); color: var(--ink); }
+.plot .cap .m i { font-style: italic; }
+.plot .cap sub, .plot .cap sup { font-size: .72em; line-height: 0; }
+.scale i { font: italic 400 1.2em/1 var(--font-math); color: var(--ink); }
+.scale { display: flex; align-items: flex-end; gap: 8px; color: var(--ink-2); font-size: 11.5px; line-height: 1; margin-bottom: 7px; white-space: nowrap; }
+.scale span { display: block; flex: none; height: 6px; border: solid var(--ink-2); border-width: 0 1px 1px; }
+
+/* A wide window has room beside the figure: the plate becomes a column at its left, with the legend at its
+   foot, and the view keeps the full height. */
+@media (min-width: 1160px) and (min-aspect-ratio: 7/4) and (min-height: 560px) {
+  .stage { flex-direction: row; }
+  .plate { width: clamp(292px, 24vw, 400px); flex-direction: column; flex-wrap: nowrap; gap: 12px; padding: 22px 14px 124px 28px; overflow: hidden auto; scrollbar-width: thin; }
+  .card { flex: none; width: 100%; }
+}
+@media (max-width: 860px) {
+  /* the figure takes 56% of the window, not of the page: the page is as tall as the plate and the panel need */
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; height: auto; min-height: 100%; }
+  .view { flex: none; height: max(330px, 56vh); }
+  .panel { border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
+  .plate { padding: 14px 16px 4px; }
+  .legend { left: 16px; bottom: 14px; }
+  .hint { display: none; }
+  .formula { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .sw .knob, .sw .knob::after { transition: none; } }
+</style>
+</head>
+<body>
+<main class="app">
+  <section class="stage" id="scene" aria-label="3D view of the selected spherical harmonic">
+    <header class="plate">
+      <div class="title">
+        <p class="eyebrow" id="kind">Real spherical harmonic</p>
+        <h1 class="symbol" id="symbol" aria-live="polite"></h1>
+      </div>
+      <div class="card">
+        <div class="formula" id="formula"></div>
+        <p class="alias" id="alias"></p>
+      </div>
+    </header>
+    <div class="view" id="figure">
+      <canvas id="gl"></canvas>
+      <div class="axis-labels" id="axis-labels" aria-hidden="true"><span id="ax-x">x</span><span id="ax-y">y</span><span id="ax-z">z</span></div>
+      <p class="hint" id="hint">Drag to rotate · scroll to zoom<br>arrow keys step ℓ and m</p>
+      <p class="fail" id="fail" hidden>This view needs WebGL 2, which this browser or device has switched off. Try a current version of Chrome, Edge, Firefox or Safari.</p>
+    </div>
+    <div class="legend">
+      <div class="scale" id="scale" hidden><span id="scale-bar"></span><b id="scale-text"></b></div>
+      <span class="cap" id="legend-cap"></span>
+      <canvas id="legend-bar" width="500" height="20"></canvas>
+      <div class="ticks" id="legend-ticks"></div>
+    </div>
+  </section>
+
+  <aside class="panel" aria-label="Controls">
+    <section class="group">
+      <div class="row">
+        <h2 id="system-h">Show</h2>
+        <div class="seg" id="system" role="radiogroup" aria-labelledby="system-h">
+          <button type="button" role="radio" data-v="sphere">Spherical harmonics</button>
+          <button type="button" role="radio" data-v="atom">Hydrogen atom</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="group">
+      <h2 id="lm-h">Degree and order</h2>
+      <div class="steppers" id="steppers">
+        <div class="stepper" id="n-step" hidden><span class="var">n</span><button type="button" id="n-dec" aria-label="Decrease principal quantum number">−</button><output id="n-val">3</output><button type="button" id="n-inc" aria-label="Increase principal quantum number">+</button></div>
+        <div class="stepper"><span class="var">ℓ</span><button type="button" id="l-dec" aria-label="Decrease degree">−</button><output id="l-val">3</output><button type="button" id="l-inc" aria-label="Increase degree">+</button></div>
+        <div class="stepper"><span class="var">m</span><button type="button" id="m-dec" aria-label="Decrease order">−</button><output id="m-val">2</output><button type="button" id="m-inc" aria-label="Increase order">+</button></div>
+      </div>
+      <canvas class="pyramid" id="pyramid" role="img" aria-label="Triangle of harmonics"></canvas>
+      <div class="pyramid-cap" id="pyr-cap"></div>
+    </section>
+
+    <section class="group" id="radial-group" hidden>
+      <h2 id="radial-h">Radial part</h2>
+      <div class="plot">
+        <canvas id="radial" role="img" aria-label="Radial function and radial probability"></canvas>
+        <span class="cap" id="radial-cap1"></span>
+        <span class="cap" id="radial-cap2"></span>
+      </div>
+      <div class="pyramid-cap" id="radial-read"></div>
+    </section>
+
+    <section class="group">
+      <h2 id="terms-h">Superposition</h2>
+      <ol class="terms" id="terms" aria-labelledby="terms-h"></ol>
+      <div class="chips nav" id="term-nav" hidden>
+        <button type="button" class="chip" id="prev-term" aria-label="Previous term">‹</button>
+        <span class="cap" id="term-pos"></span>
+        <button type="button" class="chip" id="next-term" aria-label="Next term">›</button>
+      </div>
+      <div class="chips">
+        <button type="button" class="chip" id="add-term">Add term</button>
+        <button type="button" class="chip" id="only-term" hidden>Keep only this term</button>
+      </div>
+      <p class="note tight" id="sum-note"></p>
+      <div class="chips" id="examples">
+        <span class="cap">Examples</span>
+        <button type="button" class="chip" data-x="sp">sp hybrid</button>
+        <button type="button" class="chip" data-x="sp3">sp³ hybrid</button>
+        <button type="button" class="chip" data-x="pulse">Polar pulse</button>
+        <button type="button" class="chip" data-x="packet">Orbiting packet</button>
+      </div>
+      <div class="chips" id="examples-atom" hidden>
+        <span class="cap">Examples</span>
+        <button type="button" class="chip" data-x="sp">sp hybrid</button>
+        <button type="button" class="chip" data-x="dipole">Oscillating dipole</button>
+        <button type="button" class="chip" data-x="rotor">Rotating dipole</button>
+        <button type="button" class="chip" data-x="breath">Breathing</button>
+        <button type="button" class="chip" data-x="kepler">Orbiting packet</button>
+      </div>
+    </section>
+
+    <section class="group" id="fn-group">
+      <h2 id="fn-h">Expand a function</h2>
+      <div class="chips" id="functions" role="group" aria-labelledby="fn-h">
+        <button type="button" class="chip" data-f="bump">Bump</button>
+        <button type="button" class="chip" data-f="step">Step</button>
+        <button type="button" class="chip" data-f="cube">Cube</button>
+        <button type="button" class="chip" data-f="random">Random</button>
+      </div>
+      <label class="detail"><span>Highest degree</span><input type="range" id="detail" min="2" max="40" step="1" value="24"><output id="detail-val" for="detail"></output></label>
+      <p class="note tight" id="detail-note"></p>
+    </section>
+
+    <section class="group">
+      <div class="row">
+        <h2 id="basis-h">Basis</h2>
+        <div class="seg" id="basis" role="radiogroup" aria-labelledby="basis-h">
+          <button type="button" role="radio" data-v="real">Real</button>
+          <button type="button" role="radio" data-v="complex">Complex</button>
+        </div>
+      </div>
+      <div class="row" id="surface-row">
+        <h2 id="surface-h">Surface</h2>
+        <div class="seg" id="surface" role="radiogroup" aria-labelledby="surface-h">
+          <button type="button" role="radio" data-v="lobes">Lobes</button>
+          <button type="button" role="radio" data-v="sphere">Sphere</button>
+          <button type="button" role="radio" data-v="ripple">Ripple</button>
+        </div>
+      </div>
+      <div class="row" id="view-row" hidden>
+        <h2 id="view-h">View</h2>
+        <div class="seg" id="view" role="radiogroup" aria-labelledby="view-h">
+          <button type="button" role="radio" data-v="cloud">Cloud</button>
+          <button type="button" role="radio" data-v="surface">Surface</button>
+          <button type="button" role="radio" data-v="slice">Slice</button>
+        </div>
+        <label class="detail" id="inside-row"><span>Probability inside</span><input type="range" id="inside" min="5" max="99" step="1" value="90"><output id="inside-val" for="inside"></output></label>
+        <label class="detail" id="dense-row"><span id="dense-name">Density</span><input type="range" id="dense" min="-3" max="3" step="0.25" value="0"><output id="dense-val" for="dense"></output></label>
+      </div>
+      <p class="note" id="note"></p>
+    </section>
+
+    <section class="group">
+      <h2>Motion and overlays</h2>
+      <div class="switches">
+        <label class="sw"><input type="checkbox" id="opt-time"><span class="knob"></span><span>Time evolution</span></label>
+        <label class="sw"><input type="checkbox" id="opt-spin"><span class="knob"></span><span>Turntable</span></label>
+        <label class="sw" id="sw-nodes"><input type="checkbox" id="opt-nodes"><span class="knob"></span><span>Nodal lines</span></label>
+        <label class="sw" id="sw-grid"><input type="checkbox" id="opt-grid"><span class="knob"></span><span id="grid-name">Graticule</span></label>
+        <label class="sw"><input type="checkbox" id="opt-axes"><span class="knob"></span><span>Axes</span></label>
+      </div>
+      <button type="button" class="reset" id="reset">Reset view</button>
+    </section>
+
+    <section class="group">
+      <h2>Properties</h2>
+      <dl class="facts" id="facts"></dl>
+    </section>
+  </aside>
+</main>
+
+<script>
+"use strict";
+const LMAX = 40, NT = 256, NP = 512;            // highest degree; mesh steps in θ and φ
+const ROWS = 6;                                 // a sum with more terms than this lists only its selected term
+const OMEGA = 0.6;                              // time evolution: a term of degree l turns at OMEGA·√(l(l+1)) rad/s
+const NV = (NT + 1) * (NP + 1);
+const NPAIR = (LMAX + 1) * (LMAX + 2) / 2, NCOEF = (LMAX + 1) * (LMAX + 1);
+const pairIndex = (l, mu) => l * (l + 1) / 2 + mu;                     // (l, |m|): harmonics that share a latitude profile
+const coefIndex = (l, m) => l * (l + 1) + m;
+const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+
+/* ================= mathematics =================
+   Conventions (physics, Condon–Shortley phase):
+     complex  Y_l^m  = (−1)^m N P_l^m(cos θ) e^{imφ}   for m ≥ 0,   Y_l^{−m} = (−1)^m conj(Y_l^m)
+     real     Y_lm   = √2 N P_l^|m|(cos θ) · cos mφ (m > 0) | sin |m|φ (m < 0),   Y_l0 = N P_l(cos θ)
+   with N = √[(2l+1)/4π · (l−|m|)!/(l+|m|)!] and P_l^m(x) = (1−x²)^{m/2} d^m P_l/dx^m (no phase). */
+
+// Q(l, m, x) = d^m P_l / dx^m, so P_l^m(cos θ) = sin^m θ · Q.
+function legendreQ(l, m, x) {
+  if (m > l) return 0;
+  let prev = 0, cur = 1;
+  for (let k = 1; k <= m; k++) cur *= 2 * k - 1;                     // Q_m^m = (2m−1)!!
+  for (let n = m + 1; n <= l; n++) {
+    const next = ((2 * n - 1) * x * cur - (n + m - 1) * prev) / (n - m);
+    prev = cur; cur = next;
+  }
+  return cur;
+}
+function normalization(l, m) {
+  let r = (2 * l + 1) / (4 * Math.PI);
+  for (let k = l - m + 1; k <= l + m; k++) r /= k;
+  return Math.sqrt(r);
+}
+const NORM = new Float64Array(NPAIR), DFACT = new Float64Array(LMAX + 2);      // N(l, μ) and (2μ−1)!!
+for (let l = 0; l <= LMAX; l++) for (let mu = 0; mu <= l; mu++) NORM[pairIndex(l, mu)] = normalization(l, mu);
+DFACT[0] = 1;
+for (let k = 1; k <= LMAX + 1; k++) DFACT[k] = DFACT[k - 1] * (2 * k - 1);
+
+// Θ(θ) = N P_l^μ(cos θ) on the mesh latitudes, two floats per row: [Θ / sin θ, dΘ/dθ], or [Θ, dΘ/dθ] when
+// μ = 0. Dividing by sin θ keeps the φ-gradient finite at the poles; the value gets it multiplied back in.
+// One pass of the recurrence in l fills every degree of a given μ.
+const SINT = new Float64Array(NT + 1), COST = new Float64Array(NT + 1);
+for (let i = 0; i <= NT; i++) { SINT[i] = i % NT ? Math.sin(Math.PI * i / NT) : 0; COST[i] = Math.cos(Math.PI * i / NT); }
+const TROW = 2 * (NT + 1), TABLE = new Float32Array(NPAIR * TROW), tableDone = new Uint8Array(LMAX + 1);
+function fillTables(mu) {
+  if (tableDone[mu]) return;
+  tableDone[mu] = 1;
+  for (let i = 0; i <= NT; i++) {
+    const x = COST[i], s = SINT[i], sm1 = mu > 0 ? Math.pow(s, mu - 1) : 0;        // sin^(μ−1) θ
+    let q0 = 0, q = DFACT[mu], r0 = 0, r = 0;                                       // q = Q_l^μ, r = Q_l^(μ+1), each with the degree below
+    for (let l = mu; l <= LMAX; l++) {
+      if (l > mu) {
+        const qn = ((2 * l - 1) * x * q - (l + mu - 1) * q0) / (l - mu);
+        const rn = l === mu + 1 ? DFACT[mu + 1] : ((2 * l - 1) * x * r - (l + mu) * r0) / (l - mu - 1);
+        q0 = q; q = qn; r0 = r; r = rn;
+      }
+      const p = pairIndex(l, mu), o = p * TROW + 2 * i;
+      TABLE[o] = NORM[p] * (mu > 0 ? sm1 : 1) * q;
+      TABLE[o + 1] = NORM[p] * (mu * x * sm1 * q - (mu > 0 ? sm1 * s * s : s) * r);
+    }
+  }
+}
+
+// How one basis function is put together from Θ and its azimuthal factor:
+//   kind 0  complex  fac·Θ·e^{imφ}     fac = Condon–Shortley sign
+//   kind 1  real     fac·Θ·cos μφ      fac = √2, or 1 when μ = 0
+//   kind 2  real     fac·Θ·sin μφ
+function harmonic(basis, l, m) {
+  const mu = Math.abs(m), real = basis === "real";
+  return {
+    key: `${basis}:${l}:${m}`, l, m, mu, pair: pairIndex(l, mu),
+    kind: real ? (m < 0 ? 2 : 1) : 0, sg: m < 0 ? -1 : 1,
+    fac: real ? (mu > 0 ? Math.SQRT2 : 1) : (m > 0 && (m & 1) ? -1 : 1),
+    omega: OMEGA * Math.sqrt(l * (l + 1))
+  };
+}
+// A term's coefficient: its weight, turned by its phase in the complex basis.
+const coefficient = (t, basis) => basis === "real" ? [t.w, 0]
+  : [t.w * Math.cos(t.ph * Math.PI / 180), t.w * Math.sin(t.ph * Math.PI / 180)];
+
+/* ---- summing by |m| ----
+   Harmonics with the same |m| depend on φ in the same way, so whatever multiplies cos μφ and sin μφ can be
+   added up first. That leaves at most LMAX + 1 latitude profiles however many terms there are, and both
+   the vertex shader and the search for the largest value work from those. */
+
+// Add c·Y to `acc`, which holds for each pair (l, μ) the complex factors A of Θ cos μφ and B of Θ sin μφ.
+// The atom keeps a set for each n as well, and says where: `o` is the offset of the four numbers.
+function deposit(acc, h, re, im, o = 4 * h.pair) {
+  re *= h.fac; im *= h.fac;
+  if (h.kind === 2) { acc[o + 2] += re; acc[o + 3] += im; }
+  else {
+    acc[o] += re; acc[o + 1] += im;
+    if (h.kind === 0 && h.mu) { acc[o + 2] -= h.sg * im; acc[o + 3] += h.sg * re; }      // e^{imφ} = cos μφ + i·sg·sin μφ
+  }
+}
+// Turn `acc` into profiles. For the k-th |m| in use, row 2k of `out` holds A.re, A.im, B.re, B.im summed over
+// l at every latitude, and row 2k + 1 their θ-derivatives; `mus[k]` is that |m|. Returns how many there are.
+const TEXW = (NT + 1) * 4;
+function collapse(acc, out, mus) {
+  let n = 0;
+  for (let mu = 0; mu <= LMAX; mu++) {
+    let open = false;
+    for (let l = mu; l <= LMAX; l++) {
+      const p = pairIndex(l, mu), a0 = acc[4 * p], a1 = acc[4 * p + 1], b0 = acc[4 * p + 2], b1 = acc[4 * p + 3];
+      if (a0 === 0 && a1 === 0 && b0 === 0 && b1 === 0) continue;
+      if (!open) { open = true; fillTables(mu); out.fill(0, 2 * n * TEXW, (2 * n + 2) * TEXW); }
+      const real = a1 === 0 && b1 === 0;
+      for (let i = 0, t = p * TROW, o = 2 * n * TEXW; i <= NT; i++, t += 2, o += 4) {
+        const v = TABLE[t], d = TABLE[t + 1];
+        out[o] += a0 * v; out[o + 2] += b0 * v; out[o + TEXW] += a0 * d; out[o + TEXW + 2] += b0 * d;
+        if (!real) { out[o + 1] += a1 * v; out[o + 3] += b1 * v; out[o + TEXW + 1] += a1 * d; out[o + TEXW + 3] += b1 * d; }
+      }
+    }
+    if (open) mus[n++] = mu;
+  }
+  return n;
+}
+
+/* ---- how large the sum gets ---- */
+
+// The sum in `acc` at one point, kept apart by degree: gRe[l] + i·gIm[l] is the total of the terms of degree l.
+// `top[μ]` is the highest l present for that μ, or −1.
+function degreesAt(acc, top, th, ph, gRe, gIm) {
+  const x = Math.cos(th), s = Math.sin(th);
+  gRe.fill(0); gIm.fill(0);
+  for (let mu = 0; mu <= LMAX; mu++) {
+    if (top[mu] < mu) continue;
+    const c = Math.cos(mu * ph), sn = Math.sin(mu * ph), sm = Math.pow(s, mu);
+    let q0 = 0, q = DFACT[mu];
+    for (let l = mu; l <= top[mu]; l++) {
+      if (l > mu) { const qn = ((2 * l - 1) * x * q - (l + mu - 1) * q0) / (l - mu); q0 = q; q = qn; }
+      const p = pairIndex(l, mu), t = NORM[p] * sm * q;
+      gRe[l] += t * (acc[4 * p] * c + acc[4 * p + 2] * sn);
+      gIm[l] += t * (acc[4 * p + 1] * c + acc[4 * p + 3] * sn);
+    }
+  }
+}
+
+// Climb to the top of a smooth bump from a start close to it. Each round fits a quadratic to the values
+// around the best point so far, jumps to its summit and shrinks the stencil. Only points that were
+// actually evaluated are ever returned.
+function polish(f, th, ph, hth, hph) {
+  let best = f(th, ph);
+  const tryAt = (t, p) => { t = clamp(t, 0, Math.PI); const v = f(t, p); if (v > best) { best = v; th = t; ph = p; } return v; };
+  for (let round = 0; round < 5; round++, hth /= 3, hph /= 3) {
+    const t0 = th, p0 = ph, f0 = best;
+    const a = tryAt(t0 - hth, p0), b = tryAt(t0 + hth, p0), c = tryAt(t0, p0 - hph), d = tryAt(t0, p0 + hph), e = tryAt(t0 + hth, p0 + hph);
+    const gu = (b - a) / 2, gv = (d - c) / 2, huu = a + b - 2 * f0, hvv = c + d - 2 * f0, huv = e - b - d + f0, det = huu * hvv - huv * huv;
+    if (huu < 0 && det > 0) {                    // a summit: Newton step, held inside the stencil
+      let u = (huv * gv - hvv * gu) / det, v = (huv * gu - huu * gv) / det;
+      const far = Math.max(Math.abs(u), Math.abs(v));
+      if (far > 1) { u /= far; v /= far; }
+      tryAt(t0 + u * hth, p0 + v * hph);
+    }
+  }
+  return best;
+}
+
+// Largest value over the sphere of |ψ|², or with `apart` of Σ_l |ψ_l|, where ψ_l is the part of degree l.
+// A grid of 12 points per shortest wavelength (6 when `coarse`) finds the candidates; the best two are
+// then polished on the exact sum.
+const GRID = 512, COSG = new Float64Array(GRID), SING = new Float64Array(GRID);
+for (let j = 0; j < GRID; j++) { COSG[j] = Math.cos(2 * Math.PI * j / GRID); SING[j] = Math.sin(2 * Math.PI * j / GRID); }
+const gridF = new Float64Array((NT + 1) * GRID), lineRe = new Float64Array(GRID), lineIm = new Float64Array(GRID);
+const profM = new Float32Array((LMAX + 1) * 2 * TEXW), musM = new Int32Array(LMAX + 1);
+const gRe = new Float64Array(LMAX + 1), gIm = new Float64Array(LMAX + 1), topL = new Int8Array(LMAX + 1);
+function sphereMax(acc, apart, coarse) {
+  let muMax = 0, pairs = 0, cplx = false;
+  topL.fill(-1);
+  for (let mu = 0; mu <= LMAX; mu++) for (let l = mu; l <= LMAX; l++) {
+    const p = 4 * pairIndex(l, mu);
+    if (acc[p] === 0 && acc[p + 1] === 0 && acc[p + 2] === 0 && acc[p + 3] === 0) continue;
+    topL[mu] = l; muMax = mu; pairs++;
+    if (acc[p + 1] !== 0 || acc[p + 3] !== 0) cplx = true;
+  }
+  if (!pairs) return 0;
+  if (apart && pairs > 64) coarse = true;                               // one pass per pair: keep it affordable
+  let cols = 64;
+  while (cols < (coarse ? 6 : 12) * muMax && cols < GRID) cols *= 2;
+  const rs = coarse ? 2 : 1, rows = NT / rs + 1, stride = GRID / cols;
+  const wave = (mu, a0, a1, b0, b1) => {                                // add (a cos μφ + b sin μφ) along one parallel
+    for (let j = 0, t = 0; j < cols; j++) {
+      const c = COSG[t * stride], s = SING[t * stride];
+      lineRe[j] += a0 * c + b0 * s;
+      if (cplx) lineIm[j] += a1 * c + b1 * s;
+      t += mu; if (t >= cols) t -= cols;
+    }
+  };
+  if (!apart) {
+    const n = collapse(acc, profM, musM);
+    for (let r = 0; r < rows; r++) {
+      const i = r * rs;
+      lineRe.fill(0, 0, cols); lineIm.fill(0, 0, cols);
+      for (let k = 0; k < n; k++) {
+        const o = 2 * k * TEXW + 4 * i, f = musM[k] ? SINT[i] : 1;
+        wave(musM[k], profM[o] * f, profM[o + 1] * f, profM[o + 2] * f, profM[o + 3] * f);
+      }
+      for (let j = 0; j < cols; j++) gridF[r * cols + j] = lineRe[j] * lineRe[j] + lineIm[j] * lineIm[j];
+    }
+  } else {
+    gridF.fill(0, 0, rows * cols);
+    for (let l = 0; l <= LMAX; l++) for (let r = 0; r < rows; r++) {
+      const i = r * rs;
+      let any = false;
+      for (let mu = 0; mu <= l; mu++) {
+        const p = pairIndex(l, mu), a0 = acc[4 * p], a1 = acc[4 * p + 1], b0 = acc[4 * p + 2], b1 = acc[4 * p + 3];
+        if (a0 === 0 && a1 === 0 && b0 === 0 && b1 === 0) continue;
+        if (!any) { any = true; lineRe.fill(0, 0, cols); lineIm.fill(0, 0, cols); }
+        fillTables(mu);
+        const f = TABLE[p * TROW + 2 * i] * (mu ? SINT[i] : 1);
+        wave(mu, a0 * f, a1 * f, b0 * f, b1 * f);
+      }
+      if (!any) break;                                                  // no terms of this degree
+      for (let j = 0; j < cols; j++) gridF[r * cols + j] += Math.sqrt(lineRe[j] * lineRe[j] + lineIm[j] * lineIm[j]);
+    }
+  }
+
+  let raw = 0;
+  for (let k = 0, n = rows * cols; k < n; k++) if (gridF[k] > raw) raw = gridF[k];
+  if (!(raw > 0)) return 0;
+  // local maxima of the grid, ranked by a parabola through their neighbours
+  const bump = (a, b, c) => { const curv = a + c - 2 * b; return curv < 0 ? -(a - c) * (a - c) / (8 * curv) : 0; };
+  const half = cols / 2, cand = [];                                     // up to four [estimate, row, column], best first
+  for (let r = 0; r < rows; r++) for (let j = 0; j < cols; j++) {
+    const v = gridF[r * cols + j];
+    if (v < 0.5 * raw) continue;
+    const lf = gridF[r * cols + (j ? j - 1 : cols - 1)], rt = gridF[r * cols + (j + 1 < cols ? j + 1 : 0)];
+    const up = r ? gridF[(r - 1) * cols + j] : gridF[cols + (j + half) % cols];                       // across the pole
+    const dn = r + 1 < rows ? gridF[(r + 1) * cols + j] : gridF[(rows - 2) * cols + (j + half) % cols];
+    if (v < lf || v < rt || v < up || v < dn) continue;
+    const est = v + bump(lf, v, rt) + bump(up, v, dn);
+    if (cand.length === 4 && est <= cand[3][0]) continue;
+    if (cand.some(c => Math.abs(c[0] - est) <= 1e-9 * est)) continue;   // a copy of one already listed, by symmetry
+    cand.push([est, r, j]); cand.sort((p, q) => q[0] - p[0]);
+    if (cand.length > 4) cand.pop();
+  }
+  const value = (th, ph) => {
+    degreesAt(acc, topL, th, ph, gRe, gIm);
+    let re = 0, im = 0, sum = 0;
+    for (let l = 0; l <= LMAX; l++) { re += gRe[l]; im += gIm[l]; sum += Math.sqrt(gRe[l] * gRe[l] + gIm[l] * gIm[l]); }
+    return apart ? sum : re * re + im * im;
+  };
+  const hth = Math.PI * rs / NT, hph = 2 * Math.PI / cols;
+  let best = 0;
+  for (const [est, r, j] of cand) if (est > 0.97 * best) best = Math.max(best, polish(value, r * hth, j * hph, hth, hph));
+  return best;
+}
+
+// Size of ψ = Σ c_k Y_k. `peak` is max |ψ| as it stands. `reach` is what the figure is scaled to while it
+// evolves in time. Terms of one degree keep their relative phase, different degrees drift and can line
+// up, so |ψ| can grow to Σ_l |ψ_l| at its worst point: with up to six degrees that is the scale. With
+// more, that alignment is never seen in practice and the scale is held to at most 1.5 × peak.
+const accM = new Float64Array(NPAIR * 4), norm2 = new Float64Array(LMAX + 1);
+function measure(terms, basis, evolving, coarse) {
+  accM.fill(0); norm2.fill(0);
+  for (const t of terms) if (t.w !== 0) { const c = coefficient(t, basis); deposit(accM, harmonic(basis, t.l, t.m), c[0], c[1]); }
+  const peak = Math.sqrt(sphereMax(accM, false, coarse));
+  let reach = peak;
+  if (evolving && peak > 0) {
+    let pairs = 0, degrees = 0;
+    for (let l = 0; l <= LMAX; l++) {
+      for (let mu = 0; mu <= l; mu++) {
+        const p = 4 * pairIndex(l, mu), n = accM[p] ** 2 + accM[p + 1] ** 2 + accM[p + 2] ** 2 + accM[p + 3] ** 2;
+        if (n > 0) { pairs++; norm2[l] += mu ? n / 2 : n; }             // Σ_m |c_lm|² for this degree
+      }
+      if (norm2[l] > 0) degrees++;
+    }
+    if (degrees > 1) {
+      let bound = 0;
+      if (degrees <= 6 || pairs <= 128) bound = sphereMax(accM, true, coarse);
+      else for (let l = 0; l <= LMAX; l++) bound += Math.sqrt(norm2[l] * (2 * l + 1) / (4 * Math.PI));   // |ψ_l| ≤ ‖c_l‖·√((2l+1)/4π), met by a bump about one axis
+      reach = Math.max(peak, degrees <= 6 ? bound : Math.min(bound, 1.5 * peak));
+    }
+  }
+  return { peak, reach };
+}
+
+/* ---- functions on the sphere, expanded in harmonics ----
+   Each is worked out once as a table of real-basis coefficients, c[l(l+1) + m] for every l up to LMAX. */
+
+function realY(l, m, th, ph) {
+  const mu = Math.abs(m), t = NORM[pairIndex(l, mu)] * Math.pow(Math.sin(th), mu) * legendreQ(l, mu, Math.cos(th));
+  return mu === 0 ? t : Math.SQRT2 * t * (m > 0 ? Math.cos(mu * ph) : Math.sin(mu * ph));
+}
+// f = Σ a_l P_l(cos γ), with γ the angle from the direction (th, ph): the addition theorem gives every coefficient.
+function aboutAxis(a, th, ph) {
+  const c = new Float64Array(NCOEF);
+  for (let l = 0; l <= LMAX; l++) if (a[l]) for (let m = -l; m <= l; m++) c[coefIndex(l, m)] = a[l] * 4 * Math.PI / (2 * l + 1) * realY(l, m, th, ph);
+  return c;
+}
+function gaussLegendre(n) {                      // points and weights on [−1, 1]
+  const x = new Float64Array(n), w = new Float64Array(n);
+  for (let k = 0; k < n; k++) {
+    let z = Math.cos(Math.PI * (k + 0.75) / (n + 0.5)), dp = 1;
+    for (let it = 0; it < 10; it++) {            // Newton's method on P_n
+      let p0 = 1, p1 = z;
+      for (let j = 2; j <= n; j++) { const p2 = ((2 * j - 1) * z * p1 - (j - 1) * p0) / j; p0 = p1; p1 = p2; }
+      dp = n * (z * p1 - p0) / (z * z - 1);
+      const dz = p1 / dp;
+      z -= dz;
+      if (Math.abs(dz) < 1e-15) break;
+    }
+    x[k] = z; w[k] = 2 / ((1 - z * z) * dp * dp);
+  }
+  return [x, w];
+}
+// r = 1 / max(|x|, |y|, |z|), the surface of a cube. Seen from a face the integrand is smooth, so Gauss
+// points on the faces z = 1 and x = 1 are enough. The other four faces follow by symmetry, which also
+// leaves only even l with m = 0, 4, 8, … of cosine type.
+function cubeTable() {
+  const c = new Float64Array(NCOEF), n = 48, [g, w] = gaussLegendre(n);
+  const add = (x, y, z, wt) => {                 // a point on the cube: r·dΩ = du dv / r² there
+    const r2 = x * x + y * y + z * z, ct = z / Math.sqrt(r2), st = Math.sqrt((x * x + y * y) / r2), ph = Math.atan2(y, x);
+    for (let mu = 0; mu <= LMAX; mu += 4) {
+      const k = wt / r2 * (mu ? Math.SQRT2 : 1) * Math.cos(mu * ph) * Math.pow(st, mu);
+      let q0 = 0, q = DFACT[mu];
+      for (let l = mu; l <= LMAX; l++) {
+        if (l > mu) { const qn = ((2 * l - 1) * ct * q - (l + mu - 1) * q0) / (l - mu); q0 = q; q = qn; }
+        if (!(l & 1)) c[coefIndex(l, mu)] += NORM[pairIndex(l, mu)] * q * k;
+      }
+    }
+  };
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { add(g[i], g[j], 1, 2 * w[i] * w[j]); add(1, g[i], g[j], 4 * w[i] * w[j]); }
+  return c;
+}
+// Independent normal weights that fall off as l^-1.5, from a seed so that a link can bring the same field back.
+function randomTable(seed) {
+  let a = seed >>> 0;
+  const uniform = () => {                        // mulberry32
+    let t = a += 0x6D2B79F5;
+    t = Math.imul(t ^ t >>> 15, t | 1);
+    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+  const c = new Float64Array(NCOEF);
+  for (let l = 2; l <= LMAX; l++) for (let m = -l; m <= l; m++)
+    c[coefIndex(l, m)] = Math.sqrt(-2 * Math.log(1 - uniform())) * Math.cos(2 * Math.PI * uniform()) * Math.pow(l, -1.5);
+  return c;
+}
+const FUNCTIONS = {
+  bump: {
+    title: "Bump", surface: "ripple", time: true,
+    about: "A smooth bump about 16° across. Under time evolution it spreads as a ring and gathers again on the far side.",
+    make() {                                     // heat kernel: Σ (2l+1)/4π · e^{−l(l+1)τ} P_l(cos γ), a Gaussian of width 7°
+      const a = new Float64Array(LMAX + 1), tau = 0.5 * (7 * Math.PI / 180) ** 2;
+      for (let l = 0; l <= LMAX; l++) a[l] = (2 * l + 1) / (4 * Math.PI) * Math.exp(-l * (l + 1) * tau);
+      return aboutAxis(a, 0.8, 0.5);
+    }
+  },
+  step: {
+    title: "Step", surface: "ripple", time: false,
+    about: "+1 on the northern half, −1 on the southern. The overshoot beside the jump is the Gibbs effect: more degrees narrow it but do not lower it.",
+    make() {                                     // sign(cos θ) = Σ over odd l of [P_(l−1)(0) − P_(l+1)(0)] P_l(cos θ)
+      const a = new Float64Array(LMAX + 1);
+      for (let l = 1; l <= LMAX; l += 2) a[l] = legendreQ(l - 1, 0, 0) - legendreQ(l + 1, 0, 0);
+      return aboutAxis(a, 0, 0);
+    }
+  },
+  cube: {
+    title: "Cube", surface: "lobes", time: false,
+    about: "The distance to the surface of a cube. Its symmetry leaves only even <i>ℓ</i> with <i>m</i> a multiple of 4.",
+    make: cubeTable
+  },
+  random: {
+    title: "Random field", surface: "ripple", time: false,
+    about: "Random weights that fall off with <i>ℓ</i>, like the relief of a rough planet. Press Random again for another one.",
+    make: randomTable
+  }
+};
+const tableCache = new Map();
+function tableOf(fn) {
+  const key = fn.name + ":" + fn.seed;
+  if (!tableCache.has(key)) {
+    if (tableCache.size > 12) tableCache.clear();
+    tableCache.set(key, FUNCTIONS[fn.name].make(fn.seed));
+  }
+  return tableCache.get(key);
+}
+// The terms of a function's expansion up to degree `top`, scaled so that its largest weight at any degree
+// is 1. For the complex basis the same function is rewritten with Y_l^{±m} = (Y_l,|m| ± i·Y_l,−|m|)/√2
+// and the Condon–Shortley sign, which gives each term a phase.
+function expansion(fn, top, basis) {
+  const c = tableOf(fn), raw = [];
+  let big = 0;
+  for (let l = 0; l <= LMAX; l++) for (let m = -l; m <= l; m++) {
+    let re = c[coefIndex(l, m)], im = 0;
+    if (basis === "complex" && m) {
+      const k = (m > 0 && (m & 1) ? -1 : 1) * Math.SQRT1_2;
+      re = k * c[coefIndex(l, Math.abs(m))]; im = (m > 0 ? -k : k) * c[coefIndex(l, -Math.abs(m))];
+    }
+    const size = Math.sqrt(re * re + im * im);
+    if (size > big) big = size;
+    if (l <= top && size > 0) raw.push([l, m, re, im, size]);
+  }
+  return raw.filter(r => r[4] > 1e-9 * big).map(([l, m, re, im, size]) =>
+    im === 0 ? { l, m, w: re / big, ph: 0 } : { l, m, w: size / big, ph: Math.atan2(im, re) * 180 / Math.PI });
+}
+/* ---- exact closed form, for the formula line ---- */
+const gcdB = (a, b) => { a = a < 0n ? -a : a; b = b < 0n ? -b : b; while (b) [a, b] = [b, a % b]; return a; };
+const factB = n => { let r = 1n; for (let k = 2n; k <= BigInt(n); k++) r *= k; return r; };
+function squarePart(n) {                       // n = a²·rest, pulling out small prime squares
+  let a = 1n;
+  for (const p of [2n, 3n, 5n, 7n, 11n, 13n, 17n, 19n, 23n, 29n, 31n, 37n, 41n, 43n, 47n])
+    while (n % (p * p) === 0n) { n /= p * p; a *= p; }
+  return [a, n];
+}
+// Y = sign · (a/b) √(p/(qπ)) · sin^μ θ · Σ coef[e] cos^e θ · (azimuthal factor)
+function closedForm(l, m, basis) {
+  const mu = Math.abs(m), terms = [];
+  let L = 1n;
+  for (let k = 0; 2 * k <= l - mu; k++) {
+    const num = (k & 1 ? -1n : 1n) * factB(2 * l - 2 * k);
+    const den = (1n << BigInt(l)) * factB(k) * factB(l - k) * factB(l - 2 * k - mu);
+    const g = gcdB(num, den);
+    terms.push({ e: l - mu - 2 * k, num: num / g, den: den / g });
+    L = L * (den / g) / gcdB(L, den / g);
+  }
+  let g = 0n;
+  for (const t of terms) { t.c = t.num * (L / t.den); g = gcdB(g, t.c); }
+  for (const t of terms) t.c /= g;
+  let P = g * g * BigInt(2 * l + 1) * factB(l - mu) * (basis === "real" && mu > 0 ? 2n : 1n);
+  let Q = L * L * 4n * factB(l + mu);
+  const d = gcdB(P, Q); P /= d; Q /= d;
+  const [a, p] = squarePart(P), [b, q] = squarePart(Q);
+  const sign = basis !== "real" && m > 0 && (m & 1) ? -1 : 1;
+  return { sign, a, b, p, q, mu, terms };
+}
+
+const frac = (a, b) => `<span class="frac"><span>${a}</span><span>${b}</span></span>`;
+const RADICAL = '<svg viewBox="0 0 10 20" preserveAspectRatio="none" aria-hidden="true"><path d="M0.4 12.4 L2.6 11.4 L5.3 18.8 L9.4 0.5 L10.6 0.5" fill="none" stroke="currentColor" stroke-width="1.1" vector-effect="non-scaling-stroke"/></svg>';
+const root = x => `<span class="sqrt">${RADICAL}<span>${x}</span></span>`;
+const pow = (base, e) => e === 1 ? base : `${base}<sup>${e}</sup>`;
+
+function sci(x) {                                // four significant digits, with a power of ten when needed
+  if (x >= 0.001 && x < 10000) return String(+x.toPrecision(4));
+  let e = Math.floor(Math.log10(x)), mant = +(x / Math.pow(10, e)).toPrecision(4);
+  if (mant >= 10) { mant /= 10; e++; }
+  return `${mant} × 10<sup>${e < 0 ? "−" : ""}${Math.abs(e)}</sup>`;
+}
+// The formula line, and whether it had to be shortened. Above degree 8 the exact form soon runs to dozens
+// of digits; the same expression is then written with the constant as a number and the polynomial left as
+// a derivative of P_l.
+function formulaHTML(l, m, basis) {
+  const f = closedForm(l, m, basis), mu = f.mu, parts = [];
+  const long = l > 8 && (f.terms.length > 5 || [f.a, f.b, f.p, f.q, ...f.terms.map(t => t.c)].some(v => v > 99999n || v < -99999n));
+  let h = `<span class="op">=</span>${f.sign < 0 ? "−" : ""}`;
+  if (long) h += sci(normalization(l, mu) * (basis === "real" && mu ? Math.SQRT2 : 1));
+  else {
+    if (f.a !== 1n || f.b !== 1n) h += f.b === 1n ? `${f.a}` : frac(f.a, f.b);
+    h += root(frac(f.p, (f.q === 1n ? "" : f.q) + "<i>π</i>"));
+  }
+  if (mu > 0) parts.push(`${pow("sin", mu)}&nbsp;<i>θ</i>`);          // spaces inside a term do not break: a formula wraps at + and − only
+  if (long) parts.push(mu ? `<i>P</i><span class="ix"><span>(${mu})</span><span>${l}</span></span>(cos&nbsp;<i>θ</i>)` : `<i>P</i><sub>${l}</sub>(cos&nbsp;<i>θ</i>)`);
+  else if (f.terms.length === 1) {
+    if (f.terms[0].e > 0) parts.push(`${pow("cos", f.terms[0].e)}&nbsp;<i>θ</i>`);
+  } else {
+    const poly = f.terms.map((t, i) => {
+      const neg = t.c < 0n, mag = neg ? -t.c : t.c;
+      const body = t.e === 0 ? `${mag}` : `${mag === 1n ? "" : mag + "&nbsp;"}${pow("cos", t.e)}&nbsp;<i>θ</i>`;
+      return (i === 0 ? (neg ? "−" : "") : (neg ? " − " : " + ")) + body;
+    }).join("");
+    parts.push(`(${poly})`);
+  }
+  if (mu > 0) {
+    if (basis === "real") parts.push(`${m > 0 ? "cos" : "sin"}&nbsp;${mu === 1 ? "" : mu}<i>φ</i>`);
+    else parts.push(`<i>e</i><sup>${m < 0 ? "−" : ""}${mu === 1 ? "" : mu}<i>iφ</i></sup>`);
+  }
+  return [h + parts.map(p => `<span class="gap">${p}</span>`).join(""), long];
+}
+
+/* ================= hydrogen: the radial part =================
+   A bound state is ψ_nlm(r, θ, φ) = R_nl(r)·Y_lm(θ, φ), with the harmonics above. Lengths are in Bohr radii
+   a₀ and energies in hartree:
+     R_nl(r) = (2/n²) √[(n−l−1)!/(n+l)!] · e^{−r/n} (2r/n)^l L(2r/n),     ∫ R² r² dr = 1,     E_n = −1/(2n²)
+   where L is the associated Laguerre polynomial of degree k = n−l−1 and order a = 2l+1, with
+   L(0) = C(k+a, k) > 0: every R_nl starts out positive. */
+const NMAX = 10, NSTATE = NMAX * (NMAX + 1) * (2 * NMAX + 1) / 6;      // n up to 10: 385 bound states
+const FACT = [1];
+for (let k = 1; k < 2 * NMAX; k++) FACT[k] = FACT[k - 1] * k;
+function radial(n, l, r) {
+  const x = 2 * r / n, k = n - l - 1, a = 2 * l + 1;
+  let below = 1, L = k ? 1 + a - x : 1;
+  for (let j = 1; j < k; j++) { const next = ((2 * j + 1 + a - x) * L - (j + a) * below) / (j + 1); below = L; L = next; }
+  return 2 / (n * n) * Math.sqrt(FACT[k] / FACT[n + l]) * Math.exp(-x / 2) * Math.pow(x, l) * L;
+}
+// What the chart, the facts and the size of the picture need from one R_nl: the radius `out` that holds all
+// but 0.05% of the probability and `edge` that holds 99.9%, the most probable radius `peak`, the mean
+// radius, the radial `nodes`, and the largest |R| and r²R².
+const shellCache = new Map();
+function shell(n, l) {
+  const key = n * 32 + l;
+  if (shellCache.has(key)) return shellCache.get(key);
+  // sampled evenly in √r, which is how the lobes of R_nl are spaced
+  const M = 6000, far = 4 * n * n + 30 * n, cum = new Float64Array(M + 1), prob = new Float64Array(M + 1), nodes = [];
+  let was = 0, rWas = 0, g0 = 0, rBig = 0, kBig = 0;
+  for (let k = 0; k <= M; k++) {
+    const s = k / M, r = far * s * s, v = radial(n, l, r), g = v * v * r * r * 2 * far * s;       // dr = 2·far·s ds
+    prob[k] = v * v * r * r;
+    if (k) cum[k] = cum[k - 1] + (g0 + g) / (2 * M);
+    if (was * v < 0) {                            // a node since the last sample that was not zero: close in on it
+      let a = rWas, b = r;
+      for (let it = 0; it < 60; it++) { const c = (a + b) / 2; if (radial(n, l, c) * was > 0) a = c; else b = c; }
+      nodes.push((a + b) / 2);
+    }
+    if (Math.abs(v) > rBig) rBig = Math.abs(v);
+    if (prob[k] > prob[kBig]) kBig = k;
+    if (v !== 0) { was = v; rWas = r; }           // a sample can land on a node exactly: the 6f state has one at r = 36
+    g0 = g;
+  }
+  // the summit of r²R², from the parabola through the three samples around it
+  const pm = prob[kBig - 1], p0 = prob[kBig], pp = prob[kBig + 1], d = (pm - pp) / (2 * (pm - 2 * p0 + pp));
+  const holds = share => {
+    let k = 1;
+    while (cum[k] < share * cum[M]) k++;
+    return far * ((k - 1 + (share * cum[M] - cum[k - 1]) / (cum[k] - cum[k - 1])) / M) ** 2;
+  };
+  const it = { out: holds(0.9995), edge: holds(0.999), peak: far * ((kBig + d) / M) ** 2, mean: (3 * n * n - l * (l + 1)) / 2,
+    nodes, rBig, pBig: p0 - (pm - pp) * d / 4 };
+  shellCache.set(key, it);
+  return it;
+}
+// R_nl in whole numbers: (a/b)·√(p/q) · r^l · (c₀ + c₁r + …) · e^{−r/n}, with r in Bohr radii.
+function radialForm(n, l) {
+  const k = n - l - 1, N = BigInt(n), top = factB(n + l), parts = [];
+  let D = 1n;
+  for (let j = 0; j <= k; j++) {                 // L(2r/n) = Σ_j (−1)^j C(n+l, k−j) (2r/n)^j / j!
+    let num = (j & 1 ? -1n : 1n) * top / (factB(k - j) * factB(2 * l + 1 + j)) * (1n << BigInt(j)), den = factB(j) * N ** BigInt(j);
+    const g = gcdB(num, den);
+    num /= g; den /= g;
+    parts.push([num, den]);
+    D = D * den / gcdB(D, den);
+  }
+  const c = parts.map(([num, den]) => num * (D / den));
+  let g = 0n;
+  for (const v of c) g = gcdB(g, v);
+  let P = 4n ** BigInt(l + 1) * factB(k) * g * g, Q = N ** BigInt(2 * l + 4) * top * D * D;     // the constant, squared
+  const d = gcdB(P, Q);
+  P /= d; Q /= d;
+  const [a, p] = squarePart(P), [b, q] = squarePart(Q);
+  return { a, b, p, q, c: c.map(v => v / g) };
+}
+// R_nl written out, and whether it had to be shortened: beyond five terms, or with numbers of six digits,
+// the polynomial is left as L and the constant given as a number.
+function radialHTML(n, l) {
+  const f = radialForm(n, l), k = n - l - 1, parts = [], R = `<i>r</i>`;
+  const long = f.c.length > 5 || [f.a, f.b, f.p, f.q, ...f.c].some(v => v > 99999n || v < -99999n);
+  let h = `<i>R</i><sub>${n},${l}</sub><span class="op">=</span>`;
+  if (long) {
+    h += sci(2 / (n * n) * Math.sqrt(FACT[k] / FACT[n + l]));
+    if (l > 0) parts.push(pow("<i>ρ</i>", l));
+    parts.push(`<i>e</i><sup>−<i>ρ</i>/2</sup>`);
+    if (k > 0) parts.push(`<i>L</i><span class="ix"><span>(${2 * l + 1})</span><span>${k}</span></span>(<i>ρ</i>)`);      // L of degree 0 is 1
+  } else {
+    if (f.a !== 1n || f.b !== 1n) h += f.b === 1n ? `${f.a}` : frac(f.a, f.b);
+    if (f.p !== 1n || f.q !== 1n) h += root(f.q === 1n ? `${f.p}` : frac(f.p, f.q));
+    if (l > 0) parts.push(pow(R, l));
+    if (k > 0) parts.push("(" + f.c.map((v, j) => {
+      const neg = v < 0n, mag = neg ? -v : v;
+      return (j === 0 ? (neg ? "−" : "") : (neg ? " − " : " + ")) + (j === 0 ? `${mag}` : (mag === 1n ? "" : mag) + pow(R, j));
+    }).join("") + ")");
+    parts.push(`<i>e</i><sup>−<i>r</i>${n > 1 ? "/" + n : ""}</sup>`);
+  }
+  return [h + parts.map(p => `<span class="gap">${p}</span>`).join(""), long];
+}
+
+const SHELL = "spdfghiklmnoqrtuvwxyz";            // spectroscopic letters for ℓ = 0 … 20; there are none beyond
+const ORBITAL = {
+  "1,0": "p<sub>z</sub>", "1,1": "p<sub>x</sub>", "1,-1": "p<sub>y</sub>",
+  "2,0": "d<sub>z²</sub>", "2,1": "d<sub>xz</sub>", "2,-1": "d<sub>yz</sub>", "2,2": "d<sub>x²−y²</sub>", "2,-2": "d<sub>xy</sub>",
+  "3,0": "f<sub>z³</sub>", "3,1": "f<sub>xz²</sub>", "3,-1": "f<sub>yz²</sub>", "3,2": "f<sub>z(x²−y²)</sub>", "3,-2": "f<sub>xyz</sub>",
+  "3,3": "f<sub>x(x²−3y²)</sub>", "3,-3": "f<sub>y(3x²−y²)</sub>"
+};
+/* ================= renderer ================= */
+const $ = id => document.getElementById(id);
+const canvas = $("gl"), stage = $("figure");        // the view: the part of the stage that the figure has to itself
+const gl = canvas.getContext("webgl2", { antialias: true, alpha: true, premultipliedAlpha: true });
+
+// Every surface is a radial graph r(θ, φ). The function reaches the shader already summed over l: for
+// each |m| in use, two rows of uProf give the factors of cos μφ and sin μφ at this vertex's latitude and
+// their θ-derivatives, so a vertex costs one pass over the |m| values however many terms there are.
+// shape() returns (r, ∂r/∂θ, (1/sin θ) ∂r/∂φ); the normal is r·e_r − ∇r, exact for any blend of surface kinds.
+const VS = `#version 300 es
+precision highp float;
+precision highp int;
+layout(location=0) in vec3 aTP;                               // theta, phi, latitude row
+uniform highp sampler2D uProf;
+uniform int uMu[${LMAX + 1}];                                 // the |m| that rows 2k and 2k + 1 belong to
+uniform int uCount;
+uniform mat4 uProj, uView;
+uniform float uModeMix, uCplx0, uCplx1;
+uniform int uSurf0, uSurf1;
+out vec3 vNrm, vPos, vDir;
+out vec2 vZ, vBand;
+out vec4 vGrad;
+const float SPH = 0.7, EPS = 0.3;
+vec3 shape(int surf, float cplx, vec2 z, vec2 gt, vec2 gp) {
+  if (surf == 1) return vec3(SPH, 0., 0.);
+  if (surf == 2) return SPH * vec3(1. + EPS * z.x, EPS * gt.x, EPS * gp.x);
+  if (cplx > .5) {
+    float rho = length(z);
+    float inv = 1. / max(rho, 1e-5);
+    return vec3(rho, dot(z, gt) * inv, dot(z, gp) * inv);
+  }
+  float s = z.x < 0. ? -1. : 1.;
+  return vec3(abs(z.x), s * gt.x, s * gp.x);
+}
+void main() {
+  float st = sin(aTP.x), ct = cos(aTP.x), sp = sin(aTP.y), cp = cos(aTP.y);
+  vec3 er = vec3(st * cp, st * sp, ct), et = vec3(ct * cp, ct * sp, -st), ep = vec3(-sp, cp, 0.);
+  int row = int(aTP.z + .5);
+  vec2 z = vec2(0.), gt = vec2(0.), gp = vec2(0.), band = vec2(0.);
+  for (int k = 0; k < ${LMAX + 1}; k++) {
+    if (k >= uCount) break;
+    vec4 P = texelFetch(uProf, ivec2(row, 2 * k), 0);         // A.re, A.im, B.re, B.im; over sin(theta) unless mu is 0
+    vec4 D = texelFetch(uProf, ivec2(row, 2 * k + 1), 0);     // their theta derivatives
+    float mu = float(uMu[k]), sf = uMu[k] == 0 ? 1. : st;
+    vec2 e = vec2(cos(mu * aTP.y), sin(mu * aTP.y));
+    z += sf * (P.xy * e.x + P.zw * e.y);
+    gt += D.xy * e.x + D.zw * e.y;
+    gp += mu * (P.zw * e.x - P.xy * e.y);
+    band += sf * dot(abs(P), vec4(1.)) * vec2(1., mu);        // size of what is being added up here, and the same times |m|
+  }
+  vec3 s = mix(shape(uSurf0, uCplx0, z, gt, gp), shape(uSurf1, uCplx1, z, gt, gp), uModeMix);
+  vec4 pv = uView * vec4(s.x * er, 1.);
+  vNrm = mat3(uView) * (s.x * er - s.y * et - s.z * ep);
+  vPos = pv.xyz; vDir = er; vZ = z; vBand = band; vGrad = vec4(gt, gp);
+  gl_Position = uProj * pv;
+}`;
+const FS = `#version 300 es
+precision highp float;
+in vec3 vNrm, vPos, vDir;
+in vec2 vZ, vBand;
+in vec4 vGrad;                                               // d/dθ and (1/sin θ) d/dφ of the value, each complex
+uniform vec3 uPosC, uNegC, uMidC, uInk;
+uniform float uCplx, uNodes, uGrid, uGamma, uFlat;
+out vec4 frag;
+vec3 phaseColor(float h) {                                   // OKLCH hue circle, constant L and C, to linear sRGB
+  float a = 0.132 * cos(h), b = 0.132 * sin(h), L = 0.72;
+  float l = L + 0.3963377774 * a + 0.2158037573 * b, m = L - 0.1055613458 * a - 0.0638541728 * b, s = L - 0.0894841775 * a - 1.2914855480 * b;
+  l = l * l * l; m = m * m * m; s = s * s * s;
+  return clamp(vec3(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+                    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+                    -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s), 0., 1.);
+}
+// A line about a pixel wide where g crosses zero. Anything smaller than tiny counts as zero.
+float hair(float g, float lo, float hi, float tiny) { return 1. - smoothstep(lo, hi, abs(g) / max(fwidth(g), tiny)); }
+void main() {
+  float w = vZ.x, rho = length(vZ);
+  vec3 real = mix(uMidC, w > 0. ? uPosC : uNegC, pow(min(abs(w), 1.), uGamma));
+  vec3 cplx = mix(uMidC, phaseColor(atan(vZ.y, vZ.x) + 0.52), pow(min(rho, 1.), uGamma));
+  vec3 base = mix(real, cplx, uCplx);
+  vec3 d = normalize(vDir);
+  float sth = sqrt(max(1. - d.z * d.z, 0.));
+
+  // Zero set of the function. A complex value vanishes where its real and imaginary parts both do;
+  // testing the two parts separately keeps the line unbroken across mesh triangles. The sum is good to
+  // about one part in a million of what went into it (vBand.x), so a part smaller than that is zero:
+  // a real function shown in the complex basis has no imaginary part. Measured against the local size
+  // and not the peak, the lines stay sharp where a harmonic of high order is itself minute, near the poles.
+  float tiny = max(1e-6 * vBand.x, 1e-36);
+  // 2|m| nodal meridians meet at each pole. Where neighbours come within a few pixels of each other they
+  // would run together into a blot, so there they fade out. Sums of low order are left alone. A complex
+  // value has twice as many, those of its real and of its imaginary part, which must not seem to cross.
+  // Only lines that run north-south are thinned: a nodal parallel keeps its full strength.
+  vec3 east = vec3(-d.y, d.x, 0.) / max(sth, 1e-6);
+  float order = vBand.y / max(vBand.x, 1e-36);               // typical |m| at this latitude
+  float perPx = length(vec2(dot(dFdx(vDir), east), dot(dFdy(vDir), east)));
+  float gap = 3.14159265 * sth / max(order * perPx, 1e-9);   // pixels between neighbouring meridians
+  float crowd = mix(1., smoothstep(mix(1.5, 5., uCplx), mix(4., 8., uCplx), gap), smoothstep(6., 10., order));
+  vec2 across = abs(vGrad.zw) / max(abs(vGrad.xy) + abs(vGrad.zw), 1e-36);   // 1 where a part's lines are meridians, 0 for parallels
+  vec2 keep = mix(vec2(1.), vec2(crowd), smoothstep(.25, .6, across));
+  float node = vBand.x > 1e-30 ? hair(w, .45, 1.25, tiny) * keep.x * (uCplx > .5 ? hair(vZ.y, .45, 1.25, tiny) * keep.y : 1.) : 0.;
+  // A long expansion has regions where it is zero to within rounding and truncation; the sign changes
+  // there are noise, so with uFlat set no line is drawn where the function is that flat.
+  if (uFlat > 0.) node *= smoothstep(uFlat, 4. * uFlat, length(vGrad.xy) + length(vGrad.zw));
+
+  float th = acos(clamp(d.z, -1., 1.)), ph = atan(d.y, d.x);
+  float grat = max(hair(sin(6. * th), .4, 1.3, 1e-7),        // parallels and meridians every 30 degrees
+                   hair(sin(6. * ph), .4, 1.3, 1e-7) * smoothstep(.06, .3, sth));
+  base = mix(base, uInk, max(node * uNodes * .75, grat * uGrid * .32));
+
+  float ln = length(vNrm);
+  vec3 n = ln > 1e-7 ? vNrm / ln : vec3(0., 0., 1.);
+  vec3 v = normalize(-vPos);
+  if (dot(n, v) < 0.) n = -n;
+  vec3 l1 = normalize(vec3(-.5, .7, .6)), l2 = normalize(vec3(.75, -.15, .45));
+  vec3 col = base * (.26 + .14 * (n.y * .5 + .5) + .62 * max(dot(n, l1), 0.) + .18 * max(dot(n, l2), 0.));
+  col += pow(max(dot(n, normalize(l1 + v)), 0.), 60.) * .16;
+  col *= 1. - .35 * pow(1. - max(dot(n, v), 0.), 2.5);
+  frag = vec4(pow(clamp(col, 0., 1.), vec3(1. / 2.2)), 1.);
+}`;
+
+const AXIS_VS = `#version 300 es
+layout(location=0) in vec4 aP;
+uniform mat4 uProj, uView;
+out float vA;
+void main() { vA = aP.w; gl_Position = uProj * uView * vec4(aP.xyz, 1.); }`;
+const AXIS_FS = `#version 300 es
+precision mediump float;
+in float vA; uniform vec3 uInk; out vec4 frag;
+void main() { frag = vec4(uInk * vA, vA); }`;
+
+// The atom is drawn by following each pixel's ray through the unit ball, which stands for r ≤ ext Bohr
+// radii. ψ reaches the shader summed like the harmonics, by |m|: layer k of uVol holds, over (√r, θ), the
+// complex factors of cos mφ and sin mφ for the k-th |m| in use, so a sample costs one filtered lookup for
+// each |m| however many terms there are. √r spaces the samples the way the lobes of R_nl are spaced.
+const NR = 256, NTH = NT / 2 + 1, SHEET = NR * NTH * 4;         // the atom's grid in (√r, θ): 256 × 129
+const ATOM_VS = `#version 300 es
+out vec2 vNdc;
+void main() {
+  vNdc = vec2(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1.);
+  gl_Position = vec4(vNdc, 0., 1.);
+}`;
+const ATOM_FS = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2DArray;
+in vec2 vNdc;
+uniform sampler2DArray uVol;
+uniform int uMu[${NMAX}];
+uniform int uCount, uKind, uSteps;                            // uKind: 0 cloud, 1 surface of constant density, 2 slice
+uniform vec3 uRight, uUp, uBack;                              // the camera's axes in the atom's frame
+uniform vec4 uLens;                                           // 1/proj[0], 1/proj[5], proj[9], distance from the nucleus
+uniform vec2 uDepth;                                          // proj[10], proj[14]
+uniform vec3 uPosC, uNegC, uMidC, uInk;
+uniform float uCplx, uTone, uLevel, uRef, uDens, uFull, uStep, uNodes, uRings, uBound;
+out vec4 frag;
+const float PI = 3.14159265359;
+// Colour by phase, from the phase factor f = ψ/|ψ|: the surface shader's hue circle at lightness uTone,
+// or with real colours the way from the negative to the positive colour, by Re f. A mean of phase factors
+// is shorter than 1 and comes out greyer, which is what the hues along a ray mix to.
+vec3 tint(vec2 f) {
+  if (uCplx < .5) return mix(uNegC, uPosC, .5 + .5 * f.x);
+  vec2 ab = 0.132 * vec2(f.x * 0.8678192 - f.y * 0.4968801, f.x * 0.4968801 + f.y * 0.8678192);     // turned by 0.52 rad, as on the sphere
+  float l = uTone + 0.3963377774 * ab.x + 0.2158037573 * ab.y, m = uTone - 0.1055613458 * ab.x - 0.0638541728 * ab.y, s = uTone - 0.0894841775 * ab.x - 1.2914855480 * ab.y;
+  l = l * l * l; m = m * m * m; s = s * s * s;
+  return clamp(vec3(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+                    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+                    -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s), 0., 1.);
+}
+vec2 unit(vec2 z) { return z * inversesqrt(max(dot(z, z), 1e-36)); }
+vec2 psi(vec3 p) {                                           // ψ at a point of the unit ball
+  float r = length(p), s = length(p.xy);
+  float th = acos(clamp(p.z / max(r, 1e-12), -1., 1.));
+  vec3 st = vec3((sqrt(min(r, 1.)) * ${NR - 1}. + .5) / ${NR}., (th * (${NTH - 1}. / PI) + .5) / ${NTH}., 0.);
+  vec2 e = s > 1e-9 ? p.xy / s : vec2(1., 0.), w = vec2(1., 0.), z = vec2(0.);      // e^{iφ}; w becomes e^{imφ} as the sheets reach each |m|
+  int m = 0;
+  for (int k = 0; k < uCount; k++) {
+    for (; m < uMu[k]; m++) w = vec2(w.x * e.x - w.y * e.y, w.x * e.y + w.y * e.x);
+    st.z = float(k);
+    vec4 P = textureLod(uVol, st, 0.);
+    z += P.xy * w.x + P.zw * w.y;
+  }
+  return z;
+}
+float density(vec3 p) { vec2 z = psi(p); return dot(z, z); }
+float hair(float g, float lo, float hi, float tiny) { return 1. - smoothstep(lo, hi, abs(g) / max(fwidth(g), tiny)); }
+float depthAt(vec3 p) { float vz = dot(uBack, p) - uLens.w; return .5 - .5 * (uDepth.x * vz + uDepth.y) / vz; }
+vec3 lit(vec3 base, vec3 n, vec3 v) {                        // the surface shader's lights; n and v in view space
+  if (dot(n, v) < 0.) n = -n;
+  vec3 l1 = normalize(vec3(-.5, .7, .6)), l2 = normalize(vec3(.75, -.15, .45));
+  vec3 col = base * (.26 + .14 * (n.y * .5 + .5) + .62 * max(dot(n, l1), 0.) + .18 * max(dot(n, l2), 0.));
+  col += pow(max(dot(n, normalize(l1 + v)), 0.), 60.) * .16;
+  return col * (1. - .35 * pow(1. - max(dot(n, v), 0.), 2.5));
+}
+void main() {
+  vec3 ro = uBack * uLens.w;
+  vec3 rd = normalize(uRight * (vNdc.x * uLens.x) + uUp * ((vNdc.y + uLens.z) * uLens.y) - uBack);
+  gl_FragDepth = 1.;
+
+  if (uKind == 2) {                                          // ψ on the plane through the nucleus that faces the camera
+    vec3 p = ro + rd * (uLens.w / -dot(rd, uBack));
+    float r = length(p), edge = clamp((1. - r) / max(fwidth(r), 1e-6) + .5, 0., 1.);
+    vec2 z = psi(p);
+    float amp = uCplx > .5 ? length(z) : abs(z.x);
+    vec3 hue = uCplx > .5 ? tint(unit(z)) : (z.x > 0. ? uPosC : uNegC);
+    vec3 base = mix(uMidC, hue, pow(min(amp / uFull, 1.), .5));
+    // Lines where ψ = 0, as on the sphere. Far out ψ is zero to within rounding and its sign is noise, so
+    // a line needs a slope: one that would carry ψ a few percent of the full colour over the ball's radius.
+    float px = length(dFdx(p)) + length(dFdy(p)), tiny = 1e-6 * uFull;
+    float slope = (fwidth(z.x) + (uCplx > .5 ? fwidth(z.y) : 0.)) / max(px, 1e-9);
+    float node = hair(z.x, .45, 1.25, tiny) * (uCplx > .5 ? hair(z.y, .45, 1.25, tiny) : 1.) * smoothstep(.02, .1, slope / uFull);
+    float ring = uRings > 0. ? hair(sin(PI * r / uRings), .4, 1.3, 1e-7) : 0.;
+    base = mix(base, uInk, max(node * uNodes * .75, ring * .3));
+    frag = vec4(pow(base, vec3(1. / 2.2)), 1.) * edge;
+    gl_FragDepth = depthAt(p);
+    if (edge <= 0.) discard;
+    return;
+  }
+
+  // Only the part of the ray inside the sphere of radius uBound is followed: outside it there is no
+  // surface, and no fog worth the name.
+  float b = dot(ro, rd), disc = b * b - dot(ro, ro) + uBound * uBound;
+  if (disc <= 0.) { discard; return; }
+  float sq = sqrt(disc), t0 = max(-b - sq, 0.), t1 = -b + sq;
+  if (t1 <= t0) { discard; return; }
+
+  if (uKind == 0) {
+    // A fog whose density follows |ψ|², relative to uRef. Steps shorten toward the nucleus in step with
+    // the lobes, and each ray starts at its own offset so that the steps do not show as bands. The colour
+    // is that of the mean phase factor along the ray, weighted by what each step adds.
+    float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+    vec2 mean = vec2(0.);
+    float T = 1., t = t0;
+    for (int i = 0; i < uSteps; i++) {
+      float ds = clamp(uStep * sqrt(length(ro + rd * t)), .0015, .025);
+      vec3 p = ro + rd * (t + ds * jit);
+      vec2 z = psi(p);
+      float q = dot(z, z) / uRef;
+      float a = 1. - exp(-uDens * sqrt(q * sqrt(q)) * ds * (1. - smoothstep(.92, 1., length(p))));      // the density to the power ¾
+      mean += (T * a) * unit(z);
+      T *= 1. - a;
+      t += ds;
+      if (t >= t1 || T < .012) break;
+    }
+    float alpha = 1. - T;
+    if (alpha < .002) { discard; return; }
+    frag = vec4(pow(tint(mean / alpha), vec3(1. / 2.2)) * alpha, alpha);
+    return;
+  }
+
+  // The first place along the ray where |ψ|² crosses uLevel, closed in on by halving.
+  float t = t0, f0 = density(ro + rd * t) - uLevel, ta = -1., tb = 0.;
+  for (int i = 0; i < uSteps; i++) {
+    float tn = min(t + clamp(uStep * sqrt(length(ro + rd * t)), .0012, .016), t1);
+    float f1 = density(ro + rd * tn) - uLevel;
+    if ((f0 < 0.) != (f1 < 0.)) { ta = t; tb = tn; break; }
+    if (tn >= t1) break;
+    t = tn; f0 = f1;
+  }
+  if (ta < 0.) { discard; return; }
+  bool below = f0 < 0.;
+  for (int i = 0; i < 7; i++) {
+    float tm = .5 * (ta + tb);
+    if ((density(ro + rd * tm) - uLevel < 0.) == below) ta = tm; else tb = tm;
+  }
+  vec3 p = ro + rd * (.5 * (ta + tb));
+  // The normal is the downhill direction of |ψ|², from differences taken a grid cell apart: any closer
+  // and the facets of the interpolated sheets would show in the shading.
+  float r = length(p), h = max(.008 * sqrt(r), .025 * r) + 4e-4;
+  vec3 g = vec3(density(p + vec3(h, 0., 0.)) - density(p - vec3(h, 0., 0.)),
+                density(p + vec3(0., h, 0.)) - density(p - vec3(0., h, 0.)),
+                density(p + vec3(0., 0., h)) - density(p - vec3(0., 0., h)));
+  float gn = length(g);
+  vec3 nw = gn > 0. ? -g / gn : -rd;
+  vec3 n = vec3(dot(uRight, nw), dot(uUp, nw), dot(uBack, nw)), v = -vec3(dot(uRight, rd), dot(uUp, rd), dot(uBack, rd));
+  frag = vec4(pow(clamp(lit(tint(unit(psi(p))), n, v), 0., 1.), vec3(1. / 2.2)), 1.);
+  gl_FragDepth = depthAt(p);
+}`;
+// The fog is drawn into a texture of its own on a dense display, and this lays it over the view.
+const BLIT_FS = `#version 300 es
+precision mediump float;
+in vec2 vNdc; uniform sampler2D uTex; out vec4 frag;
+void main() { frag = texture(uTex, vNdc * .5 + .5); }`;
+
+// A program is begun without waiting for the compiler, and finished, which does wait, when it is needed.
+function begin(vs, fs) {
+  const p = gl.createProgram(), parts = [];
+  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    gl.attachShader(p, s); parts.push(s);
+  }
+  gl.linkProgram(p);
+  return { p, parts };
+}
+function finish({ p, parts }) {
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error([...parts.map(s => gl.getShaderInfoLog(s)), gl.getProgramInfoLog(p)].filter(Boolean).join(" "));
+  const u = {};
+  for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) {
+    const name = gl.getActiveUniform(p, i).name;
+    u[name.replace("[0]", "")] = gl.getUniformLocation(p, name);
+  }
+  return { p, u };
+}
+const program = (vs, fs) => finish(begin(vs, fs));
+
+const AXIS_LEN = 1.3;
+let surfProg, axisProg, surfVAO, axisVAO, profTex, atomProg, blitProg, quadVAO, volTex, fogTex, fogFBO, fogW = 0, fogH = 0;
+let atomBegun = null, atomFailed = false;
+// The atom's shader takes the longest to compile, by far. It is begun when the page opens, so that it is
+// usually ready when the atom is first shown; that is when the rest of what the atom needs is set up.
+// False if this device cannot run it: the page then says so, and the harmonics go on working.
+function atomGL() {
+  if (atomProg || atomFailed) return !atomFailed;
+  try {
+    atomProg = finish(atomBegun[0]);
+    blitProg = finish(atomBegun[1]);
+    quadVAO = gl.createVertexArray();             // no attributes: the vertex shader makes one triangle over the view
+    volTex = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, volTex);
+    gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA16F, NR, NTH, NMAX, 0, gl.RGBA, gl.FLOAT, null);
+    for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, p, gl.LINEAR);
+    for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, p, gl.CLAMP_TO_EDGE);
+    fogTex = gl.createTexture(); fogFBO = gl.createFramebuffer(); fogW = fogH = 0;
+  } catch (err) {
+    console.error(err);
+    atomProg = null; atomFailed = true;
+    refresh();
+  }
+  return !atomFailed;
+}
+// The texture the fog is drawn into on a dense display, w × h, made the target. It lives on texture unit 1.
+function fogTarget(w, h) {
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, fogTex);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fogFBO);
+  if (fogW !== w || fogH !== h) {
+    fogW = w; fogH = h;
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.LINEAR);
+    for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, fogTex, 0);
+  }
+  gl.activeTexture(gl.TEXTURE0);
+}
+function initGL() {
+  surfProg = program(VS, FS);
+  axisProg = program(AXIS_VS, AXIS_FS);
+  gl.getExtension("KHR_parallel_shader_compile");                // where there is one, compiling does not hold up the frames drawn meanwhile
+  atomBegun = [begin(ATOM_VS, ATOM_FS), begin(ATOM_VS, BLIT_FS)];
+  atomProg = null; atomFailed = false;
+
+  // The last column repeats the first with φ = 0 again, not 2π, so the two edges of the seam meet exactly.
+  const tp = new Float32Array(NV * 3), idx = new Uint32Array(NT * NP * 6);
+  for (let i = 0, o = 0; i <= NT; i++) for (let j = 0; j <= NP; j++) { tp[o++] = Math.PI * i / NT; tp[o++] = 2 * Math.PI * (j % NP) / NP; tp[o++] = i; }
+  for (let i = 0, o = 0; i < NT; i++) for (let j = 0; j < NP; j++) {
+    const a = i * (NP + 1) + j, b = a + NP + 1;
+    idx[o++] = a; idx[o++] = b; idx[o++] = a + 1; idx[o++] = a + 1; idx[o++] = b; idx[o++] = b + 1;
+  }
+  surfVAO = gl.createVertexArray(); gl.bindVertexArray(surfVAO);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, tp, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+
+  // Two rows of latitude profiles for each |m|, read with texelFetch in the vertex shader.
+  profTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, profTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, NT + 1, 2 * (LMAX + 1), 0, gl.RGBA, gl.FLOAT, null);
+  for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.NEAREST);
+  for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE);
+
+  const ax = [];
+  for (let k = 0; k < 3; k++) {
+    const e = [0, 0, 0]; e[k] = AXIS_LEN;
+    ax.push(-e[0], -e[1], -e[2], .22, 0, 0, 0, .22, 0, 0, 0, .75, e[0], e[1], e[2], .75);
+  }
+  axisVAO = gl.createVertexArray(); gl.bindVertexArray(axisVAO);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(ax), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
+  gl.bindVertexArray(null);
+
+  gl.enable(gl.DEPTH_TEST);
+  gl.clearColor(0, 0, 0, 0);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+}
+
+/* ---- camera: turntable about the z axis, z up ---- */
+const HOME = { az: 0.96, el: 0.4, zoom: 1 };
+const CLOSER = 1.3;                               // the atom's ball is seen from this much nearer: it just fills the view, and the axes end on it
+const cam = { ...HOME };
+const proj = new Float32Array(16), view = new Float32Array(16), axisView = new Float32Array(16);
+function updateCamera(w, h) {
+  const f = 1 / Math.tan(15 * Math.PI / 180), aspect = w / h;               // 30° vertical field of view
+  const atom = atomic(), dist = 5.5 / (cam.zoom * (atom ? CLOSER : 1)) / Math.min(1, aspect * 0.92), near = atom ? 0.04 : 0.1, far = 60;
+  proj.fill(0);
+  proj[0] = f / aspect; proj[5] = f; proj[10] = (far + near) / (near - far); proj[11] = -1; proj[14] = 2 * far * near / (near - far);
+  proj[9] = 0;                                    // the scene sits in the middle of the view
+  const ca = Math.cos(cam.az), sa = Math.sin(cam.az), ce = Math.cos(cam.el), se = Math.sin(cam.el);
+  // rows: right, up, toward the camera
+  view.set([-sa, -se * ca, ce * ca, 0,  ca, -se * sa, ce * sa, 0,  0, ce, se, 0,  0, 0, -dist, 1]);
+}
+function project(x, y, z, w, h) {                // world point to CSS pixels
+  const vx = view[0] * x + view[4] * y + view[8] * z, vy = view[1] * x + view[5] * y + view[9] * z;
+  const vz = view[2] * x + view[6] * y + view[10] * z + view[14];
+  return [(proj[0] * vx / -vz * .5 + .5) * w, (.5 - (proj[5] * vy / -vz - proj[9]) * .5) * h];
+}
+
+/* ---- colours shared by the shader and the legend ---- */
+const toLinear = c => Math.pow(c, 2.2), toSRGB = c => Math.round(255 * Math.pow(Math.min(1, Math.max(0, c)), 1 / 2.2));
+function token(name) {
+  const hex = getComputedStyle(document.documentElement).getPropertyValue(name).trim().replace("#", "");
+  return [0, 2, 4].map(i => toLinear(parseInt(hex.slice(i, i + 2), 16) / 255));
+}
+function phaseColor(h, L = 0.72) {                // same as the shaders' phaseColor
+  const a = 0.132 * Math.cos(h), b = 0.132 * Math.sin(h);
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3, m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3, s = (L - 0.0894841775 * a - 1.2914855480 * b) ** 3;
+  return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s];
+}
+let palette = null;
+function readPalette() {
+  const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  palette = { pos: token("--pos"), neg: token("--neg"), mid: token("--mid"), ink: token("--ink"), inkCss: css("--ink"), ink2Css: css("--ink-2"), lineCss: css("--line"),
+    panelCss: css("--panel"), dark: token("--paper")[1] < 0.2 };
+}
+const rgbCss = (c, alpha = 1) => `rgba(${toSRGB(c[0])}, ${toSRGB(c[1])}, ${toSRGB(c[2])}, ${alpha})`;
+// Lightness of the phase colours in the atom's views: a fog on light paper needs more ink than a lit surface.
+const atomTone = () => state.view === "cloud" && !palette.dark ? 0.62 : 0.72;
+/* ================= state and drawing ================= */
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const SURF = { lobes: 0, sphere: 1, ripple: 2 };
+const VIEW = { cloud: 0, surface: 1, slice: 2 };
+const state = {
+  system: "sphere",                               // "sphere": harmonics on their own. "atom": hydrogen bound states, R_nl·Y_lm
+  terms: [{ l: 3, m: 2, w: 1, ph: 0 }],          // ψ = Σ w·e^{i·ph}·Y(l, m); ph in degrees, complex basis only. In the atom each term has an n too
+  sel: 0,                                         // the term that the ℓ and m controls edit
+  fn: null,                                       // { name, seed } while the terms are a function's own expansion, untouched
+  top: 8,                                         // highest degree on offer: the last row of the triangle, and where an expansion stops
+  basis: "real", surface: "lobes", time: false, spin: !reduced, nodes: true, grid: false, axes: true,
+  view: "cloud",                                  // how the atom is drawn: cloud, surface or slice
+  inside: 90,                                     // surface: percent of the probability it holds
+  dense: 0                                        // cloud and slice: how heavily they are inked, in doublings
+};
+// What the other system was last showing, to come back to.
+const shelf = { sphere: null, atom: { terms: [{ n: 3, l: 1, m: 0, w: 1, ph: 0 }], sel: 0, fn: null, top: 8 } };
+const atomic = () => state.system === "atom";
+
+const DUR = reduced ? 0 : 520;                    // morph length, ms
+const ease = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
+const progress = (t0, now) => DUR ? ease((now - t0) / DUR) : 1;
+const mag = c => Math.sqrt(c[0] * c[0] + c[1] * c[1]);
+
+// A slot is one basis function in the picture, with a coefficient that moves from `from` to `to` during a
+// morph. A term that leaves the superposition fades to zero and is then dropped. Whenever the function
+// changes, the slots are summed by |m| into `prof`, the texture that the vertex shader reads.
+const slots = new Map(), acc = new Float64Array(NPAIR * 4);
+const prof = new Float32Array((LMAX + 1) * 2 * TEXW), profMu = new Int32Array(LMAX + 1);
+const turnC = new Float64Array(LMAX + 1), turnS = new Float64Array(LMAX + 1);
+let profCount = 0, stale = true, rough = false;
+let peak = 1, scale = 1, mixT0 = -1e9, modeT0 = -1e9, mode0 = null, mode1 = null;
+let clock = 0, dirty = true, dragging = false, ready = false;
+
+// Point the renderer at the current terms. Whatever is on screen now, mid-morph or mid-oscillation,
+// becomes the start of a morph to the new coefficients, which are divided by `scale` so that the
+// figure fills the view: the peak of |ψ| when still, the size it is allowed to reach when evolving in
+// time. `coarse` sizes it from a thinner grid, for a slider that is being dragged.
+function retarget(now, instant, coarse = false) {
+  if (atomic()) return retargetAtom(now, instant, coarse);
+  const e = progress(mixT0, now), bake = !state.time && clock !== 0;
+  for (const s of slots.values()) {
+    let re = s.from[0] + (s.to[0] - s.from[0]) * e, im = s.from[1] + (s.to[1] - s.from[1]) * e;
+    if (bake) {                                   // time evolution was just switched off: start from the phase reached
+      const a = -s.omega * clock, c = Math.cos(a), sn = Math.sin(a);
+      [re, im] = [re * c - im * sn, s.kind ? 0 : re * sn + im * c];
+    }
+    s.from = [re, im]; s.to = [0, 0];
+  }
+  if (bake) clock = 0;
+
+  const live = state.terms.filter(t => t.w !== 0), size = measure(live, state.basis, state.time, coarse);
+  peak = size.peak; rough = coarse;
+  scale = (state.time ? size.reach : size.peak) || 1;
+  for (const t of live) {
+    const key = `${state.basis}:${t.l}:${t.m}`, c = coefficient(t, state.basis);
+    let s = slots.get(key);
+    if (!s) slots.set(key, s = { ...harmonic(state.basis, t.l, t.m), from: [0, 0], to: [0, 0] });
+    s.to[0] += c[0] / scale; s.to[1] += c[1] / scale;
+  }
+  let largest = 0;
+  for (const s of slots.values()) largest = Math.max(largest, mag(s.from), mag(s.to));
+  for (const s of [...slots.values()]) {
+    if (instant || !DUR) s.from = [s.to[0], s.to[1]];
+    if (s.to[0] === 0 && s.to[1] === 0 && mag(s.from) <= 1e-6 * largest) slots.delete(s.key);
+  }
+  if (!instant) mixT0 = now;
+  dirty = stale = true;
+}
+// The slots as they are at morph progress `e` and the present time, summed by |m| and sent to the GPU.
+// A real harmonic shows the real part of its turning coefficient: a standing wave released from rest.
+function synthesize(e) {
+  for (let l = 0; l <= LMAX; l++) { const a = -OMEGA * Math.sqrt(l * (l + 1)) * clock; turnC[l] = Math.cos(a); turnS[l] = Math.sin(a); }
+  acc.fill(0);
+  for (const s of slots.values()) {
+    const re = s.from[0] + (s.to[0] - s.from[0]) * e, im = s.from[1] + (s.to[1] - s.from[1]) * e, c = turnC[s.l], sn = turnS[s.l];
+    deposit(acc, s, re * c - im * sn, s.kind ? 0 : re * sn + im * c);
+  }
+  profCount = collapse(acc, prof, profMu);
+  gl.bindTexture(gl.TEXTURE_2D, profTex);
+  if (profCount) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, NT + 1, 2 * profCount, gl.RGBA, gl.FLOAT, prof);
+}
+function setMode(now) {
+  const next = { surf: SURF[state.surface], cplx: state.basis === "complex" ? 1 : 0 };
+  if (mode1) { mode0 = mode1; modeT0 = now; } else mode0 = next;
+  mode1 = next;
+  dirty = true;
+}
+
+/* ---- the atom ----
+   Its picture is the unit ball, which stands for r ≤ ext Bohr radii; ext follows the largest orbital in the
+   sum and grows or shrinks during a morph. A slot is one bound state with a coefficient on its way from
+   `from` to `to`, as on the sphere, and every level turns at its own energy: e^{−iE_n τ}, E_n = −1/(2n²). */
+const hIndex = (n, l, mu) => ((n - 1) * NMAX + l) * NMAX + mu;
+const hslots = new Map(), hacc = new Float64Array(NMAX * NMAX * NMAX * 4), lineG = new Float64Array(NR * 4);
+const vol = new Float32Array(NMAX * SHEET), volMu = new Int32Array(NMAX);
+let volCount = 0, ext = 8, ext0 = 8, ext1 = 8, tau = 0, hRate = 1, hStep = 0.08, hRef = 1, hFull = 1, held = false;
+const HALO = 30;                                  // the fog's reference density is at most this many times the density that holds 90%
+let volReal = true, legendReal = true;            // whether ψ is real everywhere, and whether the legend was drawn for that
+
+// Atomic time shown per second. The slowest beat between two levels takes three seconds, unless that
+// would turn the fastest phase round more than once in 0.8 s. A level on its own turns once in four seconds.
+function atomRate(levels) {
+  const E = levels.map(n => 0.5 / (n * n)).sort((a, b) => a - b);
+  if (E.length < 2) return E.length ? 2 * Math.PI / (4 * E[0]) : 1;
+  let gap = Infinity;
+  for (let i = 1; i < E.length; i++) gap = Math.min(gap, E[i] - E[i - 1]);
+  return Math.min(2 * Math.PI / (3 * gap), 2 * Math.PI / (0.8 * E[E.length - 1]));
+}
+// The atom's retarget. The new coefficients are those of a normalised state, in units that keep ψ of
+// order one on the ball. `coarse` lets the probability be measured more quickly, while a slider is dragged.
+function retargetAtom(now, instant, coarse) {
+  const e = progress(mixT0, now), bake = !state.time && tau !== 0;
+  for (const s of hslots.values()) {
+    let re = s.from[0] + (s.to[0] - s.from[0]) * e, im = s.from[1] + (s.to[1] - s.from[1]) * e;
+    if (bake) {                                   // time evolution was just switched off: start from the phase reached
+      const a = tau / (2 * s.n * s.n), c = Math.cos(a), sn = Math.sin(a);
+      [re, im] = [re * c - im * sn, re * sn + im * c];
+    }
+    s.from = [re, im]; s.to = [0, 0];
+  }
+  if (bake) tau = 0;
+  ext0 *= Math.pow(ext1 / ext0, e);
+
+  const live = state.terms.filter(t => t.w !== 0);
+  let reach = 0, knots = 0;
+  for (const t of live) {
+    const key = `${state.basis}:${t.n}:${t.l}:${t.m}`, c = coefficient(t, state.basis);
+    let s = hslots.get(key);
+    if (!s) hslots.set(key, s = { ...harmonic(state.basis, t.l, t.m), key, n: t.n, from: [0, 0], to: [0, 0] });
+    s.to[0] += c[0]; s.to[1] += c[1];
+    reach = Math.max(reach, shell(t.n, t.l).out); knots = Math.max(knots, t.n - t.l - 1);
+  }
+  if (live.length) ext1 = 1.12 * reach;
+  let norm = 0, largest = 0;
+  for (const s of hslots.values()) norm += s.to[0] * s.to[0] + s.to[1] * s.to[1];
+  const size = Math.sqrt(norm) * Math.pow(ext1, -1.5) || 1;
+  for (const s of hslots.values()) { s.to[0] /= size; s.to[1] /= size; largest = Math.max(largest, mag(s.from), mag(s.to)); }
+  for (const s of [...hslots.values()]) {
+    if (instant || !DUR) s.from = [s.to[0], s.to[1]];
+    if (s.to[0] === 0 && s.to[1] === 0 && mag(s.from) <= 1e-6 * largest) hslots.delete(s.key);
+  }
+  if (instant || !DUR) ext0 = ext1;
+  hStep = clamp(1 / (3 * (knots + 1.5)), 0.03, 0.1);          // six steps to a radial lobe, about
+  hRate = atomRate([...new Set(live.map(t => t.n))]);
+  if (!instant) mixT0 = now;
+  rough = coarse; held = false;
+  dirty = stale = true;
+}
+// R_nl at the radii of the grid, r = reach·u² for u = 0 … 1, kept until the reach changes.
+const rowCache = new Map();
+function radialRow(n, l, reach) {
+  const key = n * 32 + l;
+  let row = rowCache.get(key);
+  if (!row) rowCache.set(key, row = { reach: -1, v: new Float64Array(NR) });
+  if (row.reach !== reach) {
+    row.reach = reach;
+    for (let i = 0; i < NR; i++) { const u = i / (NR - 1); row.v[i] = radial(n, l, reach * u * u); }
+  }
+  return row.v;
+}
+// The slots at morph progress `e` and the present time, added up into one sheet over (√r, θ) for each |m|
+// in use: A.re, A.im, B.re, B.im, the factors of cos mφ and sin mφ. Returns how many sheets there are.
+function sheets(e) {
+  hacc.fill(0);
+  for (const s of hslots.values()) {
+    const re = s.from[0] + (s.to[0] - s.from[0]) * e, im = s.from[1] + (s.to[1] - s.from[1]) * e;
+    const a = tau / (2 * s.n * s.n), c = Math.cos(a), sn = Math.sin(a);
+    deposit(hacc, s, re * c - im * sn, re * sn + im * c, 4 * hIndex(s.n, s.l, s.mu));
+  }
+  let count = 0;
+  volReal = true;
+  for (let mu = 0; mu < NMAX; mu++) {
+    let open = false;
+    for (let l = mu; l < NMAX; l++) {
+      let any = false, real = true;
+      for (let n = l + 1; n <= NMAX; n++) {       // over n first: what multiplies Θ(θ) at each radius
+        const o = 4 * hIndex(n, l, mu), a0 = hacc[o], a1 = hacc[o + 1], b0 = hacc[o + 2], b1 = hacc[o + 3];
+        if (a0 === 0 && a1 === 0 && b0 === 0 && b1 === 0) continue;
+        if (!any) { any = true; lineG.fill(0); }
+        if (a1 !== 0 || b1 !== 0) real = volReal = false;
+        const R = radialRow(n, l, ext);
+        for (let i = 0, g = 0; i < NR; i++, g += 4) { const v = R[i]; lineG[g] += a0 * v; lineG[g + 1] += a1 * v; lineG[g + 2] += b0 * v; lineG[g + 3] += b1 * v; }
+      }
+      if (!any) continue;
+      if (!open) { open = true; fillTables(mu); vol.fill(0, count * SHEET, (count + 1) * SHEET); }
+      for (let j = 0, t = pairIndex(l, mu) * TROW, o = count * SHEET; j < NTH; j++, t += 4) {
+        const th = TABLE[t] * (mu ? SINT[2 * j] : 1);           // Θ on every other latitude of the mesh
+        if (th === 0) { o += NR * 4; continue; }
+        for (let g = 0; g < NR * 4; g += 4, o += 4) {
+          vol[o] += lineG[g] * th; vol[o + 2] += lineG[g + 2] * th;
+          if (!real) { vol[o + 1] += lineG[g + 1] * th; vol[o + 3] += lineG[g + 3] * th; }
+        }
+      }
+    }
+    if (open) volMu[count++] = mu;
+  }
+  return count;
+}
+// How the probability is spread over density. The sheets are walked with the volume each sample stands
+// for, and its share of the probability is filed under its density, in bins a sixteenth of an octave wide:
+// the sign, exponent and four leading bits of the number as a double, read from its upper half HI.
+// `budget` caps the work: samples times sheets.
+const mass = new Float64Array(32768), f64 = new Float64Array(1), u32 = new Uint32Array(f64.buffer);
+const HI = new Uint8Array(new Float64Array([1]).buffer)[7] ? 1 : 0;
+const cosG = new Float64Array(NMAX * 96), sinG = new Float64Array(NMAX * 96), between = new Float64Array(NMAX * 4);
+const PRIMES = [17, 19, 23, 29];
+let gTotal = 0, gPeak = 0;
+function gauge(count, budget) {
+  mass.fill(0); gTotal = gPeak = 0;
+  if (!count) return;
+  let total = 0, peak = 0;
+  // Around z: one sample when nothing depends on φ. Otherwise a prime number of them: more than twice the
+  // highest |m|, so that the sum is exact, and prime so that they fall on a different phase of every
+  // period of cos mφ. Sixteen would see only three values of cos² 2φ.
+  const muMax = volMu[count - 1];
+  let nphi = muMax === 0 ? 1 : PRIMES.find(p => p >= 2 * muMax + 5);
+  if (count === 1 && muMax > 0) {                // e^{imφ} alone has the same density all round: |A| = |B| with A ⟂ B
+    let lop = 0, all = 0;
+    for (let o = 0; o < SHEET; o += 28) {
+      const a = vol[o] * vol[o] + vol[o + 1] * vol[o + 1], b = vol[o + 2] * vol[o + 2] + vol[o + 3] * vol[o + 3];
+      lop += Math.abs(a - b) + Math.abs(vol[o] * vol[o + 2] + vol[o + 1] * vol[o + 3]); all += a + b;
+    }
+    if (lop < 1e-6 * all) nphi = 1;
+  }
+  // Along r and θ: every sample of the sheets, with each radial interval visited at up to four places
+  // between its ends, since an exponential falls a long way from one sample to the next. A sum too large
+  // for that takes every second or fourth sample.
+  const cost = count * nphi * (NR - 1) * (NTH - 2);
+  const [step, sub] = [[1, 4], [1, 2], [1, 1], [2, 1]].find(([st, sb]) => cost * sb / (st * st) <= budget) || [4, 1];
+  for (let c = 0; c < count; c++) for (let k = 0; k < nphi; k++) {
+    const a = volMu[c] * 2 * Math.PI * k / nphi;
+    cosG[c * 96 + k] = Math.cos(a); sinG[c * 96 + k] = Math.sin(a);
+  }
+  const du = step / (NR - 1) / sub, dth = Math.PI * step / (NTH - 1), dph = 2 * Math.PI / nphi;
+  for (let j = step; j < NTH - 1; j += step) {
+    const wth = Math.sin(Math.PI * j / (NTH - 1)) * dth * dph * 2 * du;                  // dV = 2u⁵ sin θ du dθ dφ
+    for (let i = 0; i + step < NR; i += step) {
+      const o = (j * NR + i) * 4, q1 = o + step * 4;
+      for (let s = 0; s < sub; s++) {
+        const t = (s + .5) / sub, u = (i + step * t) / (NR - 1), w = wth * u * u * u * u * u;
+        if (count === 1) {                        // one sheet, the usual case, without the loops over sheets
+          const a0 = vol[o] + (vol[q1] - vol[o]) * t, a1 = vol[o + 1] + (vol[q1 + 1] - vol[o + 1]) * t;
+          const b0 = vol[o + 2] + (vol[q1 + 2] - vol[o + 2]) * t, b1 = vol[o + 3] + (vol[q1 + 3] - vol[o + 3]) * t;
+          for (let k = 0; k < nphi; k++) {
+            const cs = cosG[k], sn = sinG[k], re = a0 * cs + b0 * sn, im = a1 * cs + b1 * sn, rho = re * re + im * im;
+            if (rho > peak) peak = rho;
+            f64[0] = rho;
+            mass[u32[HI] >>> 16] += rho * w; total += rho * w;
+          }
+          continue;
+        }
+        for (let c = 0, p = o, q = q1, g = 0; c < count; c++, p += SHEET, q += SHEET) {       // ψ between two samples, as the shader's filter has it
+          for (let e = 0; e < 4; e++, g++) between[g] = vol[p + e] + (vol[q + e] - vol[p + e]) * t;
+        }
+        for (let k = 0; k < nphi; k++) {
+          let re = 0, im = 0;
+          for (let c = 0, g = 0; c < count; c++, g += 4) {
+            const cs = cosG[c * 96 + k], sn = sinG[c * 96 + k];
+            re += between[g] * cs + between[g + 2] * sn; im += between[g + 1] * cs + between[g + 3] * sn;
+          }
+          const rho = re * re + im * im;
+          if (rho > peak) peak = rho;
+          f64[0] = rho;
+          mass[u32[HI] >>> 16] += rho * w; total += rho * w;
+        }
+      }
+    }
+  }
+  gTotal = total; gPeak = peak;
+  // the nucleus has no volume, but an s state is largest there; only m = 0 reaches it
+  if (volMu[0] === 0) { const o = (NTH >> 1) * NR * 4; gPeak = Math.max(gPeak, vol[o] * vol[o] + vol[o + 1] * vol[o + 1]); }
+}
+// The density whose surface holds the share s of the probability: everything denser adds up to s.
+function levelFor(share) {
+  let need = share * gTotal;
+  if (!(need > 0)) return 0;
+  f64[0] = gPeak;
+  for (let b = u32[HI] >>> 16; b > 0; b--) {      // from the bin of the largest density downwards
+    if (mass[b] >= need) {                        // it lies in this bin, which is divided in proportion
+      u32[1 - HI] = 0;
+      u32[HI] = b << 16; const lo = f64[0];
+      u32[HI] = (b + 1) << 16; const hi = f64[0];
+      return hi * Math.pow(lo / hi, need / mass[b]);
+    }
+    need -= mass[b];
+  }
+  return 0;
+}
+// The largest |ψ|² that any direction can have at each radius of the grid. It is a bound: each sheet is
+// taken at the angle φ that suits it best. From it, how far out a surface of constant density can reach,
+// and how far out a ray still gathers fog that shows; rays are followed no further than that.
+const radMax = new Float64Array(NR), fogK = new Float64Array(NR);
+function ceiling(count) {
+  radMax.fill(0);
+  for (let j = 0, o = 0; j < NTH; j++) for (let i = 0; i < NR; i++, o += 4) {
+    let s = 0;
+    for (let c = 0, p = o; c < count; c++, p += SHEET) s += Math.sqrt(vol[p] * vol[p] + vol[p + 1] * vol[p + 1] + vol[p + 2] * vol[p + 2] + vol[p + 3] * vol[p + 3]);
+    if (s > radMax[i]) radMax[i] = s;
+  }
+  for (let i = 0; i < NR; i++) radMax[i] *= radMax[i];
+}
+function surfaceReach(level) {
+  let i = NR - 1;
+  while (i > 0 && radMax[i] < level) i--;
+  return Math.min(1, ((i + 1.5) / (NR - 1)) ** 2);            // between two samples ψ is no larger than at both: one sample of margin, and a little
+}
+function fogReach(dens) {
+  for (let i = 0; i < NR; i++) { const q = radMax[i] / hRef; fogK[i] = dens * Math.sqrt(q * Math.sqrt(q)); }      // the shader's extinction
+  for (let b = 0.98; b > 0.05; b -= 0.02) {                    // the chord that passes the nucleus at distance b
+    const half = Math.sqrt(1 - b * b), n = 48;
+    let depth = 0;
+    for (let s = 0; s < n; s++) {
+      const x = half * (s + .5) / n, i = Math.min(NR - 2, Math.floor(Math.pow(b * b + x * x, 0.25) * (NR - 1)));
+      depth += Math.max(fogK[i], fogK[i + 1]);
+    }
+    if (2 * depth * half / n > 0.0015) return Math.min(1, b + 0.03);
+  }
+  return 0.08;
+}
+
+const axisEls = [$("ax-x"), $("ax-y"), $("ax-z")];
+function drawAxes(w, h) {
+  const size = atomic() ? 1 / CLOSER : 1;
+  axisView.set(view);
+  for (const i of [0, 1, 2, 4, 5, 6, 8, 9, 10]) axisView[i] *= size;
+  gl.enable(gl.BLEND);
+  gl.useProgram(axisProg.p);
+  gl.uniformMatrix4fv(axisProg.u.uProj, false, proj); gl.uniformMatrix4fv(axisProg.u.uView, false, axisView);
+  gl.uniform3fv(axisProg.u.uInk, palette.ink);
+  gl.bindVertexArray(axisVAO);
+  gl.drawArrays(gl.LINES, 0, 12);
+  axisEls.forEach((el, i) => {
+    const p = [0, 0, 0]; p[i] = (AXIS_LEN + 0.11) * size;
+    const [x, y] = project(p[0], p[1], p[2], w, h);
+    el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
+  });
+}
+// The largest of 1, 2 and 5 times a power of ten that is not above x.
+const roundBelow = x => { const p = Math.pow(10, Math.floor(Math.log10(x))), f = x / p; return +((f >= 5 ? 5 : f >= 2 ? 2 : 1) * p).toPrecision(1); };
+const ringStep = reach => roundBelow(reach / 3.2);              // Bohr radii between the range rings of a slice
+let scaleShown = "", fullShown = 0;
+function drawAtom(now, w, h) {
+  if (!atomGL()) return false;
+  const e = progress(mixT0, now), u = atomProg.u, kind = VIEW[state.view];
+  if (stale) {
+    ext = ext0 * Math.pow(ext1 / ext0, e);
+    volCount = sheets(e);
+    if (volReal !== legendReal) drawLegend();     // two plain colours for a real ψ, a scale between them once it is complex
+    gauge(volCount, e < 1 || state.time || rough ? 6e5 : 2.4e6);
+    ceiling(volCount);
+    // What the cloud and the slice are inked against: the density that holds half the probability. While
+    // the state evolves at rest this is held, so that a cloud that gathers is seen to grow denser.
+    // In a sum of a compact state and a far larger one, half the probability can sit in a core so dense
+    // that the rest would not show in the fog at all: there the fog's reference is HALO times the density
+    // that holds 90%. No state on its own reaches that ratio (1s has the largest, 14), so this only
+    // touches sums. The slice keeps the first reference.
+    if (e < 1 || !state.time || !held) {
+      const half = levelFor(0.5) || 1;
+      hRef = Math.min(half, HALO * levelFor(0.9)) || half;
+      hFull = Math.min(Math.sqrt(gPeak), 3 * Math.sqrt(half)) || 1;
+      held = e >= 1;
+    }
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, volTex);
+    if (volCount) gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, NR, NTH, volCount, gl.RGBA, gl.FLOAT, vol);
+    stale = e < 1;
+  }
+  const cloud = kind === 0, gain = Math.pow(2, state.dense), level = levelFor(state.inside / 100);
+  // On a dense display the fog is drawn with one sample for each CSS pixel and scaled up: it has no fine
+  // detail to lose, and it is the costliest thing on the page.
+  const soft = cloud && canvas.width > 1.2 * w;
+  if (state.axes && cloud) drawAxes(w, h);        // the fog is laid over the axes; a surface or a slice hides what is behind it
+  if (volCount || kind === 2) {
+    if (soft) { fogTarget(w, h); gl.viewport(0, 0, w, h); gl.clear(gl.COLOR_BUFFER_BIT); }
+    gl.useProgram(atomProg.p);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, volTex); gl.uniform1i(u.uVol, 0);
+    gl.uniform1iv(u.uMu, volMu); gl.uniform1i(u.uCount, volCount); gl.uniform1i(u.uKind, kind); gl.uniform1i(u.uSteps, 280);
+    gl.uniform3f(u.uRight, view[0], view[4], view[8]); gl.uniform3f(u.uUp, view[1], view[5], view[9]); gl.uniform3f(u.uBack, view[2], view[6], view[10]);
+    gl.uniform4f(u.uLens, 1 / proj[0], 1 / proj[5], proj[9], -view[14]);
+    gl.uniform2f(u.uDepth, proj[10], proj[14]);
+    gl.uniform3fv(u.uPosC, palette.pos); gl.uniform3fv(u.uNegC, palette.neg);
+    gl.uniform3fv(u.uMidC, palette.mid); gl.uniform3fv(u.uInk, palette.ink);
+    gl.uniform1f(u.uCplx, state.basis === "complex" ? 1 : 0);
+    gl.uniform1f(u.uTone, atomTone());
+    gl.uniform1f(u.uLevel, level); gl.uniform1f(u.uBound, cloud ? fogReach(3 * gain) : surfaceReach(level));
+    gl.uniform1f(u.uRef, hRef); gl.uniform1f(u.uDens, 3 * gain); gl.uniform1f(u.uFull, hFull / gain);
+    gl.uniform1f(u.uStep, hStep * (kind === 1 ? 0.6 : 1));
+    gl.uniform1f(u.uNodes, state.nodes ? 1 : 0);
+    gl.uniform1f(u.uRings, state.grid ? ringStep(ext) / ext : 0);
+    if (soft) gl.disable(gl.BLEND); else gl.enable(gl.BLEND);
+    if (cloud) gl.disable(gl.DEPTH_TEST);
+    gl.bindVertexArray(quadVAO);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (soft) {                                   // back to the view, with the fog laid over it
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.useProgram(blitProg.p); gl.uniform1i(blitProg.u.uTex, 1);
+      gl.enable(gl.BLEND);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    if (cloud) gl.enable(gl.DEPTH_TEST);
+  }
+  if (state.axes && !cloud) drawAxes(w, h);
+
+  // a bar of a round number of Bohr radii, at most 120 pixels long at the depth of the nucleus
+  const perBohr = proj[5] * h / 2 / -view[14] / ext, len = roundBelow(120 / perBohr), key = len + ":" + Math.round(len * perBohr);
+  if (key !== scaleShown) {
+    scaleShown = key;
+    $("scale-bar").style.width = Math.round(len * perBohr) + "px";
+    $("scale-text").innerHTML = `${len} <i>a</i>₀ · ${+(len * 0.529177).toPrecision(3)} Å`;
+  }
+  // the slice's legend gives the value at full colour, which is only known once the state has been measured
+  if (kind === 2 && state.basis === "real" && Math.abs(hFull / gain * Math.pow(ext, -1.5) - fullShown) > 0.004 * fullShown) drawLegend();
+  return e < 1;
+}
+function draw(now) {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2), w = stage.clientWidth, h = stage.clientHeight;
+  if (!w || !h) return true;
+  const W = Math.round(w * dpr), H = Math.round(h * dpr);
+  if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+  updateCamera(w, h);
+  gl.viewport(0, 0, W, H);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  if (atomic()) return drawAtom(now, w, h);
+
+  const e = progress(mixT0, now), k = progress(modeT0, now), u = surfProg.u;
+  if (stale) { synthesize(e); stale = e < 1; }
+  const lobes = (mode0.surf === 0 ? 1 - k : 0) + (mode1.surf === 0 ? k : 0);
+  gl.useProgram(surfProg.p);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, profTex); gl.uniform1i(u.uProf, 0);
+  gl.uniform1iv(u.uMu, profMu); gl.uniform1i(u.uCount, profCount);
+  gl.uniformMatrix4fv(u.uProj, false, proj); gl.uniformMatrix4fv(u.uView, false, view);
+  gl.uniform1f(u.uModeMix, k);
+  gl.uniform1i(u.uSurf0, mode0.surf); gl.uniform1i(u.uSurf1, mode1.surf);
+  gl.uniform1f(u.uCplx0, mode0.cplx); gl.uniform1f(u.uCplx1, mode1.cplx);
+  gl.uniform1f(u.uCplx, mode0.cplx + (mode1.cplx - mode0.cplx) * k);
+  gl.uniform3fv(u.uPosC, palette.pos); gl.uniform3fv(u.uNegC, palette.neg);
+  gl.uniform3fv(u.uMidC, palette.mid); gl.uniform3fv(u.uInk, palette.ink);
+  gl.uniform1f(u.uGamma, 0.5 - 0.2 * lobes);      // lobes already show size as radius, so they keep more colour
+  gl.uniform1f(u.uNodes, state.nodes ? 1 - lobes : 0);
+  gl.uniform1f(u.uFlat, state.terms.length > ROWS ? 0.002 : 0);       // slope, per radian, of a function whose peak is 1
+  gl.uniform1f(u.uGrid, state.grid ? 1 : 0);
+  gl.disable(gl.BLEND);
+  gl.bindVertexArray(surfVAO);
+  gl.drawElements(gl.TRIANGLES, NT * NP * 6, gl.UNSIGNED_INT, 0);
+
+  if (state.axes) drawAxes(w, h);
+  return e < 1 || k < 1;                          // true while a morph is still running
+}
+
+let last = 0;
+function frame(now) {
+  const dt = Math.min(50, now - last) / 1000; last = now;
+  if (state.spin && !dragging) { cam.az += dt * 0.28; dirty = true; }
+  if (state.time) {
+    if (atomic()) tau += dt * hRate; else clock += dt;
+    dirty = stale = true;
+  }
+  if (dirty && ready) dirty = draw(now);
+  requestAnimationFrame(frame);
+}
+/* ================= interface ================= */
+const signed = n => (n < 0 ? "−" : "") + Math.abs(n);
+const trim = x => { const a = Math.abs(x); return String(a >= 0.005 ? Math.round(a * 100) / 100 : +a.toPrecision(1)); };
+// A weight as the term list shows it. Small ones from an expansion get a third decimal.
+const weightText = w => (w > 0 ? "+" : w < 0 ? "−" : "") + Math.abs(w).toFixed(Math.abs(w) < 0.095 && Math.abs(w * 100 - Math.round(w * 100)) > 1e-9 ? 3 : 2);
+const ordinal = n => n + (n % 100 > 10 && n % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
+const ySymbol = (l, m, basis) => basis === "complex"
+  ? `<i>Y</i><span class="ix"><span>${signed(m)}</span><span>${l}</span></span>`
+  : `<i>Y</i><sub>${l},${signed(m)}</sub>`;
+// How a term is written in the list and in a sum: Y with its indices, or ψ with n, ℓ and m in the atom.
+const termSymbol = (t, basis) => t.n ? `<i>ψ</i><sub>${t.n},${t.l},${signed(t.m)}</sub>` : ySymbol(t.l, t.m, basis);
+const NOTES = {
+  "real-cloud": "A fog as dense as |<i>ψ</i>|², the chance of finding the electron there. Colour gives the sign of <i>ψ</i>.",
+  "real-surface": "The surface of constant |<i>ψ</i>|² that holds the chosen share of the probability. Colour gives the sign of <i>ψ</i>.",
+  "real-slice": "<i>ψ</i> on a plane through the nucleus that always faces you: turn the atom to cut it elsewhere. Lines mark where <i>ψ</i> = 0.",
+  "complex-cloud": "A fog as dense as |<i>ψ</i>|², the chance of finding the electron there. Hue gives the phase of <i>ψ</i>.",
+  "complex-surface": "The surface of constant |<i>ψ</i>|² that holds the chosen share of the probability. Hue gives the phase of <i>ψ</i>.",
+  "complex-slice": "<i>ψ</i> on a plane through the nucleus that always faces you: turn the atom to cut it elsewhere. Hue is the phase, and colour fades where |<i>ψ</i>| is small.",
+  "real-lobes": "Distance from the origin is |<i>Y</i>|. Colour gives the sign.",
+  "real-sphere": "The value painted on a sphere. Lines mark where <i>Y</i> = 0.",
+  "real-ripple": "The sphere bulges where <i>Y</i> &gt; 0 and dips where <i>Y</i> &lt; 0, as in a vibration mode.",
+  "complex-lobes": "Distance from the origin is |<i>Y</i>|, which is the same at every <i>φ</i>. Hue gives the phase.",
+  "complex-sphere": "Hue is the phase of <i>Y</i>. Colour fades where |<i>Y</i>| is small.",
+  "complex-ripple": "The sphere follows Re <i>Y</i> and hue gives the phase. Time evolution turns it into a travelling wave."
+};
+// Each term is [l, m, weight].
+const EXAMPLES = {
+  sp: { basis: "real", surface: "lobes", time: false, terms: [[0, 0, 1], [1, 0, 1]] },
+  sp3: { basis: "real", surface: "lobes", time: false, terms: [[0, 0, 1], [1, 1, 1], [1, -1, -1], [1, 0, 1]] },   // points along (1, −1, 1)
+  // a bump at the north pole: it spreads as a ring and refocuses at the south pole
+  pulse: { basis: "real", surface: "ripple", time: true, terms: [[1, 0, .85], [2, 0, 1], [3, 0, .95], [4, 0, .85], [5, 0, .65], [6, 0, .45]] },
+  // sectoral harmonics in step on the +x side: a lump that circles the equator
+  packet: { basis: "complex", surface: "lobes", time: true, terms: [[3, 3, -.4], [4, 4, .75], [5, 5, -1], [6, 6, 1], [7, 7, -.75], [8, 8, .4]] }
+};
+// Each term is [n, l, m, weight]. A surface holds 90% of the probability unless `inside` names another share.
+const ATOMS = {
+  // hydrogen's 2s is negative outside r = 2, where most of it lies: the hybrid that points along +z is 2p_z − 2s
+  sp: { basis: "real", view: "surface", time: false, terms: [[2, 1, 0, 1], [2, 0, 0, -1]] },
+  // two levels beat at the difference of their energies: the charge swings along z, or circles it
+  dipole: { basis: "real", view: "cloud", time: true, terms: [[1, 0, 0, 1], [2, 1, 0, 1]] },
+  rotor: { basis: "complex", view: "cloud", time: true, terms: [[1, 0, 0, 1], [2, 1, 1, 1]] },
+  breath: { basis: "real", view: "slice", time: true, terms: [[1, 0, 0, 1], [2, 0, 0, 1]] },
+  // two circular states, in step on the +x side: a lump that goes round the nucleus at the n = 10 → 9 frequency,
+  // within 1% of a classical orbit of this size. More levels would narrow the lump, but up to n = 10 they
+  // are too unevenly spaced: such a packet spreads round the ring within half a turn.
+  kepler: { basis: "complex", view: "surface", inside: 50, time: true, terms: [[9, 8, 8, 1], [10, 9, 9, -1]] }
+};
+let symbol = "Y";                                 // what the plate and legend call the function: Y, or ψ for a sum
+const FAIL = {
+  webgl: "This view needs WebGL 2, which this browser or device has switched off. Try a current version of Chrome, Edge, Firefox or Safari.",
+  atom: "The hydrogen view could not start on this device's graphics. Spherical harmonics still work: choose them under Show."
+};
+
+function drawLegend() {
+  const c = $("legend-bar"), g = c.getContext("2d"), img = g.createImageData(c.width, 1), cx = state.basis === "complex";
+  const atom = atomic(), flat = atom && state.view !== "slice";      // a cloud or a surface: colour is the phase alone
+  legendReal = volReal;
+  for (let x = 0; x < c.width; x++) {
+    const t = x / (c.width - 1) * 2 - 1;
+    const rgb = cx ? phaseColor(t * Math.PI + 0.52, atom ? atomTone() : 0.72)
+      : flat ? palette.neg.map((neg, i) => neg + (palette.pos[i] - neg) * (volReal ? +(t > 0) : (t + 1) / 2))
+      : palette.mid.map((mid, i) => mid + ((t > 0 ? palette.pos : palette.neg)[i] - mid) * Math.pow(Math.abs(t), !atom && state.surface === "lobes" ? 0.3 : 0.5));
+    img.data.set([toSRGB(rgb[0]), toSRGB(rgb[1]), toSRGB(rgb[2]), 255], x * 4);
+  }
+  for (let y = 0; y < c.height; y++) g.putImageData(img, 0, y);
+  let cap = cx ? `Phase arg <i>${symbol}</i>` : `Value of <i>${symbol}</i>`, ticks = cx ? ["−π", "−π/2", "0", "π/2", "π"] : ["−" + scale.toFixed(3), "0", "+" + scale.toFixed(3)];
+  if (atom) fullShown = hFull / Math.pow(2, state.dense) * Math.pow(ext, -1.5);   // ψ at full colour, in a₀^(−3/2)
+  if (atom && !cx) {
+    if (flat && volReal) { cap = `Sign of <i>ψ</i>`; ticks = ["negative", "positive"]; }
+    else if (flat) { cap = `Re <i>ψ</i> / |<i>ψ</i>|`; ticks = ["−1", "0", "+1"]; }
+    else { cap = `Value of <i>ψ</i>, in <i>a</i>₀<sup>−3/2</sup>`; ticks = ["−" + sci(fullShown), "0", "+" + sci(fullShown)]; }
+  }
+  $("legend-cap").innerHTML = cap;
+  $("legend-ticks").innerHTML = ticks.map(s => `<span>${s}</span>`).join("");
+}
+
+// The degrees in a sum, in words: "1, 2 and 3", "0 to 24", "1, 3, 5, … 39".
+function degreeList(d) {
+  if (d.length <= 4) return d.length > 1 ? d.slice(0, -1).join(", ") + " and " + d[d.length - 1] : String(d[0]);
+  const step = d[1] - d[0], end = d[d.length - 1];
+  if (d.every((v, i) => !i || v - d[i - 1] === step)) return step === 1 ? `${d[0]} to ${end}` : `${d[0]}, ${d[1]}, ${d[2]}, … ${end}`;
+  return `${d.length} degrees from ${d[0]} to ${end}`;
+}
+
+// ψ written out as a sum of weighted harmonics. A long sum shows its three largest terms.
+function sumHTML(terms, basis) {
+  const live = terms.filter(t => t.w !== 0);
+  if (!live.length) return `<span class="op">=</span>0`;
+  const shown = live.length > ROWS ? [...live].sort((a, b) => Math.abs(b.w) - Math.abs(a.w)).slice(0, 3) : live;
+  const rest = live.length - shown.length;
+  return `<span class="op">=</span>` + shown.map((t, i) => {
+    let neg = t.w < 0, unit = "";
+    if (basis === "complex" && t.ph !== 0) {
+      const a = Math.round(Math.abs(t.ph));
+      if (a === 180) neg = !neg;
+      else if (a === 90) { unit = "<i>i</i>"; if (t.ph < 0) neg = !neg; }
+      else if (a) unit = `<i>e</i><sup>${t.ph < 0 ? "−" : ""}<i>i</i>${a}°</sup>`;
+    }
+    const size = trim(t.w), lead = i === 0 ? (neg ? "−" : "") : `<span class="op">${neg ? "−" : "+"}</span>`;
+    const coef = size === "1" ? unit : size + (unit.startsWith("<i>e") ? " " : "") + unit;
+    return `${lead}${coef}<span class="gap">${termSymbol(t, basis)}</span>`;
+  }).join("") + (rest ? `<span class="op">+</span>${rest.toLocaleString("en-US")} smaller terms` : "");
+}
+
+// The list of terms; a sum of more than ROWS terms shows only the selected one, with arrows to step
+// through the rest. Rows are rebuilt only when the set of rows or the basis changes, so a slider that is
+// being dragged is never replaced under the pointer.
+function renderTerms() {
+  const host = $("terms"), { terms, basis, sel } = state, cx = basis === "complex", many = terms.length > ROWS;
+  const shown = many ? [sel] : terms.map((_, i) => i), sig = shown.join() + basis + terms.length;
+  if (host.dataset.sig !== sig) {
+    host.dataset.sig = sig;
+    host.innerHTML = shown.map(i => `<li class="term">
+      <button type="button" class="pick" id="pick-${i}" data-i="${i}"></button>
+      <input type="range" id="w-${i}" data-i="${i}" data-k="w" min="-1" max="1" step="0.05" aria-label="Weight of term ${i + 1}">
+      <output id="wv-${i}" for="w-${i}"></output>
+      <button type="button" class="drop" id="drop-${i}" data-i="${i}" title="Remove term ${i + 1}" aria-label="Remove term ${i + 1}"${terms.length > 1 ? "" : " hidden"}>×</button>
+      ${cx ? `<span class="phl">phase</span>
+      <input type="range" id="ph-${i}" data-i="${i}" data-k="ph" min="-180" max="180" step="15" aria-label="Phase of term ${i + 1}">
+      <output id="phv-${i}" for="ph-${i}"></output>` : ""}
+    </li>`).join("");
+  }
+  for (const i of shown) {
+    const t = terms[i], pick = $("pick-" + i), w = $("w-" + i);
+    pick.innerHTML = termSymbol(t, basis);
+    pick.setAttribute("aria-pressed", i === sel);
+    pick.setAttribute("aria-label", t.n ? `Term ${i + 1}: n ${t.n}, ℓ ${t.l}, m ${t.m}. Select to change its quantum numbers.`
+      : `Term ${i + 1}: degree ${t.l}, order ${t.m}. Select to change its degree and order.`);
+    pick.title = `Select term ${i + 1} to change its ${t.n ? "n, " : ""}ℓ and m`;
+    if (+w.value !== t.w) w.value = t.w;
+    $("wv-" + i).textContent = weightText(t.w);
+    if (cx) {
+      const ph = $("ph-" + i);
+      if (+ph.value !== t.ph) ph.value = t.ph;
+      $("phv-" + i).textContent = signed(Math.round(t.ph)) + "°";
+    }
+  }
+  $("term-nav").hidden = !many;
+  $("sum-note").textContent = (atomic() ? "Weights are relative: the sum is normalised to one electron. "
+    : "Weights are relative: the figure is rescaled so its largest value fills the view. ")
+    + (terms.length > 1 ? "In the triangle, click an empty cell to add it and Shift-click a cell to take it out."
+      : "To build a sum, Shift-click cells in the triangle or press Add term.");
+  $("term-pos").textContent = `Term ${(sel + 1).toLocaleString("en-US")} of ${terms.length.toLocaleString("en-US")}`;
+  $("only-term").hidden = terms.length < 2;
+  $("add-term").disabled = terms.length >= (atomic() ? NSTATE : NCOEF);
+}
+
+/* ---- the triangle of harmonics: one cell for each (ℓ, m), coloured by its weight in the sum ---- */
+const tri = { el: $("pyramid"), top: 8, pitch: 17, x0: 0, y0: 0, hover: null };
+function cellColor(t, wmax, cx) {
+  const k = t.w === 0 || !wmax ? 0 : 0.2 + 0.8 * Math.pow(Math.abs(t.w) / wmax, 0.4);       // faint terms stay visible
+  const to = cx ? phaseColor((t.ph + (t.w < 0 ? 180 : 0)) * Math.PI / 180 + 0.52) : t.w < 0 ? palette.neg : palette.pos;
+  // blended in display values and not in light, so that the steps look even on a dark panel too
+  return "rgb(" + palette.mid.map((v, i) => Math.round(toSRGB(v) + (toSRGB(to[i]) - toSRGB(v)) * k)).join(",") + ")";
+}
+function drawTriangle() {
+  const c = tri.el, w = c.clientWidth, h = c.clientHeight;
+  if (!w || !h) return;
+  const dpr = window.devicePixelRatio || 1, W = Math.round(w * dpr), H = Math.round(h * dpr);
+  if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+  const g = c.getContext("2d"), { terms, sel } = state, cx = state.basis === "complex";
+  let wmax = 0;
+  for (const t of terms) wmax = Math.max(wmax, Math.abs(t.w));
+  // rows 0 … top: as set by "Highest degree", or in the atom the shell of the selected term, ℓ < n
+  const shellN = terms[sel].n, top = shellN ? shellN - 1 : Math.max(state.top, highest());
+  // the canvas runs through the panel's 20px padding; only a triangle of many rows, whose cells would
+  // otherwise get small, uses that extra width. A triangle of few rows gets larger cells.
+  const fit = width => Math.max(2, Math.floor(Math.min((top < 8 ? 24 : 17) * dpr, width / (2 * top + 1), H / (top + 1))));
+  const inside = fit(W - 40 * dpr), pitch = inside >= 8 * dpr ? inside : fit(W);
+  const gap = pitch >= 9 * dpr ? Math.round(2 * dpr) : pitch >= 4 ? 1 : 0, side = pitch - gap;
+  const x0 = Math.round((W - (2 * top + 1) * pitch + gap) / 2), y0 = Math.round((H - (top + 1) * pitch + gap) / 2);
+  Object.assign(tri, { top, pitch, x0, y0 });
+
+  g.clearRect(0, 0, W, H);
+  g.fillStyle = g.strokeStyle = palette.lineCss; g.lineWidth = 1;
+  for (let l = 0; l <= top; l++) for (let m = -l; m <= l; m++) {        // every harmonic: outlined, the m = 0 column filled
+    const x = x0 + (m + top) * pitch, y = y0 + l * pitch;
+    if (m === 0 || side < 9) { g.globalAlpha = m === 0 ? 1 : 0.5; g.fillRect(x, y, side, side); }
+    else { g.globalAlpha = 1; g.strokeRect(x + .5, y + .5, side - 1, side - 1); }
+  }
+  g.globalAlpha = 1;
+  for (const t of terms) {                                              // those in the sum
+    if (t.n !== shellN) continue;
+    g.fillStyle = cellColor(t, wmax, cx);
+    g.fillRect(x0 + (t.m + top) * pitch, y0 + t.l * pitch, side, side);
+  }
+  const ring = (cell, colour, lw) => {                                  // a frame around one cell, never smaller than 7 px inside
+    const out = lw + Math.max(0, Math.round((7 * dpr - side) / 2)), size = side + 2 * out;
+    const x = clamp(x0 + (cell.m + top) * pitch - out, 0, W - size), y = clamp(y0 + cell.l * pitch - out, 0, H - size);   // kept whole at the edges
+    g.strokeStyle = colour; g.lineWidth = lw;
+    g.strokeRect(x + lw / 2, y + lw / 2, size - lw, size - lw);
+  };
+  if (tri.hover && tri.hover.l <= top) ring(tri.hover, palette.ink2Css, Math.max(1, Math.round(dpr)));
+  ring(terms[sel], palette.inkCss, Math.max(2, Math.round(2 * dpr)));
+  const t = terms[sel];
+  c.setAttribute("aria-label", shellN ? `The ${shellN * shellN} states of shell n = ${shellN}, one cell for each ℓ and m, coloured by weight. Selected: ℓ ${t.l}, m ${t.m}.`
+    : `Triangle of harmonics up to degree ${top}, one cell for each ℓ and m, coloured by weight. ${terms.length} in the sum. Selected: degree ${t.l}, order ${t.m}.`);
+}
+function cellAt(ev) {
+  const r = tri.el.getBoundingClientRect(), k = tri.el.width / r.width;
+  const l = Math.floor(((ev.clientY - r.top) * k - tri.y0) / tri.pitch), m = Math.floor(((ev.clientX - r.left) * k - tri.x0) / tri.pitch) - tri.top;
+  return l >= 0 && l <= tri.top && Math.abs(m) <= l ? { l, m } : null;
+}
+function triCaption() {
+  const h = tri.hover, n = current().n, t = h && state.terms.find(t => t.l === h.l && t.m === h.m && t.n === n);
+  const rows = !n ? `rows <i>ℓ</i> = 0 … ${tri.top} · colour = weight` : n > 1 ? `shell <i>n</i> = ${n} · rows <i>ℓ</i> = 0 … ${n - 1}` : `shell <i>n</i> = 1 · one state`;
+  $("pyr-cap").innerHTML = !h ? `<span><i>m</i> = −<i>ℓ</i></span><span>${rows}</span><span><i>m</i> = +<i>ℓ</i></span>`
+    : `<span class="read">${n ? `<i>n</i> = ${n}, ` : ""}<i>ℓ</i> = ${h.l}, <i>m</i> = ${signed(h.m)}: ` + (!t ? "not in the sum"
+      : "weight " + weightText(t.w).replace("+", "") + (state.basis === "complex" && t.ph ? `, phase ${signed(Math.round(t.ph))}°` : "")) + `</span>`;
+}
+
+/* ---- the radial part of the selected term: R(r), and r²R², the chance of finding the electron at distance r ---- */
+const rad = { el: $("radial"), hover: null, far: 1 };
+const PLOT = { top1: 16, base1: 80, top2: 104, base2: 164 };      // the two plots, in CSS pixels down the canvas
+function drawRadial() {
+  const c = rad.el, w = c.clientWidth, h = c.clientHeight;
+  if (!atomic() || !w || !h) return;
+  const dpr = window.devicePixelRatio || 1, W = Math.round(w * dpr), H = Math.round(h * dpr);
+  if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+  const g = c.getContext("2d"), { n, l } = current(), s = shell(n, l), far = rad.far = s.edge, N = 2 * Math.round(w);
+  const X = r => 1 + (w - 2) * r / far;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  g.lineJoin = "round";
+
+  // R, which changes sign at each radial node: the area under it is tinted like the lobes of the figure
+  const R = new Float64Array(N + 1), P = new Float64Array(N + 1);
+  let lo = 0, hi = 0;
+  for (let k = 0; k <= N; k++) { const r = far * k / N; R[k] = radial(n, l, r); P[k] = R[k] * R[k] * r * r; lo = Math.min(lo, R[k]); hi = Math.max(hi, R[k]); }
+  const y1 = v => PLOT.top1 + 2 + (PLOT.base1 - PLOT.top1 - 4) * (hi - v) / (hi - lo), zero = y1(0);
+  const y2 = v => PLOT.base2 - (PLOT.base2 - PLOT.top2 - 2) * v / s.pBig;
+  const trace = (values, y) => { g.beginPath(); for (let k = 0; k <= N; k++) g.lineTo(X(far * k / N), y(values[k])); };
+  for (const [colour, from, to] of [[palette.pos, 0, zero], [palette.neg, zero, h]]) {
+    g.save();
+    g.beginPath(); g.rect(0, from, w, to - from); g.clip();
+    trace(R, y1); g.lineTo(X(far), zero); g.lineTo(X(0), zero); g.closePath();
+    g.fillStyle = rgbCss(colour, 0.3); g.fill();
+    g.restore();
+  }
+  trace(P, y2); g.lineTo(X(far), PLOT.base2); g.lineTo(X(0), PLOT.base2); g.closePath();
+  g.globalAlpha = 0.12; g.fillStyle = palette.inkCss; g.fill(); g.globalAlpha = 1;
+
+  g.strokeStyle = palette.lineCss; g.lineWidth = 1;
+  for (const y of [zero, PLOT.base2]) { g.beginPath(); g.moveTo(0, Math.round(y) + .5); g.lineTo(w, Math.round(y) + .5); g.stroke(); }
+  g.strokeStyle = palette.inkCss; g.lineWidth = 1.6;
+  trace(R, y1); g.stroke();
+  trace(P, y2); g.stroke();
+  for (const r of s.nodes) {                      // the nodes of R, ringed
+    g.beginPath(); g.arc(X(r), zero, 2.6, 0, 2 * Math.PI);
+    g.fillStyle = palette.panelCss; g.fill(); g.lineWidth = 1.2; g.stroke();
+  }
+
+  // the mean radius, and the scale in Bohr radii
+  g.font = "11px B612, 'Segoe UI', system-ui, sans-serif"; g.fillStyle = palette.ink2Css; g.textBaseline = "alphabetic";
+  g.strokeStyle = palette.ink2Css; g.lineWidth = 1; g.setLineDash([3, 3]);
+  const xm = Math.round(X(s.mean)) + .5, vm = radial(n, l, s.mean) * s.mean, tail = xm > w - 34;
+  g.beginPath(); g.moveTo(xm, y2(vm * vm)); g.lineTo(xm, PLOT.base2); g.stroke(); g.setLineDash([]);
+  g.textAlign = tail ? "right" : "left";          // named inside the area, beside its line
+  g.fillText("⟨r⟩", xm + (tail ? -4 : 4), PLOT.base2 - 5);
+  const step = roundBelow(far / 3.5);
+  for (let r = 0; r <= far; r += step) {
+    const x = Math.round(X(r)) + .5;
+    g.beginPath(); g.moveTo(x, PLOT.base2); g.lineTo(x, PLOT.base2 + 4); g.stroke();
+    g.textAlign = r === 0 ? "left" : "center";
+    if (x < w - 50) g.fillText(+r.toPrecision(6), r === 0 ? 0 : x, PLOT.base2 + 17);      // the unit has the right-hand end
+  }
+  g.textAlign = "right"; g.fillText("r / a₀", w, PLOT.base2 + 17);
+
+  if (rad.hover !== null) {                       // what the pointer is over: a hairline and a dot on each curve
+    const r = rad.hover, x = X(r), v = radial(n, l, r);
+    g.strokeStyle = palette.ink2Css; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(Math.round(x) + .5, PLOT.top1); g.lineTo(Math.round(x) + .5, PLOT.base2); g.stroke();
+    g.fillStyle = palette.inkCss;
+    for (const y of [y1(v), y2(v * v * r * r)]) { g.beginPath(); g.arc(x, y, 3, 0, 2 * Math.PI); g.fill(); }
+  }
+  const knots = n - l - 1;
+  $("radial-cap1").innerHTML = `<span class="m"><i>R</i><sub>${n},${l}</sub>(<i>r</i>)</span>`; $("radial-cap1").style.top = "0px";
+  $("radial-cap2").innerHTML = `<span class="m"><i>r</i><sup>2</sup><i>R</i><span class="ix"><span>2</span><span>${n},${l}</span></span></span>&ensp;probability per unit of radius`;
+  $("radial-cap2").style.top = PLOT.top2 - 17 + "px";
+  if (rad.hover === null) $("radial-read").innerHTML = `<span>${knots ? knots + (knots > 1 ? " radial nodes" : " radial node") : "no radial node"} · peak at ${+s.peak.toPrecision(3)} <i>a</i>₀</span>`;
+  else {
+    const r = rad.hover, v = radial(n, l, r);
+    $("radial-read").innerHTML = `<span class="read"><i>r</i> = ${r.toFixed(far < 20 ? 2 : 1)} <i>a</i>₀: <i>R</i> = ${v < 0 ? "−" : ""}${sci(Math.abs(v)) }, <i>r</i>²<i>R</i>² = ${sci(v * v * r * r)}</span>`;
+  }
+  c.setAttribute("aria-label", `Radial function R ${n},${l} and the radial probability r²R², out to ${Math.round(far)} Bohr radii. ${knots} radial nodes; most probable radius ${+s.peak.toPrecision(3)}, mean radius ${s.mean} Bohr radii.`);
+}
+
+const RYDBERG = 13.5984, LIMIT = 91.1763;         // hydrogen: its ionisation energy in eV, and the limit of the Lyman series in nm
+const eV = x => (x < 0 ? "−" : "") + Math.abs(x).toFixed(3) + " eV";
+const lzText = m => `<i>L<sub>z</sub></i> = ${m === 0 ? "0" : (m < 0 ? "−" : "") + (Math.abs(m) === 1 ? "" : Math.abs(m)) + "<i>ħ</i>"}`;
+// The plate, the note under the view control and the rows of Properties: for the atom, and below for the sphere.
+function describeAtom() {
+  const { basis, view, terms, sel } = state, cx = basis === "complex", { n, l, m } = terms[sel];
+  const live = terms.filter(t => t.w !== 0), levels = [...new Set(live.map(t => t.n))].sort((a, b) => a - b);
+  const single = terms.length === 1 && terms[0].w === 1 && (!cx || terms[0].ph === 0);     // one plain state
+  symbol = "ψ";
+  let facts;
+  if (single) {
+    const [yForm] = formulaHTML(l, m, basis), [rForm, rLong] = radialHTML(n, l), s = shell(n, l), Y = ySymbol(l, m, basis);
+    const named = !cx && ORBITAL[l + "," + m];
+    $("kind").textContent = cx ? "Hydrogen atom · stationary state" : "Hydrogen atom · real orbital";
+    $("symbol").innerHTML = `<span>ψ</span><span class="idx"><span>&nbsp;</span><span>${n},${l},${signed(m)}</span></span><span class="args">(r, θ, φ)</span>`;
+    $("symbol").setAttribute("aria-label", `psi, n ${n}, l ${l}, m ${m}`);
+    $("formula").innerHTML = `<div><span class="op">=</span><i>R</i><sub>${n},${l}</sub>(<i>r</i>)<span class="gap">${Y}(<i>θ</i>, <i>φ</i>)</span></div>`
+      + `<div class="def">${rForm}</div><div class="def">${Y}${yForm}</div>`;
+    $("alias").innerHTML = (cx ? `A <b>${n}${SHELL[l]}</b> state with ${lzText(m)}.`
+      : `The <b>${n}${named || SHELL[l]}</b> orbital${named || l === 0 ? "" : ` with <i>m</i> = ${signed(m)}`}.`)
+      + ` Here <i>r</i> is in Bohr radii <i>a</i>₀`
+      + (!rLong ? "." : `, <i>ρ</i> = ${n % 2 ? "2<i>r</i>/" + n : "<i>r</i>/" + n / 2}` + (n - l - 1 ? ", and <i>L</i> is an associated Laguerre polynomial." : "."));
+    facts = [
+      ["Energy, −13.6 eV / <i>n</i>²", eV(-RYDBERG / (n * n))],
+      ["Radial nodes, <i>n</i> − <i>ℓ</i> − 1", n - l - 1],
+      ["Angular nodes, <i>ℓ</i>", l],
+      ["Mean radius ⟨<i>r</i>⟩", `${+s.mean.toFixed(2)} <i>a</i>₀`],
+      ["Most probable radius", `${+s.peak.toFixed(2)} <i>a</i>₀`],
+      ["States in this level, <i>n</i>²", n * n],
+      ["Parity", l % 2 ? "odd" : "even"]
+    ];
+  } else {
+    const list = levels.length ? degreeList(levels) : "none";
+    let norm = 0, energy = 0;
+    for (const t of live) { norm += t.w * t.w; energy -= t.w * t.w * RYDBERG / (t.n * t.n); }
+    $("kind").textContent = "Hydrogen atom · " + (live.length > 1 ? `superposition of ${live.length} ${cx ? "states" : "orbitals"}`
+      : live.length ? (cx ? "stationary state" : "real orbital") : "empty superposition");
+    $("symbol").innerHTML = `<span>ψ</span><span class="args">(r, θ, φ)</span>`;
+    $("symbol").setAttribute("aria-label", `psi, a sum of ${live.length} hydrogen states`);
+    $("formula").innerHTML = `<div>${sumHTML(terms, basis)}</div>`;
+    let line = "";
+    if (levels.length === 2) {
+      const nm = LIMIT / (1 / levels[0] ** 2 - 1 / levels[1] ** 2);
+      line = nm < 1000 ? nm.toFixed(1) + " nm" : (nm / 1000).toFixed(2) + " μm";
+    }
+    $("alias").innerHTML = live.length < 2 ? "" : levels.length === 1
+      ? `Every term has <i>n</i> = ${list}, so the energy is sharp and the density stands still in time.`
+      : `Mixes <i>n</i> = ${list}, levels of different energy, so the density moves in time`
+        + (line ? `: it beats at the frequency of the <i>n</i> = ${levels[1]} → ${levels[0]} line, ${line}.` : ".");
+    facts = [
+      ["Terms", live.length],
+      ["Levels <i>n</i> present", list],
+      ["Mean energy ⟨<i>E</i>⟩", norm ? eV(energy / norm) : "none"]
+    ];
+    if (line) facts.push([`Line <i>n</i> = ${levels[1]} → ${levels[0]}`, line]);
+  }
+  if (state.time && live.length) {
+    const as = hRate * 24.1888;                   // attoseconds of the atom's time in a second of the animation
+    facts.push(["One second shows", as < 1000 ? Math.round(as) + " as" : +(as / 1000).toPrecision(3) + " fs"]);
+  }
+  let note = NOTES[basis + "-" + view];
+  if (view === "slice" && state.grid) note += ` Rings are ${ringStep(ext1)} <i>a</i>₀ apart.`;
+  if (state.time) note += !cx && view === "slice" ? " In time <i>ψ</i> turns complex: this is its real part."
+    : !cx ? " In time <i>ψ</i> turns complex: purple is where it is mostly imaginary."
+    : levels.length < 2 ? " A level on its own only turns its phase." : "";
+  $("note").innerHTML = note;
+  return facts;
+}
+function describeSphere() {
+  const { basis, surface, terms, sel, fn } = state, cx = basis === "complex", { l, m } = terms[sel], mu = Math.abs(m);
+  const live = terms.filter(t => t.w !== 0), degrees = [...new Set(live.map(t => t.l))].sort((a, b) => a - b);
+  const single = terms.length === 1 && terms[0].w === 1 && (!cx || terms[0].ph === 0);     // one plain harmonic
+  symbol = single ? "Y" : "ψ";
+  let facts;
+  if (single) {
+    const [formula, long] = formulaHTML(l, m, basis);
+    $("kind").textContent = cx ? "Complex spherical harmonic" : "Real spherical harmonic";
+    $("symbol").innerHTML = `<span>Y</span><span class="idx"><span>${cx ? signed(m) : "&nbsp;"}</span><span>${cx ? l : l + "," + signed(m)}</span></span><span class="args">(θ, φ)</span>`;
+    $("symbol").setAttribute("aria-label", `Y, degree ${l}, order ${m}`);
+    $("formula").innerHTML = `<div>${formula}</div>`;
+    const letter = SHELL[l], a = letter && "sfhilmnorx".includes(letter) ? "an" : "a";      // "an f orbital", "a g orbital"
+    $("alias").innerHTML = (cx
+      ? (letter ? `Angular part of ${l === 0 ? "the" : a} <b>${letter}</b> state with ${lzText(m)}.` : `Angular part of a state with <i>ℓ</i> = ${l} and ${lzText(m)}.`)
+      : `Angular part of ${ORBITAL[l + "," + m] ? `the <b>${ORBITAL[l + "," + m]}</b>` : l === 0 ? "the <b>s</b>" : letter ? `${a} <b>${letter}</b>` : "an"} orbital${letter ? "" : ` with <i>ℓ</i> = ${l}`}.`)
+      + (long && mu ? ` <i>P</i><sup>(${mu})</sup> is the ${ordinal(mu)} derivative of the Legendre polynomial <i>P</i><sub>${l}</sub>.` : "");
+    facts = [
+      ["Nodal cones, <i>ℓ</i> − |<i>m</i>|", l - mu],
+      [cx ? "Phase windings about <i>z</i>, |<i>m</i>|" : "Nodal planes through <i>z</i>, |<i>m</i>|", mu],
+      ["Eigenvalue <i>ℓ</i>(<i>ℓ</i> + 1)", l * (l + 1)],
+      ["Parity", l % 2 ? "odd" : "even"],
+      ["Peak |<i>Y</i>|", peak.toFixed(4)]
+    ];
+  } else {
+    const list = degrees.length ? degreeList(degrees) : "none", F = fn && FUNCTIONS[fn.name];
+    $("kind").textContent = F ? `${F.title} in ${cx ? "complex" : "real"} harmonics up to ℓ = ${state.top}`
+      : live.length > 1 ? `Superposition of ${cx ? "complex" : "real"} harmonics`
+      : live.length ? `Weighted ${cx ? "complex" : "real"} spherical harmonic` : "Empty superposition";
+    $("symbol").innerHTML = `<span>ψ</span><span class="args">(θ, φ)</span>`;
+    $("symbol").setAttribute("aria-label", `psi, a sum of ${live.length} harmonics`);
+    $("formula").innerHTML = `<div>${sumHTML(terms, basis)}</div>`;
+    $("alias").innerHTML = F ? F.about : live.length < 2 ? "" : degrees.length === 1
+      ? `Every term has <i>ℓ</i> = ${list}, so this is still an eigenfunction of ∇² and keeps its shape in time.`
+      : `Mixes <i>ℓ</i> = ${list}, so its shape changes under time evolution.`;
+    facts = [
+      ["Terms", live.length.toLocaleString("en-US")],
+      ["Degrees <i>ℓ</i> present", list],
+      ["Parity", !degrees.length ? "none" : degrees.every(d => d % 2 === 0) ? "even" : degrees.every(d => d % 2 === 1) ? "odd" : "mixed"],
+      ["Peak |<i>ψ</i>|", peak.toFixed(3)]
+    ];
+  }
+  let note = NOTES[basis + "-" + surface];
+  if (!single) note = note.replace(", which is the same at every <i>φ</i>", "").replaceAll("<i>Y</i>", "<i>ψ</i>");   // a sum need not be symmetric about z
+  if (state.time && live.length && degrees.every(d => d === 0)) note += " <i>ℓ</i> = 0 has zero frequency, so it stays still.";
+  $("note").innerHTML = note;
+  return facts;
+}
+function refresh() {
+  const atom = atomic(), { terms, sel, fn, view } = state, { n, l, m } = terms[sel];
+  $("facts").innerHTML = (atom ? describeAtom() : describeSphere()).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
+  $("scene").setAttribute("aria-label", atom ? "3D view of the selected hydrogen state" : "3D view of the selected spherical harmonic");
+  const picture = ready && !(atom && atomFailed);                // nothing is drawn without WebGL 2, or when the atom's shader failed:
+  $("fail").hidden = picture;                                    // then a message stands in, and what belongs to the picture goes
+  $("fail").textContent = ready ? FAIL.atom : FAIL.webgl;
+  document.querySelector(".legend").hidden = document.querySelector(".hint").hidden = !picture;
+
+  $("lm-h").textContent = (atom ? "Quantum numbers" : "Degree and order") + (terms.length > 1 ? ` of term ${(sel + 1).toLocaleString("en-US")}` : "");
+  $("steppers").classList.toggle("three", atom);
+  if (atom) { $("n-val").textContent = n; $("n-dec").disabled = n <= 1; $("n-inc").disabled = n >= NMAX; }
+  $("l-val").textContent = l; $("m-val").textContent = signed(m);
+  $("l-dec").disabled = l <= 0; $("l-inc").disabled = l >= (atom ? n - 1 : LMAX);
+  $("m-dec").disabled = m <= -l; $("m-inc").disabled = m >= l;
+  for (const id of ["system", "basis", "surface", "view"])
+    for (const b of $(id).children) { const on = b.dataset.v === state[id]; b.setAttribute("aria-checked", on); b.tabIndex = on ? 0 : -1; }
+  for (const key of ["time", "spin", "nodes", "grid", "axes"]) $("opt-" + key).checked = state[key];
+  // what belongs to one system, or to one view of the atom
+  for (const [id, on] of [["n-step", atom], ["radial-group", atom], ["examples-atom", atom], ["view-row", atom], ["scale", atom && picture],
+    ["examples", !atom], ["fn-group", !atom], ["surface-row", !atom], ["inside-row", view === "surface"], ["dense-row", view !== "surface"],
+    ["sw-nodes", !atom || view === "slice"], ["sw-grid", !atom || view === "slice"]]) $(id).hidden = !on;
+  $("grid-name").textContent = atom ? "Range rings" : "Graticule";
+  $("dense-name").textContent = view === "slice" ? "Contrast" : "Density";
+  if (+$("inside").value !== state.inside) $("inside").value = state.inside;
+  $("inside-val").textContent = state.inside + "%";
+  if (+$("dense").value !== state.dense) $("dense").value = state.dense;
+  $("dense-val").textContent = "×" + +Math.pow(2, state.dense).toFixed(2);
+  $("hint").innerHTML = "Drag to rotate · scroll to zoom<br>arrow keys step ℓ and m" + (atom ? " · PgUp, PgDn step n" : "");
+  tri.el.style.height = atom ? Math.min(172, 24 * n + 6) + "px" : "";            // a shell has n rows
+
+  for (const b of $("functions").children) b.setAttribute("aria-pressed", !!fn && b.dataset.f === fn.name);
+  if (+$("detail").value !== state.top) $("detail").value = state.top;
+  $("detail-val").innerHTML = `<i>ℓ</i> ≤ ${state.top}`;
+  $("detail-note").innerHTML = fn ? "The function is summed up to this degree, and the triangle shows the same rows."
+    : "Sets how many rows the triangle offers." + (highest() > 2 ? ` It stops at <i>ℓ</i> = ${highest()}, the highest degree in the sum.` : "");
+  renderTerms();
+  drawTriangle(); triCaption(); drawRadial();
+  $("axis-labels").hidden = !state.axes || !picture;
+  drawLegend();
+  clearTimeout(hashTimer); hashTimer = setTimeout(writeHash, 200);
+}
+// One entry point for every change to what is shown. Keys l and m, and n in the atom, edit the selected
+// term. `instant` skips the morph, for sliders that are being dragged.
+const fieldKey = () => JSON.stringify([state.system, state.basis, state.time, state.terms]);
+const fnKey = () => state.fn ? [state.fn.name, state.fn.seed, state.top, state.basis].join() : "";
+const zoomMost = () => atomic() ? 40 : 4;         // the atom can be flown into, to see what lies near the nucleus
+function apply(patch = {}, instant = false) {
+  const before = { system: state.system, basis: state.basis, surface: state.surface, field: fieldKey(), fn: fnKey() }, kept = state.terms[state.sel];
+  const { n, l, m, ...rest } = patch;
+  if (rest.system !== "sphere" && rest.system !== "atom") delete rest.system;
+  if (rest.system && rest.system !== state.system) {                      // changing over: this system's sum goes on the shelf, and
+    shelf[state.system] = { terms: state.terms, sel: state.sel, fn: state.fn, top: state.top };
+    if (!("terms" in rest) && !("fn" in rest))                            // the other's comes down, unless the change brings its own
+      for (const key of ["terms", "sel", "fn", "top"]) if (!(key in rest)) rest[key] = shelf[rest.system][key];
+  }
+  if (("terms" in rest || n !== undefined || l !== undefined || m !== undefined) && !("fn" in rest)) rest.fn = null;   // edited by hand: no longer the function's own expansion
+  Object.assign(state, rest);
+  const atom = atomic();
+  state.top = clamp(Math.round(+state.top) || 8, 2, LMAX);
+  state.inside = clamp(Math.round(+state.inside) || 90, 5, 99);
+  state.dense = clamp(+state.dense || 0, -3, 3);
+  if (!(state.view in VIEW)) state.view = "cloud";
+  if (atom || (state.fn && !FUNCTIONS[state.fn.name])) state.fn = null;   // only functions on the sphere are expanded
+  if (state.fn && fnKey() !== before.fn) {                                // a new function, degree limit or basis: expand again
+    state.terms = expansion(state.fn, state.top, state.basis);
+    const same = "fn" in rest ? -1 : state.terms.findIndex(t => t.l === kept.l && t.m === kept.m);
+    state.sel = same >= 0 ? same : state.terms.reduce((best, t, i, all) => Math.abs(t.w) > Math.abs(all[best].w) ? i : best, 0);
+  }
+  if (!state.terms.length) state.terms = [atom ? { n: 1, l: 0, m: 0, w: 1, ph: 0 } : { l: 0, m: 0, w: 1, ph: 0 }];
+  state.sel = clamp(state.sel, 0, state.terms.length - 1);
+  if (n !== undefined) state.terms[state.sel].n = n;
+  if (l !== undefined) state.terms[state.sel].l = l;
+  if (m !== undefined) state.terms[state.sel].m = m;
+  for (const t of state.terms) {
+    if (atom) { t.n = clamp(Math.round(+t.n) || 1, 1, NMAX); t.l = clamp(t.l, 0, t.n - 1); }       // ℓ < n
+    else { delete t.n; t.l = clamp(t.l, 0, LMAX); }
+    t.m = clamp(t.m, -t.l, t.l);
+    t.w = clamp(t.w, -1, 1); t.ph = clamp(t.ph, -180, 180);
+  }
+  // a term beyond the last row makes room for itself, in a few fixed steps so that the cells do not keep resizing
+  if (!atom && highest() > state.top) state.top = [8, 12, 16, 20, 24, 32, 40].find(s => s >= highest());
+  cam.zoom = Math.min(cam.zoom, zoomMost());
+  const now = performance.now(), first = !mode1, swapped = before.system !== state.system;
+  if (first || swapped || before.field !== fieldKey()) retarget(now, instant || first || swapped, instant);
+  if (first || before.basis !== state.basis || before.surface !== state.surface) setMode(now);
+  dirty = true;
+  refresh();
+}
+// A slider that is being dragged sizes the figure from a coarse grid. When it is let go, size it properly.
+function settle() {
+  if (rough) { retarget(performance.now(), false); refresh(); }
+}
+const current = () => state.terms[state.sel];
+const highest = () => state.terms.reduce((top, t) => Math.max(top, t.l), 0);     // the highest degree in the sum
+const termAt = (l, m, n) => state.terms.findIndex(t => t.l === l && t.m === m && t.n === n);    // n is undefined on the sphere
+
+// The steppers, the arrow keys and the triangle move the selected term through here. A harmonic, or a
+// state of the atom, that is already in the sum is selected instead, so none appears twice.
+function moveTo(l, m, n = current().n) {
+  if (atomic()) { n = clamp(n, 1, NMAX); l = clamp(l, 0, n - 1); } else l = clamp(l, 0, LMAX);
+  m = clamp(m, -l, l);
+  const at = termAt(l, m, n);
+  apply(at >= 0 ? { sel: at } : atomic() ? { n, l, m } : { l, m });
+}
+const addAt = (l, m, n = current().n) => apply({ terms: [...state.terms, atomic() ? { n, l, m, w: 1, ph: 0 } : { l, m, w: 1, ph: 0 }], sel: state.terms.length });
+const removeAt = i => apply({ terms: state.terms.filter((_, j) => j !== i), sel: state.sel > i ? state.sel - 1 : state.sel });
+
+// A new term starts one degree up from the selected one, or at the nearest harmonic not yet in the sum.
+// In the atom it starts one level up, n + 1 with the same ℓ and m.
+function addTerm() {
+  const a = current();
+  if (atomic()) {
+    if (state.terms.length >= NSTATE) return;
+    const tries = [[a.l, a.m, a.n + 1], [a.l + 1, a.m, a.n], [a.l, a.m, a.n - 1]];
+    for (let n = 1; n <= NMAX; n++) for (let l = 0; l < n; l++) for (let m = -l; m <= l; m++) tries.push([l, m, n]);
+    return addAt(...tries.find(([l, m, n]) => n >= 1 && n <= NMAX && l < n && termAt(l, m, n) < 0));
+  }
+  if (state.terms.length >= NCOEF) return;
+  const taken = new Set(state.terms.map(t => t.l + "," + t.m));
+  const tries = [[a.l + 1, a.m], [a.l - 1, a.m], [a.l, -a.m], [a.l, 0]];
+  for (let l = 0; l <= LMAX; l++) for (let m = -l; m <= l; m++) tries.push([l, m]);
+  const [l, m] = tries.find(([l, m]) => l >= 0 && l <= LMAX && Math.abs(m) <= l && !taken.has(l + "," + m));
+  addAt(l, m);
+}
+
+// The address keeps the view. #real-lobes-l0m0-l1m0w50 is s + 0.5 p_z: n marks a minus sign, w a weight
+// in hundredths (left out when 1), p a phase in degrees (left out when 0); v and q carry the finer values
+// that an expansion leaves behind once it has been edited. An untouched expansion is just its name and
+// degree limit, as in #real-ripple-fstep24, with s and the seed after a random field. The atom is known
+// by its views and by terms that begin with n: #real-cloud-n1l0m0-n2l1m0, or #real-surface50-n3l2m0 for
+// a surface that holds 50% and not the usual 90%.
+let hashTimer = 0;
+function writeHash() {
+  const n = x => (x < 0 ? "n" : "") + Math.abs(x), { fn } = state, atom = atomic();
+  const body = fn ? `f${fn.name}${state.top}${fn.seed ? "s" + fn.seed : ""}` : state.terms.map(t => {
+    const w = t.w * 100;
+    return (atom ? "n" + t.n : "") + `l${t.l}m${n(t.m)}`
+      + (t.w === 1 ? "" : Math.abs(w - Math.round(w)) < 1e-9 ? "w" + n(Math.round(w)) : "v" + n(Math.round(t.w * 1e5)))
+      + (!t.ph ? "" : Number.isInteger(t.ph) ? "p" + n(t.ph) : "q" + n(Math.round(t.ph * 100)));
+  }).join("-");
+  const how = !atom ? state.surface : state.view + (state.view === "surface" && state.inside !== 90 ? state.inside : "");
+  const hash = `#${state.basis}-${how}-${body}`;
+  if (location.hash !== hash) try { history.replaceState(null, "", hash); } catch (err) { /* sandboxed frame */ }
+}
+function readHash() {
+  const text = location.hash.replace(/-l(\d)-m(n?\d)$/, "-l$1m$2");      // the first version of this page wrote l3-m2
+  const head = /^#(real|complex)-(?:(lobes|sphere|ripple)|(cloud|slice|surface(?=\d{0,2}-))(\d{1,2})?)-(.+)$/.exec(text);
+  if (!head) return {};
+  const atom = !head[2], f = /^f([a-z]+)(\d{1,2})(?:s(\d{1,9}))?$/.exec(head[5]);
+  if (f) return !atom && FUNCTIONS[f[1]] ? { system: "sphere", basis: head[1], surface: head[2], top: +f[2], fn: { name: f[1], seed: +(f[3] || 0) } } : {};
+  const terms = [];
+  for (const part of head[5].split("-")) {
+    const t = /^(?:n(\d{1,2}))?l(\d{1,2})m(n?)(\d{1,2})(?:([wv])(n?)(\d{1,6}))?(?:([pq])(n?)(\d{1,5}))?$/.exec(part);
+    if (!t || (t[1] === undefined) === atom) return {};
+    const term = {
+      l: +t[2], m: (t[3] ? -1 : 1) * +t[4],
+      w: t[7] === undefined ? 1 : (t[6] ? -1 : 1) * +t[7] / (t[5] === "w" ? 100 : 1e5),
+      ph: t[10] === undefined ? 0 : (t[9] ? -1 : 1) * +t[10] / (t[8] === "p" ? 1 : 100)
+    };
+    terms.push(atom ? { n: +t[1], ...term } : term);
+  }
+  if (atom) return terms.length <= NSTATE && (head[4] === undefined || head[3] === "surface")
+    ? { system: "atom", basis: head[1], view: head[3], ...(head[3] === "surface" ? { inside: +(head[4] || 90) } : {}), terms, sel: 0 } : {};
+  return terms.length <= NCOEF ? { system: "sphere", basis: head[1], surface: head[2], terms, sel: 0, top: 8 } : {};   // the triangle grows from 8 rows to fit
+}
+
+function bindControls() {
+  $("l-dec").onclick = () => moveTo(current().l - 1, current().m);
+  $("l-inc").onclick = () => moveTo(current().l + 1, current().m);
+  $("m-dec").onclick = () => moveTo(current().l, current().m - 1);
+  $("m-inc").onclick = () => moveTo(current().l, current().m + 1);
+  $("n-dec").onclick = () => moveTo(current().l, current().m, current().n - 1);
+  $("n-inc").onclick = () => moveTo(current().l, current().m, current().n + 1);
+  for (const id of ["system", "basis", "surface", "view"]) {
+    $(id).addEventListener("click", ev => { const b = ev.target.closest("button"); if (b) apply({ [id]: b.dataset.v }); });
+    $(id).addEventListener("keydown", ev => {                  // radio-group arrow keys
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[ev.key];
+      if (!step) return;
+      const items = [...$(id).children], i = items.findIndex(b => b.dataset.v === state[id]);
+      const next = items[(i + step + items.length) % items.length];
+      ev.preventDefault(); ev.stopPropagation();
+      apply({ [id]: next.dataset.v }); next.focus();
+    });
+  }
+  for (const key of ["time", "spin", "nodes", "grid", "axes"]) $("opt-" + key).onchange = ev => apply({ [key]: ev.target.checked });
+  $("reset").onclick = () => { Object.assign(cam, HOME); dirty = true; };
+
+  // The triangle. A cell that is in the sum selects its term. An empty cell takes the harmonic on show
+  // there when there is only one, and otherwise joins the sum. Shift adds or removes whatever is clicked.
+  tri.el.addEventListener("click", ev => {
+    const c = cellAt(ev);
+    if (!c) return;
+    const at = termAt(c.l, c.m, current().n), mod = ev.shiftKey || ev.ctrlKey || ev.metaKey;
+    if (at >= 0) { if (!mod) apply({ sel: at }); else if (state.terms.length > 1) removeAt(at); }
+    else if (mod || state.terms.length > 1) addAt(c.l, c.m);
+    else apply(c);
+  });
+  tri.el.addEventListener("pointermove", ev => {
+    const c = cellAt(ev), h = tri.hover;
+    if (c ? h && c.l === h.l && c.m === h.m : !h) return;
+    tri.hover = c; drawTriangle(); triCaption();
+  });
+  tri.el.addEventListener("pointerleave", () => { if (tri.hover) { tri.hover = null; drawTriangle(); triCaption(); } });
+
+  // terms: weight and phase sliders, select, remove, step through, add, examples
+  $("terms").addEventListener("input", ev => {
+    const { i, k } = ev.target.dataset;
+    if (k) apply({ terms: state.terms.map((t, j) => j === +i ? { ...t, [k]: +ev.target.value } : t) }, true);
+  });
+  $("terms").addEventListener("change", settle);
+  $("terms").addEventListener("click", ev => {
+    const b = ev.target.closest("button");
+    if (!b) return;
+    if (b.classList.contains("pick")) apply({ sel: +b.dataset.i }); else removeAt(+b.dataset.i);
+  });
+  $("prev-term").onclick = () => apply({ sel: (state.sel - 1 + state.terms.length) % state.terms.length });
+  $("next-term").onclick = () => apply({ sel: (state.sel + 1) % state.terms.length });
+  $("add-term").onclick = addTerm;
+  $("only-term").onclick = () => apply({ terms: [{ ...current(), w: 1, ph: 0 }], sel: 0 });
+  $("examples").addEventListener("click", ev => {
+    const x = EXAMPLES[ev.target.dataset.x];
+    if (x) apply({ basis: x.basis, surface: x.surface, time: x.time && !reduced, sel: 0, top: 8, terms: x.terms.map(([l, m, w]) => ({ l, m, w, ph: 0 })) });
+  });
+  $("examples-atom").addEventListener("click", ev => {
+    const x = ATOMS[ev.target.dataset.x];
+    if (x) apply({ basis: x.basis, view: x.view, inside: x.inside || 90, time: x.time && !reduced, sel: 0, terms: x.terms.map(([n, l, m, w]) => ({ n, l, m, w, ph: 0 })) });
+  });
+  // the atom's two sliders: how much of the probability the surface holds, and how heavily a cloud or a slice is inked
+  $("inside").addEventListener("input", ev => apply({ inside: +ev.target.value }, true));
+  $("dense").addEventListener("input", ev => apply({ dense: +ev.target.value }, true));
+  // the radial chart reads out R and r²R² under the pointer
+  const probe = ev => {
+    const r = rad.el.getBoundingClientRect(), x = (ev.clientX - r.left - 1) / (r.width - 2);
+    rad.hover = x >= 0 && x <= 1 ? x * rad.far : null;
+    drawRadial();
+  };
+  rad.el.addEventListener("pointermove", probe);
+  rad.el.addEventListener("pointerdown", probe);
+  rad.el.addEventListener("pointerleave", () => { rad.hover = null; drawRadial(); });
+
+  // functions: each press of Random draws a new field
+  $("functions").addEventListener("click", ev => {
+    const name = ev.target.dataset.f, F = FUNCTIONS[name];
+    // a first expansion goes to ℓ = 24 at least; after that the slider's own setting is kept
+    if (F) apply({ fn: { name, seed: name === "random" ? 1 + Math.floor(Math.random() * 99999) : 0 }, surface: F.surface, time: F.time && !reduced, top: state.fn ? state.top : Math.max(state.top, 24) });
+  });
+  // With a function it expands that again. Without one it sizes the triangle, down to the highest degree in the sum.
+  $("detail").addEventListener("input", ev => apply({ top: Math.max(+ev.target.value, state.fn ? 0 : highest()) }, true));
+  $("detail").addEventListener("change", settle);
+
+  document.addEventListener("keydown", ev => {
+    if (ev.altKey || ev.ctrlKey || ev.metaKey || ev.target.matches?.('input[type="range"]')) return;
+    const t = current(), to = { ArrowUp: [t.l + 1, t.m], ArrowDown: [t.l - 1, t.m], ArrowLeft: [t.l, t.m - 1], ArrowRight: [t.l, t.m + 1],
+      ...(atomic() ? { PageUp: [t.l, t.m, t.n + 1], PageDown: [t.l, t.m, t.n - 1] } : {}) }[ev.key];
+    if (to) { ev.preventDefault(); moveTo(...to); }
+  });
+
+  // drag to orbit, wheel or pinch to zoom
+  const pts = new Map();
+  let pinch = 0;
+  const spread = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  canvas.addEventListener("pointerdown", ev => {
+    canvas.setPointerCapture(ev.pointerId);
+    pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    dragging = true; canvas.classList.add("dragging");
+    if (pts.size === 2) pinch = spread();
+  });
+  canvas.addEventListener("pointermove", ev => {
+    const p = pts.get(ev.pointerId);
+    if (!p) return;
+    const dx = ev.clientX - p.x, dy = ev.clientY - p.y;
+    p.x = ev.clientX; p.y = ev.clientY;
+    if (pts.size === 1) {
+      cam.az -= dx * 0.008;
+      cam.el = Math.max(-1.5, Math.min(1.5, cam.el + dy * 0.008));
+    } else if (pts.size === 2) {
+      const d = spread();
+      if (pinch > 0) cam.zoom = Math.max(0.5, Math.min(zoomMost(), cam.zoom * d / pinch));
+      pinch = d;
+    }
+    dirty = true;
+  });
+  const release = ev => { pts.delete(ev.pointerId); if (!pts.size) { dragging = false; canvas.classList.remove("dragging"); } };
+  canvas.addEventListener("pointerup", release);
+  canvas.addEventListener("pointercancel", release);
+  canvas.addEventListener("wheel", ev => {
+    ev.preventDefault();
+    cam.zoom = Math.max(0.5, Math.min(zoomMost(), cam.zoom * Math.exp(-ev.deltaY * 0.0012)));
+    dirty = true;
+  }, { passive: false });
+  canvas.addEventListener("dblclick", () => { Object.assign(cam, HOME); dirty = true; });
+}
+
+function start() {
+  readPalette();
+  bindControls();
+  try {
+    if (!gl) throw new Error("WebGL 2 is not available");
+    initGL();
+    ready = true;
+  } catch (err) {
+    console.error(err);                           // refresh() puts the message up
+  }
+  apply(readHash());
+
+  const retheme = () => { readPalette(); drawTriangle(); drawRadial(); drawLegend(); dirty = true; };
+  new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class", "style"] });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", retheme);
+  new ResizeObserver(drawTriangle).observe(tri.el);
+  new ResizeObserver(drawRadial).observe(rad.el);
+  addEventListener("hashchange", () => apply(readHash()));
+  if (!ready) return;
+  new ResizeObserver(() => { dirty = true; }).observe(stage);
+  canvas.addEventListener("webglcontextlost", ev => { ev.preventDefault(); ready = false; });
+  canvas.addEventListener("webglcontextrestored", () => { initGL(); ready = true; dirty = stale = true; refresh(); });
+  requestAnimationFrame(frame);
+}
+start();
+</script>
+</body>
+</html>
