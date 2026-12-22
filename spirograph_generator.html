@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spirograph generator</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #EEF1F4;
+    --panel: #FFFFFF;
+    --ink: #1B2430;
+    --muted: #5B6B7A;
+    --line: #D5DCE3;
+    --grid: #E4E9EE;
+    --arrow: #2B4C7E;
+    --circle: #A9BBCC;
+    --trace: #D1462F;
+    --orig: #B0BAC4;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif; font-size: 15px; line-height: 1.45; }
+  .app { display: grid; grid-template-columns: 340px minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 16px; padding: 16px; max-width: 1280px; margin: 0 auto; }
+  .head { grid-column: 1; }
+  .panel { grid-column: 1; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .stage { grid-column: 2; grid-row: 1 / span 2; align-self: start; position: sticky; top: 16px; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); font-size: 13px; margin: 0; }
+  canvas { display: block; width: 100%; height: calc(100vh - 134px); min-height: 220px; background: #FBFCFD; border: 1px solid var(--line); border-radius: 10px; }
+  .buttons { display: flex; gap: 8px; margin: 10px 0 6px; }
+  button { font: inherit; font-weight: 600; min-height: 40px; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--arrow);
+    background: var(--panel); color: var(--arrow); cursor: pointer; }
+  button.primary { background: var(--arrow); color: #fff; min-width: 100px; }
+  button:hover { filter: brightness(0.96); }
+  button:disabled { opacity: 0.45; cursor: default; }
+  button.plain { border-color: transparent; min-height: 36px; padding: 4px 8px; font-size: 13px; }
+  :focus-visible { outline: 2px solid var(--arrow); outline-offset: 2px; }
+  .stats { font-size: 13px; color: var(--muted); margin: 0; min-height: 19px; }
+  .modes { display: flex; margin: 0 0 14px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .modes label { flex: 1; text-align: center; padding: 9px 0; font-size: 14px; cursor: pointer; color: var(--muted); }
+  .modes label:has(input:checked) { background: var(--arrow); color: #fff; }
+  .modes label:has(input:focus-visible) { outline: 2px solid var(--arrow); outline-offset: -4px; }
+  .modes input { position: absolute; opacity: 0; width: 0; height: 0; }
+  label.field { display: block; margin: 0 0 12px; }
+  label.field span { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+  input[type=text], select { width: 100%; font-size: 16px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: #FBFCFD; color: var(--ink); }
+  input[type=text].bad { border-color: var(--trace); }
+  .arm { border-top: 1px solid var(--line); padding: 8px 0 6px; }
+  .armhead { white-space: nowrap; display: flex; justify-content: space-between; align-items: center; min-height: 36px; font-weight: 600; }
+  .row { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+  .row label { flex: 0 0 76px; font-size: 13px; color: var(--muted); }
+  .row input[type=range] { flex: 1 1 0; min-width: 0; width: 0; height: 40px; margin: 0; accent-color: var(--arrow); touch-action: pan-y; }
+  .row input[type=text] { flex: 0 0 78px; width: 78px; padding: 6px 8px; text-align: right; font-variant-numeric: tabular-nums; }
+  .checks { margin: 6px 0; }
+  .checks label { display: flex; align-items: center; gap: 8px; font-size: 14px; min-height: 36px; cursor: pointer; }
+  .checks input { accent-color: var(--arrow); width: 18px; height: 18px; margin: 0; }
+  .err { color: var(--trace); font-size: 13px; margin: 4px 0 8px; }
+  .err:empty { display: none; }
+  .help { color: var(--muted); font-size: 13px; margin: 12px 0 0; }
+  .formula { font-family: "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; font-size: 12.5px; background: var(--bg); border-radius: 6px; padding: 8px 10px; margin: 6px 0 0; overflow-wrap: anywhere; user-select: all; }
+  [hidden] { display: none !important; }
+  @media (max-width: 820px) {
+    .app { display: flex; flex-direction: column; gap: 12px; padding: 12px; }
+    .stage { position: sticky; top: 0; align-self: stretch; z-index: 1; background: var(--bg); margin: 0 -12px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+    canvas { height: 42vh; height: 42svh; }
+    .buttons button { flex: 1; min-width: 0; padding: 8px 4px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="head">
+    <h1>Spirograph generator</h1>
+    <p class="sub">The Fourier spirograph run backwards. Set the length and speed of each spinning arrow, join them tip to tail, and see the curve the last tip draws.</p>
+  </div>
+
+  <div class="stage">
+    <canvas id="main" role="img" aria-label="Spinning arrows joined tip to tail, and the curve that the last tip draws"></canvas>
+    <div class="buttons">
+      <button id="play" class="primary">Draw</button>
+      <button id="skip">Skip to end</button>
+      <button id="clear">Clear</button>
+    </div>
+    <p class="stats" id="stats" aria-live="polite"></p>
+  </div>
+
+  <div class="panel">
+    <div class="modes" role="radiogroup" aria-label="Input mode">
+      <label><input type="radio" name="mode" value="arms" checked> arrows</label>
+      <label><input type="radio" name="mode" value="gears"> toy gears</label>
+    </div>
+
+    <div id="armFields">
+      <label class="field"><span>Preset</span><select id="preset"></select></label>
+      <div id="arms"></div>
+      <div class="buttons"><button id="add">Add arrow</button><button id="reset">Reset</button></div>
+    </div>
+
+    <div id="gearFields" hidden>
+      <div id="gears"></div>
+      <p class="help" id="gearHelp"></p>
+      <div class="buttons"><button id="toArms">Edit as arrows</button><button id="gearReset">Reset</button></div>
+    </div>
+
+    <div class="err" id="err" role="alert"></div>
+    <div id="speedRow"></div>
+    <div class="checks">
+      <label><input type="checkbox" id="showCircles" checked> <span id="circlesLabel">show circles</span></label>
+      <label><input type="checkbox" id="showWhole"> preview the whole curve</label>
+      <label><input type="checkbox" id="showArrows" checked> show arrows</label>
+    </div>
+    <p class="help">Speed 1 is one trip round per turn, and a minus sign spins the other way. Speeds can be whole numbers, decimals, fractions like 7/3, or sqrt(2) and pi.</p>
+    <p class="help">The curve closes when every arrow is back where it started. That happens when the speeds are in whole-number ratios. Speeds like 1 and sqrt(2) never line up, so that curve never closes. Any curve that hasn't closed after 100 turns stops there.</p>
+    <p class="help">The same curve as x(t) and y(t), with t going from 0 to 2π in one turn. If every speed is a whole number, you can paste both into the Fourier spirograph and get these arrows back.</p>
+    <p class="formula" id="xt"></p>
+    <p class="formula" id="yt"></p>
+  </div>
+</div>
+
+<script>
+// ---------- core ----------
+// An arrow is { len, speed, deg }. After tau turns the tip of the chain is at
+//   z(tau) = sum_k len_k * exp(i * (2 pi speed_k tau + deg_k * pi / 180))
+const TAU = 2 * Math.PI;
+const MAX_TURNS = 100, MAX_POINTS = 150000;
+
+// "3", "-0.5", "7/3", "sqrt(2)", "2pi/3" -> number, or NaN
+function parseNum(src) {
+  const num = '(\\d+\\.?\\d*|\\.\\d+)';
+  const term = s => {
+    const m = new RegExp('^' + num + '?(?:(pi|π)|(?:sqrt|√)(?:' + num + '|\\(' + num + '\\)))?$').exec(s);
+    if (!m || !s) return NaN;
+    const root = m[3] !== undefined ? m[3] : m[4];
+    return (m[1] ? +m[1] : 1) * (m[2] ? Math.PI : root !== undefined ? Math.sqrt(+root) : 1);
+  };
+  const m = /^([+-]?)([^/]+)(?:\/([^/]+))?$/.exec(src.replace(/[\s*]/g, '').replace(/−/g, '-').toLowerCase());
+  if (!m) return NaN;
+  const v = (m[1] === '-' ? -1 : 1) * term(m[2]) / (m[3] === undefined ? 1 : term(m[3]));
+  return Number.isFinite(v) ? v + 0 : NaN;
+}
+
+function gcd(a, b) { a = Math.abs(a); b = Math.abs(b); while (b) [a, b] = [b, a % b]; return a; }
+
+// Continued fraction: v as p/q with q up to 10000, or null when no such fraction equals v
+function fraction(v) {
+  let p0 = 0, q0 = 1, p1 = 1, q1 = 0, x = v;
+  for (let i = 0; i < 40; i++) {
+    const a = Math.floor(x);
+    [p0, p1] = [p1, a * p1 + p0]; [q0, q1] = [q1, a * q1 + q0];
+    if (q1 > 10000) return null;
+    if (Math.abs(v - p1 / q1) <= 1e-12 * Math.max(1, Math.abs(v))) return [p1, q1];
+    x = 1 / (x - a);
+  }
+  return null;
+}
+
+// When does the curve close, and how symmetric is it?
+//   turns: turns until every arrow is back (null = not within reach), fold: rotational symmetry (Infinity = circle, 0 = nothing moves)
+function closure(arms) {
+  const sum = new Map();                       // arrows with equal speeds act as one arrow
+  for (const a of arms) {
+    const c = sum.get(a.speed) || [0, 0], f = a.deg * Math.PI / 180;
+    sum.set(a.speed, [c[0] + a.len * Math.cos(f), c[1] + a.len * Math.sin(f)]);
+  }
+  const tiny = 1e-12 * arms.reduce((s, a) => s + a.len, 0);
+  const w = [...sum].filter(([s, c]) => s !== 0 && Math.hypot(...c) > tiny).map(e => e[0]);
+  if (!w.length) return { turns: 0, fold: 0 };
+  const r = w.map(s => fraction(s / w[0]));
+  if (r.includes(null)) return { turns: null, fold: 1 };
+  let L = 1;
+  for (const [, q] of r) { L = L / gcd(L, q) * q; if (L > 1e9) return { turns: null, fold: 1 }; }
+  let m = r.map(([p, q]) => p * (L / q));      // whole-number speeds in the same ratio ...
+  const g = m.reduce(gcd);
+  m = m.map(v => v / g);                       // ... with no common factor: trips each arrow makes before the curve closes
+  const turns = L / g / Math.abs(w[0]);
+  return { turns, fold: m.length === 1 ? Infinity : m.map(v => v - m[0]).reduce(gcd) };
+}
+
+function tipAt(arms, tau) {
+  let x = 0, y = 0;
+  for (const a of arms) { const f = TAU * a.speed * tau + a.deg * Math.PI / 180; x += a.len * Math.cos(f); y += a.len * Math.sin(f); }
+  return [x, y];
+}
+
+// Points along the curve from tau = 0 to tau = turns, dense enough that the fastest arrow looks smooth
+function sampleCurve(arms, turns) {
+  const fast = Math.max(...arms.map(a => a.len ? Math.abs(a.speed) : 0));
+  const K = Math.max(2, Math.min(MAX_POINTS, Math.ceil(turns * Math.max(fast, 0.1) * 120)));
+  const pts = new Float32Array(2 * (K + 1));
+  for (const a of arms) {
+    const w = TAU * a.speed * turns / K, f = a.deg * Math.PI / 180;
+    for (let k = 0; k <= K; k++) { pts[2 * k] += a.len * Math.cos(w * k + f); pts[2 * k + 1] += a.len * Math.sin(w * k + f); }
+  }
+  return { pts, K };
+}
+
+// A wheel rolling inside a ring without slipping. Ring radius = 100. The wheel's centre makes one trip per turn, and the
+// wheel turns backwards (ring - wheel) / wheel times per trip. The pen sits at a share of the wheel's radius.
+function gearArms(ring, wheel, pen) {
+  return [
+    { len: 100 * (ring - wheel) / ring, speed: 1, deg: 0, text: '1' },
+    { len: 100 * wheel / ring * pen / 100, speed: -(ring - wheel) / wheel, deg: 0, text: speedText(ring - wheel, wheel) },
+  ];
+}
+function speedText(a, b) { const g = gcd(a, b); return '-' + a / g + (b === g ? '' : '/' + b / g); }
+
+// x(t), y(t) in the syntax the Fourier spirograph reads
+function formulas(arms) {
+  const n = v => String(+v.toFixed(4));
+  const one = fn => arms.filter(a => a.len > 0).map(a => {
+    const p = a.deg / 180, inner = n(a.speed).replace(/^(-?)1$/, '$1') + 't' + (p ? (p < 0 ? ' - ' : ' + ') + n(Math.abs(p)) + 'pi' : '');
+    return n(a.len) + ' ' + fn + '(' + inner + ')';
+  }).join(' + ') || '0';
+  return [one('cos'), one('sin')];
+}
+// ---------- core end ----------
+
+const PRESETS = [
+  { name: 'Five-fold swirl', arms: [[60, '1', 0], [30, '6', 0], [20, '-14', 90]] },
+  { name: 'Circle', arms: [[80, '1', 0]] },
+  { name: 'Ellipse', arms: [[60, '1', 0], [25, '-1', 0]] },
+  { name: 'Cardioid', arms: [[60, '1', 0], [30, '2', 180]] },
+  { name: 'Deltoid', arms: [[60, '1', 0], [30, '-2', 0]] },
+  { name: 'Astroid', arms: [[75, '1', 0], [25, '-3', 0]] },
+  { name: 'Five-petal flower', arms: [[50, '6', 0], [50, '-4', 0]] },
+  { name: 'Heart from the Fourier spirograph', arms: [[50, '-1', 90], [12, '-3', 270], [10, '2', 270], [10, '-2', 270], [4, '3', 90], [2, '1', 90], [2, '4', 270], [2, '-4', 270]] },
+  { name: 'Speeds 1 and √2, never closes', arms: [[60, '1', 0], [40, 'sqrt(2)', 0]] },
+];
+const GEAR0 = { ring: 96, wheel: 40, pen: 80 };
+const MAX_ARMS = 12;
+
+const $ = id => document.getElementById(id);
+const els = {};
+for (const id of ['main', 'play', 'skip', 'clear', 'stats', 'armFields', 'gearFields', 'preset', 'arms', 'add', 'reset', 'gears', 'gearHelp',
+  'toArms', 'gearReset', 'err', 'speedRow', 'showCircles', 'circlesLabel', 'showWhole', 'showArrows', 'xt', 'yt']) els[id] = $(id);
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const fromPreset = i => PRESETS[i].arms.map(([len, text, deg]) => ({ len, speed: parseNum(text), deg, text }));
+const state = {
+  mode: 'arms', preset: '0', arms: fromPreset(0), gear: { ...GEAR0 }, secs: 6,
+  // started: the drawing space stays blank until the person presses Draw. done: the whole curve has been drawn
+  started: false, playing: false, done: false, tau: 0,
+  view: 0, focus: -1, lastFrame: 0, dirty: true,
+};
+let chain = [], info = null, turns = 1, curve = null;        // what is being drawn now
+const ink = document.createElement('canvas');                // the trace so far, so each frame only adds the new piece
+let inked = -1, inkKey = '';
+
+function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+const COLOR = {};
+for (const n of ['grid', 'arrow', 'circle', 'trace', 'orig', 'line']) COLOR[n] = css('--' + n);
+
+// ---------- controls ----------
+function row(id, label, min, max, step, value, text) {
+  return '<div class="row"><label for="' + id + '-n">' + label + '</label>'
+    + '<input type="range" id="' + id + '-r" min="' + min + '" max="' + max + '" step="' + step + '" value="' + value + '" aria-label="' + label + ' slider">'
+    + '<input type="text" id="' + id + '-n" value="' + text + '" autocomplete="off" autocapitalize="off" spellcheck="false"></div>';
+}
+const tidy = v => String(+v.toFixed(3));
+
+function buildArms() {
+  els.arms.innerHTML = state.arms.map((a, i) =>
+    '<div class="arm" data-i="' + i + '"><div class="armhead"><span>Arrow ' + (i + 1) + '</span>'
+    + (state.arms.length > 1 ? '<button class="plain" data-remove="' + i + '" aria-label="Remove arrow ' + (i + 1) + '">Remove</button>' : '') + '</div>'
+    + row('len' + i, 'Length', 0, 100, 1, a.len, tidy(a.len))
+    + row('speed' + i, 'Speed', -20, 20, 1, a.speed, a.text)
+    + row('deg' + i, 'Start angle°', 0, 360, 5, a.deg, tidy(a.deg)) + '</div>').join('');
+  els.add.disabled = state.arms.length >= MAX_ARMS;
+  els.preset.value = state.preset;
+}
+function buildGears() {
+  const g = state.gear;
+  els.gears.innerHTML = row('ring', 'Ring teeth', 20, 150, 1, g.ring, g.ring) + row('wheel', 'Wheel teeth', 5, g.ring - 1, 1, g.wheel, g.wheel)
+    + row('pen', 'Pen, % out', 0, 100, 1, g.pen, g.pen);
+}
+
+const LIMITS = {
+  len: [0, 1000, 'Length needs a number from 0 to 1000. To point it the other way, add 180 to the start angle.'],
+  speed: [-100, 100, 'Speed needs a number from -100 to 100, like 3, -7/3 or sqrt(2).'],
+  deg: [-3600, 3600, 'Start angle needs a number of degrees.'],
+  ring: [20, 150, 'The ring needs a whole number of teeth from 20 to 150.'],
+  wheel: [5, 149, 'The wheel needs a whole number of teeth, at least 5 and fewer than the ring.'],
+  pen: [0, 100, 'The pen goes from 0 (the wheel’s centre) to 100 (its rim).'],
+  secs: [1, 60, 'Seconds per turn needs a number from 1 to 60.'],
+};
+
+function onRow(e) {
+  const m = /^([a-z]+)(\d*)-([rn])$/.exec(e.target.id);
+  if (!m) return;
+  const [, key, i, kind] = m, box = $(key + i + '-n'), bar = $(key + i + '-r');
+  const text = e.target.value.trim(), v = parseNum(text), [lo, hi, msg] = LIMITS[key];
+  const whole = key === 'ring' || key === 'wheel';
+  const ok = v >= lo && v <= hi && !(whole && v % 1) && !(key === 'wheel' && v >= state.gear.ring);
+  box.classList.toggle('bad', !ok);
+  els.err.textContent = ok ? '' : msg;
+  if (!ok) return;                              // keep drawing the last good value
+  if (kind === 'r') box.value = text; else bar.value = v;
+  if (key === 'secs') { state.secs = v; return; }
+  if (whole || key === 'pen') {
+    state.gear[key] = v;
+    if (key === 'ring') {
+      state.gear.wheel = Math.min(state.gear.wheel, v - 1);
+      $('wheel-r').max = v - 1; $('wheel-r').value = $('wheel-n').value = state.gear.wheel; $('wheel-n').classList.remove('bad');
+    }
+  } else {
+    const a = state.arms[i];
+    a[key] = v;
+    if (key === 'speed') a.text = text.replace(/[<>"&]/g, '');
+    state.preset = els.preset.value = '';
+  }
+  recompute();
+}
+
+// ---------- what to draw ----------
+function recompute(refit) {
+  const gears = state.mode === 'gears';
+  chain = gears ? gearArms(state.gear.ring, state.gear.wheel, state.gear.pen) : state.arms;
+  info = closure(chain);
+  const closes = info.turns !== null && info.turns <= MAX_TURNS + 1e-9;
+  turns = info.fold === 0 ? 1 : closes ? info.turns : MAX_TURNS;
+  info.closes = closes;
+  curve = sampleCurve(chain, turns);
+  // Zoom only when the chain outgrows the view or gets small in it, so that changing a length looks like a change of length
+  const reach = gears ? 104 : chain.reduce((s, a) => s + a.len, 0) || 1;
+  if (refit || !state.view || reach > state.view || reach < 0.35 * state.view) state.view = reach;
+  if (!state.done && state.tau >= turns) state.done = true;
+  if (state.done && closes) state.tau %= turns; else state.tau = Math.min(state.tau, turns);
+  inked = -1;
+  const [x, y] = formulas(chain);
+  els.xt.textContent = x; els.yt.textContent = y;
+  updateText(); state.dirty = true;
+}
+
+function plural(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
+function turnText(v, word) {
+  const f = fraction(v);
+  return !f ? v.toFixed(3) + ' ' + word + 's' : f[1] === 1 ? plural(f[0], word) : f.join('/') + ' ' + word + (f[0] > f[1] ? 's' : '');
+}
+function updateText() {
+  const gears = state.mode === 'gears', { ring, wheel, pen } = state.gear;
+  let s;
+  if (info.fold === 0) s = 'Nothing is moving, so there is nothing to draw. Give an arrow a length and a speed.';
+  else if (!info.closes) s = 'Not closed after ' + MAX_TURNS + ' turns, so the drawing stops there.';
+  else {
+    s = 'Closes after ' + turnText(info.turns, gears ? 'lap' : 'turn');
+    if (info.fold === Infinity) s += '. It’s a circle.';
+    else if (gears) s += ', with ' + info.fold + ' points.';
+    else s += info.fold > 1 ? ', with ' + info.fold + '-fold symmetry.' : '.';
+  }
+  els.stats.textContent = s;
+  els.circlesLabel.textContent = gears ? 'show gears' : 'show circles';
+  if (gears) {
+    const g = gcd(ring, wheel), laps = wheel / g, points = ring / g, a = chain[1].text.slice(1);
+    els.gearHelp.textContent = 'How it works: the wheel rolls inside the ring without slipping, so it is two arrows. The first carries the wheel’s centre round at speed 1. '
+      + 'The second is the pen, turning with the wheel at speed −' + a + ', which is (' + ring + ' − ' + wheel + ') / ' + wheel + ' the other way. '
+      + 'The same teeth meet at the start again after ' + laps * ring + ' teeth, the first number that ' + ring + ' and ' + wheel + ' both divide evenly. '
+      + 'That is ' + plural(laps, 'lap') + ' of the ring and ' + plural(points, 'turn') + ' of the wheel against it, '
+      + (pen ? 'one for each point.' : 'but a pen at the wheel’s centre only draws a circle.');
+  }
+  els.play.textContent = !state.started ? 'Draw' : state.playing ? 'Pause' : state.done && !info.closes ? 'Draw again' : 'Resume';
+}
+
+// ---------- canvas ----------
+function drawPath(ctx, from, to, X, Y) {
+  const p = curve.pts;
+  for (let i = from; i < to; i += 200) {              // short pieces: browsers draw one very long path slowly
+    ctx.beginPath(); ctx.moveTo(X(p[2 * i]), Y(p[2 * i + 1]));
+    for (let k = i + 1, end = Math.min(to, i + 200); k <= end; k++) ctx.lineTo(X(p[2 * k]), Y(p[2 * k + 1]));
+    ctx.stroke();
+  }
+}
+function arrowHead(ctx, x0, y0, x1, y1, size) {
+  const ang = Math.atan2(y1 - y0, x1 - x0);
+  ctx.beginPath();
+  ctx.moveTo(x1 - size * Math.cos(ang - 0.5), y1 - size * Math.sin(ang - 0.5)); ctx.lineTo(x1, y1);
+  ctx.lineTo(x1 - size * Math.cos(ang + 0.5), y1 - size * Math.sin(ang + 0.5));
+  ctx.stroke();
+}
+// Teeth as ticks on a circle: count ticks, the first at angle a0
+function gear(ctx, cx, cy, r, count, a0, t0, t1) {
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.stroke();
+  ctx.beginPath();
+  for (let k = 0; k < count; k++) {
+    const a = a0 + TAU * k / count, c = Math.cos(a), s = Math.sin(a);
+    ctx.moveTo(cx + (r + t0) * c, cy - (r + t0) * s); ctx.lineTo(cx + (r + t1) * c, cy - (r + t1) * s);
+  }
+  ctx.stroke();
+}
+
+function draw() {
+  const cv = els.main, dpr = window.devicePixelRatio || 1, W = cv.clientWidth || 600, H = cv.clientHeight || 400;
+  const pw = Math.round(W * dpr), ph = Math.round(H * dpr);
+  if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  const scale = (Math.min(W, H) / 2 - 12) / state.view, X = x => W / 2 + x * scale, Y = y => H / 2 - y * scale;
+
+  // Grid in the same units as the lengths, so a zoom shows
+  const raw = 28 / scale, ten = Math.pow(10, Math.floor(Math.log10(raw))), step = ten * [1, 2, 5, 10].find(k => k * ten >= raw) * scale;
+  ctx.strokeStyle = COLOR.grid; ctx.lineWidth = 1; ctx.beginPath();
+  for (let x = (W / 2) % step; x < W; x += step) { const u = Math.round(x) + 0.5; ctx.moveTo(u, 0); ctx.lineTo(u, H); }
+  for (let y = (H / 2) % step; y < H; y += step) { const u = Math.round(y) + 0.5; ctx.moveTo(0, u); ctx.lineTo(W, u); }
+  ctx.stroke();
+
+  const width = turns <= 12 ? 2.2 : turns <= 40 ? 1.4 : 0.6;
+  if (els.showWhole.checked && !state.done) {
+    ctx.strokeStyle = COLOR.orig; ctx.lineWidth = Math.min(width, 1.5); ctx.lineJoin = 'round';
+    drawPath(ctx, 0, curve.K, X, Y);
+  }
+
+  const tau = state.tau, tip = tipAt(chain, tau);
+  if (state.started && info.fold !== 0) {
+    const key = [pw, ph, state.view].join();
+    if (inkKey !== key || inked < 0) { ink.width = pw; ink.height = ph; inkKey = key; inked = 0; }
+    const last = state.done ? curve.K : Math.min(curve.K, Math.floor(tau / turns * curve.K)), g = ink.getContext('2d');
+    if (last > inked) {
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.strokeStyle = COLOR.trace; g.lineWidth = width; g.lineJoin = g.lineCap = 'round';
+      drawPath(g, inked, last, X, Y); inked = last;
+    }
+    ctx.drawImage(ink, 0, 0, W, H);
+    if (!state.done) {
+      ctx.strokeStyle = COLOR.trace; ctx.lineWidth = width; ctx.beginPath();
+      ctx.moveTo(X(curve.pts[2 * last]), Y(curve.pts[2 * last + 1])); ctx.lineTo(X(tip[0]), Y(tip[1])); ctx.stroke();
+    }
+  }
+
+  const gears = state.mode === 'gears', circles = els.showCircles.checked;
+  if (gears && circles) {
+    const { ring, wheel } = state.gear, c = tipAt(chain.slice(0, 1), tau);
+    ctx.strokeStyle = COLOR.circle; ctx.lineWidth = 1;
+    gear(ctx, X(0), Y(0), 100 * scale, ring, 0, 0, 5);
+    gear(ctx, X(c[0]), Y(c[1]), 100 * wheel / ring * scale, wheel, TAU * chain[1].speed * tau, -5, 0);
+  }
+  let x = 0, y = 0;
+  chain.forEach((a, i) => {
+    const f = TAU * a.speed * tau + a.deg * Math.PI / 180, r = a.len * scale;
+    const sx = X(x), sy = Y(y);
+    x += a.len * Math.cos(f); y += a.len * Math.sin(f);
+    if (circles && !gears && a.speed !== 0 && r > 1.5) {
+      ctx.strokeStyle = COLOR.circle; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(sx, sy, r, 0, TAU); ctx.stroke();
+    }
+    if (els.showArrows.checked && r > 0) {
+      ctx.strokeStyle = COLOR.arrow; ctx.lineWidth = !gears && i === state.focus ? 3.6 : 1.8;
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(X(x), Y(y)); ctx.stroke();
+      if (r > 12) arrowHead(ctx, sx, sy, X(x), Y(y), 7);
+    }
+  });
+  if (els.showArrows.checked || !state.done) { ctx.fillStyle = COLOR.trace; ctx.beginPath(); ctx.arc(X(x), Y(y), 4, 0, TAU); ctx.fill(); }
+}
+
+// ---------- animation ----------
+function frame(ts) {
+  const dt = Math.min((ts - (state.lastFrame || ts)) / 1000, 0.1);
+  state.lastFrame = ts;
+  if (state.playing) {
+    state.tau += dt / state.secs;
+    if (state.tau >= turns) {
+      state.done = true;
+      if (info.closes) state.tau %= turns;           // closed: the arrows keep going round the finished curve
+      else { state.tau = turns; state.playing = false; }
+      updateText();
+    }
+    state.dirty = true;
+  }
+  if (state.dirty) { state.dirty = false; draw(); }
+  requestAnimationFrame(frame);
+}
+
+function clearDrawing() {
+  state.started = state.playing = state.done = false; state.tau = 0; inked = -1; state.dirty = true;
+  updateText();
+}
+function finish() {
+  if (info.fold === 0) return;
+  state.started = state.done = true;
+  if (!info.closes) state.tau = turns;
+  state.playing = info.closes && !reduceMotion;
+  state.dirty = true; updateText();
+}
+// Draw / Pause / Resume on one button
+function togglePlay() {
+  if (info.fold === 0) return;
+  if (state.started && state.done && !info.closes) clearDrawing();
+  if (!state.started) {
+    if (reduceMotion) { finish(); return; }          // reduced motion: show the finished path right away
+    state.started = state.playing = true;
+  } else state.playing = !state.playing;
+  state.dirty = true; updateText();
+}
+
+// ---------- wiring ----------
+function setMode(mode) {
+  state.mode = mode;
+  document.querySelectorAll('input[name=mode]').forEach(r => { r.checked = r.value === mode; });
+  els.armFields.hidden = mode !== 'arms'; els.gearFields.hidden = mode !== 'gears';
+  els.err.textContent = '';
+}
+function restart() { clearDrawing(); recompute(true); }
+
+els.preset.innerHTML = '<option value="" disabled>Your own</option>' + PRESETS.map((p, i) => '<option value="' + i + '">' + p.name + '</option>').join('');
+els.speedRow.innerHTML = row('secs', 'Sec per turn', 1, 30, 1, state.secs, state.secs);
+document.querySelector('.panel').addEventListener('input', onRow);
+els.preset.addEventListener('change', () => { state.preset = els.preset.value; state.arms = fromPreset(state.preset); els.err.textContent = ''; buildArms(); restart(); });
+document.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', () => { setMode(r.value); buildArms(); buildGears(); restart(); }));
+els.arms.addEventListener('click', e => {
+  const i = e.target.dataset.remove;
+  if (i === undefined) return;
+  state.arms.splice(i, 1); state.preset = ''; state.focus = -1; els.err.textContent = ''; buildArms(); recompute();
+});
+els.arms.addEventListener('focusin', e => { const a = e.target.closest('.arm'); state.focus = a ? +a.dataset.i : -1; state.dirty = true; });
+els.arms.addEventListener('focusout', () => { state.focus = -1; state.dirty = true; });
+els.add.addEventListener('click', () => {
+  let n = 2;                                          // the first speed not in use yet
+  while (state.arms.some(a => a.speed === n)) n++;
+  state.arms.push({ len: 20, speed: n, deg: 0, text: String(n) });
+  state.preset = ''; els.err.textContent = ''; buildArms(); recompute();
+});
+els.reset.addEventListener('click', () => { state.preset = '0'; state.arms = fromPreset(0); els.err.textContent = ''; buildArms(); restart(); });
+els.gearReset.addEventListener('click', () => { state.gear = { ...GEAR0 }; els.err.textContent = ''; buildGears(); restart(); });
+els.toArms.addEventListener('click', () => {
+  state.arms = gearArms(state.gear.ring, state.gear.wheel, state.gear.pen); state.preset = '';
+  setMode('arms'); buildArms(); recompute(true);
+});
+els.play.addEventListener('click', togglePlay);
+els.skip.addEventListener('click', finish);
+els.clear.addEventListener('click', clearDrawing);
+for (const c of [els.showCircles, els.showWhole, els.showArrows]) c.addEventListener('change', () => { state.dirty = true; });
+window.addEventListener('resize', () => { state.dirty = true; });
+
+buildArms(); buildGears(); recompute(true);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
