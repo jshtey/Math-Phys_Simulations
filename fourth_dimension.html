@@ -1,0 +1,1057 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fourth dimension visualizer</title>
+<meta name="claude:search" content="An interactive viewer for four-dimensional shapes: the tesseract, the other regular polychora, a duoprism and the Hopf fibration. You turn a shape in any of the six rotation planes of 4D space and see its 3D shadow in perspective, parallel or stereographic projection, or the 3D cross-section it leaves as it passes through our space. A WebGL model on a plain stage with an instrument panel beside it; colour shows position along the fourth axis. Also called a 4D viewer, hypercube viewer or polytope explorer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600&family=Old+Standard+TT:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Layout: one stage holding the model, captioned like a plate from an 1880s geometry treatise;
+     an instrument panel docked right (below, on a phone). Chrome is monochrome ink: the only
+     colour on the page is the fourth coordinate, from kata (blue) through grey to ana (orange). */
+  --stage: #eceef1;
+  --stage-hi: #fbfcfd;
+  --panel: #f4f5f7;
+  --ink: #14181f;
+  --ink-2: #5a6472;
+  --line: rgba(20, 24, 31, .15);
+  --ana: #e2571c;
+  --kata: #1d7fd1;
+  --mid: #8d949d;
+  --film: multiply;
+  --font-ui: "Hanken Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-plate: "Old Standard TT", "Century Schoolbook", "Bodoni MT", Georgia, serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --stage: #0c0f13; --stage-hi: #1a2027; --panel: #12161b; --ink: #e9edf1; --ink-2: #8e99a6;
+    --line: rgba(255, 255, 255, .16); --ana: #ff7d42; --kata: #3fa2ff; --mid: #7f8995; --film: add;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --stage: #0c0f13; --stage-hi: #1a2027; --panel: #12161b; --ink: #e9edf1; --ink-2: #8e99a6;
+  --line: rgba(255, 255, 255, .16); --ana: #ff7d42; --kata: #3fa2ff; --mid: #7f8995; --film: add;
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--stage); color: var(--ink);
+  font: 400 13px/1.45 var(--font-ui); font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+.app { display: grid; grid-template-columns: minmax(0, 1fr) 340px; height: 100%; }
+
+/* ---------- stage: the plate, then the view. Nothing is set over the figure but its legend and its drag switch ---------- */
+.stage { min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; background: var(--stage); }
+.view { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; }
+#gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+#gl.dragging { cursor: grabbing; }
+
+.plate { flex: none; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 40px; padding: 20px 28px 0; }
+.title { flex: none; max-width: 100%; display: grid; gap: 7px; }
+.card { flex: 1 1 300px; min-width: 0; display: grid; gap: 8px; padding-bottom: 5px; }
+.eyebrow, .group h2 {
+  margin: 0; font: 600 10.5px/1.2 var(--font-ui); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2);
+}
+.name { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; font: 400 clamp(34px, 4.6vw, 58px)/1 var(--font-plate); letter-spacing: -.012em; text-wrap: balance; }
+.name .schlafli { font: italic 400 .5em/1 var(--font-plate); color: var(--ink-2); letter-spacing: .02em; white-space: nowrap; }
+.aka { margin: 0; color: var(--ink-2); font: italic 400 15px/1.35 var(--font-plate); max-width: 58ch; text-wrap: pretty; }
+.counts { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 22px; }
+.counts div { display: flex; flex-direction: column-reverse; }
+.counts dt { color: var(--ink-2); font-size: 11.5px; white-space: nowrap; }
+.counts dd { margin: 0; font: 400 22px/1.1 var(--font-plate); }
+
+.dragmode { position: absolute; right: 22px; top: 16px; }
+.dragmode.seg button { flex: none; padding: 0 13px; }
+.legend { position: absolute; left: 28px; bottom: 22px; width: min(260px, calc(100% - 56px)); display: grid; gap: 5px; pointer-events: none; }
+.legend .bar { position: relative; height: 10px; border-radius: 2px; box-shadow: 0 0 0 1px var(--line);
+  background: linear-gradient(90deg, var(--kata), var(--mid) 50%, var(--ana)); }
+.legend .mark { position: absolute; top: -5px; bottom: -5px; width: 2px; margin-left: -1px; background: var(--ink); box-shadow: 0 0 0 1px var(--stage); }
+.legend .ticks { display: flex; justify-content: space-between; font-size: 11px; color: var(--ink-2); }
+.legend .ticks i { font: italic 400 1.2em/1 var(--font-plate); color: var(--ink); }
+.legend .cap { color: var(--ink-2); font-size: 11.5px; }
+.legend .cap b { color: var(--ink); font-weight: 600; }
+.hint { position: absolute; right: 22px; bottom: 20px; margin: 0; color: var(--ink-2); font-size: 11.5px; text-align: right; pointer-events: none; max-width: 30ch; }
+.fail { position: absolute; inset: 0; margin: auto; height: max-content; max-width: 40ch; padding: 0 24px; text-align: center; font-size: 15px; }
+
+/* ---------- panel ---------- */
+.panel {
+  background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; min-height: 0;
+  padding: 22px 20px 28px; display: flex; flex-direction: column; gap: 20px;
+}
+.group { display: grid; gap: 10px; }
+.group + .group { border-top: 1px solid var(--line); padding-top: 18px; }
+.row { display: grid; gap: 6px; }
+.row > label, .row > .lab { display: flex; justify-content: space-between; gap: 8px; color: var(--ink-2); font-size: 12px; }
+.row output { color: var(--ink); }
+.note { margin: 0; color: var(--ink-2); font-size: 11.5px; }
+
+.seg { display: flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; background: var(--panel); }
+.seg button { flex: 1 1 0; min-width: 0; height: 30px; padding: 0 8px; border: 0; background: none; cursor: pointer; white-space: nowrap; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button:hover:not(:disabled) { background: var(--line); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--panel); }
+.seg button:disabled { opacity: .35; cursor: default; }
+
+.objects { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.objects button {
+  display: flex; justify-content: space-between; align-items: center; gap: 6px; min-width: 0;
+  height: 34px; padding: 0 9px 1px; border: 1px solid var(--line); border-radius: 4px; background: none; cursor: pointer; text-align: left;
+}
+.objects button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.objects button i { flex: none; font: italic 400 13px/1 var(--font-plate); color: var(--ink-2); }
+.objects button:hover { border-color: var(--ink); }
+.objects button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--panel); }
+.objects button[aria-pressed="true"] i { color: inherit; opacity: .7; }
+
+/* the six planes of rotation, set out as the upper triangle of a 4 x 4 antisymmetric matrix */
+.planes { display: grid; grid-template-columns: 18px repeat(3, 1fr); gap: 5px; align-items: center; }
+.planes .ax { font: italic 400 17px/1 var(--font-plate); color: var(--ink-2); text-align: center; }
+.planes .w { color: var(--ink); }
+.planes button {
+  position: relative; height: 40px; border: 1px solid var(--line); border-radius: 4px; background: none; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; gap: 5px; font: italic 400 18px/1 var(--font-plate);
+}
+.planes button.thru { border-style: dashed; border-color: var(--ink-2); }
+.planes button:hover { border-color: var(--ink); border-style: solid; }
+.planes button[data-spin="1"], .planes button[data-spin="-1"] { background: var(--ink); border-color: var(--ink); border-style: solid; color: var(--panel); }
+.planes button svg { width: 14px; height: 14px; flex: none; opacity: 0; }
+.planes button[data-spin="1"] svg { opacity: 1; animation: turn 2.4s linear infinite; }
+.planes button[data-spin="-1"] svg { opacity: 1; transform: scaleX(-1); animation: turn-back 2.4s linear infinite; }
+@keyframes turn { to { transform: rotate(360deg); } }
+@keyframes turn-back { from { transform: scaleX(-1) rotate(0); } to { transform: scaleX(-1) rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .planes button svg { animation: none !important; } }
+.presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.btn { height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: 4px; background: none; cursor: pointer; white-space: nowrap; }
+.btn:hover { border-color: var(--ink); }
+.btn[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--panel); }
+.inline { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+
+input[type="range"] { width: 100%; margin: 0; height: 18px; accent-color: var(--ink); cursor: pointer; }
+.check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.check input { width: 15px; height: 15px; margin: 0; accent-color: var(--ink); }
+.check:has(input:disabled) { opacity: .4; cursor: default; }
+.checks { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+
+@media (max-width: 820px) {
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 58%) minmax(0, 1fr); }
+  .panel { border-left: 0; border-top: 1px solid var(--line); padding: 16px 16px 24px; }
+  .plate { padding: 14px 16px 0; gap: 5px 20px; }
+  .title { gap: 4px; } .card { padding-bottom: 0; } .aka { display: none; }
+  .counts { gap: 0 14px; } .counts div { flex-direction: row-reverse; align-items: baseline; gap: 4px; } .counts dd { font-size: 16px; }
+  .dragmode { right: 16px; top: auto; bottom: 14px; }
+  .legend { left: 16px; bottom: 14px; width: min(170px, calc(100% - 190px)); } .legend .cap, .hint { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <main class="stage" id="stage">
+    <header class="plate">
+      <div class="title">
+        <p class="eyebrow" id="kind">Regular convex 4-polytope</p>
+        <h1 class="name"><span id="name">Tesseract</span><span class="schlafli" id="schlafli">{4, 3, 3}</span></h1>
+      </div>
+      <div class="card">
+        <p class="aka" id="aka"></p>
+        <dl class="counts" id="counts"></dl>
+      </div>
+    </header>
+    <div class="view">
+    <canvas id="gl" tabindex="0" aria-label="The four-dimensional object. Drag to orbit the view, Shift-drag to turn the object through the fourth dimension, scroll to zoom. Arrow keys orbit; with Shift they turn through the fourth dimension."></canvas>
+    <div class="dragmode seg" role="group" aria-label="What dragging does">
+      <button type="button" id="drag-3d" aria-pressed="true" title="Dragging orbits the 3D view">Orbit</button>
+      <button type="button" id="drag-4d" aria-pressed="false" title="Dragging turns the object in the xw and yw planes">Turn in 4D</button>
+    </div>
+    <div class="legend" aria-hidden="true">
+      <div class="bar"><span class="mark" id="mark" hidden></span></div>
+      <div class="ticks"><span>kata &minus;1</span><span><i>w</i> = 0</span><span>+1 ana</span></div>
+      <div class="cap" id="legend-cap">Colour is position along the fourth axis, <i>w</i>.</div>
+    </div>
+    <p class="hint" id="hint">Drag to orbit. Shift-drag to turn through <i>w</i>. Scroll to zoom.</p>
+    <p class="fail" id="fail" hidden>This page draws with WebGL 2, which this browser or device has switched off. Open it in a current Chrome, Edge, Firefox or Safari.</p>
+    </div>
+  </main>
+
+  <aside class="panel" aria-label="Controls">
+    <section class="group">
+      <h2>Object</h2>
+      <div class="objects" id="objects"></div>
+    </section>
+
+    <section class="group">
+      <h2>View</h2>
+      <div class="seg" role="group" aria-label="View">
+        <button type="button" id="view-shadow" aria-pressed="true" title="The 3D shadow of the whole object">Shadow</button>
+        <button type="button" id="view-slice" aria-pressed="false" title="The 3D cross-section where the object meets our space">Slice</button>
+      </div>
+      <div class="seg" role="group" aria-label="Projection from 4D to 3D">
+        <button type="button" id="proj-0" aria-pressed="true" title="Seen from an eye on the w axis: nearer parts look larger">Perspective</button>
+        <button type="button" id="proj-1" aria-pressed="false" title="The w coordinate is simply dropped">Parallel</button>
+        <button type="button" id="proj-2" aria-pressed="false" title="Pushed out onto the 3-sphere, then projected from its pole: edges become arcs of circles">Stereographic</button>
+      </div>
+      <div class="row" id="dist-row">
+        <label for="dist"><span>Distance of the 4D eye</span><output id="dist-out" for="dist">2.2</output></label>
+        <input type="range" id="dist" min="1.25" max="6" step="0.05" value="2.2">
+      </div>
+      <div class="row" id="slice-row" hidden>
+        <label for="w0"><span>Our space sits at <i>w</i> =</span><output id="w0-out" for="w0">0.00</output></label>
+        <div class="inline">
+          <input type="range" id="w0" min="-1" max="1" step="0.005" value="0">
+          <button type="button" class="btn" id="sweep" aria-pressed="true" title="Carry the object back and forth through our space">Sweep</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="group">
+      <h2>Rotation</h2>
+      <p class="note">In four dimensions a turn happens in a plane, and there are six. Press a plane to spin in it; press again to reverse. The dashed three carry the object through <i>w</i>.</p>
+      <div class="planes" id="planes"></div>
+      <div class="presets">
+        <button type="button" class="btn" data-preset="simple" title="One plane: xw">Simple</button>
+        <button type="button" class="btn" data-preset="double" title="Two planes at different rates: xy and zw">Double</button>
+        <button type="button" class="btn" data-preset="isoclinic" title="Two planes at the same rate: every point moves along a great circle">Isoclinic</button>
+        <button type="button" class="btn" data-preset="still">Still</button>
+        <button type="button" class="btn" id="reset" title="Return the object and the view to where they started">Reset</button>
+      </div>
+      <div class="row">
+        <label for="speed"><span>Speed</span><output id="speed-out" for="speed">1.0&times;</output></label>
+        <input type="range" id="speed" min="0.1" max="3" step="0.1" value="1">
+      </div>
+    </section>
+
+    <section class="group">
+      <h2>Draw</h2>
+      <div class="checks">
+        <label class="check"><input type="checkbox" id="edges" checked><span>Edges</span></label>
+        <label class="check"><input type="checkbox" id="verts" checked><span>Vertices</span></label>
+      </div>
+      <div class="row">
+        <span class="lab"><span>Faces</span></span>
+        <div class="seg" role="group" aria-label="Faces">
+          <button type="button" id="faces-0" aria-pressed="false">None</button>
+          <button type="button" id="faces-1" aria-pressed="true" title="Each face as a sheet of tinted film">Films</button>
+          <button type="button" id="faces-2" aria-pressed="false" title="Each cell as a solid, shrunk toward its own centre so you can see between them">Cells</button>
+        </div>
+      </div>
+      <div id="cell-rows" hidden>
+        <div class="row">
+          <label for="shrink"><span>Cell size</span><output id="shrink-out" for="shrink">70%</output></label>
+          <input type="range" id="shrink" min="0.25" max="1" step="0.01" value="0.7">
+        </div>
+        <label class="check" style="margin-top:8px"><input type="checkbox" id="cull"><span>Only the cells that face the 4D eye</span></label>
+      </div>
+    </section>
+  </aside>
+</div>
+
+<script>
+"use strict";
+/* ================= geometry: nothing here touches the page =================
+   A shape is { V, E, faces, cells }: vertices scaled to circumradius 1, edges as index pairs,
+   faces as vertex loops, and cells as { v, n, cen, f, e } (vertices, outward unit normal, centroid,
+   face indices, edge indices). Only vertices are given; the rest is derived from convexity. */
+const PHI = (1 + Math.sqrt(5)) / 2, TAU = 2 * Math.PI;
+
+function perms4() {
+  const out = [];
+  for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) for (let c = 0; c < 4; c++) for (let d = 0; d < 4; d++) {
+    const p = [a, b, c, d];
+    if (new Set(p).size < 4) continue;
+    let inv = 0;
+    for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) if (p[i] > p[j]) inv++;
+    out.push({ p, even: inv % 2 === 0 });
+  }
+  return out;
+}
+// every distinct point reached from base by permuting its coordinates (all, or even permutations only) and flipping signs
+function orbit(base, evenOnly) {
+  const seen = new Map();
+  for (const { p, even } of perms4()) {
+    if (evenOnly && !even) continue;
+    for (let s = 0; s < 16; s++) {
+      const v = [0, 0, 0, 0];
+      for (let i = 0; i < 4; i++) v[p[i]] = base[i] * ((s >> i) & 1 ? -1 : 1) + 0;
+      const key = v.map(x => Math.round(x * 1e6) + 0).join(",");
+      if (!seen.has(key)) seen.set(key, v);
+    }
+  }
+  return [...seen.values()];
+}
+const dot4 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+const sub4 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2], a[3] - b[3]];
+// the vector at right angles to three others: the four 3 x 3 minors, with alternating sign
+function cross4(a, b, c) {
+  const d = (i, j, k) => a[i] * (b[j] * c[k] - b[k] * c[j]) - a[j] * (b[i] * c[k] - b[k] * c[i]) + a[k] * (b[i] * c[j] - b[j] * c[i]);
+  return [d(1, 2, 3), -d(0, 2, 3), d(0, 1, 3), -d(0, 1, 2)];
+}
+
+function buildPolytope(raw, givenEdges, noCells) {
+  const n = raw.length;
+  let r = 0;
+  for (const v of raw) r = Math.max(r, Math.hypot(v[0], v[1], v[2], v[3]));
+  const V = raw.map(v => v.map(x => x / r));
+  let E = givenEdges;
+  if (!E) {                                    // edges: every pair at the shortest distance
+    const d2 = (a, b) => { let s = 0; for (let k = 0; k < 4; k++) { const d = a[k] - b[k]; s += d * d; } return s; };
+    let min = Infinity;
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const d = d2(V[i], V[j]); if (d < min) min = d; }
+    const lim = min * (1 + 1e-6);
+    E = [];
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (d2(V[i], V[j]) <= lim) E.push([i, j]);
+  }
+  const shape = { V, E, faces: [], cells: [] };
+  if (noCells) return shape;
+  const nb = V.map(() => []);
+  for (const [i, j] of E) { nb[i].push(j); nb[j].push(i); }
+
+  // cells: a hyperplane through a vertex and three of its neighbours that leaves every vertex on one side
+  const eps = 1e-7, seen = new Set(), cells = shape.cells;
+  for (let v = 0; v < n; v++) {
+    const N = nb[v], P = V[v];
+    for (let a = 0; a < N.length; a++) for (let b = a + 1; b < N.length; b++) for (let c = b + 1; c < N.length; c++) {
+      const nrm = cross4(sub4(V[N[a]], P), sub4(V[N[b]], P), sub4(V[N[c]], P));
+      const len = Math.hypot(nrm[0], nrm[1], nrm[2], nrm[3]);
+      if (len < 1e-9) continue;
+      let h = dot4(nrm, P) / len;
+      const sg = h < 0 ? -1 / len : 1 / len;
+      for (let k = 0; k < 4; k++) nrm[k] *= sg;
+      h = Math.abs(h);
+      if (h < eps) continue;
+      let ok = true;
+      const on = [];
+      for (let i = 0; i < n; i++) {
+        const s = dot4(nrm, V[i]) - h;
+        if (s > eps) { ok = false; break; }
+        if (s > -eps) on.push(i);
+      }
+      if (!ok) continue;
+      const key = on.join(",");
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const cen = [0, 0, 0, 0];
+      for (const i of on) for (let k = 0; k < 4; k++) cen[k] += V[i][k] / on.length;
+      cells.push({ v: on, n: nrm, cen, f: [], e: [] });
+    }
+  }
+  const NC = cells.length, at = V.map(() => []);
+  cells.forEach((c, ci) => { for (const i of c.v) at[i].push(ci); });
+
+  // faces: two cells that share three or more vertices share a face
+  const share = new Map();
+  for (let i = 0; i < n; i++) {
+    const L = at[i];
+    for (let a = 0; a < L.length; a++) for (let b = a + 1; b < L.length; b++) {
+      const key = L[a] * NC + L[b];
+      share.set(key, (share.get(key) || 0) + 1);
+    }
+  }
+  for (const [key, count] of share) {
+    if (count < 3) continue;
+    const ci = Math.floor(key / NC), cj = key % NC, inJ = new Set(cells[cj].v);
+    const S = new Set(cells[ci].v.filter(i => inJ.has(i)));
+    const loop = [];
+    let prev = -1, cur = S.values().next().value;
+    for (let guard = 0; guard < S.size; guard++) {      // walk round the polygon along its edges
+      loop.push(cur);
+      const next = nb[cur].find(x => S.has(x) && x !== prev && (loop.length < 2 || x !== loop[0] || loop.length === S.size));
+      prev = cur;
+      if (next === undefined || next === loop[0]) break;
+      cur = next;
+    }
+    if (loop.length < 3) continue;
+    cells[ci].f.push(shape.faces.length);
+    cells[cj].f.push(shape.faces.length);
+    shape.faces.push(loop);
+  }
+  E.forEach(([i, j], ei) => { for (const ci of at[i]) if (at[j].includes(ci)) cells[ci].e.push(ei); });
+  return shape;
+}
+
+const VERTS = {
+  cell5: () => { const s = 1 / Math.sqrt(5); return [[1, 1, 1, -s], [1, -1, -1, -s], [-1, 1, -1, -s], [-1, -1, 1, -s], [0, 0, 0, 4 * s]]; },
+  cell8: () => orbit([1, 1, 1, 1]),
+  cell16: () => orbit([1, 0, 0, 0]),
+  cell24: () => orbit([1, 1, 0, 0]),
+  cell600: () => [...orbit([1, 0, 0, 0]), ...orbit([.5, .5, .5, .5]), ...orbit([PHI / 2, .5, 1 / (2 * PHI), 0], true)],
+  cell120: () => getShape("cell600").cells.map(c => c.cen),   // the dual: one vertex at the centre of each tetrahedron
+  duoprism: () => {
+    const out = [], n = 16;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      const a = TAU * i / n, b = TAU * j / n;
+      out.push([Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b)]);
+    }
+    return out;
+  },
+};
+// circles of the Hopf fibration: the fibres over three circles of latitude on the 2-sphere, each a torus of linked rings
+function hopfCurves() {
+  const V = [], E = [], M = 48;
+  let rings = 0;
+  for (const [theta, count] of [[.25 * Math.PI, 8], [.42 * Math.PI, 12], [.58 * Math.PI, 16]]) {
+    const c = Math.cos(theta / 2), s = Math.sin(theta / 2);
+    for (let k = 0; k < count; k++, rings++) {
+      const phi = TAU * k / count, base = V.length;
+      for (let m = 0; m < M; m++) {
+        const t = TAU * m / M;
+        V.push([c * Math.cos(t), c * Math.sin(t), s * Math.cos(t + phi), s * Math.sin(t + phi)]);
+        E.push([base + m, base + (m + 1) % M]);
+      }
+    }
+  }
+  const shape = buildPolytope(V, E, true);
+  shape.rings = rings;
+  return shape;
+}
+const SHAPES = new Map();
+function getShape(id) {
+  if (!SHAPES.has(id)) SHAPES.set(id, id === "hopf" ? hopfCurves() : buildPolytope(VERTS[id]()));
+  return SHAPES.get(id);
+}
+
+// triangles for every face of every cell, as [point(4), cell centre(4), face centre(4), rim] per corner. Each face is fanned
+// from its centre (rim 1 there, 0 on its boundary) and each fan triangle cut N x N, so that a curved projection can bend it.
+function faceMesh(shape, N) {
+  let count = 0;
+  for (const c of shape.cells) for (const f of c.f) count += shape.faces[f].length * N * N * 3;
+  const out = new Float32Array(count * 13);
+  let o = 0;
+  const put = (m, A, B, a, b, cen) => {
+    const fa = a / N, fb = b / N, fm = 1 - fa - fb;
+    for (let k = 0; k < 4; k++) out[o++] = m[k] * fm + A[k] * fa + B[k] * fb;
+    for (let k = 0; k < 4; k++) out[o++] = cen[k];
+    for (let k = 0; k < 4; k++) out[o++] = m[k];
+    out[o++] = fm;
+  };
+  for (const c of shape.cells) for (const f of c.f) {
+    const L = shape.faces[f], m = [0, 0, 0, 0];
+    for (const i of L) for (let k = 0; k < 4; k++) m[k] += shape.V[i][k] / L.length;
+    for (let i = 0; i < L.length; i++) {
+      const A = shape.V[L[i]], B = shape.V[L[(i + 1) % L.length]];
+      for (let a = 0; a < N; a++) for (let b = 0; b < N - a; b++) {
+        put(m, A, B, a, b, c.cen); put(m, A, B, a + 1, b, c.cen); put(m, A, B, a, b + 1, c.cen);
+        if (a + b < N - 1) { put(m, A, B, a + 1, b, c.cen); put(m, A, B, a + 1, b + 1, c.cen); put(m, A, B, a, b + 1, c.cen); }
+      }
+    }
+  }
+  return out;
+}
+
+// the 3D solid where the turned shape meets the hyperplane w = w0. R is the rotation, row by row.
+// Writes triangles as [position(3), normal(3), rim] per corner into out; returns { floats, faces, corners }.
+function sliceShape(shape, R, w0, scale, out, scratch) {
+  const { V, E, cells } = shape, n = V.length, T = scratch;
+  for (let i = 0; i < n; i++) {
+    const v = V[i];
+    for (let r = 0; r < 4; r++) T[i * 4 + r] = R[r * 4] * v[0] + R[r * 4 + 1] * v[1] + R[r * 4 + 2] * v[2] + R[r * 4 + 3] * v[3];
+  }
+  let o = 0, faces = 0, corners = 0;
+  const px = [], py = [], pz = [], ang = [], order = [];
+  for (const c of cells) {
+    let k = 0, cx = 0, cy = 0, cz = 0;
+    for (const ei of c.e) {
+      const i = E[ei][0] * 4, j = E[ei][1] * 4;
+      let si = T[i + 3] - w0, sj = T[j + 3] - w0;
+      if (si === 0) si = 1e-12;
+      if (sj === 0) sj = 1e-12;
+      if (si * sj > 0) continue;
+      const t = si / (si - sj);
+      px[k] = (T[i] + (T[j] - T[i]) * t) * scale; py[k] = (T[i + 1] + (T[j + 1] - T[i + 1]) * t) * scale; pz[k] = (T[i + 2] + (T[j + 2] - T[i + 2]) * t) * scale;
+      cx += px[k]; cy += py[k]; cz += pz[k]; k++;
+    }
+    if (k < 3) continue;
+    cx /= k; cy /= k; cz /= k;
+    const m = c.n;                               // the face's own normal is the 3D part of the cell's turned normal
+    let nx = R[0] * m[0] + R[1] * m[1] + R[2] * m[2] + R[3] * m[3], ny = R[4] * m[0] + R[5] * m[1] + R[6] * m[2] + R[7] * m[3], nz = R[8] * m[0] + R[9] * m[1] + R[10] * m[2] + R[11] * m[3];
+    const nl = Math.hypot(nx, ny, nz);
+    if (nl < 1e-9) continue;
+    nx /= nl; ny /= nl; nz /= nl;
+    let ux, uy, uz;                              // u, v: two directions in the face's plane
+    if (Math.abs(nx) < .6) { ux = 0; uy = nz; uz = -ny; } else { ux = -nz; uy = 0; uz = nx; }
+    const ul = Math.hypot(ux, uy, uz); ux /= ul; uy /= ul; uz /= ul;
+    const vx = ny * uz - nz * uy, vy = nz * ux - nx * uz, vz = nx * uy - ny * ux;
+    for (let i = 0; i < k; i++) {
+      const dx = px[i] - cx, dy = py[i] - cy, dz = pz[i] - cz;
+      ang[i] = Math.atan2(dx * vx + dy * vy + dz * vz, dx * ux + dy * uy + dz * uz);
+      order[i] = i;
+    }
+    order.length = k;
+    order.sort((a, b) => ang[a] - ang[b]);
+    if (o + k * 21 > out.length) break;
+    for (let i = 0; i < k; i++) {
+      const a = order[i], b = order[(i + 1) % k];
+      out[o++] = cx; out[o++] = cy; out[o++] = cz; out[o++] = nx; out[o++] = ny; out[o++] = nz; out[o++] = 1;
+      out[o++] = px[a]; out[o++] = py[a]; out[o++] = pz[a]; out[o++] = nx; out[o++] = ny; out[o++] = nz; out[o++] = 0;
+      out[o++] = px[b]; out[o++] = py[b]; out[o++] = pz[b]; out[o++] = nx; out[o++] = ny; out[o++] = nz; out[o++] = 0;
+    }
+    faces++; corners += k;
+  }
+  return { floats: o, faces, corners };
+}
+/* ================= renderer =================
+   The 4D work is done on the GPU: buffers hold 4D points, and each vertex shader turns them by the
+   rotation uR and drops them to 3D. Edges are ribbons shaded as tubes, vertices are discs shaded as
+   balls, both with corrected depth; faces are triangles; the slice is rebuilt on the CPU each frame. */
+const SEG = 16;
+
+const VS_HEAD = `#version 300 es
+precision highp float;
+uniform mat4 uR, uView, uPM;
+uniform int uProj;
+uniform float uD;
+vec4 turn(vec4 p) { vec4 q = uR * p; return uProj == 2 ? normalize(q) : q; }
+vec4 drop(vec4 q) {            // xyz: the point in 3D. w: how much the projection magnifies there
+  float s = uProj == 0 ? uD / (uD - q.w) : uProj == 1 ? 1.0 : 1.0 / max(1.0 - q.w, 0.04);
+  return vec4(q.xyz * s, s);
+}
+`;
+const FS_HEAD = `#version 300 es
+precision highp float;
+uniform vec3 uAna, uKata, uMid;
+uniform vec2 uPZ;
+uniform vec4 uFog;             // rgb: the stage. a: the distance from the centre past which nothing is drawn
+out vec4 o;
+vec3 fog(vec3 c, float far) { return mix(c, uFog.rgb, smoothstep(0.55 * uFog.a, uFog.a, far)); }
+vec3 ramp(float w) { float k = 1.0 - min(abs(w), 1.0); return mix(uMid, w > 0.0 ? uAna : uKata, 1.0 - k * k); }
+float depthAt(float z) { return ((uPZ.x * z + uPZ.y) / -z) * 0.5 + 0.5; }
+vec3 lit(vec3 base, vec3 n, vec3 pos) {
+  vec3 L = normalize(vec3(0.35, 0.75, 0.56));
+  float d = max(dot(n, L), 0.0);
+  float sp = pow(max(dot(n, normalize(L + normalize(-pos))), 0.0), 48.0);
+  return base * (0.46 + 0.62 * d) + vec3(0.2) * sp;
+}
+`;
+const SHADERS = {
+  edge: [`
+layout(location=0) in vec2 aST;
+layout(location=1) in vec4 aA;
+layout(location=2) in vec4 aB;
+uniform float uRad;
+out float vU, vW, vRad, vFar;
+out vec3 vPos, vSide;
+void main() {
+  float t = aST.x;
+  vec4 q = turn(mix(aA, aB, t));
+  vec4 p = drop(q);
+  vec3 a = drop(turn(mix(aA, aB, max(t - 0.03, 0.0)))).xyz;
+  vec3 b = drop(turn(mix(aA, aB, min(t + 0.03, 1.0)))).xyz;
+  vec3 pv = (uView * vec4(p.xyz, 1.0)).xyz;
+  vec3 side = cross(mat3(uView) * (b - a), pv);
+  float l = length(side);
+  side = l > 1e-12 ? side / l : vec3(1.0, 0.0, 0.0);
+  float r = uRad * min(p.w, 5.0);
+  pv += side * (aST.y * r);
+  vU = aST.y; vW = q.w; vRad = r; vPos = pv; vSide = side; vFar = length(p.xyz);
+  gl_Position = uPM * vec4(pv, 1.0);
+}`, `
+in float vU, vW, vRad, vFar;
+in vec3 vPos, vSide;
+void main() {
+  if (vFar > uFog.a) discard;
+  float h = sqrt(max(1.0 - vU * vU, 0.0));
+  vec3 n = normalize(vSide * vU + normalize(-vPos) * h);
+  o = vec4(fog(lit(ramp(vW), n, vPos), vFar), 1.0);
+  gl_FragDepth = depthAt(vPos.z + vRad * h);
+}`],
+  ball: [`
+layout(location=0) in vec2 aC;
+layout(location=1) in vec4 aP;
+uniform float uRad;
+out vec2 vC;
+out float vW, vRad, vFar;
+out vec3 vPos;
+void main() {
+  vec4 q = turn(aP);
+  vec4 p = drop(q);
+  float r = uRad * min(p.w, 5.0);
+  vec3 pv = (uView * vec4(p.xyz, 1.0)).xyz + vec3(aC * r, 0.0);
+  vC = aC; vW = q.w; vRad = r; vPos = pv; vFar = length(p.xyz);
+  gl_Position = uPM * vec4(pv, 1.0);
+}`, `
+in vec2 vC;
+in float vW, vRad, vFar;
+in vec3 vPos;
+void main() {
+  float d = dot(vC, vC);
+  float a = clamp((1.0 - d) / max(fwidth(d), 1e-5), 0.0, 1.0);
+  if (a <= 0.0 || vFar > uFog.a) discard;
+  float h = sqrt(max(1.0 - d, 0.0));
+  o = vec4(fog(lit(ramp(vW), vec3(vC, h), vPos), vFar), a);
+  gl_FragDepth = depthAt(vPos.z + vRad * h);
+}`],
+  face: [`
+layout(location=0) in vec4 aP;
+layout(location=1) in vec4 aCen;
+layout(location=2) in float aRim;
+layout(location=3) in vec4 aFc;
+uniform float uShrink;
+uniform int uCull;
+out float vW, vRim, vFar;
+out vec3 vPos, vN;
+void main() {
+  vec4 q = turn(aCen + (aP - aCen) * uShrink);
+  vec3 p = drop(q).xyz;
+  vec3 pv = (uView * vec4(p, 1.0)).xyz;
+  vW = q.w; vRim = aRim; vPos = pv; vFar = length(p);
+  // Stereographic projection bends a face into part of a sphere. m is at right angles to the face and to the centre
+  // of the 3-sphere, and the sphere it becomes is m.w (|x|^2 - 1) + 2 m.xyz . x = 0, whose normal at x is this:
+  vec4 f = aFc - aCen;
+  vec4 m = uR * (uShrink * dot(f, f) * aCen - dot(aCen, aCen) * f);
+  vN = mat3(uView) * (m.w * p + m.xyz);
+  gl_Position = uPM * vec4(pv, 1.0);
+  vec4 c = uR * aCen;
+  float l2 = dot(aCen, aCen);
+  bool hide = uCull == 1 && (uProj == 0 ? uD * c.w <= l2 : c.w <= 0.0);   // a cell that faces away from the 4D eye
+  if (uCull == 2 && c.w > 0.62 * sqrt(l2)) hide = true;                   // a cell wrapped round the pole of projection
+  if (hide) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+}`, `
+uniform int uFilm, uSmooth;
+uniform float uAlpha;
+uniform vec2 uPx;
+in float vW, vRim, vFar;
+in vec3 vPos, vN;
+void main() {
+  vec3 n = normalize(cross(dFdx(vPos), dFdy(vPos)));
+  float e = clamp(vRim / max(fwidth(vRim) * 1.4, 1e-6), 0.0, 1.0);
+  if (vFar > uFog.a) discard;
+  if (uSmooth == 1) n = normalize(vN);
+  vec3 base = ramp(vW);
+  vec2 uv = gl_FragCoord.xy * uPx;             // films thin out toward the edge of the view, so the stage has no seam
+  float a = uAlpha * (1.0 - smoothstep(0.55 * uFog.a, uFog.a, vFar)) * smoothstep(0.0, 0.1, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)));
+  if (uFilm == 1) { o = vec4(mix(vec3(1.0), base, a), 1.0); return; }
+  if (uFilm == 2) { o = vec4(base * a, 1.0); return; }
+  if (dot(n, vPos) > 0.0) n = -n;
+  vec3 c = lit(base, n, vPos);
+  o = vec4(fog(mix(c * 0.3, c, e), vFar), 1.0);
+}`],
+  slice: [`
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNrm;
+layout(location=2) in float aRim;
+out vec3 vPos, vN;
+out float vRim;
+void main() {
+  vec4 pv = uView * vec4(aPos, 1.0);
+  vPos = pv.xyz; vN = mat3(uView) * aNrm; vRim = aRim;
+  gl_Position = uPM * pv;
+}`, `
+uniform float uW0;
+in vec3 vPos, vN;
+in float vRim;
+void main() {
+  vec3 n = normalize(vN);
+  if (dot(n, vPos) > 0.0) n = -n;
+  float e = clamp(vRim / max(fwidth(vRim) * 1.4, 1e-6), 0.0, 1.0);
+  vec3 c = lit(ramp(uW0), n, vPos);
+  o = vec4(mix(c * 0.3, c, e), 1.0);
+}`],
+};
+
+function createRenderer(canvas) {
+  const gl = canvas.getContext("webgl2", { antialias: true, alpha: false, powerPreference: "high-performance" });
+  if (!gl) return null;
+  const progs = {};
+  for (const [name, [vs, fs]] of Object.entries(SHADERS)) {
+    const p = gl.createProgram();
+    for (const [type, src] of [[gl.VERTEX_SHADER, VS_HEAD + vs], [gl.FRAGMENT_SHADER, FS_HEAD + fs]]) {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(name + ": " + gl.getShaderInfoLog(sh));
+      gl.attachShader(p, sh);
+    }
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(name + ": " + gl.getProgramInfoLog(p));
+    const u = {};
+    for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) {
+      const info = gl.getActiveUniform(p, i);
+      u[info.name] = gl.getUniformLocation(p, info.name);
+    }
+    progs[name] = { p, u };
+  }
+  const buffer = (data, usage) => {
+    const b = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    gl.bufferData(gl.ARRAY_BUFFER, data, usage || gl.STATIC_DRAW);
+    return b;
+  };
+  const attrib = (loc, size, stride, offset, perInstance) => {
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, size, gl.FLOAT, false, stride, offset);
+    gl.vertexAttribDivisor(loc, perInstance ? 1 : 0);
+  };
+  const strip = new Float32Array((SEG + 1) * 4);
+  for (let i = 0; i <= SEG; i++) strip.set([i / SEG, -1, i / SEG, 1], i * 4);
+  const stripBuf = buffer(strip), quadBuf = buffer(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]));
+
+  const gpu = new Map();                         // per shape: its vertex arrays
+  function load(id, shape) {
+    if (gpu.has(id)) return gpu.get(id);
+    const g = { edges: shape.E.length, balls: shape.V.length, corners: 0 };
+    const eb = new Float32Array(shape.E.length * 8);
+    shape.E.forEach(([i, j], k) => { eb.set(shape.V[i], k * 8); eb.set(shape.V[j], k * 8 + 4); });
+    g.edgeVao = gl.createVertexArray(); gl.bindVertexArray(g.edgeVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, stripBuf); attrib(0, 2, 0, 0);
+    buffer(eb); attrib(1, 4, 32, 0, true); attrib(2, 4, 32, 16, true);
+    g.ballVao = gl.createVertexArray(); gl.bindVertexArray(g.ballVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf); attrib(0, 2, 0, 0);
+    buffer(new Float32Array(shape.V.flat())); attrib(1, 4, 0, 0, true);
+    if (shape.cells.length) {
+      let fans = 0;                               // cut each fan triangle finely where there are few, coarsely where there are many
+      for (const c of shape.cells) for (const f of c.f) fans += shape.faces[f].length;
+      const fm = faceMesh(shape, Math.max(2, Math.min(6, Math.floor(Math.sqrt(40000 / fans)))));
+      g.corners = fm.length / 13;
+      g.faceVao = gl.createVertexArray(); gl.bindVertexArray(g.faceVao);
+      buffer(fm); attrib(0, 4, 52, 0); attrib(1, 4, 52, 16); attrib(3, 4, 52, 32); attrib(2, 1, 52, 48);
+      g.sliceData = new Float32Array(shape.cells.reduce((s, c) => s + c.e.length, 0) * 21);
+      g.scratch = new Float64Array(shape.V.length * 4);
+      g.sliceVao = gl.createVertexArray(); gl.bindVertexArray(g.sliceVao);
+      g.sliceBuf = buffer(g.sliceData, gl.DYNAMIC_DRAW); attrib(0, 3, 28, 0); attrib(1, 3, 28, 12); attrib(2, 1, 28, 24);
+    }
+    gl.bindVertexArray(null);
+    gpu.set(id, g);
+    return g;
+  }
+
+  let colors = null;
+  const hex = (s, fallback) => {
+    const m = /^#?([0-9a-f]{6})$/i.exec(s.trim());
+    const v = m ? parseInt(m[1], 16) : fallback;
+    return [(v >> 16 & 255) / 255, (v >> 8 & 255) / 255, (v & 255) / 255];
+  };
+  function readTheme() {
+    const cs = getComputedStyle(document.documentElement), get = k => cs.getPropertyValue(k);
+    colors = { stage: hex(get("--stage"), 0xeceef1), ana: hex(get("--ana"), 0xe2571c), kata: hex(get("--kata"), 0x1d7fd1), mid: hex(get("--mid"), 0x8d949d), add: get("--film").trim() === "add" };
+  }
+  readTheme();
+
+  const view = new Float32Array(16), pm = new Float32Array(16), rot = new Float32Array(16);
+  // s: { id, shape, R, proj, dist, yaw, pitch, zoom, slice, w0, edges, verts, faces, shrink, cull, rad }
+  function draw(s) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const W = Math.max(1, Math.round(canvas.clientWidth * dpr)), H = Math.max(1, Math.round(canvas.clientHeight * dpr));
+    if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+    gl.viewport(0, 0, W, H);
+    gl.clearColor(colors.stage[0], colors.stage[1], colors.stage[2], 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
+
+    const cy = Math.cos(s.yaw), sy = Math.sin(s.yaw), cp = Math.cos(s.pitch), sp = Math.sin(s.pitch);
+    view.set([cy, sp * sy, -cp * sy, 0, 0, cp, sp, 0, sy, -sp * cy, cp * cy, 0, 0, 0, -s.zoom, 1]);
+    const f0 = 1 / Math.tan(16 * Math.PI / 180), asp = W / H, near = .05, far = 400;
+    pm.fill(0);
+    pm[0] = asp >= 1 ? f0 / asp : f0; pm[5] = asp >= 1 ? f0 : f0 * asp;
+    pm[10] = (far + near) / (near - far); pm[11] = -1; pm[14] = 2 * far * near / (near - far);
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) rot[j * 4 + i] = s.R[i * 4 + j];
+
+    const g = load(s.id, s.shape), solid = s.shape.cells.length > 0, slicing = s.slice && solid;
+    const proj = slicing && s.proj === 2 ? 0 : s.proj;
+    const use = name => {
+      const { p, u } = progs[name];
+      gl.useProgram(p);
+      gl.uniformMatrix4fv(u.uR, false, rot); gl.uniformMatrix4fv(u.uView, false, view); gl.uniformMatrix4fv(u.uPM, false, pm);
+      gl.uniform1i(u.uProj, proj); gl.uniform1f(u.uD, s.dist);
+      gl.uniform3fv(u.uAna, colors.ana); gl.uniform3fv(u.uKata, colors.kata); gl.uniform3fv(u.uMid, colors.mid);
+      gl.uniform2f(u.uPZ, pm[10], pm[14]);
+      // a stereographic picture runs off to infinity: let it fade into the stage before it reaches the camera
+      gl.uniform4f(u.uFog, colors.stage[0], colors.stage[1], colors.stage[2], proj === 2 ? Math.max(4.5, .62 * s.zoom) : 1e9);
+      return u;
+    };
+    let info = null;
+    if (slicing) {
+      const scale = proj === 0 ? s.dist / (s.dist - s.w0) : 1;
+      info = sliceShape(s.shape, s.R, s.w0, scale, g.sliceData, g.scratch);
+      if (info.floats) {
+        const u = use("slice");
+        gl.uniform1f(u.uW0, s.w0);
+        gl.bindVertexArray(g.sliceVao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, g.sliceBuf);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, g.sliceData, 0, info.floats);
+        gl.drawArrays(gl.TRIANGLES, 0, info.floats / 7);
+      }
+    } else if (solid && s.faces === 2) {
+      const u = use("face");
+      gl.uniform1i(u.uFilm, 0); gl.uniform1f(u.uShrink, s.shrink); gl.uniform1i(u.uCull, proj === 2 ? 2 : s.cull ? 1 : 0);
+      gl.uniform1i(u.uSmooth, proj === 2 ? 1 : 0);
+      gl.bindVertexArray(g.faceVao);
+      gl.drawArrays(gl.TRIANGLES, 0, g.corners);
+    }
+    if (s.edges) {
+      const u = use("edge");
+      gl.uniform1f(u.uRad, slicing ? s.rad * .4 : s.rad);
+      gl.bindVertexArray(g.edgeVao);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, (SEG + 1) * 2, g.edges);
+    }
+    if (s.verts && !slicing) {
+      const u = use("ball");
+      gl.uniform1f(u.uRad, s.rad * 2.1);
+      gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+      gl.bindVertexArray(g.ballVao);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, g.balls);
+      gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+    }
+    if (solid && !slicing && s.faces === 1) {     // films: multiplied onto a light stage, added onto a dark one, so order does not matter
+      const u = use("face");
+      gl.uniform1i(u.uFilm, colors.add ? 2 : 1); gl.uniform1f(u.uShrink, 1); gl.uniform1i(u.uCull, 0);
+      gl.uniform1f(u.uAlpha, s.alpha); gl.uniform2f(u.uPx, 1 / W, 1 / H);
+      gl.enable(gl.BLEND); gl.depthMask(false);
+      if (colors.add) gl.blendFunc(gl.ONE, gl.ONE); else gl.blendFunc(gl.DST_COLOR, gl.ZERO);
+      gl.bindVertexArray(g.faceVao);
+      gl.drawArrays(gl.TRIANGLES, 0, g.corners);
+      gl.disable(gl.BLEND); gl.depthMask(true);
+    }
+    gl.bindVertexArray(null);
+    return info;
+  }
+  return { draw, readTheme, gl };
+}
+/* ================= the page ================= */
+const $ = id => document.getElementById(id);
+const CATALOG = [
+  { id: "cell5", name: "5-cell", sym: "{3, 3, 3}", aka: "Pentachoron, or 4-simplex. The tetrahedron’s successor, and its own dual.", face: "triangles", cell: "tetrahedra", rad: .022 },
+  { id: "cell8", name: "Tesseract", sym: "{4, 3, 3}", aka: "8-cell, or hypercube. Hinton named it in 1888, and named the two ways along w as well: ana and kata.", face: "squares", cell: "cubes", rad: .022 },
+  { id: "cell16", name: "16-cell", sym: "{3, 3, 4}", aka: "Hexadecachoron, or 4-orthoplex. The octahedron’s successor, dual to the tesseract.", face: "triangles", cell: "tetrahedra", rad: .022 },
+  { id: "cell24", name: "24-cell", sym: "{3, 4, 3}", aka: "Icositetrachoron. Its own dual, and the one regular polytope here with no counterpart among the Platonic solids.", face: "triangles", cell: "octahedra", rad: .016 },
+  { id: "cell120", name: "120-cell", sym: "{5, 3, 3}", aka: "Hecatonicosachoron. Dodecahedra, three round every edge.", face: "pentagons", cell: "dodecahedra", rad: .0075 },
+  { id: "cell600", name: "600-cell", sym: "{3, 3, 5}", aka: "Hexacosichoron. Tetrahedra, five round every edge; dual to the 120-cell.", face: "triangles", cell: "tetrahedra", rad: .011 },
+  { id: "duoprism", name: "Duoprism", sym: "{16} × {16}", tag: "16 × 16", kind: "Uniform 4-polytope", aka: "The product of two 16-gons, close to a duocylinder. Its square faces tile a Clifford torus: see it in stereographic projection.", face: "faces", cell: "16-gonal prisms", rad: .009 },
+  { id: "hopf", name: "Hopf fibration", sym: "S³ → S²", tag: "S³", kind: "Great circles of the 3-sphere", aka: "The 3-sphere is made of circles, one for each point of an ordinary sphere, and any two of them are linked. Here are {n}, over three circles of latitude.", rad: .01, proj: 2, zoom: 12.5, spin: [0, 0, 0, 0, 0, 1] },
+];
+const PLANES = [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]], AXES = "xyzw";
+const RATE = .5;                                  // radians a second in one plane, at speed 1
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const state = {
+  id: "cell8", slice: false, proj: 0, dist: 2.2, w0: 0, sweep: !still, spin: still ? [0, 0, 0, 0, 0, 0] : [0, 0, 1, 0, 0, 0], speed: 1,
+  edges: true, verts: true, faces: 1, shrink: .7, cull: false, yaw: .52, pitch: .3, zoom: 5.6, drag4d: false,
+};
+const R = new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);   // the object's turn in 4D, row by row
+let shape = null, renderer = null, dirty = true, phase = 0, sliceFaces = -1;
+
+function rotAxes(i, j, a) {                       // turn axis i toward axis j
+  const c = Math.cos(a), s = Math.sin(a);
+  for (let k = 0; k < 4; k++) { const x = R[i * 4 + k], y = R[j * 4 + k]; R[i * 4 + k] = c * x - s * y; R[j * 4 + k] = s * x + c * y; }
+}
+function rotPlane(a, b, ang) {                    // turn unit vector a toward unit vector b (at right angles to it)
+  const c = Math.cos(ang) - 1, s = Math.sin(ang);
+  for (let k = 0; k < 4; k++) {
+    let pa = 0, pb = 0;
+    for (let i = 0; i < 4; i++) { pa += a[i] * R[i * 4 + k]; pb += b[i] * R[i * 4 + k]; }
+    for (let i = 0; i < 4; i++) R[i * 4 + k] += a[i] * (c * pa - s * pb) + b[i] * (s * pa + c * pb);
+  }
+}
+function tidy() {                                 // rounding creeps in: make the rows orthonormal again
+  for (let i = 0; i < 4; i++) {
+    for (let j = 0; j < i; j++) {
+      let d = 0;
+      for (let k = 0; k < 4; k++) d += R[i * 4 + k] * R[j * 4 + k];
+      for (let k = 0; k < 4; k++) R[i * 4 + k] -= d * R[j * 4 + k];
+    }
+    const l = Math.hypot(R[i * 4], R[i * 4 + 1], R[i * 4 + 2], R[i * 4 + 3]);
+    for (let k = 0; k < 4; k++) R[i * 4 + k] /= l;
+  }
+}
+// drag through the fourth dimension: the part of the object nearest the 4D eye follows the pointer
+function turn4d(dx, dy) {
+  const cy = Math.cos(state.yaw), sy = Math.sin(state.yaw), cp = Math.cos(state.pitch), sp = Math.sin(state.pitch);
+  rotPlane([0, 0, 0, 1], [cy, 0, sy, 0], dx);
+  rotPlane([0, 0, 0, 1], [sp * sy, cp, -sp * cy, 0], -dy);
+  dirty = true;
+}
+function orbit3d(dx, dy) {
+  state.yaw += dx;
+  state.pitch = Math.max(-1.55, Math.min(1.55, state.pitch + dy));
+  dirty = true;
+}
+function zoomBy(f) { state.zoom = Math.max(1.2, Math.min(60, state.zoom * f)); dirty = true; }
+
+const entry = () => CATALOG.find(c => c.id === state.id);
+const press = (id, on) => $(id).setAttribute("aria-pressed", on ? "true" : "false");
+
+const baseZoom = () => entry().zoom || (state.proj === 2 ? 10 : 5.6);
+function select(id) {
+  const prev = entry(), c = CATALOG.find(x => x.id === id);
+  state.id = id;
+  shape = getShape(id);
+  if (c.proj !== undefined) state.proj = c.proj; else if (prev.proj !== undefined) state.proj = 0;
+  if (!still) { if (c.spin) state.spin = c.spin.slice(); else if (prev.spin) state.spin = [0, 0, 1, 0, 0, 0]; }
+  state.zoom = baseZoom();
+  $("kind").textContent = c.kind || "Regular convex 4-polytope";
+  $("name").textContent = c.name;
+  $("schlafli").textContent = c.sym;
+  $("aka").textContent = c.aka.replace("{n}", shape.rings);
+  const items = shape.rings ? [[shape.rings, "circles"], [3, "nested tori"]]
+    : [[shape.V.length, "vertices"], [shape.E.length, "edges"], [shape.faces.length, c.face], [shape.cells.length, c.cell]];
+  $("counts").innerHTML = items.map(([n, label]) => "<div><dt>" + label + "</dt><dd>" + n.toLocaleString("en") + "</dd></div>").join("");
+  state.alpha = Math.min(.09, Math.max(.008, .36 / Math.pow(Math.max(shape.faces.length, 1), .6)));
+  sync();
+}
+function setProj(p) {
+  if (p === state.proj) return;
+  state.proj = p;
+  state.zoom = baseZoom();
+}
+
+// every control shows the state; called after anything changes
+function sync() {
+  const solid = shape.cells.length > 0, slicing = state.slice && solid;
+  for (const c of CATALOG) press("obj-" + c.id, c.id === state.id);
+  press("view-shadow", !slicing); press("view-slice", slicing);
+  $("view-slice").disabled = !solid;
+  const proj = slicing && state.proj === 2 ? 0 : state.proj;
+  for (let p = 0; p < 3; p++) press("proj-" + p, p === proj);
+  $("proj-2").disabled = slicing;
+  $("dist-row").hidden = proj !== 0;
+  $("slice-row").hidden = !slicing;
+  $("dist-out").textContent = state.dist.toFixed(2);
+  press("sweep", state.sweep);
+  PLANES.forEach((_, k) => { $("plane-" + k).dataset.spin = Math.sign(state.spin[k]); });
+  $("speed-out").textContent = state.speed.toFixed(1) + "×";
+  for (let f = 0; f < 3; f++) { press("faces-" + f, f === (solid ? state.faces : 0)); $("faces-" + f).disabled = !solid || slicing; }
+  $("verts").disabled = slicing || !solid;
+  $("cell-rows").hidden = !(solid && !slicing && state.faces === 2);
+  $("cull").disabled = proj === 2;
+  $("shrink-out").textContent = Math.round(state.shrink * 100) + "%";
+  press("drag-3d", !state.drag4d); press("drag-4d", state.drag4d);
+  $("hint").innerHTML = state.drag4d ? "Drag to turn through <i>w</i>. Shift-drag to orbit. Scroll to zoom." : "Drag to orbit. Shift-drag to turn through <i>w</i>. Scroll to zoom.";
+  $("mark").hidden = !slicing;
+  if (!slicing) $("legend-cap").innerHTML = "Colour is position along the fourth axis, <i>w</i>.";
+  sliceFaces = -1;
+  showW0();
+  dirty = true;
+}
+function showW0() {
+  $("w0").value = state.w0;
+  $("w0-out").textContent = (state.w0 < 0 ? "−" : "") + Math.abs(state.w0).toFixed(2);
+  $("mark").style.left = ((state.w0 + 1) * 50).toFixed(2) + "%";
+}
+
+function build() {
+  $("objects").innerHTML = CATALOG.map(c => '<button type="button" id="obj-' + c.id + '" aria-pressed="false"><span>' + c.name + "</span><i>" + (c.tag || c.sym) + "</i></button>").join("");
+  for (const c of CATALOG) $("obj-" + c.id).addEventListener("click", () => select(c.id));
+  const arrow = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M11.9 1.6v3h-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  let html = "<span></span>" + [1, 2, 3].map(j => '<span class="ax' + (j === 3 ? " w" : "") + '">' + AXES[j] + "</span>").join("");
+  for (let i = 0; i < 3; i++) {
+    html += '<span class="ax">' + AXES[i] + "</span>";
+    for (let j = 1; j < 4; j++) {
+      const k = PLANES.findIndex(p => p[0] === i && p[1] === j);
+      html += k < 0 ? "<span></span>" : '<button type="button" id="plane-' + k + '" data-spin="0"' + (j === 3 ? ' class="thru"' : "") + ' aria-label="Spin in the ' + AXES[i] + AXES[j] + ' plane">' + AXES[i] + AXES[j] + arrow + "</button>";
+    }
+  }
+  $("planes").innerHTML = html;
+  PLANES.forEach((_, k) => $("plane-" + k).addEventListener("click", () => {
+    const s = Math.sign(state.spin[k]);
+    state.spin[k] = s === 0 ? 1 : s === 1 ? -1 : 0;
+    sync();
+  }));
+  const PRESETS = { simple: [0, 0, 1, 0, 0, 0], double: [1, 0, 0, 0, 0, .62], isoclinic: [1, 0, 0, 0, 0, 1], still: [0, 0, 0, 0, 0, 0] };
+  for (const b of document.querySelectorAll("[data-preset]")) b.addEventListener("click", () => { state.spin = PRESETS[b.dataset.preset].slice(); sync(); });
+  $("reset").addEventListener("click", () => {
+    R.fill(0); R[0] = R[5] = R[10] = R[15] = 1;
+    state.yaw = .52; state.pitch = .3; state.zoom = baseZoom(); state.w0 = 0; phase = 0;
+    sync();
+  });
+  $("view-shadow").addEventListener("click", () => { state.slice = false; sync(); });
+  $("view-slice").addEventListener("click", () => { state.slice = true; sync(); });
+  for (let p = 0; p < 3; p++) $("proj-" + p).addEventListener("click", () => { setProj(p); sync(); });
+  for (let f = 0; f < 3; f++) $("faces-" + f).addEventListener("click", () => { state.faces = f; sync(); });
+  $("dist").addEventListener("input", e => { state.dist = +e.target.value; sync(); });
+  $("speed").addEventListener("input", e => { state.speed = +e.target.value; sync(); });
+  $("shrink").addEventListener("input", e => { state.shrink = +e.target.value; sync(); });
+  $("w0").addEventListener("input", e => { state.w0 = +e.target.value; state.sweep = false; sync(); });
+  $("sweep").addEventListener("click", () => { state.sweep = !state.sweep; phase = Math.asin(Math.max(-1, Math.min(1, state.w0))); sync(); });
+  for (const id of ["edges", "verts", "cull"]) $(id).addEventListener("change", e => { state[id] = e.target.checked; sync(); });
+  $("drag-3d").addEventListener("click", () => { state.drag4d = false; sync(); });
+  $("drag-4d").addEventListener("click", () => { state.drag4d = true; sync(); });
+
+  // pointer: one finger or the mouse drags, two fingers pinch
+  const cv = $("gl"), pts = new Map();
+  let pinch = 0;
+  cv.addEventListener("pointerdown", e => {
+    cv.setPointerCapture(e.pointerId);
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    pinch = 0;
+    cv.classList.add("dragging");
+  });
+  cv.addEventListener("pointermove", e => {
+    const p = pts.get(e.pointerId);
+    if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    p.x = e.clientX; p.y = e.clientY;
+    if (pts.size === 2) {
+      const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch > 0 && d > 0) zoomBy(pinch / d);
+      pinch = d;
+    } else if (pts.size === 1) {
+      const k = 2.2 / Math.max(200, cv.clientHeight);
+      if (state.drag4d !== e.shiftKey || e.buttons === 2) turn4d(dx * k, dy * k); else orbit3d(dx * k * 1.6, dy * k * 1.6);
+    }
+  });
+  const up = e => { pts.delete(e.pointerId); pinch = 0; if (!pts.size) cv.classList.remove("dragging"); };
+  cv.addEventListener("pointerup", up);
+  cv.addEventListener("pointercancel", up);
+  cv.addEventListener("contextmenu", e => e.preventDefault());
+  cv.addEventListener("wheel", e => { e.preventDefault(); zoomBy(Math.exp(e.deltaY * (e.deltaMode ? .03 : .0012))); }, { passive: false });
+  cv.addEventListener("keydown", e => {
+    const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (d) { (state.drag4d !== e.shiftKey ? turn4d : orbit3d)(d[0] * .08, d[1] * .08); e.preventDefault(); }
+    else if (e.key === "+" || e.key === "=") zoomBy(.9);
+    else if (e.key === "-") zoomBy(1.1);
+  });
+  new ResizeObserver(() => { dirty = true; }).observe(cv);
+  const retheme = () => { if (renderer) renderer.readTheme(); dirty = true; };
+  new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class", "style"] });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", retheme);
+}
+
+let last = 0, frames = 0;
+function frame(now) {
+  const dt = Math.min(Math.max((now - last) / 1000, 0), .05);
+  last = now;
+  let moving = false;
+  PLANES.forEach(([i, j], k) => { if (state.spin[k]) { rotAxes(i, j, state.spin[k] * RATE * state.speed * dt); moving = true; } });
+  if (++frames % 240 === 0) tidy();
+  const slicing = state.slice && shape.cells.length > 0;
+  if (slicing && state.sweep) {                 // carry the object right through our space and back
+    let reach = 0;
+    for (const v of shape.V) reach = Math.max(reach, Math.abs(R[12] * v[0] + R[13] * v[1] + R[14] * v[2] + R[15] * v[3]));
+    phase += dt * .45 * state.speed;
+    state.w0 = Math.max(-1, Math.min(1, reach * 1.06 * Math.sin(phase)));
+    showW0();
+    moving = true;
+  }
+  if (moving || dirty) {
+    dirty = false;
+    const c = entry();
+    const info = renderer.draw({ id: state.id, shape, R, proj: state.proj, dist: state.dist, yaw: state.yaw, pitch: state.pitch, zoom: state.zoom,
+      slice: state.slice, w0: state.w0, edges: state.edges, verts: state.verts && c.id !== "hopf", faces: state.faces, shrink: state.shrink, cull: state.cull, rad: c.rad, alpha: state.alpha });
+    if (info && info.faces !== sliceFaces) {
+      sliceFaces = info.faces;
+      $("legend-cap").innerHTML = info.faces ? "Our space cuts the object at the mark. The section is a solid with <b>" + info.faces + " faces</b>." : "The object is not touching our space here.";
+    }
+  }
+  requestAnimationFrame(frame);
+}
+
+function start() {
+  try { renderer = createRenderer($("gl")); } catch (err) { renderer = null; console.error(err); }
+  if (!renderer) { $("fail").hidden = false; $("gl").hidden = true; }
+  build();
+  select(state.id);
+  if (renderer) requestAnimationFrame(frame);
+}
+start();
+</script>
+</body>
+</html>
