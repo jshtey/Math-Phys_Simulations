@@ -14,6 +14,7 @@
       --accent: #2B4C7E;
     }
     body {
+      position: relative;
       margin: 0;
       background: var(--bg);
       color: var(--ink);
@@ -28,14 +29,15 @@
     /* From back to front: the tube, a sheet behind each card that hides it there, the walkers, a slight blur on them behind
        each card, and then everything on the page */
     #walk, #tube {
-      position: fixed;   /* they stay put while the page scrolls */
+      position: absolute;   /* they scroll with the page */
       top: 0;
       left: 0;
       z-index: -1;
       width: 100%;
-      height: 100vh;
+      height: min(150vh, 100%);   /* walkers hardly ever get farther down than this */
       pointer-events: none;
     }
+    #walk { -webkit-mask-image: linear-gradient(#000 85%, transparent); mask-image: linear-gradient(#000 85%, transparent); }
     #tube { z-index: -3; }
     .card::before, .card::after { content: ''; position: absolute; inset: -1.5px; border-radius: 10px; }
     .card::before { z-index: -2; background: var(--bg); }
@@ -392,7 +394,7 @@
 
   // Random walkers that start together a little way down a square tube cut into the screen, and find their way out of its open end.
   // The tube has no bottom, and nothing stops a walker in depth: it can go down the tube for as long as it likes, or come out,
-  // up to your eye and past it. In front of the screen the window's edges are the walls. We look straight down the tube.
+  // up to your eye and past it. In front of the screen the walls are the page's sides and top, and one and a half windows down. We look straight down the tube.
   // As in 3d_random_walk.html, each step goes one step length along x, y or z, either way, all six equally likely.
   // A step into a wall is not taken. Walkers can also wander back in.
   setTimeout(() => {
@@ -401,7 +403,7 @@
     // Each bit of tail is drawn once, on a layer of its own that slowly fades. So a picture costs about the same however long
     // the tails are, and one more walker costs next to nothing.
     const tails = document.createElement('canvas').getContext('2d'), tube = document.getElementById('tube').getContext('2d');
-    let W, H, box, eye, S, scale, walkers, done = 0;   // W, H: the window; box: left, top and side of the tube; S: step length, all in px
+    let W, H, box, eye, S, scale, walkers, done = 0;   // W, H: the part of the page they have; box: left, top and side of the tube; S: step length, all in px
     // z runs into the screen: -eye at your eye, 0 on the screen, more than 0 down the tube. True perspective: this gives where
     // a point shows up on the screen, and how much larger or smaller it looks than it would on the screen itself.
     const see = p => {
@@ -458,7 +460,7 @@
       for (const c of [cv, tails.canvas]) { c.width = Math.round(W * scale); c.height = Math.round(H * scale); }
       tails.scale(scale, scale);
       const place = document.getElementById('nook').getBoundingClientRect();
-      box = { x: place.left, y: place.top + scrollY, side: place.width };   // where it is when the page is at its top
+      box = { x: place.left, y: place.top + scrollY, side: place.width };   // where it is on the page
       S = box.side / 20; eye = 1.5 * box.side;
       const middle = [box.x + box.side / 2, box.y + box.side / 2, box.side / 2];
       walkers = Array.from({ length: W > 760 ? 90 : 60 }, (_, i) => ({ at: middle, to: middle, color: colors[i % 3] }));   // on its way from at to to
@@ -473,10 +475,10 @@
     let t0, last = -99, wait;
     const draw = now => {
       if (!still) requestAnimationFrame(draw);
-      if (!still && now - last < 30) return;   // 30 pictures a second is plenty for a background
+      if (!still && (now - last < 30 || scrollY > H)) return;   // 30 pictures a second is plenty for a background, and none when it is out of sight
       last = now; t0 ??= now - done / RATE * 1000;
       const t = (now - t0) / 1000 * RATE;
-      if (t - done > 40) t0 += (t - done - 1) / RATE * 1000;   // back from another tab: carry on, don't catch up
+      if (t - done > 40) t0 += (t - done - 1) / RATE * 1000;   // back from another tab, or from farther down the page: carry on, don't catch up
       const at = (now - t0) / 1000 * RATE;
       while (!still && done < at) step();
       const part = still ? 1 : 1 - (done - at);   // how much of the newest step has been walked
