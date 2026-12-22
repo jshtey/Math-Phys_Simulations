@@ -94,12 +94,12 @@
 <div>
 <p class="eq"><i>i</i> ∂<i>ψ</i>/∂<i>t</i> = −½ ∂²<i>ψ</i>/∂<i>x</i>² + <i>V</i>(<i>x</i>, <i>t</i>) <i>ψ</i></p>
 <p><b>Units.</b> <i>ħ</i> = <i>m</i> = 1. If you call one length unit 1 nm and the particle an electron, one energy unit is 0.0762 eV and one time unit is 8.64 fs.</p>
-<p><b>Walls.</b> The plot is a box from −10 to 10 with <i>ψ</i> = 0 at both ends (for the infinite well, the box is the well). Packets bounce off those walls, and levels above an open well are the box's version of the continuum, not true bound states.</p>
+<p><b>Walls.</b> The particle lives in a box from −10 to 10 with <i>ψ</i> = 0 at both ends (for the infinite well, the box is the well). The plot shows the part of it where the states are. Packets bounce off those walls, and levels above an open well are the box's version of the continuum, not true bound states.</p>
 <p><b>Levels.</b> States count from <i>n</i> = 0, the ground state. While the potential is driven, levels and bars refer to the potential at <i>t</i> = 0 with the drive off.</p>
 </div>
 <div>
 <p><b>Method.</b> 999 grid points with Numerov's fourth-order scheme, and the lowest 80 eigenstates. With a fixed potential each state just turns at its own rate, so time adds no error. If the potential is driven, or a packet needs more than 80 states, it steps with Crank and Nicolson's scheme, which conserves the norm.</p>
-<p><b>States shown.</b> The plot shows 6 states unless you ask for more: the likeliest ones in the wave, then the lowest. All 80 still take part in the motion.</p>
+<p><b>States shown.</b> The plot shows the ground state and the next 5 unless you ask for more. In the barrier, lattice and no-echo well the lowest states crowd together, so there it shows the ground state and the likeliest others. All 80 still take part in the motion.</p>
 <p><b>Limits.</b> Sharp edges in <i>V</i> are averaged over one grid cell, which costs about 0.001 in energy for a well of depth 10. Momenta above about 25 are not reliable. <i>V</i> is cut off at ±1000. The position detector has a resolution of 0.35.</p>
 <p><b>Checked against exact answers</b></p>
 <ul>

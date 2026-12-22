@@ -10,32 +10,32 @@ const fx = (v, d = 2) => minus((Math.abs(v) < 0.5 * 10 ** -d ? 0 : v).toFixed(d)
 const cover = (x, a, b, h) => clamp(Math.min(x + h / 2, b) - Math.max(x - h / 2, a), 0, h) / h; // share of a grid cell inside [a, b]
 const P = (k, label, min, max, step, def) => ({ k, label, min, max, step, def });
 const PRESETS = [
-  { id: "double", name: "Double well", q: [P("B", "Barrier height", 0.5, 12, 0.1, 2), P("a", "Half distance", 1, 5, 0.05, 1.3), P("s", "Tilt", -0.5, 0.5, 0.01, 0)],
-    f: (x, p) => p.B * ((x / p.a) ** 2 - 1) ** 2 + p.s * x, wave: { mix: { 0: 1, 1: 1 } },
-    note: "The two lowest states nearly share an energy. Mixed equally, they put the particle in one well, and it tunnels across and back." },
+  { id: "double", name: "Double well", q: [P("H", "Barrier height", 0, 8, 0.1, 2), P("b", "Barrier width", 0.2, 2, 0.05, 0.6), P("w", "Well frequency ω", 0.3, 2, 0.05, 0.8), P("t", "Tilt", -0.5, 0.5, 0.01, 0)],
+    f: (x, p) => 0.5 * p.w * p.w * x * x + p.H * Math.exp(-((x / p.b) ** 2)) + p.t * x, wave: { mix: { 0: 1, 1: 1 } }, thumb: 7,
+    note: "A harmonic well with a bump in the middle. The two lowest states sit below the bump, close in energy. Mixed equally, they put the particle on one side, and it tunnels across and back." },
   { id: "harmonic", name: "Harmonic", q: [P("w", "Frequency ω", 0.3, 3, 0.05, 1)],
-    f: (x, p) => 0.5 * p.w * p.w * x * x, wave: { x0: -3.5, k: 0, s: 0.7 },
+    f: (x, p) => 0.5 * p.w * p.w * x * x, wave: { x0: -2.2, k: 0, s: 0.7 },
     note: "Evenly spaced levels, so every wave repeats. This packet is almost a coherent state: it swings like a classical mass and barely changes shape." },
   { id: "box", name: "Infinite well", q: [P("w", "Width", 2, 20, 0.1, 8)], L: (p) => p.w,
     f: () => 0, wave: { mix: { 0: 1, 1: 1, 2: 1 } },
     note: "Hard walls and nothing inside. Energies grow as (n + 1)²." },
-  { id: "finite", name: "Finite well", q: [P("U", "Depth", 1, 30, 0.5, 8), P("w", "Width", 1, 10, 0.1, 4)],
+  { id: "finite", name: "Finite well", q: [P("U", "Depth", 1, 30, 0.5, 10), P("w", "Width", 1, 10, 0.1, 4)],
     f: (x, p, h) => -p.U * cover(x, -p.w / 2, p.w / 2, h), wave: { mix: { 0: 1, 2: 1 } },
     note: "A few bound states, whose tails leak into the walls. Levels above zero belong to the open region." },
   { id: "barrier", name: "Barrier", q: [P("U", "Height", 0.5, 20, 0.1, 5), P("w", "Width", 0.1, 4, 0.05, 0.6)],
-    f: (x, p, h) => p.U * cover(x, -p.w / 2, p.w / 2, h), wave: { x0: -5, k: 2.8, s: 0.9 },
+    f: (x, p, h) => p.U * cover(x, -p.w / 2, p.w / 2, h), wave: { x0: -5, k: 2.8, s: 0.9 }, open: true,
     note: "The packet has less energy than the barrier on average. Part of it still gets through." },
   { id: "lattice", name: "Lattice", q: [P("U", "Depth", 0, 20, 0.2, 5), P("a", "Spacing", 1, 4, 0.05, 2)],
-    f: (x, p) => p.U * Math.cos(Math.PI * x / p.a) ** 2, wave: { x0: 0, k: 0, s: 0.4 },
+    f: (x, p) => p.U * Math.cos(Math.PI * x / p.a) ** 2, wave: { x0: 0, k: 0, s: 0.4 }, open: true,
     note: "A row of wells. Levels bunch into bands with gaps between them, and a packet spreads by hopping." },
   { id: "morse", name: "Molecule", q: [P("D", "Bond energy", 2, 20, 0.2, 8), P("a", "Stiffness", 0.3, 1.2, 0.02, 0.5)],
     f: (x, p) => p.D * (1 - Math.exp(-p.a * (x + 5))) ** 2, wave: { x0: -3, k: 0, s: 0.45 },
     note: "The Morse potential of a two-atom bond. Levels crowd together near the top, so a packet dephases and later revives." },
   { id: "ramp", name: "Bouncing ball", q: [P("F", "Weight", 0.2, 4, 0.05, 1)],
-    f: (x, p) => p.F * (x + 10), wave: { x0: -3.5, k: 0, s: 0.6 },
+    f: (x, p) => p.F * (x + 10), wave: { x0: -6, k: 0, s: 0.7 },
     note: "Constant force onto a hard floor at the left. The levels are zeros of the Airy function." },
   { id: "sech", name: "No-echo well", q: [P("l", "Strength λ", 0.5, 5, 0.1, 2)],
-    f: (x, p) => -0.5 * p.l * (p.l + 1) / Math.cosh(x) ** 2, wave: { x0: -5.5, k: 2.5, s: 0.9 },
+    f: (x, p) => -0.5 * p.l * (p.l + 1) / Math.cosh(x) ** 2, wave: { x0: -5.5, k: 2.5, s: 0.9 }, open: true,
     note: "Pöschl–Teller. When λ is a whole number, a packet passes with no reflection at all. Try 2, then 2.5." },
   { id: "atom", name: "1D atom", q: [P("Z", "Charge", 1, 8, 0.1, 3), P("c", "Softening", 0.1, 2, 0.05, 0.6)],
     f: (x, p) => -p.Z / Math.hypot(x, p.c), wave: { mix: { 0: 1, 1: 1 } },
@@ -47,7 +47,7 @@ const MIXES = [["Ground state", { 0: 1 }], ["0 + 1", { 0: 1, 1: 1 }], ["0 + 2", 
 /* ---------- state ----------
  * S is plain JSON: everything needed to rebuild the scene.
  * wave: {mix: {n: [probability, phase]}} or {x0, k, s} */
-let S = { v: 2, pot: null, wave: null, drive: { type: "off", A: 0.3, w: 1 }, speed: 1, keep: "reset", view: "prob", packet: { x0: -4, k: 2.5, s: 0.8 }, n: 6 };
+let S = { v: 3, pot: null, wave: null, drive: { type: "off", A: 0.3, w: 1 }, speed: 1, keep: "reset", view: "prob", packet: { x0: -4, k: 2.5, s: 0.8 }, n: 6 };
 const BLANK = JSON.stringify(S);
 let tool = "look", playing = true, sel = 0, wtab = "mix";
 let g, V0, Vt, st, fn = null, cr, ci, share = 1, re, im, step, t = 0, engine = "modes", dt = 0.005, Eref = 0, obs = null, slow = false, fresh = false; // fresh: S.wave still describes the running wave
@@ -91,12 +91,13 @@ function adopt() {
   fillV(0, Vt); obs = QM.observe(g, Vt, re, im); tuneStep(); dirty = true;
   if (!barDrag && chooseShown(chances({ cr, ci }))) target();
 }
-/* Which S.n states to show: the likeliest ones in the wave, topped up with the lowest others. */
+/* Which S.n states to show: the ground state and the ones above it. In the open presets (barrier, lattice, no-echo well)
+ * the lowest states crowd together and the wave hardly uses them, so there it is the ground state and the likeliest others. */
 let shown = [], barDrag = null;
 const room = () => (G ? clamp(Math.floor((G.bot - G.top) / 17), 3, NBARS) : NBARS); // as many as can be labelled and tapped at this size
 const count = () => Math.min(S.n, room(), st.E.length);
 function chooseShown(p) { // p[k] = |c_k|^2; returns true if the choice changed
-  const n = count(), top = [...p.keys()].filter((k) => p[k] > 0.004).sort((a, b) => p[b] - p[a] || a - b).slice(0, n);
+  const n = count(), top = S.pot.type === "preset" && preset().open ? [0, ...[...p.keys()].filter((k) => k && p[k] > 0.004).sort((a, b) => p[b] - p[a] || a - b)].slice(0, n) : [];
   for (let k = 0; top.length < n; k++) if (!top.includes(k)) top.push(k);
   top.sort((a, b) => a - b); if (top.join() === shown.join()) return false;
   shown = top; if (!shown.includes(sel)) sel = shown.reduce((a, b) => (p[b] > p[a] ? b : a), shown[0]);
@@ -104,8 +105,9 @@ function chooseShown(p) { // p[k] = |c_k|^2; returns true if the choice changed
 }
 const chances = (c) => Array.from(c.cr, (a, k) => a * a + c.ci[k] * c.ci[k]);
 function followDrive() { // a drive moves the wave to other states: swap them in once they clearly matter
-  const p = chances(QM.project(st.psi, re, im, g.h)), least = Math.min(...shown.map((k) => p[k]));
-  if (p.some((v, k) => v > 0.03 && v > 1.5 * least && !shown.includes(k)) && chooseShown(p)) target();
+  const p = chances(QM.project(st.psi, re, im, g.h)), least = Math.min(...shown.slice(1).map((k) => p[k]));
+  if (S.pot.type === "preset" && preset().open && p.some((v, k) => k && v > 0.03 && v > 1.5 * least && !shown.includes(k))) chooseShown(p);
+  target(p);
 }
 function startWave() {
   const w = S.wave; re.fill(0); im.fill(0);
@@ -160,13 +162,23 @@ const hue = (a, b) => HUE[Math.floor(((Math.atan2(b, a) / TAU + 1) % 1) * 360) %
 const FM = (s) => `italic ${s}px "STIX Two Text", Georgia, serif`, FU = (s) => `${s}px Inter, system-ui, sans-serif`;
 let dirty = true, G = null, view = null, goal = null, peak = 0, held = null;
 
-function target() {
+let xv = [-XMAX, XMAX], xgoal = [-XMAX, XMAX]; // the stretch of x on show, easing toward xgoal
+/* Fit x to where the shown states and the wave live, so a narrow well fills the plot. The grid underneath stays the same. */
+function fitX(p) {
+  if (tool === "draw") return [-XMAX, XMAX];
+  let a = g.n, b = 0; const use = new Set(shown); p.forEach((v, k) => { if (v > 0.01) use.add(k); });
+  for (const k of use) { const f = st.psi[k]; if (!f) continue; let m = 0; for (const v of f) m = Math.max(m, Math.abs(v)); m *= 0.2; let i = 0, j = g.n - 1; while (i < a && Math.abs(f[i]) < m) i++; while (j > b && Math.abs(f[j]) < m) j--; a = Math.min(a, i); b = Math.max(b, j); }
+  const pad = 0.08 * (g.x[b] - g.x[a]) + 0.1, lo = Math.max(-XMAX, Math.floor(2 * (g.x[a] - pad)) / 2), hi = Math.min(XMAX, Math.ceil(2 * (g.x[b] + pad)) / 2);
+  return hi - lo > 1.7 * XMAX ? [-XMAX, XMAX] : [lo, hi];
+}
+function target(p) {
+  xgoal = fitX(p || chances({ cr, ci }));
   let lo = Infinity, hi = st.E[shown[shown.length - 1]]; const n = g.n, capE = st.E[Math.min(23, st.E.length - 1)] * 1.5 + 5;
   for (const v of V0) lo = Math.min(lo, v);
   for (let i = 1; i < n - 1; i++) if (V0[i] > hi && V0[i] < capE && V0[i] >= V0[i - 1] && V0[i] >= V0[i + 1]) hi = V0[i];
-  if (obs) hi = Math.max(hi, obs.E);
+  if (obs) hi = Math.max(hi, Math.min(obs.E, lo + 1.35 * (hi - lo))); // make some room for a fast packet, but keep the states spread out
   if (tool === "draw") { lo = Math.min(lo, -3); hi = Math.max(hi, lo + 14); }
-  const m = hi - lo || 1; goal = [lo - 0.07 * m, hi + 0.13 * m]; if (!view) view = goal.slice(); dirty = true;
+  const m = hi - lo || 1; goal = [lo - 0.07 * m, hi + 0.13 * m]; if (!view) { view = goal.slice(); xv = xgoal.slice(); } dirty = true;
 }
 function txt(c, s, x, y, font, col, al = "left") { c.font = font; c.textAlign = al; c.textBaseline = "middle"; c.fillStyle = col; c.fillText(s, x, y); }
 function nice(span, n) { const r = span / n, p = 10 ** Math.floor(Math.log10(r)), q = r / p; return (q < 1.5 ? 1 : q < 3.5 ? 2 : q < 7.5 ? 5 : 10) * p; }
@@ -179,13 +191,13 @@ function draw() {
   const l = W < 520 ? 34 : 44, wide = W >= 640, r = W - (wide ? 104 : 50), y0 = 24, mid = Math.round(H * (wide ? 0.44 : 0.38)), top = mid + 24, bot = H - 24;
   const sized = G && G.H === H && G.W === W; G = { l, r, y0, mid, top, bot, W, H, pills: [] };
   if (!sized) { syncCount(); if (shown.length !== count() && !barDrag) { currentC(); chooseShown(chances({ cr, ci })); target(); } } // the plot changed size, so another number of states may fit
-  const X = (x) => l + (r - l) * (x + XMAX) / (2 * XMAX), Y = (e) => bot - (bot - top) * (e - view[0]) / (view[1] - view[0]);
+  const X = (x) => l + (r - l) * (x - xv[0]) / (xv[1] - xv[0]), xAt = (u) => xv[0] + (u - l) / (r - l) * (xv[1] - xv[0]), Y = (e) => bot - (bot - top) * (e - view[0]) / (view[1] - view[0]);
   const at = (x) => (x + g.L / 2) / g.h - 1, xl = X(-g.L / 2), xr = X(g.L / 2);
   const line = (a, b, d, e) => { c.beginPath(); c.moveTo(a, b); c.lineTo(d, e); c.stroke(); };
 
   // shared x axis
   c.lineWidth = 1; c.strokeStyle = T.rule;
-  for (let x = -10; x <= 10; x += 5) { const u = Math.round(X(x)) + 0.5; line(u, y0, u, mid); line(u, top, u, bot); txt(c, minus(x), u, H - 10, FU(13), T.mute, "center"); }
+  const xq = nice(xv[1] - xv[0], 4.4); for (let x = Math.ceil(xv[0] / xq - 1e-6) * xq; x <= xv[1] + 1e-6; x += xq) { const u = Math.round(X(x)) + 0.5; line(u, y0, u, mid); line(u, top, u, bot); txt(c, minus(+x.toFixed(3)), u, H - 10, FU(13), T.mute, "center"); }
   txt(c, "x", r + 12, H - 10, FM(16), T.mute);
 
   /* wave */
@@ -194,38 +206,36 @@ function draw() {
   peak = peak ? Math.max(pk, peak + (pk - peak) * 0.03) : pk;
   const h = mid - y0, base = parts ? y0 + h / 2 : mid, sP = (h - 6) / (peak * 1.05), sA = (h / 2 - 4) / Math.sqrt(peak * 1.05);
   c.strokeStyle = T.mute; line(l, Math.round(base) + 0.5, r, Math.round(base) + 0.5);
-  const a0 = Math.ceil(xl), a1 = Math.floor(xr), curve = (f) => { c.beginPath(); c.moveTo(xl, f(0, 0)); for (let u = a0; u <= a1; u++) { const q = at((u - l) / (r - l) * 2 * XMAX - XMAX), i = Math.floor(q), w = q - i, A = re[i] || 0, B = im[i] || 0; c.lineTo(u, f(A + ((re[i + 1] || 0) - A) * w, B + ((im[i + 1] || 0) - B) * w)); } c.lineTo(xr, f(0, 0)); };
+  c.save(); c.beginPath(); c.rect(l, y0 - 4, r - l, mid - y0 + 6); c.clip();
+  const a0 = Math.max(Math.ceil(xl), Math.floor(l) - 1), a1 = Math.min(Math.floor(xr), Math.ceil(r) + 1), curve = (f) => { c.beginPath(); c.moveTo(xl, f(0, 0)); for (let u = a0; u <= a1; u++) { const q = at(xAt(u)), i = Math.floor(q), w = q - i, A = re[i] || 0, B = im[i] || 0; c.lineTo(u, f(A + ((re[i + 1] || 0) - A) * w, B + ((im[i + 1] || 0) - B) * w)); } c.lineTo(xr, f(0, 0)); };
   if (!parts) {
-    for (let u = a0; u < a1; u++) { const i = clamp(Math.round(at((u + 0.5 - l) / (r - l) * 2 * XMAX - XMAX)), 0, g.n - 1), p = re[i] * re[i] + im[i] * im[i]; if (p * sP < 0.4) continue; c.fillStyle = hue(re[i], im[i]); c.fillRect(u, base - p * sP, 1.15, p * sP); }
-    c.strokeStyle = T.ink; c.lineWidth = 1.5; curve((a, b) => base - (a * a + b * b) * sP); c.stroke();
+    for (let u = a0; u < a1; u++) { const i = clamp(Math.round(at(xAt(u + 0.5))), 0, g.n - 1), p = re[i] * re[i] + im[i] * im[i]; if (p * sP < 0.4) continue; c.fillStyle = hue(re[i], im[i]); c.fillRect(u, base - p * sP, 1.15, p * sP); }
+    c.strokeStyle = T.ink; c.lineWidth = 1.5; curve((a, b) => base - (a * a + b * b) * sP); c.stroke(); c.restore();
     txt(c, "|ψ|²", l + 2, 10, FM(17), T.ink);
     let u = l + 46; for (let i = 0; i < 72; i++) { c.fillStyle = HUE[(i * 5) % 360]; c.fillRect(u + i, 6, 1.2, 9); }
     txt(c, W < 460 ? "phase" : "phase 0 to 2π", u + 79, 10, FU(13), T.mute);
   } else {
     c.strokeStyle = T.mute; c.lineWidth = 1; for (const s of [1, -1]) { curve((a, b) => base - s * Math.hypot(a, b) * sA); c.stroke(); }
     c.strokeStyle = HUE[0]; c.lineWidth = 1.8; curve((a) => base - a * sA); c.stroke();
-    c.strokeStyle = T.acc; curve((a, b) => base - b * sA); c.stroke();
+    c.strokeStyle = T.acc; curve((a, b) => base - b * sA); c.stroke(); c.restore();
     txt(c, "Re ψ", l + 2, 10, FM(17), HUE[0]); txt(c, "Im ψ", l + 50, 10, FM(17), T.acc); txt(c, "±|ψ|", l + 100, 10, FM(17), T.mute);
   }
   txt(c, `t = ${t < 1000 ? t.toFixed(1) : t.toFixed(0)}`, r, 10, FM(17), T.ink, "right");
-  if (obs) { const u = X(obs.x); c.fillStyle = T.ink; c.beginPath(); c.moveTo(u, mid + 2); c.lineTo(u - 5, mid + 10); c.lineTo(u + 5, mid + 10); c.fill(); }
-  txt(c, "⟨x⟩", X(obs.x) + (obs.x > 8.5 ? -10 : 10), mid + 9, FM(14), T.mute, obs.x > 8.5 ? "right" : "left");
+  if (obs.x >= xv[0] && obs.x <= xv[1]) { const u = X(obs.x), side = u > r - 30; c.fillStyle = T.ink; c.beginPath(); c.moveTo(u, mid + 2); c.lineTo(u - 5, mid + 10); c.lineTo(u + 5, mid + 10); c.fill(); txt(c, "⟨x⟩", u + (side ? -10 : 10), mid + 9, FM(14), T.mute, side ? "right" : "left"); }
 
   /* potential */
   c.save(); c.beginPath(); c.rect(l, top - 2, r - l, bot - top + 2); c.clip();
-  c.beginPath(); c.moveTo(l, bot + 4); c.lineTo(l, top - 9); c.lineTo(xl, top - 9);
-  const V = driven() ? Vt : V0, yv = (i) => clamp(Y(V[clamp(i, 0, g.n - 1)]), top - 9, bot + 4);
-  c.lineTo(xl, yv(0));
-  for (let i = 0; i < g.n; i += 2) c.lineTo(X(g.x[i]), yv(i));
-  c.lineTo(xr, yv(g.n - 1)); c.lineTo(xr, top - 9); c.lineTo(r, top - 9); c.lineTo(r, bot + 4); c.closePath();
-  c.fillStyle = T.hill; c.fill(); c.strokeStyle = T.ink; c.lineWidth = 1.6; c.stroke();
+  const V = driven() ? Vt : V0, up = top - 4000, dn = bot + 4000, yv = (i) => clamp(Y(V[clamp(i, 0, g.n - 1)]), up, dn);
+  const wall = () => { c.lineTo(xl, up); c.lineTo(xl, yv(0)); for (let i = 0; i < g.n; i += 2) c.lineTo(X(g.x[i]), yv(i)); c.lineTo(xr, yv(g.n - 1)); c.lineTo(xr, up); };
+  c.beginPath(); c.moveTo(Math.min(l, xl), dn); c.lineTo(Math.min(l, xl), up); wall(); c.lineTo(Math.max(r, xr), up); c.lineTo(Math.max(r, xr), dn); c.closePath();
+  c.fillStyle = T.hill; c.fill(); c.beginPath(); wall(); c.strokeStyle = T.ink; c.lineWidth = 1.8; c.stroke();
   // levels
   const E = st.E, seen = shown.filter((k) => k < E.length);
   const spread = (Y(E[seen[0]]) - Y(E[seen[seen.length - 1]])) / Math.max(1, seen.length - 1), amp = clamp(Math.min((bot - top) / seen.length * 0.62, spread * 0.8), 7, 26);
   const pOf = (k) => nowC.r[k] ** 2 + nowC.i[k] ** 2;
   const pmax = Math.max(...seen.map(pOf), 1e-9), busy = seen.filter((k) => pOf(k) > 0.004).length > 8;
   for (const k of seen) {
-    const y = Y(E[k]), p = pOf(k), on = p > 0.004, stp = Math.max(1, Math.round(g.n / (xr - xl))) * 2;
+    const y = Y(E[k]), p = pOf(k), on = p > 0.004, stp = clamp(Math.round(2 * g.n / (xr - xl)), 1, 4);
     c.strokeStyle = on ? T.ink : T.mute; c.globalAlpha = on && !busy ? 0.9 : 0.45; c.lineWidth = on && !busy ? 1.4 : 1;
     c.beginPath(); let pen = false; for (let i = 0; i < g.n; i += 2) { const ok = V0[i] <= E[k]; if (ok) pen ? c.lineTo(X(g.x[i]), y) : c.moveTo(X(g.x[i]), y); pen = ok; } c.stroke();
     {
@@ -237,7 +247,8 @@ function draw() {
     }
     c.globalAlpha = 1;
   }
-  if (engine === "step" || !S.wave.mix) { c.setLineDash([5, 4]); c.strokeStyle = T.acc; c.lineWidth = 1.4; line(l, Y(obs.E), r, Y(obs.E)); c.setLineDash([]); txt(c, "⟨E⟩", r - 4, Y(obs.E) - 9, FM(14), T.acc, "right"); }
+  if ((engine === "step" || !S.wave.mix) && obs.E > view[1]) txt(c, `⟨E⟩ = ${fx(obs.E, 1)} ↑`, r - 4, top + 8, FM(14), T.acc, "right");
+  else if (engine === "step" || !S.wave.mix) { c.setLineDash([5, 4]); c.strokeStyle = T.acc; c.lineWidth = 1.4; line(l, Y(obs.E), r, Y(obs.E)); c.setLineDash([]); txt(c, "⟨E⟩", r - 4, Y(obs.E) - 9, FM(14), T.acc, "right"); }
   c.restore();
   // one tappable number per state, spread apart where the levels crowd, with a thin line back to its level
   const ph = clamp((bot - top) / seen.length - 3, 14, 26), gap = ph + 3, ys = seen.map((k) => clamp(Y(E[k]), top + ph / 2, bot - ph / 2)), py = ys.slice();
@@ -255,7 +266,7 @@ function draw() {
   const q = nice(view[1] - view[0], (bot - top) / 42); for (let e = Math.ceil(view[0] / q) * q; e <= view[1]; e += q) { const y = Y(e); if (y < top + 6 || y > bot - 2) continue; c.strokeStyle = T.mute; line(l - 4, y, l, y); txt(c, minus(+e.toFixed(6)), l - 7, y, FU(13), T.mute, "right"); }
 
   if (held && held.kind === "throw") {
-    const u = X(held.x0), v = X(clamp(held.x0 + held.k, -XMAX, XMAX)), y = y0 + h * 0.55;
+    const u = X(held.x0), v = clamp(u + held.k * (r - l) / (2 * XMAX), l, r), y = y0 + h * 0.55;
     c.strokeStyle = c.fillStyle = T.acc; c.lineWidth = 2.5; c.beginPath(); c.arc(u, y, 6, 0, TAU); c.fill();
     if (Math.abs(v - u) > 8) { const s = Math.sign(v - u); line(u, y, v, y); c.beginPath(); c.moveTo(v + 6 * s, y); c.lineTo(v - 5 * s, y - 7); c.lineTo(v - 5 * s, y + 7); c.fill(); }
     txt(c, `k = ${fx(held.k, 1)}`, u, y - 20, FM(17), T.ink, u > W / 2 ? "right" : "left");
@@ -268,7 +279,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const sec = Math.min(0.05, (now - prev) / 1000); prev = now;
   if (playing && !(held && held.kind === "throw")) { advance(sec); dirty = true; }
-  if (view && goal) for (let i = 0; i < 2; i++) { const d = goal[i] - view[i]; if (Math.abs(d) > 1e-3 * (goal[1] - goal[0])) { view[i] += d * (held && held.kind === "draw" ? 0 : 0.18); dirty = true; } }
+  if (view && goal && !held) for (const [a, b] of [[view, goal], [xv, xgoal]]) for (let i = 0; i < 2; i++) { const d = b[i] - a[i]; if (d) { a[i] = Math.abs(d) < 1e-3 * (b[1] - b[0]) ? b[i] : a[i] + d * 0.18; dirty = true; } }
   if (!dirty) return; dirty = false;
   currentC(); obs = QM.observe(g, driven() ? Vt : V0, re, im); if (engine === "step" && tick % 20 === 0) tuneStep();
   if (engine === "step" && driven() && !held && !barDrag && tick % 20 === 10) followDrive();
@@ -288,7 +299,7 @@ function buildStrip() {
   cols = [...document.querySelectorAll(".st")].map((e) => ({ k: +e.dataset.n, e, b: e.querySelector("b"), s: e.querySelector("span") }));
 }
 function syncCount() { const n = count(); $("#howmany").textContent = `${n} states`; $("#fewer").disabled = n <= 3; $("#more").disabled = n >= room(); }
-function setCount(n) { S.n = clamp(n, 3, room()); currentC(); chooseShown(chances(QM.project(st.psi, re, im, g.h))); syncCount(); target(); syncMix(); save(); }
+function setCount(n) { S.n = clamp(n, 3, room()); currentC(); chooseShown(chances(QM.project(st.psi, re, im, g.h))); syncCount(); target(); syncMix(); }
 function bars() {
   if (wtab !== "mix") return;
   let sum = 0; cols.forEach(({ k, e, b, s }) => {
@@ -309,7 +320,7 @@ function setProb(n, p) { // set |c_n|^2 and rescale the others to fill the rest
   const m = asMix(), others = Object.keys(m).filter((k) => +k !== n), s = others.reduce((a, k) => a + m[k][0], 0);
   if (!others.length) { if (p < 0.995 && m[n]) return say("That's the only state in the mix, so it's certain. Add another first."); m[n] = [1, m[n] ? m[n][1] : 0]; }
   else { p = clamp(p, 0, 0.99); for (const k of others) m[k][0] *= (1 - p) / s; if (p < 0.005) delete m[n]; else m[n] = [p, m[n] ? m[n][1] : 0]; }
-  S.wave = { mix: m }; startWave(); syncMix(); save();
+  S.wave = { mix: m }; startWave(); syncMix();
 }
 function toggle(n) {
   pushUndo(); const m = asMix(), c = Object.keys(m).length; sel = n;
@@ -327,8 +338,8 @@ function say(s) { $("#say").textContent = s; clearTimeout(sayT); sayT = setTimeo
 const press = (id, v) => document.querySelectorAll(id + " button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === v));
 
 $("#presets").innerHTML = PRESETS.map((p) => {
-  const q = defaults(p), L = p.L ? p.L(q) : 20, v = []; for (let i = 0; i <= 60; i++) { const x = -L / 2 + L * i / 60; v.push([(x + 10) / 20 * 54 + 1, p.f(x, q, 0.02)]); }
-  const lo = Math.min(...v.map((a) => a[1])), hi = { double: 6, harmonic: 14, morse: 11, box: 1 }[p.id] ?? Math.max(...v.map((a) => a[1])), Y = (e) => (26 - 23 * clamp((e - lo) / (hi - lo || 1), 0, 1.1)).toFixed(1);
+  const q = defaults(p), L = p.L ? p.L(q) : p.thumb || 20, W = p.thumb || 20, v = []; for (let i = 0; i <= 60; i++) { const x = -L / 2 + L * i / 60; v.push([(x / W + 0.5) * 54 + 1, p.f(x, q, 0.02)]); }
+  const lo = Math.min(...v.map((a) => a[1])), hi = { double: 3.4, harmonic: 14, morse: 11, box: 1 }[p.id] ?? Math.max(...v.map((a) => a[1])), Y = (e) => (26 - 23 * clamp((e - lo) / (hi - lo || 1), 0, 1.1)).toFixed(1);
   const d = v.map((a) => `${a[0].toFixed(1)} ${Y(a[1])}`).join("L"); return `<button class="chip" data-id="${p.id}"><svg viewBox="0 0 56 28" aria-hidden="true"><path d="M${p.L ? `${v[0][0]} 1L${d}L${v[60][0]} 1` : d}"/></svg>${p.name}</button>`;
 }).join("");
 $("#examples").innerHTML = EXAMPLES.map((e) => `<button class="chip">${e}</button>`).join("");
@@ -357,7 +368,7 @@ function setTool(v) { tool = v; press("#tool", v); canvas.style.touchAction = v 
 function setPlaying(v) { playing = v; $("#pico").setAttribute("d", v ? "M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" : "M8 5v14l11-7z"); $("#play").setAttribute("aria-label", v ? "Pause" : "Play"); }
 function syncAll() {
   currentC(); syncPot(); syncDrive(); syncPacket(); syncMix(); setTab(S.wave.mix ? "mix" : "packet");
-  press("#keep", S.keep); press("#view", S.view); $("#speed").value = Math.log10(S.speed); speedOut(); dirty = true; save();
+  press("#keep", S.keep); press("#view", S.view); $("#speed").value = Math.log10(S.speed); speedOut(); dirty = true;
 }
 function pick(id) {
   const p = PRESETS.find((q) => q.id === id), w = toWave(p.wave); if (S.keep === "reset") { S.drive = { ...S.drive, type: "off" }; if (!w.mix) S.packet = { ...w }; sel = 0; }
@@ -370,7 +381,7 @@ const MOUT = $("#mout").textContent;
 const seg = (id, f) => $(id).addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) f(b.dataset.v); });
 $("#presets").addEventListener("click", (e) => { const b = e.target.closest(".chip"); if (b) { pushUndo(); pick(b.dataset.id); } });
 $("#params").addEventListener("input", (e) => { const k = e.target.dataset.k; pushUndo("q" + k); S.pot.p[k] = +e.target.value; e.target.nextElementSibling.textContent = fx(+e.target.value); setPotential(S.pot, { live: true }); syncMix(); matchLabel(); });
-$("#params").addEventListener("change", () => { settle(); save(); });
+$("#params").addEventListener("change", () => { settle(); });
 function settle() { // swap the quick 24-state solution for the full one without touching the wave
   if (st.E.length >= K) return; const r = re.slice(), q = im.slice(); st = QM.eigenstates(V0, g.h, K);
   if (S.keep === "reset") startWave(); else { re.set(r); im.set(q); adopt(); } target();
@@ -383,20 +394,20 @@ function useFormula(text) {
 $("#useformula").addEventListener("click", () => useFormula($("#formula").value));
 $("#formula").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); useFormula(e.target.value); } });
 $("#examples").addEventListener("click", (e) => { const b = e.target.closest(".chip"); if (b) { $("#formula").value = b.textContent; useFormula(b.textContent); } });
-seg("#keep", (v) => { S.keep = v; press("#keep", v); save(); });
+seg("#keep", (v) => { S.keep = v; press("#keep", v); });
 seg("#wtab", setTab); seg("#tool", setTool);
-seg("#view", (v) => { S.view = v; press("#view", v); dirty = true; save(); });
-seg("#drive", (v) => { pushUndo(); const was = S.drive.type; S.drive.type = v; if (v !== "off" && was !== v) { currentC(); S.drive.A = v === "shake" ? 0.2 : 0.25; S.drive.w = clamp(+gap()[2].toFixed(2), 0.02, 15); } adopt(); syncDrive(); save(); });
-$("#amp").addEventListener("input", (e) => { pushUndo("amp"); S.drive.A = +e.target.value; $("#ampout").textContent = fx(S.drive.A); save(); });
-$("#om").addEventListener("input", (e) => { pushUndo("om"); S.drive.w = +e.target.value; $("#omout").textContent = fx(S.drive.w); adopt(); save(); });
-$("#match").addEventListener("click", () => { pushUndo(); currentC(); S.drive.w = clamp(gap()[2], 0.02, 15); adopt(); syncDrive(); save(); });
+seg("#view", (v) => { S.view = v; press("#view", v); dirty = true; });
+seg("#drive", (v) => { pushUndo(); const was = S.drive.type; S.drive.type = v; if (v !== "off" && was !== v) { currentC(); S.drive.A = v === "shake" ? 0.2 : 0.25; S.drive.w = clamp(+gap()[2].toFixed(2), 0.02, 15); } adopt(); syncDrive(); });
+$("#amp").addEventListener("input", (e) => { pushUndo("amp"); S.drive.A = +e.target.value; $("#ampout").textContent = fx(S.drive.A); });
+$("#om").addEventListener("input", (e) => { pushUndo("om"); S.drive.w = +e.target.value; $("#omout").textContent = fx(S.drive.w); adopt(); });
+$("#match").addEventListener("click", () => { pushUndo(); currentC(); S.drive.w = clamp(gap()[2], 0.02, 15); adopt(); syncDrive(); });
 $("#mixes").addEventListener("click", (e) => { const b = e.target.closest(".chip"); if (!b) return; pushUndo(); let m = MIXES[b.dataset.i][1];
   if (m) m = toWave({ mix: m }).mix; else { m = {}; while (Object.keys(m).length < 4) m[Math.floor(Math.random() * 9)] = [0.2 + Math.random(), Math.random() * TAU - Math.PI]; }
-  S.wave = { mix: m }; sel = Math.min(...Object.keys(m).map(Number)); startWave(); currentC(); target(); syncMix(); save(); });
+  S.wave = { mix: m }; sel = Math.min(...Object.keys(m).map(Number)); startWave(); currentC(); target(); syncMix(); });
 const ctl = $("#ctl"), showTab = (v) => { ctl.dataset.tab = v; press("#tabs", v); };
 seg("#tabs", showTab);
 $("#prob").addEventListener("input", (e) => { pushUndo("p" + sel); setProb(sel, e.target.value / 100); });
-$("#phase").addEventListener("input", (e) => { pushUndo("a" + sel); const m = asMix(); if (!m[sel]) return; m[sel][1] = e.target.value * Math.PI; S.wave = { mix: m }; startWave(); syncMix(); save(); });
+$("#phase").addEventListener("input", (e) => { pushUndo("a" + sel); const m = asMix(); if (!m[sel]) return; m[sel][1] = e.target.value * Math.PI; S.wave = { mix: m }; startWave(); syncMix(); });
 $("#strip").addEventListener("pointerdown", (e) => { const s = e.target.closest(".st"); if (!s) return; sel = +s.dataset.n; currentC(); syncMix(); const k = e.target.closest(".trk"); if (k) { barDrag = { k, id: e.pointerId, y: e.clientY, x: e.clientX, live: e.pointerType === "mouse" }; if (barDrag.live) { pushUndo(); k.setPointerCapture(e.pointerId); barTo(e); } } });
 $("#strip").addEventListener("pointermove", (e) => { if (!barDrag || e.pointerId !== barDrag.id) return; if (!barDrag.live) { if (Math.abs(e.clientY - barDrag.y) < 5) return; barDrag.live = true; pushUndo(); barDrag.k.setPointerCapture(e.pointerId); } barTo(e); });
 const barTo = (e) => { const b = barDrag.k.getBoundingClientRect(); setProb(sel, (b.bottom - e.clientY) / b.height); };
@@ -404,14 +415,14 @@ for (const n of ["pointerup", "pointercancel"]) $("#strip").addEventListener(n, 
 $("#fewer").addEventListener("click", () => setCount(count() - 1)); $("#more").addEventListener("click", () => setCount(count() + 1));
 $("#strip").addEventListener("click", (e) => { const s = e.target.closest("button"); if (s) { sel = +s.parentElement.dataset.n; syncMix(); } });
 for (const [id, k] of [["#px0", "x0"], ["#pk", "k"], ["#ps", "s"]]) $(id).addEventListener("input", (e) => { S.packet[k] = +e.target.value; syncPacket(); });
-function launch() { S.wave = { ...S.packet }; startWave(); target(); syncPacket(); setTab("packet"); setPlaying(true); save(); }
+function launch() { S.wave = { ...S.packet }; startWave(); target(); syncPacket(); setTab("packet"); setPlaying(true); }
 $("#launch").addEventListener("click", () => { pushUndo(); launch(); });
-$("#speed").addEventListener("input", (e) => { S.speed = 10 ** +e.target.value; speedOut(); save(); });
+$("#speed").addEventListener("input", (e) => { S.speed = 10 ** +e.target.value; speedOut(); });
 $("#play").addEventListener("click", () => setPlaying(!playing));
 $("#restart").addEventListener("click", () => { startWave(); currentC(); syncMix(); });
 function resetAll() { // the whole sim back to how it first opens; Undo brings the old setup back
   pushUndo(); held = null; S = JSON.parse(BLANK); pick("double"); view = goal.slice();
-  setTool("look"); setPlaying(true); showTab("pot"); syncCount(); $("#formula").value = ""; $("#strip").scrollLeft = 0; $("#mout").textContent = MOUT; view = goal.slice();
+  setTool("look"); setPlaying(true); showTab("pot"); xv = xgoal.slice(); syncCount(); $("#formula").value = ""; $("#strip").scrollLeft = 0; $("#mout").textContent = MOUT; view = goal.slice();
   say("Everything is back to how it opened. Undo brings your setup back.");
 }
 $("#reset").addEventListener("click", resetAll);
@@ -431,19 +442,19 @@ $("#me").addEventListener("click", () => {
 });
 
 /* touch and mouse on the plot */
-const pos = (e) => { const b = canvas.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; return { px: x, py: y, x: (x - G.l) / (G.r - G.l) * 2 * XMAX - XMAX, e: view[0] + (G.bot - y) / (G.bot - G.top) * (view[1] - view[0]) }; };
+const pos = (e) => { const b = canvas.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; return { px: x, py: y, x: xv[0] + (x - G.l) / (G.r - G.l) * (xv[1] - xv[0]), e: view[0] + (G.bot - y) / (G.bot - G.top) * (view[1] - view[0]) }; };
 let lastLive = 0;
 canvas.addEventListener("pointerdown", (e) => {
   if (!G || held) return; const p = pos(e);
   if (tool === "look") { held = { kind: "look", id: e.pointerId, ...p }; return; }
   e.preventDefault(); try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
-  if (tool === "throw") { const m = g.L / 2 - 0.3; held = { kind: "throw", id: e.pointerId, x0: clamp(p.x, -m, m), k: 0 }; dirty = true; return; }
+  if (tool === "throw") { const m = g.L / 2 - 0.3; held = { kind: "throw", id: e.pointerId, x0: clamp(p.x, -m, m), px: p.px, k: 0 }; dirty = true; return; }
   pushUndo(); held = { kind: "draw", id: e.pointerId, x: p.x, e: clamp(p.e, ...view), lo: g.n, hi: 0 };
   S.pot = { type: "drawn", L: g.L, V: Array.from(V0) }; strokeTo(p);
 });
 canvas.addEventListener("pointermove", (e) => {
   if (!held || e.pointerId !== held.id) return; const p = pos(e);
-  if (held.kind === "throw") { held.k = clamp(p.x - held.x0, -8, 8); if (Math.abs(held.k) < 0.25) held.k = 0; dirty = true; }
+  if (held.kind === "throw") { held.k = clamp((p.px - held.px) / (G.r - G.l) * 2 * XMAX, -8, 8); if (Math.abs(held.k) < 0.25) held.k = 0; dirty = true; }
   if (held.kind === "draw") for (const q of e.getCoalescedEvents ? (e.getCoalescedEvents().length ? e.getCoalescedEvents() : [e]) : [e]) strokeTo(pos(q));
 });
 function strokeTo(p) {
@@ -474,21 +485,15 @@ document.addEventListener("keydown", (e) => {
   if (e.key === " " && !e.target.matches("button,input")) { e.preventDefault(); setPlaying(!playing); }
 });
 
-/* ---------- theme, saving, start ---------- */
+/* ---------- theme, start ---------- */
 function theme() { document.querySelectorAll("#probe i").forEach((e) => (T[e.dataset.t] = getComputedStyle(e).color)); dirty = true; }
 const themeWatch = new MutationObserver(theme); themeWatch.observe(document.documentElement, { attributes: true });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", theme);
 const sizeWatch = new ResizeObserver(() => (dirty = true)); sizeWatch.observe(canvas);
 if (document.fonts) document.fonts.ready.then(() => (dirty = true));
-let saveT; const KEY = "quantum-sim-1";
-function save() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (_) {} }, 400); }
-function start(data) {
-  theme(); let s = data && data.pot ? data : null;
-  if (!s) try { s = JSON.parse(localStorage.getItem(KEY)); } catch (_) {}
-  if (s && s.pot && s.v !== 2) { // saved before every preset ran at speed 1
-    s.v = 2; s.speed = 1; const q = s.pot.p; if (s.pot.id === "double" && q && q.B === 2 && q.a === 1.8) q.a = 1.3;
-  }
-  try { if (!s || !s.pot || !s.wave) throw 0; restore(JSON.stringify({ ...S, ...s })); } catch (_) { S.keep = "reset"; pick("double"); }
+function start(data) { // always opens on the double well; data is only there when a new version of the page replaces an open one
+  theme(); const old = data && data.pot && data.wave && data.v === 3;
+  try { if (!old) throw 0; restore(JSON.stringify({ ...S, ...data })); } catch (_) { S = JSON.parse(BLANK); pick("double"); }
   setTool("look"); setPlaying(!matchMedia("(prefers-reduced-motion: reduce)").matches); requestAnimationFrame(frame);
 }
 const hot = window.claude && window.claude.hot;
