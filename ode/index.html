@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Differential equation solver</title>
+<meta name="claude:search" content="An interactive ordinary differential equation solver. Type an equation such as y' = y(1 - y) or x'' + c x' + k x = 0, set the starting values, and see the solution over its slope field, or in the phase plane. A dark plot with a panel of controls beside it. Also: slope field plotter, phase portrait, direction field, ODE and initial value problem solver, Euler and Runge-Kutta comparison.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,500;0,600;1,400;1,500&display=swap">
+<link rel="stylesheet" href="ode.css">
+</head>
+<body>
+<header>
+  <h1>Differential equation solver</h1>
+  <p>Type an equation, set where it starts, and see the solution.</p>
+</header>
+<main class="app">
+  <div class="left">
+    <div class="stage">
+      <div class="cv">
+        <canvas id="plot" role="img" aria-label="Plot of the solution"></canvas>
+        <p id="stale" hidden>Still showing your last complete equation</p>
+        <div class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="fit">Fit</button></div>
+      </div>
+      <div class="bar">
+        <button id="play" aria-label="Play along the solution"><svg viewBox="0 0 20 20" aria-hidden="true"><path id="playicon" d="M5 3l12 7-12 7z"/></svg></button>
+        <input id="trace" type="range" min="0" max="1000" value="500" aria-label="Move along the solution">
+        <output id="read" for="trace"></output>
+        <div class="seg" id="views" hidden><button data-view="graph" aria-pressed="true">Graph</button><button data-view="phase" aria-pressed="false">Phase plane</button></div>
+      </div>
+    </div>
+    <div id="say" aria-live="polite"></div>
+  </div>
+  <div class="ctl">
+    <section>
+      <div class="two"><h2>Equation</h2><div class="seg" id="modes"><button data-mode="one" aria-pressed="true">One</button><button data-mode="two" aria-pressed="false">System of two</button></div></div>
+      <input id="eq0" class="eqin" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Equation">
+      <input id="eq1" class="eqin" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Second equation" hidden>
+      <div class="keys" id="keys" aria-label="Insert"></div>
+      <p id="err" class="err" role="alert"></p>
+      <div id="reads"></div>
+      <p id="kind" class="hint"></p>
+      <label class="lab" for="examples">Examples</label>
+      <select id="examples"></select>
+    </section>
+    <section>
+      <h2>Starting values</h2>
+      <div class="fields" id="starts"></div>
+      <p class="hint" id="taphint">Tap the plot to start another solution there, or drag the white dot.</p>
+      <button id="clear" class="btn" hidden>Clear the other curves</button>
+    </section>
+    <section id="s-par" hidden><h2>Constants</h2><div id="pars"></div></section>
+    <section>
+      <h2>Check your own answer</h2>
+      <input id="answer" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Your answer" placeholder="y = ">
+      <p id="verdict" class="hint">Solved it by hand? Type your formula to see it drawn over the solution.</p>
+    </section>
+    <section>
+      <h2>Compare a textbook method</h2>
+      <div class="seg wide" id="methods"><button data-m="" aria-pressed="true">Off</button><button data-m="euler" aria-pressed="false">Euler</button><button data-m="heun" aria-pressed="false">Heun</button><button data-m="rk4" aria-pressed="false">RK4</button></div>
+      <div id="steprow" class="sl" hidden><label for="step">Step size</label><input id="step" type="range" min="0" max="100" value="60"><output id="stepout"></output></div>
+      <p id="methodsay" class="hint">Watch its error shrink as the step gets smaller.</p>
+    </section>
+    <section>
+      <h2 id="winname">Window</h2>
+      <div class="fields" id="win"></div>
+    </section>
+  </div>
+</main>
+<div class="notes">
+  <div class="cols">
+    <section><h2>How it solves</h2>
+      <p>An equation of order n becomes n first-order ones, for y, y′ and so on. Those go through a Runge–Kutta 5(4) method (Dormand and Prince), which estimates its own error at every step and picks the step size to keep that error near 1 part in 10⁸.</p>
+      <p>Some equations are stiff: a fast decay forces tiny steps long after it has died out. When that shows up, the solver switches to Radau IIA, an implicit method that stays stable with large steps.</p>
+      <p>Every solution is worked out twice, the second time 100 times more strictly. The distance between the two is the figure under the plot. That is strong evidence, but not a proof.</p></section>
+    <section><h2>Where it stops</h2>
+      <p>A solution can end at a finite x. It can run off to infinity, its slope can become infinite, or the equation can divide by zero. The curve ends there and the text under the plot says why. Nothing is drawn across such a point.</p>
+      <p>If the two runs part ways, as they do in chaos, the curve is dotted from there on.</p>
+      <p>It can still miss things. A spike in the equation much narrower than a step, which is at most 1/60 of the window, can slip between steps. The names of the equilibria come from the linear approximation, which can't tell a center from a very slow spiral.</p></section>
+    <section><h2>Typing equations</h2>
+      <p>Write derivatives as y′ or dy/dx, up to the fourth. 2xy, sin 2x, e^(-x), |x| and sqrt(x) all work, and so do names like theta. Any other letter becomes a constant with a slider.</p>
+      <p>The highest derivative can stand anywhere, as in x² y″ + x y′ + (x² − 1) y = 0, as long as it isn't squared or inside a function.</p>
+      <p>log means the natural logarithm, and y^(1/3) means the real cube root, also for negative y. Check the line under the box: it shows how your equation was read.</p></section>
+  </div>
+</div>
+<script src="ode-math.js"></script>
+<script src="ode-solver.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
