@@ -51,10 +51,17 @@ input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--accent);cur
 #hud::first-line{color:var(--accent)}
 #sopen{position:absolute;right:20px;top:16px;width:216px}
 #simkeys{position:absolute;right:20px;top:64px;display:grid;grid-template-columns:repeat(2,104px);gap:8px}
-#simkeys .wide{grid-column:1/-1}
+#simkeys .wide{grid-column:1/-1}#simkeys button{touch-action:manipulation;user-select:none;-webkit-user-select:none}
 #simsl{position:absolute;right:30px;bottom:24px;width:min(360px,calc(100% - 60px));font-size:13px}
 #hint{position:absolute;left:18px;bottom:10px;pointer-events:none;font-size:13px;color:var(--muted)}
 .code{font-size:13px;color:var(--muted)}
+#side{position:absolute;right:0;top:0;bottom:0;width:260px;z-index:2;padding:16px;background:var(--panel);border-left:1px solid var(--border);display:flex;flex-direction:column;gap:12px;font-size:14px}
+#nameson{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}#snames{width:20px;height:20px;margin:0;accent-color:var(--accent)}
+#side h3{font-size:15px;color:var(--muted)}
+#follow{flex:0 1 auto;min-height:44px;overflow-y:auto;display:grid;gap:6px}
+#follow button{display:flex;align-items:center;gap:10px;min-height:44px;text-align:left;overflow-wrap:anywhere}#follow i{flex:none;width:12px;height:12px;border-radius:50%}#follow button:first-child i{border:2px solid var(--accent)}
+#follow button[aria-pressed=true]{border-color:var(--accent);background:var(--panel3)}
+#sim.open #hint{display:none}#sim.open #scv{width:calc(100% - 260px)}#sim.open #sopen,#sim.open #simkeys{right:280px}#sim.open #simsl{right:290px;width:min(360px,calc(100% - 330px))}
 .small{display:none}
 @media (max-width:900px){
 #editor{grid-template:none/minmax(0,1fr);padding:12px}.space{min-height:0;height:min(100vw,56vh)}
@@ -63,8 +70,11 @@ input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--accent);cur
 #fields{grid-template-columns:repeat(2,minmax(0,1fr))}.sl{width:70%}
 #hud{font-size:13px;line-height:18px;left:8px;top:8px;padding:8px 10px}
 #sopen{right:8px;top:8px;width:auto;min-height:44px;padding:0 10px;font-size:13px}
-#simkeys{left:8px;right:8px;top:auto;bottom:116px;grid-template-columns:repeat(4,minmax(0,1fr))}#simkeys .wide{grid-column:auto}#simkeys button{padding:0 2px;font-size:13px}#sslow,#sfast,#slight,#sheavy{order:1}
-#simsl{left:16px;right:16px;bottom:8px;width:auto}#hint{left:16px;bottom:216px}.big{display:none}.small{display:inline}
+#simkeys{left:8px;right:8px;top:auto;bottom:134px;grid-template-columns:repeat(4,minmax(0,1fr))}#simkeys .wide{grid-column:auto}#simkeys button{padding:0 2px;font-size:13px}#sslow,#sfast,#slight,#sheavy{order:1}
+#simsl{left:16px;right:16px;bottom:8px;width:auto}#hint{left:16px;bottom:234px}
+#side{width:176px;bottom:238px;padding:10px;gap:8px;border:1px solid var(--border);border-width:0 0 1px 1px;border-radius:0 0 0 12px}#side button{padding:0 8px;font-size:13px}
+#sim.open #scv{width:calc(100% - 176px)}#sim.open #simkeys{right:8px}#sim.open #simsl{right:16px;width:auto}#sim.open #hud,#sim.open #sopen{display:none}
+.big{display:none}.small{display:inline}
 }
 </style>
 </head>
@@ -94,10 +104,16 @@ input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--accent);cur
 </div></div>
 <div id="sim"><canvas id="scv" aria-label="Simulation"></canvas><p id="hud"></p>
   <button id="sopen" class="primary" aria-label="Orbit gallery"><span class="big">Orbit gallery</span><span class="small">Orbits</span></button>
-  <div id="simkeys"><button id="sreset" class="danger">Reset</button><button id="sedit">Editor</button><button id="spause" class="wide">Pause<span class="big"> / Resume</span></button><button id="sslow">Slower −</button><button id="sfast">Faster +</button><button id="strails" class="wide">Trails</button><button id="slight" aria-label="Lighter new planet" title="Lighter new planet">[</button><button id="sheavy" aria-label="Heavier new planet" title="Heavier new planet">]</button></div>
+  <div id="simkeys"><button id="sreset" class="danger">Reset</button><button id="sedit" aria-expanded="false" aria-controls="side">Editor</button><button id="spause" class="wide">Pause<span class="big"> / Resume</span></button><button id="sslow">Slower −</button><button id="sfast">Faster +</button><button id="strails" class="wide">Trails</button><button id="slight" aria-label="Lighter new planet" title="Lighter new planet">[</button><button id="sheavy" aria-label="Heavier new planet" title="Heavier new planet">]</button></div>
   <div id="simsl"><label for="ssize" id="ssizel"></label><input type="range" id="ssize" min="0.25" max="4" step="0.01"><label for="szoom" id="szooml"></label><input type="range" id="szoom" min="0" max="1" step="0.001"></div>
+  <aside id="side" aria-label="Editor" hidden>
+    <div class="foot"><h2>Editor</h2><button id="sclose">Close</button></div>
+    <label id="nameson"><input type="checkbox" id="snames" checked> Planet names</label>
+    <h3>Center on</h3><div id="follow"></div>
+    <button id="sfull">Edit starting setup</button>
+  </aside>
   <p id="hint"><span class="big">SPACE pause | R reset | E editor | T trails | +/- time speed | [/] or scroll: planet mass | Ctrl+scroll: zoom<br>click: add planet | hold and drag: launch it | click a body: follow it</span><span class="small">Tap: add planet | hold and drag: launch it</span></p>
 </div>
-<script src="gravity_sim_v6_5.js"></script>
+<script src="gravity_sim_v6_5.js?v=2"></script>
 </body>
 </html>

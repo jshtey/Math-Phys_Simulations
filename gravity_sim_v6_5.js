@@ -133,12 +133,21 @@ function addPreset(name, b, cam) {
   }
   return body(uniqueName(name, b), mass, x, y, vx, vy, r, color);
 }
-// A planet placed mid-run, exactly as in gravity_sim.py: a circular orbit round the most massive body,
-// and nothing if the spot is within 0.15 AU of it.
-function placeSpeed(s, m, x, y) {
+// A planet placed mid-run, as in gravity_sim.py: a circular orbit round the most massive body, and nothing if the
+// spot is within 0.15 AU of it. The new body's own mass counts too, which matters once it is as heavy as a star.
+function placeSpeed(s, m, x, y, mass) {
   let c = 0; for (let i = 1; i < m.length; i++) if (m[i] > m[c]) c = i;
   const dx = x - s[4 * c], dy = y - s[4 * c + 1], d = Math.hypot(dx, dy); if (d < 0.15) return null;
-  const v = Math.sqrt(G * m[c] / d); return [s[4 * c + 2] - dy / d * v, s[4 * c + 3] + dx / d * v];
+  const v = Math.sqrt(G * (m[c] + mass) / d); return [s[4 * c + 2] - dy / d * v, s[4 * c + 3] + dx / d * v];
+}
+// A tapped body gets all of the circular speed and the central body none, so a heavy one would carry the whole system
+// off with it. This takes that shared drift out of every body: one velocity subtracted from all of them, so the centre
+// of mass keeps the motion it had and nothing changes in how the bodies move relative to each other.
+function steady(s, m, v, mass) {
+  let all = 0, p = 0, q = 0; m.forEach((k, i) => { all += k; p += k * s[4 * i + 2]; q += k * s[4 * i + 3]; });
+  const f = mass / (all + mass), u = f * (v[0] - p / all), w = f * (v[1] - q / all);
+  for (let i = 0; i < m.length; i++) { s[4 * i + 2] -= u; s[4 * i + 3] -= w; }
+  return [v[0] - u, v[1] - w];
 }
 // Follows the largest body, or the middle of a group that ties for largest.
 function anchor(s, m) {
@@ -146,16 +155,17 @@ function anchor(s, m) {
   const top = Math.max(...m), tied = m.map((q, i) => i).filter(i => m[i] >= top * (1 - 1e-12));
   return { x: tied.reduce((a, i) => a + s[4 * i], 0) / tied.length, y: tied.reduce((a, i) => a + s[4 * i + 1], 0) / tied.length, tied };
 }
-const Engine = { SYSTEMS, build, precompute, playAt, leapfrog, advance, pace, placeSpeed, body, energy, pack, solar, addPreset, anchor };
+const Engine = { SYSTEMS, build, precompute, playAt, leapfrog, advance, pace, placeSpeed, steady, body, energy, pack, solar, addPreset, anchor };
 if (typeof module !== 'undefined') module.exports = Engine;
 if (typeof document === 'undefined') return;
 
 // ---------- state ----------
 const $ = id => document.getElementById(id);
 let bodies = [], sel = null, cam = [0, 0], zoom = 90, size = 1, orbit = null, mode = 'editor';
-let start = [], cast = [], s, m, loop = null, playback = null, playTime = 0, paused = false, trails = true, elapsed = 0, speed = 1, e0 = 0, owedTime = 0, late = false, pick = null;   // pick: a body tapped in the simulation, to follow it
+let start = [], cast = [], s, m, loop = null, playback = null, playTime = 0, paused = false, trails = true, elapsed = 0, speed = 1, e0 = 0, owedTime = 0, late = false, names = true, pick = null;   // pick: a body tapped in the simulation, to follow it
 // start: the set-up that Reset goes back to; cast: the bodies in the run, with any added on the way; loop: the preset's cached cycle
-let aim = null, newMass = 1;                        // a planet being placed in the running simulation, and its mass in Earths
+let glide = [0, 0];                                  // how far the view still has to move to a new largest body, in AU
+let aim = null, newMass = 1, doublings = 0;                        // a planet being placed in the running simulation, and its mass in Earths
 const status = t => { $('status').textContent = t; };
 const rgb = c => `rgb(${c})`;
 const forget = () => { orbit = null; };             // an edited preset goes back to live physics
@@ -164,9 +174,10 @@ const forget = () => { orbit = null; };             // an edited preset goes bac
 const view = id => ({ cv: $(id), ctx: $(id).getContext('2d'), W: 0, H: 0, k: 1 });
 const E = view('ecv'), S = view('scv');
 function fitCanvas(v, refW, refH) {
-  const r = v.cv.parentNode.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2);
-  v.W = r.width; v.H = r.height; v.cv.width = Math.round(v.W * d); v.cv.height = Math.round(v.H * d); v.ctx.setTransform(d, 0, 0, d, 0, 0);
-  v.k = Math.min(1, v.W / refW, v.H / refH);        // smaller windows show the same stretch of space
+  const r = v.cv.parentNode.getBoundingClientRect(), c = v.cv.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2);
+  v.W = c.width; v.H = r.height;                    // the open side bar takes some of the width, not of the scale
+  v.cv.width = Math.round(v.W * d); v.cv.height = Math.round(v.H * d); v.ctx.setTransform(d, 0, 0, d, 0, 0);
+  v.k = Math.min(1, r.width / refW, v.H / refH);        // smaller windows show the same stretch of space
 }
 const sizes = () => { fitCanvas(E, 700, 560); fitCanvas(S, 760, 760); };
 const px = (v, c) => { const z = zoom * v.k; return { z, X: x => v.W / 2 + (x - c[0]) * z, Y: y => v.H / 2 - (y - c[1]) * z }; };
@@ -180,6 +191,8 @@ function arrow(ctx, x, y, u, w, c) {
   if (L >= 1) { const a = u / L, b = w / L; ctx.beginPath(); ctx.moveTo(x + u, y + w); ctx.lineTo(x + u - a * 9 - b * 5, y + w - b * 9 + a * 5); ctx.lineTo(x + u - a * 9 + b * 5, y + w - b * 9 - a * 5); ctx.fill(); }
 }
 const SPAN = 0.08;                                  // an arrow shows this many years of travel, as in V6.5
+const LAUNCH = 3 * SPAN;                            // launching mid-run: the same pull gives a third of the speed
+const HEAVIEST = 1000 * SUN;                        // new planets go up to 1,000 Suns; Newton's gravity is still good there
 // Where a body's arrow ends on screen, what a pixel of it is worth, and where to grab it.
 function tip(b) {
   const { z, X, Y } = px(E, cam), x = X(b.x), y = Y(b.y), L = Math.hypot(b.vx, b.vy) * SPAN * z, k = L > 130 ? 130 / L : 1, u = b.vx * SPAN * z * k, w = -b.vy * SPAN * z * k, r = radius(b, E), least = r + 24, now = L * k;
@@ -207,7 +220,7 @@ function drawEditor() {
 }
 const sci = v => (v < 0 ? '-' : '+') + Math.abs(v).toExponential(2).replace(/e([+-])(\d)$/, 'e$10$2');
 function drawSim() {
-  const { ctx, W, H } = S, a = pick === null ? anchor(s, m) : { x: s[4 * pick], y: s[4 * pick + 1], tied: [pick] }, { X, Y } = px(S, [a.x, a.y]);
+  const { ctx, W, H } = S, a = pick === null ? anchor(s, m) : { x: s[4 * pick], y: s[4 * pick + 1], tied: [pick] }, { X, Y } = px(S, [a.x + glide[0], a.y + glide[1]]);
   ctx.fillStyle = '#080a14'; ctx.fillRect(0, 0, W, H);
   ctx.strokeStyle = 'rgb(35,43,68)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, Y(0)); ctx.lineTo(W, Y(0)); ctx.moveTo(X(0), 0); ctx.lineTo(X(0), H); ctx.stroke();
   // Paths are drawn as seen from the followed body once one is picked; otherwise in space, as in V6.5.
@@ -218,15 +231,15 @@ function drawSim() {
     ctx.stroke();
   });
   ctx.font = FONT; ctx.textBaseline = 'top';
-  cast.forEach((b, i) => { const x = X(s[4 * i]), y = Y(s[4 * i + 1]), r = radius(b, S); if (i === a.tied[0]) ring(ctx, x, y, r + 7); dot(ctx, x, y, r, b.color); ctx.fillText(b.name, x + r + 6, y - r - 4); });
+  cast.forEach((b, i) => { const x = X(s[4 * i]), y = Y(s[4 * i + 1]), r = radius(b, S); if (i === a.tied[0]) ring(ctx, x, y, r + 7); dot(ctx, x, y, r, b.color); if (names) ctx.fillText(b.name, x + r + 6, y - r - 4); });
   if (aim) {
     const r = newRadius(), c = aim.color, [x, y] = aim.from, u = aim.to[0] - x, w = aim.to[1] - y, far = Math.hypot(u, w) > 8;
     if (far) arrow(ctx, x, y, u, w, c); dot(ctx, x, y, Math.max(1, Math.round(r * size * Math.max(0.6, S.k))), c);
-    ctx.fillText(far ? `${+(Math.hypot(u, w) / (SPAN * zoom * S.k)).toPrecision(3)} AU/year` : 'Planet ' + cast.length, Math.min(x + r + 6, W - 110), y + r + 4);
+    ctx.fillText(far ? `${+(Math.hypot(u, w) / (LAUNCH * zoom * S.k)).toPrecision(3)} AU/year` : names ? 'Planet ' + cast.length : '', Math.min(x + r + 6, W - 110), y + r + 4);
   }
   const drift = e0 ? (energy(s, m) - e0) / Math.abs(e0) : 0;
   $('hud').textContent = [aim ? 'TIME STOPPED' : paused ? 'PAUSED' : 'RUNNING', `Bodies: ${m.length}`, `Elapsed: ${elapsed.toFixed(3)} years`, `Speed: ${speed}x${late ? ' (slowed: close pass)' : ''}`, `Following: ${a.tied.length > 1 ? a.tied.length + ' equal-largest bodies' : cast[a.tied[0]].name}`,
-    `Zoom: ${zoom.toFixed(1)} px/AU`, playback ? 'Playback: PRECOMPUTED' : 'Playback: LIVE PHYSICS', `New planet mass: ${+newMass.toPrecision(6)} Earth masses`, `Relative energy drift: ${sci(drift)}`].join('\n');
+    `Zoom: ${zoom.toFixed(1)} px/AU`, playback ? 'Playback: PRECOMPUTED' : 'Playback: LIVE PHYSICS', `New planet mass: ${newMass < 0.1 * SUN ? +newMass.toPrecision(6) + ' Earth masses' : +(newMass / SUN).toPrecision(3) + ' Suns'}`, `Relative energy drift: ${sci(drift)}`].join('\n');
 }
 
 // ---------- editor controls ----------
@@ -310,13 +323,21 @@ const up = e => { if (drag && drag.moved) status(`Updated ${bodies[drag.i ?? dra
 E.cv.addEventListener('pointerup', up); E.cv.addEventListener('pointercancel', up); E.cv.addEventListener('contextmenu', e => e.preventDefault());
 E.cv.addEventListener('wheel', e => { e.preventDefault(); zoomAt(at(E, e), zoom * 1.18 ** notch(e)); }, { passive: false });
 // Scrolling sets the new planet's mass, doubling or halving it as [ and ] do; with Ctrl, or a trackpad pinch, it zooms.
-let rolled = 0;
+// Up means heavier. A mouse wheel turned up reports up, but trackpads (and any device with natural scrolling) report
+// fingers moving up as scrolling down, so their direction is flipped. Whole wheel clicks (120 units) tell the two
+// apart, judged at the start of each scroll.
+let rolled = 0, flip = 1, lastRoll = -1e9;
+function upward(e) {
+  if (e.timeStamp - lastRoll > 250) { const click = e.deltaMode === 1 || (e.wheelDeltaY && Math.abs(e.wheelDeltaY) % 120 === 0); flip = e.webkitDirectionInvertedFromDevice === undefined ? (click ? 1 : -1) : e.webkitDirectionInvertedFromDevice ? -1 : 1; rolled = 0; }
+  lastRoll = e.timeStamp; return flip * notch(e);
+}
 S.cv.addEventListener('wheel', e => {
   e.preventDefault();
-  if (!e.ctrlKey) { rolled += notch(e); while (rolled >= 0.99) { act.heavier(); rolled -= 1; } while (rolled <= -0.99) { act.lighter(); rolled += 1; } return; }
+  if (!e.ctrlKey) { rolled += upward(e); while (rolled >= 0.99) { act.heavier(); rolled -= 1; } while (rolled <= -0.99) { act.lighter(); rolled += 1; } return; }
   zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom * 1.18 ** notch(e))); sliders(); }, { passive: false });
 const pinch = new Map(); let tap = null;
-const centre = () => pick === null ? anchor(s, m) : { x: s[4 * pick], y: s[4 * pick + 1], tied: [pick] };
+const middle = () => pick === null ? anchor(s, m) : { x: s[4 * pick], y: s[4 * pick + 1], tied: [pick] };
+const centre = () => { const c = middle(); return { x: c.x + glide[0], y: c.y + glide[1], tied: c.tied }; };   // of the screen
 // Velocity of the view itself, so that a launched body moves the way its arrow points on screen.
 const drift = () => { const k = centre().tied; return [2, 3].map(q => k.reduce((a, i) => a + s[4 * i + q], 0) / k.length); };
 const bodyAt = (p, e) => { const c = centre(), { X, Y } = px(S, [c.x, c.y]); return under(p, e, cast, (b, i) => [X(s[4 * i]), Y(s[4 * i + 1])]); };
@@ -324,10 +345,11 @@ const newRadius = () => Math.max(4, Math.min(14, Math.round(5 * Math.cbrt(newMas
 function place() {
   const { from, to, color } = aim, { z } = px(S, [0, 0]), c = centre(), u = to[0] - from[0], w = to[1] - from[1]; aim = null;
   const x = c.x + (from[0] - S.W / 2) / z, y = c.y - (from[1] - S.H / 2) / z, d = drift();
-  const v = Math.hypot(u, w) > 8 ? [d[0] + u / (SPAN * z), d[1] - w / (SPAN * z)] : placeSpeed(s, m, x, y);   // dragged: launched; tapped: circular
-  if (!v) return;
+  const dragged = Math.hypot(u, w) > 8; let v = dragged ? [d[0] + u / (LAUNCH * z), d[1] - w / (LAUNCH * z)] : placeSpeed(s, m, x, y, newMass * EARTH);   // dragged: launched; tapped: circular
+  if (!v) return; if (!dragged) v = steady(s, m, v, newMass * EARTH);
   if (playback) { playback = null; speed = Math.min(speed, topSpeed()); cast.forEach((b, i) => { b.trail = []; mark(b, i); }); }   // a preset with a guest runs on live physics
-  cast.push(body('Planet ' + cast.length, newMass, x, y, ...v, newRadius(), color)); s = Float64Array.from([...s, x, y, ...v]); m.push(newMass * EARTH); mark(cast[cast.length - 1], cast.length - 1);
+  cast.push(body('Planet ' + cast.length, newMass, x, y, ...v, newRadius(), color)); s = Float64Array.from([...s, x, y, ...v]); m.push(newMass * EARTH); mark(cast[cast.length - 1], cast.length - 1); side();
+  const k = middle(); glide = [c.x - k.x, c.y - k.y];   // a new largest body stays where it was tapped, and the view moves over to it
   e0 = energy(s, m);                                // the new planet brings energy: drift counts from here, as in the original
 }
 S.cv.addEventListener('pointerdown', e => {
@@ -346,28 +368,49 @@ S.cv.addEventListener('pointermove', e => { if (!pinch.has(e.pointerId)) return;
 for (const t of ['pointerup', 'pointercancel', 'pointerleave']) S.cv.addEventListener(t, e => pinch.delete(e.pointerId));
 
 // ---------- simulation controls ----------
-function follow(i) { pick = i; cast.forEach((b, k) => { b.trail = []; mark(b, k); }); }
+function follow(i) { pick = i; glide = [0, 0]; cast.forEach((b, k) => { b.trail = []; mark(b, k); }); side(); }
+// The side bar: planet names on or off, and which body to keep in the centre.
+function side() {
+  if ($('side').hidden) return;
+  $('snames').checked = names;
+  $('follow').replaceChildren(...[null, ...cast.keys()].map(i => {
+    const b = document.createElement('button'), c = document.createElement('i'); b.setAttribute('aria-pressed', String(i === pick));
+    c.style.background = i === null ? 'transparent' : rgb(cast[i].color); b.append(c, i === null ? 'Largest body' : cast[i].name);
+    b.onclick = () => { follow(i); const again = $('follow').children[i === null ? 0 : i + 1]; if (again) again.focus({ preventScroll: true }); }; return b;
+  }));
+}
+function toggleSide(open) { $('side').hidden = !open; $('sim').classList.toggle('open', open); $('sedit').setAttribute('aria-expanded', String(open)); sizes(); side(); }
+$('snames').onchange = e => { names = e.target.checked; e.target.blur(); };
+$('sclose').onclick = () => toggleSide(false); $('sfull').onclick = () => act.setup();
 function reset() {
-  cast = start.map(clone); playback = loop; aim = null; if (pick !== null && pick >= cast.length) pick = null; speed = Math.min(speed, topSpeed());
+  cast = start.map(clone); playback = loop; aim = null; glide = [0, 0]; if (pick !== null && pick >= cast.length) pick = null; speed = Math.min(speed, topSpeed());
   s = pack(cast); m = solar(cast); elapsed = 0; cast.forEach(mark);
-  elapsed = 0; e0 = energy(s, m); paused = false; owedTime = 0; late = false; playTime = 0; }
+  elapsed = 0; e0 = energy(s, m); paused = false; owedTime = 0; late = false; playTime = 0; side(); }
 const topSpeed = () => playback ? 256 : 16;
 $('start').onclick = begin;
 function begin() {
   start = bodies.map(clone); loop = orbit && signature(bodies) === orbit.signature ? orbit : null; pick = null; reset();   // FIX: 256x no longer carries over into live physics
-  mode = 'simulation'; $('editor').hidden = true; $('sim').hidden = false; sizes(); sliders();
+  mode = 'simulation'; $('editor').hidden = true; $('sim').hidden = false; sizes(); sliders(); side();
 }
 const act = {
   reset, pause: () => { paused = !paused; }, trails: () => { trails = !trails; cast.forEach((b, i) => { b.trail = []; if (trails) mark(b, i); }); },
-  editor: () => { bodies = start.map(clone); sel = bodies.length ? 0 : null; center(); status(orbit ? 'Back in the editor. Cached playback remains available until a body is changed.' : 'Back in the editor using live physics.'); mode = 'editor'; $('sim').hidden = true; $('editor').hidden = false; sizes(); refresh(); },
-  lighter: () => { newMass = Math.max(newMass / 2, 0.001); }, heavier: () => { newMass = Math.min(newMass * 2, 10000); },
+  editor: () => toggleSide($('side').hidden),
+  setup: () => { toggleSide(false); bodies = start.map(clone); sel = bodies.length ? 0 : null; center(); status(orbit ? 'Back in the editor. Cached playback remains available until a body is changed.' : 'Back in the editor using live physics.'); mode = 'editor'; $('sim').hidden = true; $('editor').hidden = false; sizes(); refresh(); },
+  lighter: () => weigh(-1), heavier: () => weigh(1),
   faster: () => { speed = Math.min(speed * 2, topSpeed()); }, slower: () => { speed = Math.max(speed / 2, 0.125); }
 };
 for (const [id, a] of [['sreset', 'reset'], ['sedit', 'editor'], ['spause', 'pause'], ['sslow', 'slower'], ['sfast', 'faster'], ['strails', 'trails'], ['slight', 'lighter'], ['sheavy', 'heavier']]) $(id).onclick = e => { act[a](); e.currentTarget.blur(); };
+function weigh(step) { doublings = Math.max(-10, Math.min(29, doublings + step)); newMass = Math.max(0.001, Math.min(HEAVIEST, 2 ** doublings)); }
+// Holding [ or ] keeps going.
+for (const [id, a] of [['slight', 'lighter'], ['sheavy', 'heavier']]) {
+  let wait = 0; const stop = () => { clearTimeout(wait); }, again = () => { act[a](); wait = setTimeout(again, 120); };
+  $(id).addEventListener('pointerdown', () => { stop(); wait = setTimeout(again, 450); }); for (const q of ['pointerup', 'pointerleave', 'pointercancel']) $(id).addEventListener(q, stop);
+  $(id).addEventListener('contextmenu', e => e.preventDefault());
+}
 addEventListener('keydown', e => {
-  if (e.key === 'Escape') { $('gallery').hidden = true; return; }
+  if (e.key === 'Escape') { if ($('gallery').hidden) toggleSide(false); $('gallery').hidden = true; return; }
   if (mode !== 'simulation' || !$('gallery').hidden || e.ctrlKey || e.metaKey) return;
-  const a = { ' ': 'pause', r: 'reset', e: 'editor', t: 'trails', '+': 'faster', '=': 'faster', '-': 'slower', '[': 'lighter', ']': 'heavier' }[e.key.toLowerCase()]; if (a) { e.preventDefault(); act[a](); }
+  const a = { ' ': 'pause', r: 'reset', e: 'editor', t: 'trails', '+': 'faster', '=': 'faster', '-': 'slower', '[': 'lighter', ']': 'heavier' }[e.key.toLowerCase()]; if (a === 'pause' && e.target.closest && e.target.closest('#side')) return; if (a) { e.preventDefault(); act[a](); }
 });
 
 const BASE = 1 / 365.25 / 4, GAP = 24 * BASE;        // GAP: V6.5's time between trail points at 1x
@@ -390,6 +433,7 @@ function tick(until) {
 }
 let last = 0, owed = 0;
 function frame(now) {
+  if (!aim) { const k = Math.exp((last - now) / 350); glide = Math.hypot(...glide) * k * zoom < 0.2 ? [0, 0] : [glide[0] * k, glide[1] * k]; }
   owed = Math.min(3, owed + (now - last) * 0.06); last = now;     // 60 ticks a second, as in the Python
   const until = performance.now() + 14; while (owed >= 0.99) { tick(until); owed -= 1; }
   mode === 'editor' ? drawEditor() : drawSim();
