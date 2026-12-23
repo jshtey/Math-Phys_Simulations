@@ -77,11 +77,13 @@ input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--accent);cur
 .big{display:none}.small{display:inline}
 }
 </style>
+<style>#shome{position:absolute;right:20px;top:304px;width:216px;min-height:40px;display:flex;align-items:center;justify-content:center;padding:0 10px;border-radius:8px;border:1px solid var(--border);background:var(--panel2);color:inherit;text-decoration:none}#shome:hover{background:var(--panel3)}#sim.open #shome{right:280px}#editor p a{color:var(--text)}
+@media (max-width:900px){#shome{right:8px;top:60px;width:auto;min-height:44px;font-size:13px}#sim.open #shome{display:none}}</style>
 </head>
 <body>
 <main id="editor" hidden>
   <div class="head">
-    <div><h1>Gravity Sim V7</h1><p class="muted">Add, drag, and edit bodies directly.</p></div>
+    <div><h1>Gravity Sim V7</h1><p class="muted">Add, drag, and edit bodies directly. <a href="index.html">&#8592; All simulations</a></p></div>
     <button id="duplicate">Duplicate</button><button id="delete" class="danger">Delete</button><button id="center">Center largest</button><button id="clear" class="danger">Clear all</button><button id="open" class="primary">Orbit gallery</button><button id="start" class="success">Start simulation</button>
   </div>
   <div class="space" id="space"><canvas id="ecv" aria-label="Editor: drag bodies to place them"></canvas>
@@ -104,6 +106,7 @@ input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--accent);cur
 </div></div>
 <div id="sim"><canvas id="scv" aria-label="Simulation"></canvas><p id="hud"></p>
   <button id="sopen" class="primary" aria-label="Orbit gallery"><span class="big">Orbit gallery</span><span class="small">Orbits</span></button>
+  <a id="shome" href="index.html"><span class="big">&#8592; All simulations</span><span class="small">All sims</span></a>
   <div id="simkeys"><button id="sreset" class="danger">Reset</button><button id="sedit" aria-expanded="false" aria-controls="side">Editor</button><button id="spause" class="wide">Pause<span class="big"> / Resume</span></button><button id="sslow">Slower −</button><button id="sfast">Faster +</button><button id="strails" class="wide">Trails</button><button id="slight" aria-label="Lighter new planet" title="Lighter new planet">[</button><button id="sheavy" aria-label="Heavier new planet" title="Heavier new planet">]</button></div>
   <div id="simsl"><label for="ssize" id="ssizel"></label><input type="range" id="ssize" min="0" max="1" step="0.005"><label for="szoom" id="szooml"></label><input type="range" id="szoom" min="0" max="1" step="0.001"></div>
   <aside id="side" aria-label="Editor" hidden>
