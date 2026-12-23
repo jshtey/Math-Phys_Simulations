@@ -74,6 +74,24 @@
   cv.addEventListener('pointerup', () => { if (ptr && ptr.now !== ptr.old) press(1); ptr = null; });
   cv.addEventListener('pointercancel', () => { ptr = null; });
   cv.addEventListener('contextmenu', e => e.preventDefault());
+
+  // Scrolling over the water changes the brush size: up is larger, down is smaller, one size for each click of a mouse wheel.
+  // Up means your finger or the wheel moves away from you, also on a trackpad that is set to move the page along with your fingers.
+  // The browser reports that backwards there; few say so themselves, so take it from the kind of device: a wheel turns in clicks.
+  let rolled = 0, flip = 1, lastRoll = -1e9;
+  cv.addEventListener('wheel', e => {
+    if (e.ctrlKey) return;   // that is how a pinch arrives, to zoom the page
+    e.preventDefault();
+    if (e.timeStamp - lastRoll > 250) {
+      const click = e.deltaMode === 1 || (e.wheelDeltaY && Math.abs(e.wheelDeltaY) % 120 === 0);
+      flip = e.webkitDirectionInvertedFromDevice === undefined ? (click ? 1 : -1) : e.webkitDirectionInvertedFromDevice ? -1 : 1;
+      rolled = 0;
+    }
+    lastRoll = e.timeStamp;
+    rolled -= flip * Math.max(-1, Math.min(1, e.deltaY * (e.deltaMode ? 0.4 : 0.01)));
+    const sizes = Math.trunc(rolled * 1.01); rolled -= sizes;
+    if (sizes) { brush = Math.max(2, Math.min(40, brush + sizes)); $('brush').value = brush; sync(); }
+  }, { passive: false });
   addEventListener('keydown', e => {
     if (/INPUT|BUTTON/.test(e.target.tagName)) return;
     if (e.code === 'Space') { e.preventDefault(); $('play').click(); }

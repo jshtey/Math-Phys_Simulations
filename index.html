@@ -392,7 +392,7 @@
     requestAnimationFrame(draw);
   });
 
-  // Random walkers that start together a little way down a long square tunnel behind the page, open at both ends. The page itself is
+  // Random walkers that start just inside a long square tunnel behind the page, open at both ends, or halfway down it. The page itself is
   // like glass: a walker can come out toward you, up to your eye and past it, or drift back around the outside of the tunnel.
   // Nothing limits how far a walker goes in depth, either way. The tunnel's four walls are solid. In front of the page so are the
   // page's sides and top, and one and a half windows down; behind it there is room on all sides. We look straight down the tunnel.
@@ -400,7 +400,8 @@
   // A step into a wall is not taken. Walkers can also wander back in.
   setTimeout(() => {
     const cv = document.getElementById('walk'), ctx = cv.getContext('2d'), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const RATE = 9, FADE = Math.exp(-3 / 90), colors = ['#2B4C7E', '#D1462F', '#B97A00'];   // steps a second; a tail fades to 5% in 90 steps
+    const RATE = 9, FADE = Math.exp(-3 / 90), colors = [[43, 76, 126, 150, 195, 255], [209, 70, 47, 255, 150, 130], [185, 122, 0, 255, 200, 90]]   // steps a second; a tail fades to 5% in 90 steps
+      .map(c => Array.from({ length: 9 }, (_, i) => `rgb(${[0, 1, 2].map(j => Math.round(c[j] + (c[j + 3] - c[j]) * i / 8))})`));   // each color as it is on the page, and in 8 lighter tints
     // Each bit of tail is drawn once, on a layer of its own that slowly fades. So a picture costs about the same however long
     // the tails are, and one more walker costs next to nothing.
     // There are two such layers, for what is behind the page and in front of it, so that what is nearer always covers what is farther.
@@ -418,15 +419,23 @@
     const off = p => Math.max(Math.abs(p[0] - box.x - box.side / 2), Math.abs(p[1] - box.y - box.side / 2)) / (box.side / 2);   // from its middle line: 1 at a wall
     const free = (p, q) => (q[2] > 0 || q[0] >= 0 && q[0] <= W && q[1] >= 0 && q[1] <= H)
       && !(q[2] > 0 && q[2] < LONG * box.side && off(p) < 1 !== off(q) < 1);   // no step goes through a wall
-    // How dark a wall is where things look this small: darker the deeper you look, almost black at the far end.
-    const shade = small => 0.14 + 0.81 * (Math.max(0, 1 - small) * (eye + LONG * box.side) / (LONG * box.side)) ** 0.8;
+    // How far down the tunnel a wall is where things look this small, on the screen: 0 at the front, 1 at the far end. And how
+    // dark it is there: darker the deeper you look, black from about halfway.
+    const deep = small => Math.min(1, Math.max(0, 1 - small) * (eye + LONG * box.side) / (LONG * box.side));
+    const shade = small => 0.16 + 0.84 * deep(small) ** 0.36;
     // How strongly to draw a point. Behind the page things fade with distance, as in haze: slowly down the tunnel, sooner outside
     // it. What is behind one of the tunnel's walls, as seen from your eye, only glimmers through where that wall is pale.
     const haze = p => {
       if (p[2] <= 0) return 1;
-      const k = eye / (eye + p[2]), o = off(p), far = LONG * box.side, dim = 0.22 + 0.78 * k * k, wall = eye * (1 / (o * k) - 1);   // wall: how deep the line of sight meets one
-      if (o < 1 && p[2] < far) return 1 - (1 - dim) * p[2] / far;
+      const k = eye / (eye + p[2]), o = off(p), far = LONG * box.side, dim = 0.3 + 0.7 * k, wall = eye * (1 / (o * k) - 1);   // wall: how deep the line of sight meets one
+      if (o < 1 && p[2] < far) return 1 - 0.3 * p[2] / far;
       return o * k < 1 && wall < far && p[2] > wall ? 0.7 * dim * (1 - shade(o * k)) : dim;
+    };
+
+    // In the dark of the tunnel a walker is drawn in a lighter tint of its color, the lighter the darker the wall it is seen against.
+    const tint = (w, p) => {
+      const k = eye / (eye + p[2]), o = off(p) * k;
+      return w.color[p[2] > 0 && p[2] < LONG * box.side && off(p) < 1 && o > eye / (eye + LONG * box.side) ? Math.round(8 * shade(o) ** 2) : 0];
     };
 
     // Only the part of a layer with ink on it is copied. spans: how far down and across that is, for tails of the last 200 steps
@@ -453,28 +462,33 @@
     };
     const line = (c, w, p, q, bright) => {
       if (!ahead(p) || !ahead(q)) return;
-      const a = see(p), b = see(q);
-      c.globalAlpha = bright * clear(b[2]) * haze(q); c.strokeStyle = w.color; c.lineWidth = Math.max(0.35, 1.1 * b[2]);
+      const a = see(p), b = see(q), strong = bright * clear(b[2]) * haze(q);
+      if (strong < 0.02) return;
+      c.globalAlpha = strong; c.strokeStyle = tint(w, q); c.lineWidth = Math.max(0.5, 1.1 * b[2]);
       c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
     };
     // The tunnel never moves, so it is drawn once: a grid of thin lines on its four walls, in shade that gets darker
     // the deeper you look, and lines that turn pale there to stay visible. The far end is open, so daylight shows through it.
     const cut = () => {
-      const { x, y, side: s } = box, N = 24 * LONG, corners = [[0, 0], [1, 0], [1, 1], [0, 1]];
-      tube.fillStyle = '#1B2430';
+      const { x, y, side: s } = box, N = 4 * LONG, corners = [[0, 0], [1, 0], [1, 1], [0, 1]], end = eye / (eye + LONG * s);
       corners.forEach(([i, j], c) => {
-        const [k, l] = corners[(c + 1) % 4], light = [1, 0.85, 0.7, 0.85][c];   // top, sides, bottom: the top wall is darkest
+        const [k, l] = corners[(c + 1) % 4], light = [1, 0.85, 0.7, 0.85][c];   // top, sides, bottom: the top wall is darkest, until they are all black
         const at = (m, z) => see([x + (i + (k - i) * m) * s, y + (j + (l - j) * m) * s, z * s]);   // m: how far along the wall
         const shape = (bright, ...p) => { tube.globalAlpha = bright; tube.beginPath(); for (const q of p) tube.lineTo(q[0], q[1]); };
+        // From the middle of this wall's front edge to that of its far edge. On the screen the wall gets darker evenly along that line.
+        const [p, q] = [at(0.5, 0), at(0.5, LONG)], shadow = tube.createLinearGradient(p[0], p[1], q[0], q[1]);
+        for (let n = 0; n <= 24; n++) {
+          const small = 1 - (1 - end) * n / 24, d = deep(small);
+          shadow.addColorStop(n / 24, `rgba(${Math.round(27 - 21 * d)}, ${Math.round(36 - 27 * d)}, ${Math.round(48 - 34 * d)}, ${shade(small) * (light + (1 - light) * d)})`);
+        }
+        tube.fillStyle = shadow; shape(1, at(0, 0), at(1, 0), at(1, LONG), at(0, LONG)); tube.fill();
         for (let n = 0; n < N; n++) {
-          const z = n / N * LONG, far = (n + 1) / N * LONG, small = at(0, z)[2], thick = Math.sqrt(small);
-          const dark = shade(small);
-          tube.strokeStyle = dark < 0.57 ? '#5F7288' : '#C9D3DE';
-          shape(dark * light, at(0, z), at(1, z), at(1, far), at(0, far)); tube.fill();
+          const z = n / N * LONG, far = (n + 1) / N * LONG, small = at(0, z)[2], thick = Math.sqrt(small), pale = shade(small) > 0.57, faint = (pale ? 0.6 : 1) * (1 - 0.8 * deep(small));
+          tube.strokeStyle = pale ? '#C9D3DE' : '#5F7288';
           for (let m = 0; m < 4; m++) {
-            shape(m ? 0.3 : 0.55, at(m / 4, z), at(m / 4, far)); tube.lineWidth = (m ? 0.6 : 1) * thick; tube.stroke();
+            shape((m ? 0.3 : 0.55) * faint, at(m / 4, z), at(m / 4, far)); tube.lineWidth = (m ? 0.6 : 1) * thick; tube.stroke();
           }
-          if (n && n % (n < N / 6 ? 6 : 12) === 0) { shape(0.35, at(0, z), at(1, z)); tube.lineWidth = 0.7 * thick; tube.stroke(); }
+          if (n && n % (n < 4 ? 1 : 2) === 0) { shape(0.35 * faint, at(0, z), at(1, z)); tube.lineWidth = 0.7 * thick; tube.stroke(); }
         }
       });
       tube.globalAlpha = 0.8; tube.lineWidth = 1.2; tube.strokeStyle = '#5F7288'; tube.strokeRect(x, y, s, s);
@@ -487,8 +501,9 @@
       const place = document.getElementById('nook').getBoundingClientRect();
       box = { x: place.left, y: place.top + scrollY, side: place.width };   // where it is on the page
       S = box.side / 20; eye = 1.5 * box.side;
-      const middle = [box.x + (box.side + S) / 2, box.y + (box.side + S) / 2, 10.5 * S];   // half a step off, so that no walker ever sits on a wall
-      walkers = Array.from({ length: W > 760 ? 180 : 120 }, (_, i) => ({ at: middle, to: middle, color: colors[i % 3] }));   // on its way from at to to
+      const middle = [box.x + (box.side + S) / 2, box.y + (box.side + S) / 2, 1.5 * S];   // just inside the front end, and half a step off, so that no walker ever sits on a wall
+      const deeper = [middle[0], middle[1], 60.5 * S];   // one in four starts halfway down, or the back would stay empty for many minutes
+      walkers = Array.from({ length: W > 760 ? 360 : 240 }, (_, i) => { const p = i % 4 === 3 ? deeper : middle; return { at: p, to: p, color: colors[i % 3] }; });   // on its way from at to to
       ctx.lineCap = 'round';
       const room = box.side + 4;   // just the tunnel, with 2 px to spare all round
       tube.canvas.width = tube.canvas.height = Math.ceil(room * scale);
@@ -523,8 +538,8 @@
         ctx.setTransform(scale, 0, 0, scale, 0, 0);
         for (const [w, p] of here) line(ctx, w, w.at, p, 0.5);
         for (const [w, p, b] of here) {
-          ctx.globalAlpha = clear(b[2]) * haze(p); ctx.fillStyle = w.color;
-          ctx.beginPath(); ctx.arc(b[0], b[1], Math.max(0.7, 2.1 * b[2]), 0, 7); ctx.fill();
+          ctx.globalAlpha = clear(b[2]) * haze(p); ctx.fillStyle = tint(w, p);
+          ctx.beginPath(); ctx.arc(b[0], b[1], Math.max(1, 2.1 * b[2]), 0, 7); ctx.fill();
         }
       }
     };
