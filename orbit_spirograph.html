@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orbit spirograph</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0A0D1C;
+    --panel: #12172B;
+    --ink: #E9ECF6;
+    --muted: #A3ABC4;
+    --line: #2A3252;
+    --field: #0D1224;
+    --paper: #0A0D1C;
+    --arrow: #9DB4FF;
+    --onarrow: #0A0D1C;
+    --circle: #46507A;
+    --trace: #FF8A73;
+    --orig: #6B76A3;
+    --sun: #FFD34D;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif; font-size: 15px; line-height: 1.45; }
+  .app { display: grid; grid-template-columns: 340px minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 16px; padding: 16px; max-width: 1280px; margin: 0 auto; }
+  .head { grid-column: 1; }
+  .panel { grid-column: 1; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .stage { grid-column: 2; grid-row: 1 / span 2; align-self: start; position: sticky; top: 16px; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); font-size: 13px; margin: 0; }
+  canvas { display: block; width: 100%; height: calc(100vh - 134px); min-height: 220px; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; }
+  .buttons { display: flex; gap: 8px; margin: 10px 0 6px; }
+  button { font: inherit; font-weight: 600; min-height: 40px; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--arrow);
+    background: var(--panel); color: var(--arrow); cursor: pointer; }
+  button.primary { background: var(--arrow); color: var(--onarrow); min-width: 100px; }
+  button:hover { filter: brightness(1.12); }
+  button:disabled { opacity: 0.45; cursor: default; }
+  :focus-visible { outline: 2px solid var(--arrow); outline-offset: 2px; }
+  .stats { font-size: 14px; margin: 0 0 14px; }
+  .modes { display: flex; margin: 0 0 14px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .modes label { flex: 1; text-align: center; padding: 9px 0; font-size: 14px; cursor: pointer; color: var(--muted); }
+  .modes label:has(input:checked) { background: var(--arrow); color: var(--onarrow); }
+  .modes label:has(input:focus-visible) { outline: 2px solid var(--arrow); outline-offset: -4px; }
+  .modes input { position: absolute; opacity: 0; width: 0; height: 0; }
+  label.field { display: block; margin: 0 0 12px; }
+  label.field span { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+  input[type=text], select { width: 100%; font-size: 16px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--field); color: var(--ink); }
+  input[type=text].bad { border-color: var(--trace); }
+  .arm { border-top: 1px solid var(--line); padding: 8px 0 6px; }
+  .row { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+  .row label { flex: 0 0 84px; font-size: 13px; color: var(--muted); }
+  .row input[type=range] { flex: 1 1 0; min-width: 0; width: 0; height: 40px; margin: 0; accent-color: var(--arrow); touch-action: pan-y; }
+  .row input[type=text] { flex: 0 0 78px; width: 78px; padding: 6px 8px; text-align: right; font-variant-numeric: tabular-nums; }
+  fieldset { border: 0; margin: 0 0 12px; padding: 0; min-width: 0; }
+  legend { font-size: 13px; color: var(--muted); padding: 0; margin-bottom: 6px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chips label { display: flex; align-items: center; min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 20px; font-size: 14px; color: var(--muted); cursor: pointer; }
+  .chips label:has(input:checked) { color: var(--hue); border-color: var(--hue); font-weight: 600; }
+  .chips label:has(input:focus-visible) { outline: 2px solid var(--arrow); outline-offset: 2px; }
+  .chips input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .clock { font-size: 14px; margin: 0; min-height: 19px; font-variant-numeric: tabular-nums; }
+  .armhead { display: flex; justify-content: space-between; align-items: center; min-height: 36px; }
+  button.plain { border-color: transparent; background: none; min-height: 36px; padding: 4px 8px; font-size: 13px; }
+  h2 { font-size: 14px; font-weight: 600; margin: 0; }
+  .checks { margin: 6px 0; }
+  .checks label { display: flex; align-items: center; gap: 8px; font-size: 14px; min-height: 36px; cursor: pointer; }
+  .checks input { accent-color: var(--arrow); width: 18px; height: 18px; margin: 0; }
+  .err { color: var(--trace); font-size: 13px; margin: 4px 0 8px; }
+  .err:empty { display: none; }
+  .help { color: var(--muted); font-size: 13px; margin: 12px 0 0; }
+  [hidden] { display: none !important; }
+  @media (max-width: 820px) {
+    .app { display: flex; flex-direction: column; gap: 12px; padding: 12px; }
+    .stage { position: sticky; top: 0; align-self: stretch; z-index: 1; background: var(--bg); margin: 0 -12px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+    canvas { height: 42vh; height: 42svh; }
+    @media (min-width: 560px) { canvas { height: 52vh; height: 52svh; } }
+    .buttons button { flex: 1; min-width: 0; padding: 8px 4px; }
+  }
+</style>
+<style>.home{width:100%;margin:-8px 0 0}.home a{display:inline-block;padding:8px 0;color:inherit;font-size:14px;font-weight:600;line-height:20px;text-decoration:none}.home a:hover{text-decoration:underline}</style>
+</head>
+<body>
+<div class="app">
+  <div class="head">
+<nav class="home"><a href="index.html">&#8592; All simulations</a></nav>
+    <h1>Orbit spirograph</h1>
+    <p class="sub">Stand on one orbiting body and watch the trails the others leave. They draw spirographs around you.</p>
+  </div>
+
+  <div class="stage">
+    <canvas id="main" role="img" aria-label="The trails that planets leave, as seen from one of them"></canvas>
+    <div class="buttons">
+      <button id="play" class="primary">Draw</button>
+      <button id="skip">Skip to end</button>
+      <button id="clear">Clear</button>
+    </div>
+    <p class="clock" id="clock"></p>
+  </div>
+
+  <div class="panel">
+    <label class="field"><span>Good ones</span><select id="preset"></select></label>
+    <p class="stats" id="stats" aria-live="polite"></p>
+    <div class="modes" role="radiogroup" aria-label="Which bodies">
+      <label><input type="radio" name="mode" value="real" checked> real planets</label>
+      <label><input type="radio" name="mode" value="own"> your own orbits</label>
+    </div>
+    <div id="realFields">
+      <label class="field"><span>Seen from</span><select id="from"></select></label>
+      <fieldset><legend>Whose trails</legend><div class="chips" id="chips"></div></fieldset>
+    </div>
+
+    <div id="ownFields" hidden>
+      <div id="own"></div>
+      <div class="buttons"><button id="addBody">Add a body</button></div>
+    </div>
+
+    <div class="err" id="err" role="alert"></div>
+    <div id="common"></div>
+    <div class="checks">
+      <label><input type="checkbox" id="showBodies" checked> <span id="bodiesLabel">show the planets while drawing</span></label>
+      <label><input type="checkbox" id="showWhole"> preview the whole pattern</label>
+    </div>
+    <p class="help" id="penHelp"></p>
+    <div id="realHelp">
+      <p class="help">Seen from the Sun, every trail is just that planet’s orbit, a plain ellipse. The loops appear because the planet you stand on moves too. They’re the same loops astronomers see when a planet seems to back up in the sky.</p>
+      <p class="help"><b>What’s real:</b> each planet follows its measured orbit (NASA JPL’s table of orbital elements) by Kepler’s laws, starting from where it is today. You’re looking straight down on the plane of Earth’s orbit, and distances are to scale.</p>
+      <p class="help"><b>What’s left out:</b> the planets’ small pulls on each other, so the orbits keep their shape and never drift. That’s very close for decades. Over centuries the real planets drift by degrees, so the real trails would shift a little. The dots are not to scale.</p>
+    </div>
+    <div id="ownHelp" hidden>
+      <p class="help"><b>What’s real:</b> you pick how often each body goes round, and gravity picks the size. Kepler’s third law says the time for one lap squared goes with the orbit’s size cubed. <span id="sizes"></span></p>
+      <p class="help">Stretch 0 is a circle. A stretched orbit is an ellipse with the star at one focus, and the body moves faster when it’s closer to the star.</p>
+      <p class="help"><b>What’s left out:</b> the bodies’ pull on each other. Real planets that share an orbit or cross paths like some of these would sooner or later disturb each other.</p>
+    </div>
+  </div>
+</div>
+
+<script>
+// ---------- core ----------
+const TAU = 2 * Math.PI, RAD = Math.PI / 180, YEAR = 365.25;     // time is in days, distance in AU
+const J2000 = Date.UTC(2000, 0, 1, 12);                          // where the planets' angles below are given
+
+// NASA JPL, "Approximate Positions of the Planets", Table 1 (1800 to 2050), values at J2000:
+//   a (AU), e, inclination, mean longitude, longitude of perihelion, longitude of node (degrees), mean longitude rate (degrees per 36525 days)
+// Earth is the Earth-Moon barycenter. The table's slow drifts of a, e and the angles are not used, so the ellipses stay fixed.
+const PLANETS = {
+  Mercury: [0.38709927, 0.20563593, 7.00497902, 252.25032350, 77.45779628, 48.33076593, 149472.67411175],
+  Venus: [0.72333566, 0.00677672, 3.39467605, 181.97909950, 131.60246718, 76.67984255, 58517.81538729],
+  Earth: [1.00000261, 0.01671123, -0.00001531, 100.46457166, 102.93768193, 0, 35999.37244981],
+  Mars: [1.52371034, 0.09339410, 1.84969142, -4.55343205, -23.94362959, 49.55953891, 19140.30268499],
+  Jupiter: [5.20288700, 0.04838624, 1.30439695, 34.39644051, 14.72847983, 100.47390909, 3034.74612775],
+  Saturn: [9.53667594, 0.05386179, 2.48599187, 49.95424423, 92.59887831, 113.66242448, 1222.49362201],
+  Uranus: [19.18916464, 0.04725744, 0.77263783, 313.23810451, 170.95427630, 74.01692503, 428.48202785],
+  Neptune: [30.06992276, 0.00859048, 1.77004347, -55.12002969, 44.96476227, 131.78422574, 218.45945325],
+};
+
+// An orbit seen from above: the ellipse's two half axes as arrows (px, py) and (qx, qy), and the mean anomaly M0 + n t
+function makeOrbit({ a, e, inc = 0, L, peri, node = 0, period, dir = 1 }) {
+  const w = (peri - node) * RAD, O = node * RAD, ci = Math.cos(inc * RAD), b = a * Math.sqrt(1 - e * e);
+  return {
+    a, e, period, n: dir * TAU / period, M0: (L - peri) * RAD,
+    px: a * (Math.cos(w) * Math.cos(O) - Math.sin(w) * Math.sin(O) * ci), py: a * (Math.cos(w) * Math.sin(O) + Math.sin(w) * Math.cos(O) * ci),
+    qx: b * (-Math.sin(w) * Math.cos(O) - Math.cos(w) * Math.sin(O) * ci), qy: b * (-Math.sin(w) * Math.sin(O) + Math.cos(w) * Math.cos(O) * ci),
+  };
+}
+function planetOrbit(name) {
+  const [a, e, inc, L, peri, node, rate] = PLANETS[name];
+  return makeOrbit({ a, e, inc, L, peri, node, period: 36525 * 360 / rate });
+}
+// Kepler's equation M = E - e sin E, solved with Newton's method
+function solveKepler(M, e) {
+  M %= TAU;
+  let E = M + e * Math.sin(M);
+  for (let i = 0; i < 40; i++) {
+    const d = (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+    E -= d;
+    if (Math.abs(d) < 1e-13) break;
+  }
+  return E;
+}
+function positionAt(o, t) {
+  const E = solveKepler(o.M0 + o.n * t, o.e), c = Math.cos(E) - o.e, s = Math.sin(E);
+  return [c * o.px + s * o.qx, c * o.py + s * o.qy];
+}
+
+function gcd(a, b) { while (b) [a, b] = [b, a % b]; return a; }
+
+// Orbits of your own round a star like the Sun. Each body makes a whole number of laps in the same time, and the slowest one takes a year.
+// Kepler's third law then sets every size: a^3 = period^2, in AU and years.
+function ownOrbits(list) {
+  const slow = Math.min(...list.map(b => b.laps));
+  return list.map(b => makeOrbit({ a: Math.pow(slow / b.laps, 2 / 3), e: b.e, peri: b.peri, L: b.head, period: YEAR * slow / b.laps, dir: b.opposite ? -1 : 1 }));
+}
+
+// How many laps of the slower planet until the faster one is nearly back too: the first count that misses by 20 degrees or less
+function goodLaps(ratio) {
+  let best = 1, miss = 1;
+  for (let p = 1; p <= 60; p++) {
+    const m = Math.abs(p * ratio - Math.round(p * ratio));
+    if (m < miss - 1e-12) { miss = m; best = p; }
+    if (miss <= 20 / 360) break;
+  }
+  return best;
+}
+// ---------- core end ----------
+
+const B = (laps, e = 0, peri = 0, head = 0, opposite = false) => ({ laps, e, peri, head, opposite });
+const PRESETS = [
+  { group: 'Seen from Earth', name: 'Mercury, Venus and Mars', from: 'Earth', show: ['Mercury', 'Venus', 'Mars'], years: 15 },
+  { group: 'Seen from Earth', name: 'Venus and Mars', from: 'Earth', show: ['Venus', 'Mars'], years: 32 },
+  { group: 'Seen from Earth', name: 'Venus, Mars and Jupiter', from: 'Earth', show: ['Venus', 'Mars', 'Jupiter'], years: 12 },
+  { group: 'Seen from Earth', name: 'Mars, Jupiter and Saturn', from: 'Earth', show: ['Mars', 'Jupiter', 'Saturn'], years: 29.5 },
+  { group: 'Seen from Earth', name: 'Venus: five petals', from: 'Earth', show: ['Venus'], years: 8 },
+  { group: 'Seen from Earth', name: 'Mars: 37 loops', from: 'Earth', show: ['Mars'], years: 79 },
+  { group: 'Seen from other planets', name: 'Mercury, Earth and Mars, from Venus', from: 'Venus', show: ['Mercury', 'Earth', 'Mars'], years: 32 },
+  { group: 'Seen from other planets', name: 'Venus, Earth and Mars, from Mercury', from: 'Mercury', show: ['Venus', 'Earth', 'Mars'], years: 15 },
+  { group: 'Seen from other planets', name: 'Jupiter and Uranus, from Saturn', from: 'Saturn', show: ['Jupiter', 'Uranus'], years: 588 },
+  { group: 'Your own orbits', name: 'Three shells', own: [B(24, 0.5), B(13, 0.5, 0, 0, true), B(13, 0.5, 120, 120, true), B(13, 0.5, 240, 240, true)] },
+  { group: 'Your own orbits', name: 'Two eyes', own: [B(24), B(13, 0.6, 0, 0, true), B(13, 0.6, 180, 180, true), B(37, 0, 0, 0, true)] },
+  { group: 'Your own orbits', name: 'Sunburst', own: [B(12), B(25, 0.3, 0, 0, true), B(25, 0.3, 180, 180, true), B(7, 0, 0, 0, true)] },
+  { group: 'Your own orbits', name: 'Sea creature', own: [B(24, 0.4), B(13, 0.4, 90, 0, true), B(37, 0.4, 180, 0, true), B(9, 0.2, 270, 0, true)] },
+  { group: 'Your own orbits', name: 'Crown of four', own: [B(4), B(15, 0.6, 0, 0, true), B(15, 0.6, 90, 90, true), B(15, 0.6, 180, 180, true), B(15, 0.6, 270, 270, true)] },
+  { group: 'Your own orbits', name: 'One shell', own: [B(24, 0.65), B(13, 0.45, 60, 0, true)] },
+];
+const OPENS_ON = PRESETS.findIndex(p => p.name === 'Two eyes');
+const MAX_BODIES = 6;
+const HUE = { Sun: '#FFD34D', Star: '#FFD34D', Mercury: '#A48BFF', Venus: '#FFC46B', Earth: '#5CB8FF', Mars: '#FF6B4A', Jupiter: '#FF9E7A', Saturn: '#FFD27A', Uranus: '#7FE8E0', Neptune: '#6E8BFF', 'Body 1': '#5CB8FF', 'Body 2': '#FF8A73', 'Body 3': '#7FE8E0', 'Body 4': '#FFD34D', 'Body 5': '#C79BFF', 'Body 6': '#8BE08A' };
+const YEARS_MAX = 10000, MAX_LOOPS = 1200, MAX_POINTS = 150000;
+
+const $ = id => document.getElementById(id);
+const els = {};
+for (const id of ['main', 'play', 'skip', 'clear', 'clock', 'stats', 'realFields', 'from', 'chips', 'ownFields', 'preset',
+  'own', 'addBody', 'err', 'common', 'showBodies', 'bodiesLabel', 'showWhole', 'realHelp', 'ownHelp', 'sizes']) els[id] = $(id);
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const today = (Date.now() - J2000) / 864e5;
+const ORBITS = Object.fromEntries(Object.keys(PLANETS).map(n => [n, planetOrbit(n)]));
+
+const state = {
+  mode: 'real', from: 'Earth', show: ['Venus'], years: 8, preset: '0', own: PRESETS.find(p => p.own).own.map(b => ({ ...b })), secs: 60,
+  // started: the drawing space stays blank until drawing starts. done: the trails are complete. tau: 0 to 1 along them
+  started: false, playing: false, done: false, tau: 0, view: { x: 0, y: 0, w: 1, h: 1 }, lastFrame: 0, dirty: true,
+};
+// What is being drawn now: the body you stand on, and one trail per body watched. An orbit of null is the star itself, at rest.
+let eye = null, trails = [], start = 0, days = 1;
+const ink = document.createElement('canvas');                     // the trails so far, so each frame only adds the new pieces
+const ghost = document.createElement('canvas');                   // the whole pattern, faint, for the preview
+let inkKey = '', ghostKey = '';
+
+const COLOR = {};
+for (const n of ['paper', 'orig', 'ink']) COLOR[n] = getComputedStyle(document.documentElement).getPropertyValue('--' + n).trim();
+
+// ---------- controls ----------
+function row(id, label, min, max, step, value) {
+  return '<div class="row"><label for="' + id + '-n">' + label + '</label>'
+    + '<input type="range" id="' + id + '-r" min="' + min + '" max="' + max + '" step="' + step + '" value="' + value + '" aria-label="' + label + ' slider">'
+    + '<input type="text" inputmode="decimal" id="' + id + '-n" value="' + value + '" autocomplete="off" spellcheck="false"></div>';
+}
+const LIMITS = {
+  laps: [1, 60, 'Laps needs a whole number from 1 to 60.', true], e: [0, 0.9, 'Stretch needs a number from 0 (a circle) to 0.9.'],
+  peri: [-360, 360, 'Tilt needs a number of degrees from -360 to 360.'], head: [-360, 360, 'Head start needs a number of degrees from -360 to 360.'],
+  years: [0.1, YEARS_MAX, 'Years needs a number from 0.1 to ' + YEARS_MAX + '.'],
+  secs: [45, 600, 'Seconds needs a number from 45 to 600.'],
+};
+function buildOwn() {
+  els.own.innerHTML = state.own.map((b, i) => '<div class="arm"><div class="armhead"><h2 style="color:' + HUE['Body ' + (i + 1)] + '">Body ' + (i + 1) + (i ? '' : ', where you stand') + '</h2>'
+    + (i && state.own.length > 2 ? '<button class="plain" data-remove="' + i + '" aria-label="Remove body ' + (i + 1) + '">Remove</button>' : '') + '</div>'
+    + row('laps' + i, 'Laps', 1, 40, 1, b.laps) + row('e' + i, 'Stretch', 0, 0.8, 0.05, b.e) + row('peri' + i, 'Tilt°', 0, 360, 5, b.peri) + row('head' + i, 'Head start°', 0, 360, 5, b.head)
+    + '<div class="checks"><label><input type="checkbox" id="opp' + i + '" data-opp="' + i + '"' + (b.opposite ? ' checked' : '') + '> goes round the other way</label></div></div>').join('');
+  els.addBody.disabled = state.own.length >= MAX_BODIES;
+}
+function buildChips() {
+  els.chips.innerHTML = ['Sun', ...Object.keys(PLANETS)].filter(n => n !== state.from).map(n =>
+    '<label style="--hue:' + HUE[n] + '"><input type="checkbox" id="show' + n + '" value="' + n + '"' + (state.show.includes(n) ? ' checked' : '') + '>' + n + '</label>').join('');
+}
+// The next 1, 2 or 5 times a power of ten
+function nice(x) { const ten = Math.pow(10, Math.floor(Math.log10(x))); return +([1, 2, 5, 10].find(k => k * ten >= x * (1 - 1e-9)) * ten).toPrecision(3); }
+function buildCommon() {
+  const top = Math.min(nice(2.2 * state.years), longest()), step = nice(top / 400);
+  els.common.innerHTML = (state.mode === 'real' ? row('years', 'Years', step, top, step, state.years) : '') + row('secs', 'Seconds', 45, 180, 5, state.secs);
+}
+const quickest = () => Math.min(...[state.from, ...state.show].map(n => n === 'Sun' ? Infinity : ORBITS[n].period));
+const longest = () => Math.min(YEARS_MAX, Math.floor(MAX_LOOPS * quickest() / YEAR));   // beyond this the trails are a solid blur
+
+function onRow(e) {
+  const m = /^([a-z]+)(\d?)-([rn])$/.exec(e.target.id);
+  if (!m || !LIMITS[m[1]]) return;
+  const [, key, i, kind] = m, box = $(key + i + '-n'), bar = $(key + i + '-r'), text = e.target.value.trim().replace('−', '-').replace(',', '.');
+  const v = text === '' ? NaN : Number(text), [lo, hi, msg, whole] = LIMITS[key], long = key === 'years' && v > longest();
+  const ok = v >= lo && v <= hi && (!whole || Number.isInteger(v)) && !long;
+  box.classList.toggle('bad', !ok);
+  els.err.textContent = ok ? '' : long ? 'With these planets, up to ' + longest() + ' years. After that the trails blur into a solid disk.' : msg;
+  if (!ok) return;                              // keep drawing the last good value
+  if (kind === 'r') box.value = text; else bar.value = v;
+  if (key === 'secs') { state.secs = v; return; }
+  if (key === 'years') state.years = v; else state.own[i][key] = v;
+  state.preset = els.preset.value = '';
+  recompute();
+}
+
+// ---------- what to draw ----------
+const at = (o, t) => o ? positionAt(o, t) : [0, 0];
+// How long until both bodies are nearly back where they started
+function pairDays(a, b) {
+  if (!a || !b) return (a || b).period;
+  const slow = Math.max(a.period, b.period);
+  return goodLaps(slow / Math.min(a.period, b.period)) * slow;
+}
+function autoYears() {
+  const run = Math.max(...state.show.map(n => pairDays(ORBITS[state.from], ORBITS[n])));
+  state.years = +Math.min(run / YEAR, longest(), 400 * quickest() / YEAR).toPrecision(3);
+}
+function recompute() {
+  const real = state.mode === 'real', watched = o => ({ ...o, n: 0, pts: null, inked: -1 });
+  if (real) {
+    eye = { name: state.from, orbit: ORBITS[state.from] || null }; start = today; days = state.years * YEAR;
+    trails = state.show.map(name => watched({ name, orbit: ORBITS[name] || null }));
+  } else {
+    const [a, ...rest] = ownOrbits(state.own), laps = state.own.map(b => b.laps);
+    eye = { name: 'Body 1', orbit: a }; trails = rest.map((orbit, i) => watched({ name: 'Body ' + (i + 2), orbit })); start = 0; days = laps[0] / laps.reduce(gcd) * a.period;
+  }
+  for (const t of trails) sampleTrail(t);
+  // Fit the picture to what the trails really cover
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const { pts: p } of trails) for (let k = 0; k < p.length; k += 2) { x0 = Math.min(x0, p[k]); x1 = Math.max(x1, p[k]); y0 = Math.min(y0, p[k + 1]); y1 = Math.max(y1, p[k + 1]); }
+  state.view = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: Math.max(x1 - x0, 1e-3), h: Math.max(y1 - y0, 1e-3) };
+  ghostKey = inkKey = ''; state.dirty = true;
+  updateText();
+}
+// Where a body is, measured from the one you stand on
+function seen(o, t) { const [x, y] = at(eye.orbit, t), [u, v] = at(o, t); return [u - x, v - y]; }
+function sampleTrail(t) {
+  const per = Math.max(...[eye.orbit, t.orbit].filter(Boolean).map(o => days / o.period * 120 / Math.pow(1 - o.e, 1.5)));
+  t.n = Math.max(200, Math.min(MAX_POINTS, Math.ceil(per))); t.pts = new Float32Array(2 * (t.n + 1));
+  for (let k = 0; k <= t.n; k++) t.pts.set(seen(t.orbit, start + days * k / t.n), 2 * k);
+}
+
+const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
+const times = n => n === 1 ? 'once' : n + ' times';
+const the = n => n === 'Sun' ? 'the Sun' : n;
+const own = n => the(n) + (/s$/.test(n) ? '’' : '’s');
+const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+function yearsText(d) { const y = d / YEAR; return y < 1 ? plural(Math.round(d), 'day') : (y < 100 ? y.toFixed(1) : Math.round(y)) + ' years'; }
+function updateText() {
+  const real = state.mode === 'real';
+  let s;
+  if (real && !eye.orbit) s = 'Seen from the Sun, each trail is just the planet’s own orbit. Stand on a planet to see loops.';
+  else if (real) {
+    const planets = trails.filter(t => t.orbit), parts = planets.map((t, i) => own(t.name) + (i ? ' about ' : ' trail makes about ') + plural(Math.round(Math.abs(days / t.orbit.period - days / eye.orbit.period)), 'loop'));
+    if (planets.length < trails.length) parts.push('the Sun’s trail is an ellipse');
+    s = 'In ' + yearsText(days) + ', seen from ' + eye.name + ', ' + list(parts) + '.';
+  } else {
+    const laps = state.own.map(b => b.laps), g = laps.reduce(gcd), [one, two] = state.own, meet = Math.abs((one.opposite ? -1 : 1) * one.laps / g - (two.opposite ? -1 : 1) * two.laps / g);
+    s = 'The ' + (trails.length > 1 ? 'trails close' : 'trail closes') + ' after ' + list(laps.map((n, i) => (i ? n / g + ' of body ' : plural(n / g, 'lap') + ' of body ') + (i + 1))) + '.';
+    if (trails.length === 1) s += meet ? ' They line up with the star ' + times(meet) + ' on the way' + (one.e || two.e ? '.' : ', so it has ' + plural(meet, 'petal') + '.') : ' Both go round together, so neither one ever catches the other.';
+    els.sizes.textContent = 'With a star like the Sun, ' + list([eye, ...trails].map(({ orbit: b }, k) => 'body ' + (k + 1) + ' is ' + +b.a.toFixed(3) + ' AU out')) + '. The slowest one takes a year.';
+  }
+  els.stats.textContent = s;
+  els.bodiesLabel.textContent = real ? 'show the planets while drawing' : 'show the bodies while drawing';
+  els.play.textContent = !state.started ? 'Draw' : state.done ? 'Draw again' : state.playing ? 'Pause' : 'Resume';
+  updateClock();
+}
+function updateClock() {
+  const d = days * state.tau;
+  let s = '';
+  if (state.mode === 'real') {
+    const when = new Date(J2000 + (start + d) * 864e5);
+    s = (days < 200 * YEAR ? when.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Year ' + when.getFullYear()) + (state.started && d > 0 ? ', ' + yearsText(d) + ' from today' : '');
+  } else if (state.started) s = 'Laps so far: ' + [eye, ...trails].map((b, i) => 'body ' + (i + 1) + ', ' + (d / b.orbit.period).toFixed(1)).join('; ') + '.';
+  else s = 'Ready to draw.';
+  if (els.clock.textContent !== s) els.clock.textContent = s;
+}
+
+// ---------- canvas ----------
+const penOf = t => { const loops = days / Math.min(...[eye.orbit, t.orbit].filter(Boolean).map(o => o.period)); return loops <= 25 ? [1.6, 0.95] : loops <= 90 ? [1, 0.8] : [0.7, 0.55]; };
+function strokeTrail(ctx, p, from, to, X, Y) {
+  for (let i = from; i < to; i += 200) {              // short pieces: browsers draw one very long path slowly
+    ctx.beginPath(); ctx.moveTo(X(p[2 * i]), Y(p[2 * i + 1]));
+    for (let k = i + 1, end = Math.min(to, i + 200); k <= end; k++) ctx.lineTo(X(p[2 * k]), Y(p[2 * k + 1]));
+    ctx.stroke();
+  }
+}
+function dot(ctx, x, y, r, color, name, W) {
+  ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+  ctx.font = '600 12px "Avenir Next", "Segoe UI", system-ui, sans-serif'; ctx.textBaseline = 'middle';
+  const left = x + r + 5 + ctx.measureText(name).width > W - 4;
+  ctx.textAlign = left ? 'right' : 'left'; ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.strokeStyle = COLOR.paper;
+  const tx = left ? x - r - 5 : x + r + 5;
+  ctx.strokeText(name, tx, y); ctx.fillText(name, tx, y);
+}
+
+function draw() {
+  const cv = els.main, dpr = window.devicePixelRatio || 1, W = cv.clientWidth || 600, H = cv.clientHeight || 400;
+  const pw = Math.round(W * dpr), ph = Math.round(H * dpr);
+  if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
+  const ctx = cv.getContext('2d'), { x: cx, y: cy, w, h } = state.view;
+  const scale = Math.min((W - 28) / w, (H - 28) / h), X = x => W / 2 + (x - cx) * scale, Y = y => H / 2 - (y - cy) * scale;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  const key = [pw, ph, cx, cy, scale].join();
+
+  if (els.showWhole.checked && !state.done) {
+    if (ghostKey !== key) {
+      ghost.width = pw; ghost.height = ph; ghostKey = key;
+      const g = ghost.getContext('2d');
+      g.setTransform(dpr, 0, 0, dpr, 0, 0); g.strokeStyle = COLOR.orig; g.lineJoin = 'round'; g.globalAlpha = 0.7;
+      for (const t of trails) { g.lineWidth = 0.7 * penOf(t)[0]; strokeTrail(g, t.pts, 0, t.n, X, Y); }
+    }
+    ctx.drawImage(ghost, 0, 0, W, H);
+  }
+
+  if (state.started) {
+    if (inkKey !== key) { ink.width = pw; ink.height = ph; inkKey = key; for (const t of trails) t.inked = 0; }
+    const g = ink.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.lineJoin = 'round';
+    g.globalCompositeOperation = 'screen';            // trails glow where they cross
+    for (const t of trails) {
+      const last = state.done ? t.n : Math.min(t.n, Math.floor(state.tau * t.n / 200) * 200);
+      if (last > t.inked) { g.strokeStyle = HUE[t.name]; [g.lineWidth, g.globalAlpha] = penOf(t); strokeTrail(g, t.pts, t.inked, last, X, Y); t.inked = last; }
+    }
+    ctx.drawImage(ink, 0, 0, W, H);
+  }
+  if (state.done) return;                             // the finished trails stand alone
+
+  const now = start + days * state.tau;
+  for (const t of trails) {
+    const [x, y] = seen(t.orbit, now);
+    if (state.started) {                              // the newest bit, up to the body itself
+      const p = t.pts; ctx.strokeStyle = HUE[t.name]; [ctx.lineWidth, ctx.globalAlpha] = penOf(t); ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(X(p[2 * t.inked]), Y(p[2 * t.inked + 1]));
+      for (let k = t.inked + 1; k <= state.tau * t.n; k++) ctx.lineTo(X(p[2 * k]), Y(p[2 * k + 1]));
+      ctx.lineTo(X(x), Y(y)); ctx.stroke(); ctx.globalAlpha = 1;
+    }
+  }
+  if (!els.showBodies.checked) return;
+  const star = state.mode === 'real' ? 'Sun' : 'Star';
+  if (eye.orbit && !trails.some(t => !t.orbit)) { const [x, y] = seen(null, now); dot(ctx, X(x), Y(y), 6, HUE[star], star, W); }
+  dot(ctx, X(0), Y(0), eye.orbit ? 5 : 6, HUE[eye.name], eye.name, W);
+  for (const t of trails) { const [x, y] = seen(t.orbit, now); dot(ctx, X(x), Y(y), t.orbit ? 5 : 6, HUE[t.name], t.name, W); }
+}
+
+// ---------- animation ----------
+function frame(ts) {
+  const dt = Math.min((ts - (state.lastFrame || ts)) / 1000, 0.1);
+  state.lastFrame = ts;
+  if (state.playing) {
+    state.tau += dt / state.secs;
+    if (state.tau >= 1) {
+      state.tau = 1; state.done = true; state.playing = false; updateText();
+    }
+    state.dirty = true;
+  }
+  if (state.dirty) { state.dirty = false; draw(); updateClock(); }
+  requestAnimationFrame(frame);
+}
+function clearDrawing() {
+  state.started = state.playing = state.done = false; state.tau = 0; inkKey = ''; state.dirty = true;
+  updateText();
+}
+function finish() {
+  state.started = state.done = true;
+  state.playing = false; state.tau = 1;
+  state.dirty = true; updateText();
+}
+// Draw / Pause / Resume on one button
+function togglePlay() {
+  if (state.done) clearDrawing();
+  if (!state.started) {
+    if (reduceMotion) { finish(); return; }          // reduced motion: show the finished pattern right away
+    state.started = state.playing = true;
+  } else state.playing = !state.playing;
+  state.dirty = true; updateText();
+}
+
+// ---------- wiring ----------
+function usePreset(i) {
+  const p = PRESETS[i];
+  state.preset = String(i);
+  if (p.own) { state.mode = 'own'; state.own = p.own.map(b => ({ ...b })); }
+  else { state.mode = 'real'; state.from = p.from; state.show = [...p.show]; state.years = p.years; }
+  rebuild();
+}
+function play() { if (!state.playing) togglePlay(); }
+function rebuild() {
+  const real = state.mode === 'real';
+  document.querySelectorAll('input[name=mode]').forEach(r => { r.checked = r.value === state.mode; });
+  els.realFields.hidden = els.realHelp.hidden = !real; els.ownFields.hidden = els.ownHelp.hidden = real;
+  els.preset.value = state.preset; els.from.value = state.from; els.err.textContent = '';
+  buildChips(); buildOwn(); buildCommon(); recompute(); clearDrawing();
+}
+els.from.innerHTML = ['Sun', ...Object.keys(PLANETS)].map(n => '<option>' + n + '</option>').join('');
+els.preset.innerHTML = '<option value="" disabled>Your mix</option>' + [...new Set(PRESETS.map(p => p.group))].map(g => '<optgroup label="' + g + '">'
+  + PRESETS.map((p, i) => p.group === g ? '<option value="' + i + '">' + p.name + '</option>' : '').join('') + '</optgroup>').join('');
+document.querySelector('.panel').addEventListener('input', onRow);
+document.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', () => { state.mode = r.value; state.preset = ''; rebuild(); }));
+els.from.addEventListener('change', () => {
+  const old = state.from; state.from = els.from.value;                    // standing on a watched planet: watch the old one instead
+  state.show = state.show.map(n => n === state.from ? old : n); state.preset = ''; autoYears(); rebuild(); play();
+});
+els.chips.addEventListener('change', e => {
+  const n = e.target.value, all = ['Sun', ...Object.keys(PLANETS)];
+  if (!e.target.checked && state.show.length === 1) { e.target.checked = true; return; }   // keep at least one trail
+  state.show = all.filter(k => k === n ? e.target.checked : state.show.includes(k));
+  state.preset = ''; autoYears(); rebuild(); play(); $('show' + n).focus();
+});
+els.preset.addEventListener('change', () => { usePreset(els.preset.value); play(); });
+function ownChanged() { state.preset = els.preset.value = ''; els.err.textContent = ''; recompute(); }
+els.own.addEventListener('change', e => { const i = e.target.dataset.opp; if (i !== undefined) { state.own[i].opposite = e.target.checked; ownChanged(); } });
+els.own.addEventListener('click', e => { const i = e.target.dataset.remove; if (i !== undefined) { state.own.splice(i, 1); buildOwn(); ownChanged(); } });
+els.addBody.addEventListener('click', () => {           // the next one: a third of a turn on from the last
+  const b = state.own[state.own.length - 1];
+  state.own.push({ ...b, peri: (b.peri + 120) % 360, head: (b.head + 120) % 360 }); buildOwn(); ownChanged();
+});
+els.play.addEventListener('click', togglePlay);
+els.skip.addEventListener('click', finish);
+els.clear.addEventListener('click', clearDrawing);
+for (const c of [els.showBodies, els.showWhole]) c.addEventListener('change', () => { state.dirty = true; });
+window.addEventListener('resize', () => { state.dirty = true; });
+
+usePreset(OPENS_ON); play();                                // opens drawing
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
