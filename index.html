@@ -434,14 +434,14 @@
     const haze = p => {
       if (p[2] <= 0) return 1;
       const k = eye / (eye + p[2]), o = off(p), far = LONG * box.side, dim = 0.3 + 0.7 * k, wall = eye * (1 / (o * k) - 1);   // wall: how deep the line of sight meets one
-      if (o < 1 && p[2] < far) return 1 - 0.3 * p[2] / far;
-      return o * k < 1 && wall < far && p[2] > wall ? 0.7 * dim * (1 - shade(o * k)) : dim;
+      if (o < 1 && p[2] < far) return (1 - deep(k)) ** 0.75;   // inside, they sink into the dark, and are gone at the far end
+      return o * k < 1 && wall < far && p[2] > wall ? 0.7 * dim * (1 - shade(o * k)) : o * k < eye / (eye + far) ? 0 : dim;   // nor does anything past the far end show through it
     };
 
     // In the dark of the tunnel a walker is drawn in a lighter tint of its color, the lighter the darker the wall it is seen against.
     const tint = (w, p) => {
       const k = eye / (eye + p[2]), o = off(p) * k;
-      return w.color[p[2] > 0 && (p[2] < LONG * box.side ? off(p) < 1 : o < eye / (eye + LONG * box.side)) ? Math.round(8 * shade(o) ** 2) : 0];   // in the tunnel, or past it and seen through its far end
+      return w.color[p[2] > 0 && (p[2] < LONG * box.side ? off(p) < 1 : o < eye / (eye + LONG * box.side)) ? Math.round(6 * shade(o) ** 2) : 0];   // in the tunnel, or past it and seen through its far end
     };
 
     // Only the part of a layer with ink on it is copied. spans: how far down and across that is, for tails of the last 200 steps
@@ -468,7 +468,8 @@
     };
     const line = (c, w, p, q, bright) => {
       if (!ahead(p) || !ahead(q)) return;
-      const a = see(p), b = see(q), strong = bright * clear(b[2]) * haze(q);
+      const a = see(p), b = see(q), o = off(q) * b[2], dark = o < 1 && (q[2] <= 0 || q[2] < LONG * box.side && off(q) < 1) ? deep(o) * (q[2] > 0 ? 1 : 0.6) : 0;
+      const strong = bright * clear(b[2]) * haze(q) * (1 - 0.94 * dark ** 0.7);   // trails over the dark part stay faint, or they would light it up
       if (strong < 0.02) return;
       c.globalAlpha = strong; c.strokeStyle = tint(w, q); c.lineWidth = Math.max(0.5, 1.1 * b[2]);
       c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
