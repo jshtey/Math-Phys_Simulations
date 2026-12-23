@@ -213,10 +213,11 @@ function draw() {
   c.save(); c.beginPath(); c.rect(l, y0 - 4, r - l, mid - y0 + 6); c.clip();
   const a0 = Math.max(Math.ceil(xl), Math.floor(l) - 1), a1 = Math.min(Math.floor(xr), Math.ceil(r) + 1), curve = (f) => { c.beginPath(); c.moveTo(xl, f(0, 0)); for (let u = a0; u <= a1; u++) { const q = at(xAt(u)), i = Math.floor(q), w = q - i, A = re[i] || 0, B = im[i] || 0; c.lineTo(u, f(A + ((re[i + 1] || 0) - A) * w, B + ((im[i + 1] || 0) - B) * w)); } c.lineTo(xr, f(0, 0)); };
   if (!parts) {
-    for (let u = a0; u < a1; u++) { const i = clamp(Math.round(at(xAt(u + 0.5))), 0, g.n - 1), p = re[i] * re[i] + im[i] * im[i]; if (p * sP < 0.4) continue; c.fillStyle = hue(re[i], im[i]); c.fillRect(u, base - p * sP, 1.15, p * sP); }
+    const px = Math.floor(D) / D; // columns of whole screen pixels, or a 125% or 150% display shows pale stripes between them
+    for (let j = Math.floor(a0 / px); j * px < a1; j++) { const u = j * px, i = clamp(Math.round(at(xAt(u + px / 2))), 0, g.n - 1), p = re[i] * re[i] + im[i] * im[i]; if (p * sP < 0.4) continue; c.fillStyle = hue(re[i], im[i]); c.fillRect(u, base - p * sP, px, p * sP); }
     c.strokeStyle = T.ink; c.lineWidth = 1.5; curve((a, b) => base - (a * a + b * b) * sP); c.stroke(); c.restore();
     txt(c, "|ψ|²", l + 2, 10, FM(17), T.ink);
-    let u = l + 46; for (let i = 0; i < 72; i++) { c.fillStyle = HUE[(i * 5) % 360]; c.fillRect(u + i, 6, 1.2, 9); }
+    let u = l + 46; for (let j = Math.ceil(u / px); j * px < u + 72; j++) { c.fillStyle = HUE[Math.floor((j * px - u) * 5) % 360]; c.fillRect(j * px, 6, px, 9); }
     txt(c, W < 460 ? "phase" : "phase 0 to 2π", u + 79, 10, FU(13), T.mute);
   } else {
     c.strokeStyle = T.mute; c.lineWidth = 1; for (const s of [1, -1]) { curve((a, b) => base - s * Math.hypot(a, b) * sA); c.stroke(); }
