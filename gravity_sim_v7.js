@@ -42,10 +42,11 @@ const solar = b => b.map(q => q.mass * EARTH);
 
 // nb: how many of the bodies are full ones. The rest (belt asteroids, always last in the list) pull on the Sun and
 // planets and are pulled by them, but skip each other: the whole belt weighs 3% of the Moon.
+let quick = false;                                   // the same number to 15 digits, faster; off without a belt, so that those runs stay identical to V6.5
 function accel(s, m, a, nb = m.length) {
   a.fill(0); const n = m.length;
   for (let i = 0; i < nb; i++) for (let j = i + 1; j < nb; j++) {
-    const dx = s[4 * j] - s[4 * i], dy = s[4 * j + 1] - s[4 * i + 1], k = G * (dx * dx + dy * dy + SOFT2) ** -1.5;
+    const dx = s[4 * j] - s[4 * i], dy = s[4 * j + 1] - s[4 * i + 1], q = dx * dx + dy * dy + SOFT2, k = quick ? G / (q * Math.sqrt(q)) : G * q ** -1.5;
     a[2 * i] += m[j] * k * dx; a[2 * i + 1] += m[j] * k * dy; a[2 * j] -= m[i] * k * dx; a[2 * j + 1] -= m[i] * k * dy;
   }
   for (let i = 0; i < nb && nb < n; i++) {
@@ -105,9 +106,9 @@ function touching(s, R, nb = R.length) {
   return null;
 }
 // As advance(), with the same steps, but it stops at the moment two bodies touch: { used: time gone by, pair }.
-function meet(s, m, R, time, fine = 0.04, nb = m.length) {
+function meet(s, m, R, time, fine = 0.04, nb = m.length, log = null) {   // log: told the time, state and pulls after every step
   let left = time, pair = touching(s, R, nb); if (pair) return { used: 0, pair };
-  const old = new Float64Array(s.length), a = new Float64Array(2 * m.length); accel(s, m, a, nb); const go = h => { s.set(old); leapfrog(s, m, h, 7, Y, nb); };
+  const old = new Float64Array(s.length), a = new Float64Array(2 * m.length); accel(s, m, a, nb); if (log) log(0, s, a); const go = h => { s.set(old); leapfrog(s, m, h, 7, Y, nb); };
   while (left > 0) {
     let h = fine * pace(s, m, nb), first = Infinity; if (h >= left * (1 - 1e-9)) h = left; old.set(s); leapfrog(s, m, h, 7, Y, nb, a);
     const near = []; for (let i = 0; i < nb; i++) for (let j = i + 1; j < m.length; j++) if (gap2(s, i, j) <= (1.1 * (R[i] + R[j])) ** 2) near.push([i, j]);
@@ -120,10 +121,79 @@ function meet(s, m, R, time, fine = 0.04, nb = m.length) {
       for (let k = 0; k < 45; k++) { const c = (lo + hi) / 2; go(c); if (gap2(s, i, j) > reach) lo = c; else hi = c; }
       if (hi < first) { first = hi; pair = [i, j]; }
     }
-    if (pair) { go(first); return { used: time - left + first, pair }; }
-    if (near.length) { go(h); accel(s, m, a, nb); } left -= h;
+    if (pair) { go(first); if (log) { accel(s, m, a, nb); log(time - left + first, s, a); } return { used: time - left + first, pair }; }
+    if (near.length) { go(h); accel(s, m, a, nb); } left -= h; if (log) log(left > 0 ? time - left : time, s, a);
   }
   return { used: time, pair: null };
+}
+// With a belt, every body used to share one step, so a single asteroid falling onto a planet slowed all 600 others down.
+// Here the full bodies move first, with their own steps. Then each asteroid follows alone through their gravity, with steps
+// as short as that one needs, and what it was pulled by is given back to them at the end, so momentum still adds up exactly.
+// The full bodies' paths between two steps are quintic curves through place, speed and pull at both ends (off by about 1e-9).
+// Asteroids move by Nystrom's 5th order method. Returns { used, pair, hits: asteroids that touched a full body }.
+const NC = [0, 1 / 5, 2 / 3, 1], NB = [14 / 336, 125 / 336, 162 / 336, 35 / 336], NX = [14 / 336, 100 / 336, 54 / 336];
+function stride(s, m, R, time, nb, fine = 0.08, log = null) {
+  const n = m.length, big = s.slice(0, 4 * nb), bm = m.slice(0, nb), T = [], K = [];
+  quick = true; const end = meet(big, bm, R.slice(0, nb), time, fine, nb, (t, q, a) => { T.push(t); K.push([q.slice(), a.slice()]); if (log) log(t, q); }), H = end.used, hits = []; quick = false;
+  const back = new Float64Array(2 * nb);
+  if (H > 0) {
+    const where = (t, out, at, full = false) => {   // the full bodies' places (and speeds) at time t
+      let k = 0, z = T.length - 1; while (z - k > 1) { const c = (k + z) >> 1; T[c] <= t ? k = c : z = c; }
+      const h = T[z] - T[k], u = (t - T[k]) / h, [p, a] = K[k], [q, b] = K[z], u2 = u * u, u3 = u2 * u, w = 1 - u;
+      const A = u3 * (10 - 15 * u + 6 * u2), B = u * (1 - u2 * (6 - 8 * u + 3 * u2)) * h, C = -u3 * (4 - 7 * u + 3 * u2) * h, D = 0.5 * u2 * w * w * w * h * h, F = 0.5 * u3 * w * w * h * h;
+      const A1 = 30 * u2 * w * w / h, B1 = 1 - u2 * (18 - 32 * u + 15 * u2), C1 = -u2 * (12 - 28 * u + 15 * u2), D1 = 0.5 * u * w * w * (2 - 5 * u) * h, F1 = 0.5 * u2 * w * (3 - 5 * u) * h;
+      for (let i = 0; i < nb; i++) for (let c = 0; c < 2; c++) {
+        const x = p[4 * i + c], y = q[4 * i + c], v = p[4 * i + 2 + c], g = q[4 * i + 2 + c];
+        out[at + 2 * i + c] = x + A * (y - x) + B * v + C * g + D * a[2 * i + c] + F * b[2 * i + c];
+        if (full) out[at + 2 * nb + 2 * i + c] = A1 * (y - x) + B1 * v + C1 * g + D1 * a[2 * i + c] + F1 * b[2 * i + c];
+      }
+    };
+    const even = [], grid = k => {                  // places for k equal steps, shared by all asteroids that take k
+      if (!even[k]) { even[k] = new Float64Array(8 * nb * k); for (let q = 0; q < k; q++) for (let c = 0; c < 4; c++) where(H * (q + NC[c]) / k, even[k], 2 * nb * (4 * q + c)); } return even[k]; };
+    const own = new Float64Array(8 * nb), P = new Float64Array(4 * nb), kick = new Float64Array(2 * nb), z = [0, 0, 0, 0];
+    const step = (h, B, o) => {                     // moves z by h; B from o: the full bodies at the four moments of the step
+      const [x, y, u, w] = z, h2 = h * h; let a1 = 0, b1 = 0, a2 = 0, b2 = 0, a3 = 0, b3 = 0, a4 = 0, b4 = 0; kick.fill(0);
+      for (let c = 0; c < 4; c++) {
+        const e = NC[c] * h, X = c === 0 ? x : c === 1 ? x + e * u + h2 / 50 * a1 : c === 2 ? x + e * u + h2 / 27 * (7 * a2 - a1) : x + e * u + h2 * (0.3 * a1 - 2 / 35 * a2 + 9 / 35 * a3);
+        const Q = c === 0 ? y : c === 1 ? y + e * w + h2 / 50 * b1 : c === 2 ? y + e * w + h2 / 27 * (7 * b2 - b1) : y + e * w + h2 * (0.3 * b1 - 2 / 35 * b2 + 9 / 35 * b3);
+        let ax = 0, ay = 0; const f = NB[c] * h;
+        for (let i = 0, k = o + 2 * nb * c; i < nb; i++, k += 2) { const dx = B[k] - X, dy = B[k + 1] - Q, r2 = dx * dx + dy * dy + SOFT2, g = G / (r2 * Math.sqrt(r2)), gx = g * dx, gy = g * dy; ax += bm[i] * gx; ay += bm[i] * gy; kick[2 * i] += f * gx; kick[2 * i + 1] += f * gy; }
+        if (c === 0) { a1 = ax; b1 = ay; } else if (c === 1) { a2 = ax; b2 = ay; } else if (c === 2) { a3 = ax; b3 = ay; } else { a4 = ax; b4 = ay; }
+      }
+      z[0] = x + h * u + h2 * (NX[0] * a1 + NX[1] * a2 + NX[2] * a3); z[1] = y + h * w + h2 * (NX[0] * b1 + NX[1] * b2 + NX[2] * b3);
+      z[2] = u + h * (NB[0] * a1 + NB[1] * a2 + NB[2] * a3 + NB[3] * a4); z[3] = w + h * (NB[0] * b1 + NB[1] * b2 + NB[2] * b3 + NB[3] * b4);
+    };
+    const from = (t, h) => { for (let c = 0; c < 4; c++) where(t + NC[c] * h, own, 2 * nb * c); step(h, own, 0); };
+    const beat = (B, v) => {                        // its own shortest time scale, as in pace(); v: speeds follow the places in B
+      let q = 1e-6; for (let i = 0; i < nb; i++) { const x = B[2 * i] - z[0], y = B[2 * i + 1] - z[1], u = B[v + 2 * i] - z[2], w = B[v + 2 * i + 1] - z[3], r2 = x * x + y * y + SOFT2; q = Math.max(q, G * bm[i] / (r2 * Math.sqrt(r2)) + (u * u + w * w) / r2); } return 1 / Math.sqrt(q); };
+    const start = new Float64Array(4 * nb); where(0, start, 0, true);
+    const close = j => { for (let i = 0; i < nb; i++) { const d = Math.hypot(start[2 * i] - z[0], start[2 * i + 1] - z[1]), v = Math.hypot(start[2 * nb + 2 * i] - z[2], start[2 * nb + 2 * i + 1] - z[3]); if (d < 1.2 * (R[i] + R[j]) + 2 * H * v + H * H * G * bm[i] / (d * d)) return true; } return false; };   // could it touch one of them within this stride?
+    for (let j = nb; j < n; j++) {
+      for (let c = 0; c < 4; c++) z[c] = s[4 * j + c];
+      const b = beat(start, 2 * nb), k = Math.ceil(H / (0.1 * b)); let hit = null;
+      if (k <= 6 && H < 0.5 * b && !close(j)) { const B = grid(k); for (let q = 0; q < k; q++) { step(H / k, B, 8 * nb * q); for (let i = 0; i < 2 * nb; i++) back[i] -= m[j] * kick[i]; } }
+      else for (let t = 0; t < H && !hit;) {         // close to something: steps of its own, and a look at whether it touches
+        where(t, P, 0, true); let h = 0.06 * beat(P, 2 * nb); if (t + h >= H * (1 - 1e-12)) h = H - t; const a = z.slice(), last = P.slice();
+        const apart = (B, i, q) => Math.hypot(B[2 * i] - q[0], B[2 * i + 1] - q[1]) - R[i] - R[j], turn = (B, i, q) => (q[0] - B[2 * i]) * (q[2] - B[2 * nb + 2 * i]) + (q[1] - B[2 * i + 1]) * (q[3] - B[2 * nb + 2 * i + 1]);
+        const go = e => { for (let c = 0; c < 4; c++) z[c] = a[c]; if (e > 0) from(t, e); where(t + e, P, 0, true); };
+        go(h); let first = Infinity, whom = -1; const near = []; for (let i = 0; i < nb; i++) if (Math.min(apart(P, i, z), apart(last, i, a)) <= 0.1 * (R[i] + R[j])) near.push(i);
+        for (const i of near) {
+          go(h); let lo = 0, hi = h;
+          if (apart(last, i, a) <= 0) hi = 0;
+          else if (apart(P, i, z) > 0) { if (turn(last, i, a) >= 0 || turn(P, i, z) <= 0) continue; for (let q = 0; q < 40; q++) { const e = (lo + hi) / 2; go(e); if (turn(P, i, z) < 0) lo = e; else hi = e; } go(hi); if (apart(P, i, z) > 0) continue; lo = 0; }
+          if (hi > 0) for (let q = 0; q < 40; q++) { const e = (lo + hi) / 2; go(e); if (apart(P, i, z) > 0) lo = e; else hi = e; }
+          if (hi < first) { first = hi; whom = i; }
+        }
+        const e = whom < 0 ? h : first; if (near.length) go(e); if (e > 0) for (let i = 0; i < 2 * nb; i++) back[i] -= m[j] * kick[i]; t = t + e >= H * (1 - 1e-12) ? H : t + e;
+        if (whom >= 0) hit = { i: whom, j, x: z[0] - P[2 * whom], y: z[1] - P[2 * whom + 1], speed: Math.hypot(z[2] - P[2 * nb + 2 * whom], z[3] - P[2 * nb + 2 * whom + 1]) };
+      }
+      for (let c = 0; c < 4; c++) s[4 * j + c] = z[c];
+      if (hit) hits.push(hit);
+    }
+  }
+  for (let i = 0; i < nb; i++) { big[4 * i + 2] += back[2 * i]; big[4 * i + 3] += back[2 * i + 1]; }
+  s.set(big); for (const q of hits) { s[4 * q.j] = s[4 * q.i] + q.x; s[4 * q.j + 1] = s[4 * q.i + 1] + q.y; }   // one that hit stays on the surface until it is merged, right after
+  return { used: H, pair: end.pair, hits };
 }
 // Two bodies become one: masses add, momenta add, and it sits at their centre of mass. The energy of their motion relative to
 // each other turns to heat; their turning about each other becomes spin, which the simulation does not show.
@@ -275,7 +345,7 @@ function anchor(s, m) {
   const top = Math.max(...m), tied = m.map((q, i) => i).filter(i => m[i] >= top * (1 - 1e-12));
   return { x: tied.reduce((a, i) => a + s[4 * i], 0) / tied.length, y: tied.reduce((a, i) => a + s[4 * i + 1], 0) / tied.length, tied };
 }
-const Engine = { SYSTEMS, build, precompute, playAt, leapfrog, advance, pace, placeSpeed, steady, meet, touching, merge, bulk, belts, ellipse, PLANETS, REAL, KM, G, EARTH, body, energy, pack, solar, addPreset, anchor };
+const Engine = { SYSTEMS, build, precompute, playAt, leapfrog, advance, pace, placeSpeed, steady, meet, stride, touching, merge, bulk, belts, ellipse, PLANETS, REAL, KM, G, EARTH, body, energy, pack, solar, addPreset, anchor };
 if (typeof module !== 'undefined') module.exports = Engine;
 if (typeof document === 'undefined') return;
 
@@ -364,7 +434,9 @@ function drawSim() {
   });
   ctx.font = FONT; ctx.textBaseline = 'top';
   if (cast.length > nb) specks(ctx, cast.slice(nb), X, Y, W, H, (i, k) => s[4 * (nb + i) + k], S);
-  for (const f of flashes) { const q = (performance.now() - f.t) / 900; if (q >= 1) continue; ctx.strokeStyle = `rgba(255,240,200,${1 - q})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(X(f.x), Y(f.y), f.r * zoom * S.k + 10 + 60 * Math.sqrt(q), 0, 7); ctx.stroke(); }
+  for (const f of flashes) {                        // a ring that travels with the body: wide for a real collision, a small spark for an asteroid
+    const q = (performance.now() - f.t) / (f.small ? 500 : 900), i = cast.indexOf(f.b); if (q >= 1 || i < 0) continue; ctx.strokeStyle = `rgba(255,240,200,${(1 - q) * (f.small ? 0.7 : 1)})`; ctx.lineWidth = f.small ? 1.5 : 3; ctx.beginPath();
+    ctx.arc(X(s[4 * i] + f.x), Y(s[4 * i + 1] + f.y), f.small ? 2 + 8 * q : radius(f.b, S) + 4 + 60 * Math.sqrt(q), 0, 7); ctx.stroke(); }
   cast.slice(0, nb).forEach((b, i) => { const x = X(s[4 * i]), y = Y(s[4 * i + 1]), r = radius(b, S); if (i === a.tied[0]) ring(ctx, x, y, r + 7); dot(ctx, x, y, r, b.color); });
   // Names, heaviest first; one that would run into another is left out until you zoom in.
   const put = []; if (names) cast.slice(0, nb).map((b, i) => [b, X(s[4 * i]) + radius(b, S) + 6, Y(s[4 * i + 1]) - radius(b, S) - 4]).sort((p, q) => q[0].mass - p[0].mass).forEach(([b, x, y]) => {
@@ -480,7 +552,7 @@ const centre = () => { const c = middle(); return { x: c.x + glide[0], y: c.y + 
 // Velocity of the view itself, so that a launched body moves the way its arrow points on screen.
 const drift = () => { const k = centre().tied; return [2, 3].map(q => k.reduce((a, i) => a + s[4 * i + q], 0) / k.length); };
 const bodyAt = (p, e) => { const c = centre(), { X, Y } = px(S, [c.x, c.y]); return under(p, e, cast.slice(0, nb), (b, i) => [X(s[4 * i]), Y(s[4 * i + 1])]); };
-const nextName = () => uniqueName('Planet ' + nb, cast);
+const nextName = () => { let k = nb; while (cast.some(b => b.name === 'Planet ' + k)) k++; return 'Planet ' + k; };
 const newRadius = () => Math.max(4, Math.min(14, Math.round(5 * Math.cbrt(newMass))));
 function place() {
   const { from, to, color } = aim, { z } = px(S, [0, 0]), c = centre(), u = to[0] - from[0], w = to[1] - from[1]; aim = null;
@@ -538,8 +610,17 @@ function collide(i, j) {
   if (pick !== null) pick = pick === q.gone ? q.at : pick > q.gone ? pick - 1 : pick;
   const after = energy(s, m, nb); e0 += after - before; scale = Math.max(scale, Math.abs(before)); heat += q.heat; hits++; lastHit = `${b.name} into ${a.name} (${weight(a.mass)})`;
   a.r = Math.max(a.r, Math.min(16, Math.round(Math.cbrt(a.r ** 3 + b.r ** 3)))); mark(a, q.at);
-  flashes = flashes.filter(f => performance.now() - f.t < 900); flashes.push({ x: s[4 * q.at], y: s[4 * q.at + 1], r: a.R * size, t: performance.now() });
+  flashes = flashes.filter(f => performance.now() - f.t < 900); flashes.push({ b: a, x: 0, y: 0, t: performance.now() });
   const k = middle(); glide = [c.x - k.x, c.y - k.y]; side();
+}
+// Asteroids that fell onto full bodies in one stride. Same merge as above, without moving the view or stopping for each.
+function swallow(list) {
+  const before = energy(s, m, nb);
+  for (const h of list.sort((a, b) => b.j - a.j)) {
+    const q = merge(s, m, h.i, h.j), a = cast[h.i], x = h.x, y = h.y; if (q.keep !== h.i) continue; s = q.s; m = q.m; a.mass += cast[h.j].mass; a.R *= q.growth; cast.splice(h.j, 1);
+    heat += q.heat; hits++; lastHit = `Asteroid into ${a.name} (${weight(a.mass)})`; flashes.push({ b: a, x, y, small: true, t: performance.now() });
+  }
+  flashes = flashes.filter(f => performance.now() - f.t < 900).slice(-40); const after = energy(s, m, nb); e0 += after - before; scale = Math.max(scale, Math.abs(before));
 }
 const topSpeed = () => playback ? 256 : 16;
 $('start').onclick = begin;
@@ -580,7 +661,6 @@ function mark(b, i) { b.trail.push(seen(i, 0), seen(i, 1)); b.seen = elapsed; b.
 function trace() {
   cast.slice(0, nb).forEach((b, i) => { const turn = Math.abs(heading(i) - b.way); if (elapsed - b.seen >= GAP * 0.999 || Math.min(turn, 2 * Math.PI - turn) > 0.044) mark(b, i); });
 }
-const BELT_STEP = 0.15;                              // with a belt the steps are twice as long, to keep up: energy still holds to about 1e-8 over a century
 function tick(until) {
   if (mode !== 'simulation' || paused || aim || !$('gallery').hidden) return;   // time waits while you aim or pick an orbit
   const dt = BASE * 12 * speed;
@@ -589,8 +669,13 @@ function tick(until) {
   if (playback) { elapsed += dt; playTime = (playTime + dt) % playback.duration; playAt(playback, playTime, s); return; }
   owedTime = Math.min(owedTime + dt, 3 * dt);
   while (owedTime > 0 && performance.now() < until) {   // never locks up the page
-    const beat = pace(s, m, nb), long = m.length > nb && beat > 0.012;   // 0.012 years: faster than anything Mercury does, so only in close passes
-    const h = Math.min(owedTime, GAP, (long ? BELT_STEP : 0.06) * beat), q = meet(s, m, cast.map(b => b.R * size), h, long ? BELT_STEP : 0.08, nb);
+    const R = cast.map(b => b.R * size);
+    if (m.length > nb) {                            // with a belt: full bodies and asteroids each at their own steps
+      const h = Math.min(owedTime, 0.05, 16 * pace(s.subarray(0, 4 * nb), m.slice(0, nb))), from = elapsed, path = [], q = stride(s, m, R, h, nb, 0.08, trails ? (t, p) => path.push([t, p.slice()]) : null);
+      if (trails) { const now = s; for (const [t, p] of path) { s = p; elapsed = from + t; trace(); } s = now; }
+      elapsed = from + q.used; owedTime -= q.pair ? q.used : h; if (q.hits.length) swallow(q.hits); if (q.pair) collide(...q.pair); continue;
+    }
+    const h = Math.min(owedTime, GAP, 0.06 * pace(s, m)), q = meet(s, m, R, h, 0.08);
     elapsed += q.used; owedTime -= q.pair ? q.used : h; if (q.pair) collide(...q.pair); if (trails) trace();
   }
   late = owedTime > 2 * dt;
