@@ -253,11 +253,11 @@ function addPreset(name, b, cam) {
   }
   const made = body(uniqueName(name, b), mass, x, y, vx, vy, r, color); return REAL[name] ? real(name, made) : made;
 }
-// A planet placed mid-run, as in gravity_sim.py: a circular orbit round the most massive body, and nothing if the
-// spot is within 0.15 AU of it. The new body's own mass counts too, which matters once it is as heavy as a star.
+// A planet placed mid-run, as in gravity_sim.py: a circular orbit round the most massive body. The original refused
+// spots within 0.15 AU of it; now that bodies have sizes the limit is where the two would touch, and there it gives null. The new body's own mass counts too, which matters once it is as heavy as a star.
 function placeSpeed(s, m, x, y, mass, clear = 0) {   // clear: the two radii together
   let c = 0; for (let i = 1; i < m.length; i++) if (m[i] > m[c]) c = i;
-  const dx = x - s[4 * c], dy = y - s[4 * c + 1], d = Math.hypot(dx, dy); if (d < Math.max(0.15, 1.02 * clear)) return null;
+  const dx = x - s[4 * c], dy = y - s[4 * c + 1], d = Math.hypot(dx, dy); if (!d || d < 1.02 * clear) return null;
   const v = Math.sqrt(G * (m[c] + mass) / d); return [s[4 * c + 2] - dy / d * v, s[4 * c + 3] + dx / d * v];
 }
 // A tapped body gets all of the circular speed and the central body none, so a heavy one would carry the whole system
@@ -285,6 +285,7 @@ let bodies = [], sel = null, cam = [0, 0], zoom = 90, size = 1, orbit = null, mo
 let start = [], cast = [], s, m, loop = null, playback = null, playTime = 0, paused = false, trails = true, elapsed = 0, speed = 1, e0 = 0, owedTime = 0, late = false, names = true, pick = null;   // pick: a body tapped in the simulation, to follow it
 // start: the set-up that Reset goes back to; cast: the bodies in the run, with any added on the way; loop: the preset's cached cycle
 let nb = 0, hits = 0, lastHit = '', heat = 0, scale = 1, flashes = [];   // nb: full bodies in the run, before the asteroids; heat: energy of motion lost in merges
+let note = null;                                     // a line under the readout after a tap on a body
 let glide = [0, 0];                                  // how far the view still has to move to a new largest body, in AU
 let aim = null, newMass = 1, doublings = 0;                        // a planet being placed in the running simulation, and its mass in Earths
 const status = t => { $('status').textContent = t; };
@@ -375,7 +376,7 @@ function drawSim() {
   }
   const drift = scale ? (energy(s, m, nb) - e0) / scale : 0;
   $('hud').textContent = [aim ? 'TIME STOPPED' : paused ? 'PAUSED' : 'RUNNING', `Bodies: ${nb}${m.length > nb ? ` + ${m.length - nb} belt bodies` : ''}`, `Elapsed: ${elapsed.toFixed(3)} years`, `Speed: ${speed}x${late ? ' (slowed)' : ''}`, `Following: ${a.tied.length > 1 ? a.tied.length + ' equal-largest bodies' : cast[a.tied[0]].name}`,
-    `Zoom: ${zoom.toFixed(1)} px/AU`, playback ? 'Playback: PRECOMPUTED, point masses' : 'Playback: LIVE PHYSICS', `New planet mass: ${weight(newMass, 6)}`, `Relative energy drift: ${sci(drift)}`, `Sizes: ${size < 1.05 ? 'real' : times() + ' real'}, dots are markers`, ...(hits ? [`Hits: ${hits} (${lastHit})`, `Heat from hits: ${(heat * JOULE).toExponential(1)} J`] : [])].join('\n');
+    `Zoom: ${zoom.toFixed(1)} px/AU`, playback ? 'Playback: PRECOMPUTED, point masses' : 'Playback: LIVE PHYSICS', `New planet mass: ${weight(newMass, 6)}`, `Relative energy drift: ${sci(drift)}`, `Sizes: ${size < 1.05 ? 'real' : times() + ' real'}, dots are markers`, ...(hits ? [`Hits: ${hits} (${lastHit})`, `Heat from hits: ${(heat * JOULE).toExponential(1)} J`] : []), ...(note && performance.now() - note.t < 3500 ? [note.text] : [])].join('\n');
 }
 
 // ---------- editor controls ----------
@@ -433,7 +434,7 @@ const at = (v, e) => { const r = v.cv.getBoundingClientRect(); return [e.clientX
 const world = p => { const { z } = px(E, cam); return [(p[0] - E.W / 2) / z + cam[0], -(p[1] - E.H / 2) / z + cam[1]]; };
 function zoomAt(p, z) { const a = world(p); zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z)); const b = world(p); cam = [cam[0] + a[0] - b[0], cam[1] + a[1] - b[1]]; sliders(); }
 E.cv.addEventListener('pointerdown', e => {
-  e.preventDefault(); if (document.activeElement) document.activeElement.blur(); E.cv.setPointerCapture(e.pointerId); const p = at(E, e); ptr.set(e.pointerId, p);
+  e.preventDefault(); if (document.activeElement) document.activeElement.blur(); E.cv.setPointerCapture(e.pointerId); const p = at(E, e); if (e.isPrimary) ptr.clear(); ptr.set(e.pointerId, p);
   if (ptr.size > 1) { drag = null; return; }
   drag = { last: p };
   if (e.button === 2) return;
@@ -484,14 +485,15 @@ function place() {
   const { from, to, color } = aim, { z } = px(S, [0, 0]), c = centre(), u = to[0] - from[0], w = to[1] - from[1]; aim = null;
   const x = c.x + (from[0] - S.W / 2) / z, y = c.y - (from[1] - S.H / 2) / z, d = drift();
   const dragged = Math.hypot(u, w) > 8; let v = dragged ? [d[0] + u / (LAUNCH * z), d[1] - w / (LAUNCH * z)] : placeSpeed(s, m, x, y, newMass * EARTH, size * (cast[largest(cast)].R + bulk(newMass)));   // dragged: launched; tapped: circular
-  if (!v) return; if (!dragged) v = steady(s, m, v, newMass * EARTH);
+  if (!dragged) v = v ? steady(s, m, v, newMass * EARTH) : [2, 3].map(k => s[4 * largest(cast) + k]);   // no room for an orbit: it moves along with the largest body and they merge at once
   if (playback) goLive();                           // a preset with a guest runs on live physics
   cast.splice(nb, 0, body(nextName(), newMass, x, y, ...v, newRadius(), color)); s = Float64Array.from([...s.subarray(0, 4 * nb), x, y, ...v, ...s.subarray(4 * nb)]); m.splice(nb, 0, newMass * EARTH); mark(cast[nb], nb); nb++; side();
   const k = middle(); glide = [c.x - k.x, c.y - k.y];   // a new largest body stays where it was tapped, and the view moves over to it
   e0 = energy(s, m, nb); scale = Math.abs(e0);      // the new planet brings energy: drift counts from here, as in the original
 }
 S.cv.addEventListener('pointerdown', e => {
-  if (e.button) return; const p = at(S, e); pinch.set(e.pointerId, p); if (pinch.size > 1) { tap = aim = null; return; }
+  if (e.button) return; const p = at(S, e); if (e.isPrimary) pinch.clear();   // a first finger or the mouse: whatever was still listed has let go without telling us
+  pinch.set(e.pointerId, p); if (pinch.size > 1) { tap = aim = null; return; }
   if (S.cv.setPointerCapture) S.cv.setPointerCapture(e.pointerId);
   if (bodyAt(p, e) === null) { aim = { from: p, to: p, color: C[5 + Math.floor(Math.random() * 5)] }; tap = null; } else tap = p;
 });
@@ -499,11 +501,13 @@ S.cv.addEventListener('pointerdown', e => {
 // Tap a body to follow it, and again to go back to the largest one.
 S.cv.addEventListener('pointerup', e => {
   const p = at(S, e); if (aim) { aim.to = p; place(); return; }
-  if (!tap || Math.hypot(p[0] - tap[0], p[1] - tap[1]) > 8) return; tap = null; const hit = bodyAt(p, e); if (hit !== null) follow(hit === pick ? null : hit);
+  if (!tap) return; const from = tap, slid = Math.hypot(p[0] - tap[0], p[1] - tap[1]) > 8, hit = bodyAt(slid ? from : p, e); tap = null;
+  if (slid) { if (hit !== null) note = { text: `That is ${cast[hit].name}. Start in empty space to launch a planet.`, t: performance.now() }; return; } if (hit === null) return;
+  follow(hit === pick ? null : hit); note = { text: `That is ${cast[hit].name}. ${pick === null ? 'Following the largest body' : 'Now following it'}. Tap empty space to add a planet.`, t: performance.now() };
 });
-S.cv.addEventListener('pointercancel', () => { aim = null; });
+S.cv.addEventListener('pointercancel', () => { aim = null; }); addEventListener('blur', () => { aim = tap = null; pinch.clear(); });
 S.cv.addEventListener('pointermove', e => { if (!pinch.has(e.pointerId)) return; const p = at(S, e), o = pinch.get(e.pointerId); pinch.set(e.pointerId, p); if (aim) aim.to = p; if (pinch.size !== 2) return; const q = [...pinch].find(([id]) => id !== e.pointerId)[1]; zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom * Math.hypot(p[0] - q[0], p[1] - q[1]) / Math.max(10, Math.hypot(o[0] - q[0], o[1] - q[1])))); sliders(); });
-for (const t of ['pointerup', 'pointercancel', 'pointerleave']) S.cv.addEventListener(t, e => pinch.delete(e.pointerId));
+for (const t of ['pointerup', 'pointercancel', 'pointerleave', 'lostpointercapture']) S.cv.addEventListener(t, e => pinch.delete(e.pointerId));
 
 // ---------- simulation controls ----------
 function follow(i) { pick = i; glide = [0, 0]; cast.slice(0, nb).forEach((b, k) => { b.trail = []; mark(b, k); }); side(); }
