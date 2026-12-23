@@ -492,6 +492,22 @@
       litter: Math.max(1, Math.min(12, Math.floor(0.3 / t[5]))), limit: SCOPE * rest };
   }
 
+  /* The climate that suits a species best, on its own and without seasons.
+     Warmth: the warm side of its comfortable range, where its body spends nothing on heat or cold and most grass grows. Never under 5 °C, or nothing would grow.
+     Rain: what grew the most grazed grass at that warmth in this model, worked out by the harvest test in test.js. Not a measurement. */
+  const BEST_RAIN = [[5, 1.8], [10, 2.2], [15, 2.2], [20, 2.6], [25, 2.6], [30, 3]];
+  function bestClimate(genes) {
+    const best = GENES[4].to(genes[4]), temp = Math.round(Math.max(5, Math.min(30, best + COMFORT - 2)));
+    let k = 1; while (k < BEST_RAIN.length - 1 && temp > BEST_RAIN[k][0]) k++;
+    const [a, p] = BEST_RAIN[k - 1], [b, q] = BEST_RAIN[k];
+    return { temp, swing: 0, rain: Math.round((p + (q - p) * (temp - a) / (b - a)) * 10) / 10, cloud: 0.3, low: best - COMFORT, high: best + COMFORT };
+  }
+  // What it takes to keep a species going at temperature T. Everything follows from the rules above.
+  function needs(genes, T) {
+    const b = budget(genes, T), m = GENES[0].to(genes[0]);
+    return Object.assign(b, { fast: (FAT - STARVE) * m * E_WET / b.total, prey: m > 21.5 ? m : 0.45 * m });
+  }
+
   function describe(genes) {
     const m = GENES[0].to(genes[0]), d = genes[3], sp = genes[1];
     const eats = d < 0.17 ? 'plant eater' : d < 0.35 ? 'eats plants and some meat' : d < 0.65 ? 'hunter' : d < 0.83 ? 'hunter and scavenger' : 'scavenger';
@@ -504,6 +520,6 @@
     return a + b + c + ' ' + p(['agilis', 'borea', 'campi', 'dulcis', 'errans', 'fusca', 'gracilis', 'lenta', 'minor', 'nivea', 'pallida', 'robusta', 'silva', 'tarda', 'vaga', 'viridis']);
   }
 
-  root.Eco = { World, GENES, NG, Random, survival, budget, describe, nameSpecies, heatFactor, resting, walkCost, longest, uptake, evaporation, clearSun, cloudDim, catchChance, YEAR, BUCKET, SNOW_FULL, E_WET, E_DRY, DRY, CELL, MATURE };
+  root.Eco = { World, GENES, NG, Random, survival, budget, bestClimate, needs, describe, nameSpecies, heatFactor, resting, walkCost, longest, uptake, evaporation, clearSun, cloudDim, catchChance, YEAR, BUCKET, SNOW_FULL, E_WET, E_DRY, DRY, CELL, MATURE };
   if (typeof module !== 'undefined') module.exports = root.Eco;
 })(typeof window === 'undefined' ? globalThis : window);

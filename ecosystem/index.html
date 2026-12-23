@@ -15,19 +15,30 @@
 <p>Species are random, and nobody decides who wins. Change the weather, or make a species of your own and let it go.</p>
 </header>
 <main class="band app">
+<aside id="side"></aside>
+<div class="mid">
 <section class="stage" aria-label="Simulation">
   <div class="cv" id="cv"><canvas id="view" role="img" aria-label="Map of the world seen from above, with plants, water, snow and animals"></canvas>
     <p id="sky"></p><p id="hint" role="status" hidden></p></div>
   <div class="bar">
     <button class="ib pri" id="play" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="pico" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
     <span class="seg" id="speed" role="group" aria-label="Speed"><button data-v="6">Slow</button><button data-v="30">Normal</button><button data-v="1000">Fast</button></span>
-    <select id="show" aria-label="What the map shows"><option value="land">Land</option><option value="water">Water</option><option value="temp">Temperature</option><option value="soil">Nutrients</option><option value="fungi">Fungi</option></select>
+    <select id="show" aria-label="What the map shows"><option value="land">Land</option><option value="water">Water</option><option value="temp">Temperature</option><option value="soil">Nutrients</option><option value="fungi">Fungi</option><option value="dead">Dead matter</option></select>
     <button class="btn" id="fresh" aria-label="New world">New<span> world</span></button>
   </div>
   <p id="count" class="hint"></p>
 </section>
-<div class="ctl">
-  <div class="tabs" role="tablist" id="tabs"><button role="tab" id="t-weather" aria-controls="weather">Weather</button><button role="tab" id="t-species" aria-controls="species">Species</button><button role="tab" id="t-lab" aria-controls="lab">Lab</button><button role="tab" id="t-charts" aria-controls="charts">Charts</button></div>
+<div id="under"></div>
+</div>
+<div class="ctl" id="panels">
+  <div class="tabs" role="tablist" id="tabs"><button role="tab" id="t-key" aria-controls="key">Key</button><button role="tab" id="t-weather" aria-controls="weather">Weather</button><button role="tab" id="t-species" aria-controls="species">Species</button><button role="tab" id="t-lab" aria-controls="lab">Lab</button><button role="tab" id="t-charts" aria-controls="charts">Charts</button></div>
+
+  <section id="key" aria-label="Key">
+    <div id="keylist"></div>
+    <div id="mixslot"></div>
+    <div id="howto"></div>
+  </section>
+  <div id="mix"><h3>What the world is made of</h3><div id="mixbar" aria-hidden="true"></div><ul id="mixlist"></ul><p id="mixnote"></p></div>
 
   <section id="weather" role="tabpanel" aria-labelledby="t-weather">
     <div class="chips" id="presets"></div>
@@ -45,7 +56,6 @@
   <section id="species" role="tabpanel" aria-labelledby="t-species" hidden>
     <div id="detail"></div>
     <div id="list"></div>
-    <p class="hint">Circles eat plants, triangles hunt and diamonds scavenge.</p>
   </section>
 
   <section id="lab" role="tabpanel" aria-labelledby="t-lab" hidden>
@@ -70,7 +80,7 @@
 <section class="band notes">
 <h2>How it works</h2>
 <p>Each cell of the map holds soil nutrients, water, snow, grass, shrubs, fungi and remains. Plants take nutrients from the soil. Animals eat plants, each other or the dead. Fungi break down what is left and give the nutrients back, so matter goes round in a loop and none is lost. One step is one day.</p>
-<p>A species is a point in a space of eight genes. Every animal carries two copies of each gene, gets one from each parent, and each copy changes a little on the way. No rule scores an animal. Resting, walking, seeing and keeping warm use energy, and an animal that runs out dies. The eighth gene, the marker, does nothing, so whatever happens to it is chance.</p>
+<p>A species is a point in a space of eight genes. Every animal carries two copies of each gene, gets one from each parent, and each copy changes a little on the way. No rule scores an animal. Resting, walking, seeing and keeping warm use energy, and an animal that runs out dies. The eighth gene, the marker, only picks the dark mark a new species wears. It does nothing for the animal, so whatever happens to it is chance.</p>
 <p>Species you make in the lab pay the same costs. Random species mostly die out within a year or two, because most points in the space do not fit the world they land in.</p>
 <details><summary>Laws and numbers taken from published work</summary><div class="scroll"><table id="laws"><thead><tr><th>What</th><th>Law or number</th><th>Source</th></tr></thead><tbody></tbody></table></div>
 <p>I checked these through search results that quote the papers, or through published code, not by reading every original paper. Growth is the least certain: the quoted text was partly unreadable.</p></details>
@@ -82,8 +92,14 @@
 <li>Being too hot costs as much as being equally too cold. Real animals sweat, pant and hide instead.</li>
 <li>All living and dead matter has the same makeup, and the carbon that plants take from the air is not followed.</li>
 <li>Snow reflects sunlight away from the ground, but does not cool the air, since you set the temperature.</li>
-<li>There is room for a limited number of animals. When the world is full, some births fail, and the line under the map says so.</li>
 </ul></details>
+<details><summary>How much can be simulated</summary><ul>
+<li>Animals: at most 6,000 on a laptop and 3,500 on a phone. That is my choice, to keep it quick. When the world is full, some births fail, and the line under the map says so. Often food runs out first.</li>
+<li>Land: 16,000 cells on a laptop, 10,752 on a phone. Plants, fungi and dead matter are amounts in each cell, not individuals, so they have no number limit. The total matter is fixed when a world starts, and that limits all life in it.</li>
+<li>Species: no fixed limit, but only as many as there are animals.</li>
+<li>Speed: <span id="speedlimit"></span> More animals make each day slower.</li>
+</ul></details>
+<details><summary>How a species’ best climate is worked out</summary><p>It is calculated from this model’s rules and is not a fact about real animals. The temperature is on the warm side of the range where its body spends nothing on heat or cold, because grass grows faster in the warm, but it is never under 5 °C or over 30 °C. The rain is what grew the most grass under steady grazing at that temperature. More rain floods the low ground. </p><p>I tried it in test worlds where a species met a rival that differed only in the temperature it likes. Against a rival that likes it 16 °C colder, the species won in all 24 worlds. Against one that likes it 16 °C warmer, it was about even. A species that likes −8 °C lost, because the cold it wants is too cold for grass. A cold-loving species on its own can even be more numerous in warmer weather, simply because more grass grows there.</p></details>
 <details><summary>How it is tested</summary><p>Automatic tests check that matter and water add up, that each animal's energy adds up from birth to death, and that species adapt to cold only when genes matter. With selection off, the variety of genes shrinks as fast as Malécot's kinship theory predicts from who had young with whom. In ideal generations it also shrinks by 1/(2<i>N</i>) each time, as Wright showed in 1931.</p></details>
 </section>
 <script src="world.js"></script>

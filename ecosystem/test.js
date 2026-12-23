@@ -95,6 +95,13 @@ const GRAZER = [0.4, 0.5, 0.5, 0.03, 0.6, 0.5, 0.4, 0.5];
   const on = shift(false), off = shift(true);
   check('selection: grazers adapt to the cold when genes matter', on < -0.05 && Math.abs(off) < Math.abs(on) / 2, 'best temperature moved ' + (45 * on).toFixed(1) + ' °C, with selection off ' + (45 * off).toFixed(1) + ' °C');
 }
+{ // Best climate: at each temperature the rain it gives should grow close to the most grass under steady grazing.
+  const harvest = (temp, rain) => { let s = 0; for (const seed of [1, 2]) {
+    const w = World({ seed, W: 40, H: 30, cap: 1, arrivals: false }); w.climate = { temp, swing: 0, rain, cloud: 0.3 };
+    for (let d = 0; d < 6 * 365; d++) { w.step(); for (let i = 0; i < w.N; i++) { const k = 0.15 * Math.max(0, w.grass[i] - 0.75); w.grass[i] -= k; w.litter[i] += 0.55 * k; w.soil[i] += 0.45 * k; if (d >= 5 * 365) s += k; } } } return s; };
+  const share = [-0.2, 0.1, 0.4, 0.7, 1].map(g => { const c = E.bestClimate([0.35, 0.5, 0.5, 0.05, Math.max(0, g), 0.4, 0.4, 0.5]); return [c.temp, harvest(c.temp, c.rain) / Math.max(...[0.6, 0.8, 1, 1.25, 1.6].map(k => harvest(c.temp, c.rain * k)))]; });
+  check('best climate: its rain grows the most grazed grass, within 5%', share.every(x => x[1] > 0.95), share.map(x => x[0] + ' °C ' + (100 * x[1]).toFixed(0) + '%').join(', '));
+}
 function diversity(g, n, k) { const c = new Map(); for (let i = 0; i < n; i++) for (let s = 0; s < 2; s++) { const v = g[2 * NG * i + 2 * k + s]; c.set(v, (c.get(v) || 0) + 1); } let p = 0; for (const v of c.values()) p += (v / (2 * n)) ** 2; return 1 - p; }
 function mean8(w) { let h = 0; for (let k = 0; k < NG; k++) h += diversity(w.a.genes, w.n, k) / NG; return h; }
 
