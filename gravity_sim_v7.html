@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gravity Sim V7</title>
+<!-- Gravity Sim V7: V6.5 plus bodies with real sizes, collisions that merge, and a full solar system. README.md says what changed in the physics.
+     The text boxes and buttons are ordinary page controls, so it also works on a phone. -->
+<style>
+:root{color-scheme:dark;--bg:#080a14;--panel:#121626;--panel2:#1c2238;--panel3:#28304c;--border:#4c587a;--text:#ebeef7;--muted:#a4afc8;--accent:#5fa5ff;--danger:#f5696e}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font:14px/1.4 Consolas,Menlo,"DejaVu Sans Mono",monospace}
+h1,h2,h3{font-family:"Segoe UI",system-ui,sans-serif;font-weight:700;margin:0}
+h1{font-size:30px;line-height:1.2}h2{font-size:18px}
+p{margin:0}.muted{color:var(--muted)}
+button,input{font:inherit;color:inherit}
+button{min-height:40px;padding:0 12px;border-radius:8px;border:1px solid var(--border);background:var(--panel2);cursor:pointer}
+button:hover{background:var(--panel3)}button:disabled{background:#1f2332;border-color:#373d52;color:#697084;cursor:default}
+.primary:not(:disabled){background:var(--accent);border-color:#96cdff;color:#080d18}.success:not(:disabled){background:#30735a;border-color:#5aaf8c}.danger:not(:disabled){background:#5c2a34;border-color:#a54852}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none}
+input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--accent);cursor:pointer}
+#editor{max-width:1280px;min-height:100%;margin:0 auto;padding:14px 20px;display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) 400px;gap:12px 15px}
+.head{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.head div{margin-right:auto}
+.space{position:relative;min-height:480px;border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.space canvas{position:absolute;inset:0}
+.over{position:absolute;pointer-events:none;left:14px;right:14px;top:12px;font-size:13px}
+.sl{position:absolute;left:50%;transform:translateX(-50%);width:min(56%,460px);font-size:13px}
+.sl label{display:block}
+#inspector{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:18px 22px;overflow:auto}
+#inspector h2{color:var(--muted)}#bname{font:700 26px/1.3 "Segoe UI",system-ui,sans-serif;overflow-wrap:anywhere}
+#fields{display:grid;gap:9px;margin:12px 0 16px}#fields label{font-size:13px;color:var(--muted)}
+#fields input{display:block;width:100%;height:38px;padding:0 8px;font-size:16px;border:2px solid var(--border);border-radius:7px;background:var(--panel2);color:var(--text)}
+#fields input:focus{border-color:var(--accent);outline:0}#fields input.bad{border-color:var(--danger)}#fields input:disabled{background:#181c2b;border-color:#32384a}
+#add{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:10px 0 14px}#add button{padding:0 4px}
+#status{font-size:13px;color:var(--muted)}
+#gallery{position:fixed;inset:0;background:rgba(0,0,0,.75);overflow:auto;padding:20px 12px;z-index:5}
+#gallery>div{max-width:1130px;margin:0 auto;background:var(--panel);border:2px solid var(--border);border-radius:16px;padding:20px 24px}
+#cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 26px;margin:16px 0}
+#cards button{position:relative;text-align:left;padding:12px 14px 12px 56px;min-height:84px;border-radius:10px;font-size:13px;line-height:1.4}
+#cards button:hover{border-color:var(--accent)}
+#cards button::before{content:"";position:absolute;left:21px;top:50%;width:20px;height:20px;margin-top:-10px;border:2px solid var(--accent);border-radius:50%;background:radial-gradient(circle,#ffd250 0 4px,transparent 5px)}
+#cards h3{font-size:18px;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center;margin-bottom:4px}
+#cards b{margin-left:auto;font:13px/22px Consolas,Menlo,monospace;padding:0 9px;border:1px solid;border-radius:7px}
+.REAL{background:#32527d;border-color:#5a91cd!important}.COLLISION{background:#7a3038;border-color:#c85a64!important}.STABLE{background:#30735a;border-color:#5aaf8c!important}.ROBUST{background:#32527d;border-color:#5a91cd!important}.PERIODIC{background:#734e23;border-color:#b98241!important}
+.foot{display:flex;gap:14px;align-items:center;justify-content:space-between;font-size:13px}
+#sim{position:fixed;inset:0;background:var(--bg)}
+#hud{position:absolute;left:14px;top:14px;margin:0;padding:12px 14px;background:rgba(12,15,28,.86);font:17px/25px Consolas,Menlo,"DejaVu Sans Mono",monospace;pointer-events:none;white-space:pre-wrap}
+#hud::first-line{color:var(--accent)}
+#sopen{position:absolute;right:20px;top:16px;width:216px}
+#simkeys{position:absolute;right:20px;top:64px;display:grid;grid-template-columns:repeat(2,104px);gap:8px}
+#simkeys .wide{grid-column:1/-1}#simkeys button{touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#simsl{position:absolute;right:30px;bottom:24px;width:min(360px,calc(100% - 60px));font-size:13px}
+#hint{position:absolute;left:18px;bottom:10px;pointer-events:none;font-size:13px;color:var(--muted)}
+.code{font-size:13px;color:var(--muted)}
+#side{position:absolute;right:0;top:0;bottom:0;width:260px;z-index:2;padding:16px;background:var(--panel);border-left:1px solid var(--border);display:flex;flex-direction:column;gap:12px;font-size:14px}
+#nameson{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}#snames{width:20px;height:20px;margin:0;accent-color:var(--accent)}
+#side h3{font-size:15px;color:var(--muted)}
+#follow{flex:0 1 auto;min-height:44px;overflow-y:auto;display:grid;gap:6px}
+#follow button{display:flex;align-items:center;gap:10px;min-height:44px;text-align:left;overflow-wrap:anywhere}#follow i{flex:none;width:12px;height:12px;border-radius:50%}#follow button:first-child i{border:2px solid var(--accent)}
+#follow button[aria-pressed=true]{border-color:var(--accent);background:var(--panel3)}
+#sim.open #hint{display:none}#sim.open #scv{width:calc(100% - 260px)}#sim.open #sopen,#sim.open #simkeys{right:280px}#sim.open #simsl{right:290px;width:min(360px,calc(100% - 330px))}
+.small{display:none}
+@media (max-width:900px){
+#editor{grid-template:none/minmax(0,1fr);padding:12px}.space{min-height:0;height:min(100vw,56vh)}
+.head div{flex:1 0 100%}.head button{flex:1 1 auto}h1{font-size:24px}
+#cards{grid-template-columns:minmax(0,1fr);gap:10px}#gallery>div{padding:16px 14px}
+#fields{grid-template-columns:repeat(2,minmax(0,1fr))}.sl{width:70%}
+#hud{font-size:13px;line-height:18px;left:8px;top:8px;padding:8px 10px}
+#sopen{right:8px;top:8px;width:auto;min-height:44px;padding:0 10px;font-size:13px}
+#simkeys{left:8px;right:8px;top:auto;bottom:134px;grid-template-columns:repeat(4,minmax(0,1fr))}#simkeys .wide{grid-column:auto}#simkeys button{padding:0 2px;font-size:13px}#sslow,#sfast,#slight,#sheavy{order:1}
+#simsl{left:16px;right:16px;bottom:8px;width:auto}#hint{left:16px;bottom:234px}
+#side{width:176px;bottom:238px;padding:10px;gap:8px;border:1px solid var(--border);border-width:0 0 1px 1px;border-radius:0 0 0 12px}#side button{padding:0 8px;font-size:13px}
+#sim.open #scv{width:calc(100% - 176px)}#sim.open #simkeys{right:8px}#sim.open #simsl{right:16px;width:auto}#sim.open #hud,#sim.open #sopen{display:none}
+.big{display:none}.small{display:inline}
+}
+</style>
+</head>
+<body>
+<main id="editor" hidden>
+  <div class="head">
+    <div><h1>Gravity Sim V7</h1><p class="muted">Add, drag, and edit bodies directly.</p></div>
+    <button id="duplicate">Duplicate</button><button id="delete" class="danger">Delete</button><button id="center">Center largest</button><button id="clear" class="danger">Clear all</button><button id="open" class="primary">Orbit gallery</button><button id="start" class="success">Start simulation</button>
+  </div>
+  <div class="space" id="space"><canvas id="ecv" aria-label="Editor: drag bodies to place them"></canvas>
+    <p class="over muted" id="ehint">Left-drag body: move | drag its arrow: launch speed | wheel/slider: zoom | right-drag: pan</p>
+    <div class="sl" style="bottom:56px"><label for="esize" id="esizel"></label><input type="range" id="esize" min="0" max="1" step="0.005"></div>
+    <div class="sl" style="bottom:6px"><label for="ezoom" id="ezooml"></label><input type="range" id="ezoom" min="0" max="1" step="0.001"></div>
+  </div>
+  <aside id="inspector">
+    <h2>Selected body</h2><p id="bname">None</p><p id="bsum" class="muted"></p>
+    <div id="fields"></div>
+    <h2 style="color:var(--text)">Add a body</h2><div id="add"></div>
+    <p id="status" role="status"></p>
+  </aside>
+  <a class="code" href="https://github.com/jshtey/Math-Phys_Simulations/blob/main/gravity_sim_v6_5.py">Python code of V6.5</a>
+</main>
+<div id="gallery" hidden><div role="dialog" aria-label="Epic orbit gallery">
+  <h1>Epic orbit gallery</h1><p class="muted">Green presets are linearly stable; orange presets are exact periodic solutions but sensitive. Loops play back as point masses; everything else has real sizes and can collide.</p>
+  <div id="cards"></div>
+  <div class="foot"><span class="muted">Do not drag or edit a preset if you want it to retain its published orbit.</span><button id="close">Close</button></div>
+</div></div>
+<div id="sim"><canvas id="scv" aria-label="Simulation"></canvas><p id="hud"></p>
+  <button id="sopen" class="primary" aria-label="Orbit gallery"><span class="big">Orbit gallery</span><span class="small">Orbits</span></button>
+  <div id="simkeys"><button id="sreset" class="danger">Reset</button><button id="sedit" aria-expanded="false" aria-controls="side">Editor</button><button id="spause" class="wide">Pause<span class="big"> / Resume</span></button><button id="sslow">Slower −</button><button id="sfast">Faster +</button><button id="strails" class="wide">Trails</button><button id="slight" aria-label="Lighter new planet" title="Lighter new planet">[</button><button id="sheavy" aria-label="Heavier new planet" title="Heavier new planet">]</button></div>
+  <div id="simsl"><label for="ssize" id="ssizel"></label><input type="range" id="ssize" min="0" max="1" step="0.005"><label for="szoom" id="szooml"></label><input type="range" id="szoom" min="0" max="1" step="0.001"></div>
+  <aside id="side" aria-label="Editor" hidden>
+    <div class="foot"><h2>Editor</h2><button id="sclose">Close</button></div>
+    <label id="nameson"><input type="checkbox" id="snames" checked> Planet names</label>
+    <p class="code">Two bodies merge when their real surfaces touch. The dots are only markers: zoom in to see true sizes, or raise Body size.</p>
+    <h3>Center on</h3><div id="follow"></div>
+    <button id="sfull">Edit starting setup</button>
+  </aside>
+  <p id="hint"><span class="big">SPACE pause | R reset | E editor | T trails | +/- time speed | [/] or scroll: planet mass | Ctrl+scroll: zoom<br>click: add planet | hold and drag: launch it | click a body: follow it</span><span class="small">Tap: add planet | hold and drag: launch it</span></p>
+</div>
+<script src="gravity_sim_v7.js?v=2"></script>
+</body>
+</html>
