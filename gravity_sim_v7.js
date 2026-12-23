@@ -375,8 +375,9 @@ function drawSim() {
     ctx.fillText(far ? `${+(Math.hypot(u, w) / (LAUNCH * zoom * S.k)).toPrecision(3)} AU/year` : names ? nextName() : '', Math.min(x + r + 6, W - 110), y + r + 4);
   }
   const drift = scale ? (energy(s, m, nb) - e0) / scale : 0;
-  $('hud').textContent = [aim ? 'TIME STOPPED' : paused ? 'PAUSED' : 'RUNNING', `Bodies: ${nb}${m.length > nb ? ` + ${m.length - nb} belt bodies` : ''}`, `Elapsed: ${elapsed.toFixed(3)} years`, `Speed: ${speed}x${late ? ' (slowed)' : ''}`, `Following: ${a.tied.length > 1 ? a.tied.length + ' equal-largest bodies' : cast[a.tied[0]].name}`,
-    `Zoom: ${zoom.toFixed(1)} px/AU`, playback ? 'Playback: PRECOMPUTED, point masses' : 'Playback: LIVE PHYSICS', `New planet mass: ${weight(newMass, 6)}`, `Relative energy drift: ${sci(drift)}`, `Sizes: ${size < 1.05 ? 'real' : times() + ' real'}, dots are markers`, ...(hits ? [`Hits: ${hits} (${lastHit})`, `Heat from hits: ${(heat * JOULE).toExponential(1)} J`] : []), ...(note && performance.now() - note.t < 3500 ? [note.text] : [])].join('\n');
+  // Kept short, so that it covers little of the view. Zoom and body size are on their sliders.
+  $('hud').textContent = [`${aim ? 'TIME STOPPED' : paused ? 'PAUSED' : 'RUNNING'} ${speed}x${late ? ' (slowed)' : ''}`, `Elapsed: ${elapsed.toFixed(2)} years`, `Bodies: ${nb}${m.length > nb ? ` + ${m.length - nb} in belts` : ''}`, `Following: ${a.tied.length > 1 ? a.tied.length + ' equal bodies' : cast[a.tied[0]].name}`,
+    `New planet: ${weight(newMass)}`, `Energy drift: ${sci(drift)}`, ...(playback ? ['Playback: point masses'] : []), ...(hits ? [`Hits: ${hits}, ${lastHit}`, `Heat: ${(heat * JOULE).toExponential(1)} J`] : []), ...(note && performance.now() - note.t < 3500 ? [note.text] : [])].join('\n');
 }
 
 // ---------- editor controls ----------
@@ -535,7 +536,7 @@ function collide(i, j) {
   const before = energy(s, m, nb), c = centre(), q = merge(s, m, i, j), a = cast[q.keep], b = cast[q.gone];
   s = q.s; m = q.m; a.mass += b.mass; a.R *= q.growth; cast.splice(q.gone, 1); if (q.gone < nb) nb--;
   if (pick !== null) pick = pick === q.gone ? q.at : pick > q.gone ? pick - 1 : pick;
-  const after = energy(s, m, nb); e0 += after - before; scale = Math.max(scale, Math.abs(before)); heat += q.heat; hits++; lastHit = `${b.name} into ${a.name}, now ${weight(a.mass)}`;
+  const after = energy(s, m, nb); e0 += after - before; scale = Math.max(scale, Math.abs(before)); heat += q.heat; hits++; lastHit = `${b.name} into ${a.name} (${weight(a.mass)})`;
   a.r = Math.max(a.r, Math.min(16, Math.round(Math.cbrt(a.r ** 3 + b.r ** 3)))); mark(a, q.at);
   flashes = flashes.filter(f => performance.now() - f.t < 900); flashes.push({ x: s[4 * q.at], y: s[4 * q.at + 1], r: a.R * size, t: performance.now() });
   const k = middle(); glide = [c.x - k.x, c.y - k.y]; side();
