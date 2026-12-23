@@ -59,7 +59,7 @@
   </section>
 
   <section id="lab" role="tabpanel" aria-labelledby="t-lab" hidden>
-    <div class="row"><input type="text" id="labname" aria-label="Name of the species" maxlength="28" autocomplete="off" spellcheck="false"><button class="btn" id="roll">Random</button></div>
+    <div class="row"><span id="labicon"></span><input type="text" id="labname" aria-label="Name of the species" maxlength="28" autocomplete="off" spellcheck="false"><button class="btn" id="roll">Random</button></div>
     <p id="labwhat" class="hint"></p>
     <div id="genes"></div>
     <div class="row"><button class="btn pri" id="place">Place on the map</button><button class="btn" id="drop">Release anywhere</button></div>
@@ -77,10 +77,17 @@
   </section>
 </div>
 </main>
+<section class="band" id="atlas" aria-label="Map of icons">
+<h2>The map of icons</h2>
+<p>Every icon a creature can have. Six genes pick it, and nothing else does. Pick a mark, feelers and tail, then look along the map: warmer to the right, and three speeds from slow to fast in each square. A blue frame means it is alive now.</p>
+<div id="picks"></div>
+<div id="grid"></div>
+<div id="spot"></div>
+</section>
 <section class="band notes">
 <h2>How it works</h2>
 <p>Each cell of the map holds soil nutrients, water, snow, grass, shrubs, fungi and remains. Plants take nutrients from the soil. Animals eat plants, each other or the dead. Fungi break down what is left and give the nutrients back, so matter goes round in a loop and none is lost. One step is one day.</p>
-<p>A species is a point in a space of eight genes. Every animal carries two copies of each gene, gets one from each parent, and each copy changes a little on the way. No rule scores an animal. Resting, walking, seeing and keeping warm use energy, and an animal that runs out dies. The eighth gene, the marker, only picks the dark mark a new species wears. It does nothing for the animal, so whatever happens to it is chance.</p>
+<p>A species is a point in a space of eight genes. Every animal carries two copies of each gene, gets one from each parent, and each copy changes a little on the way. No rule scores an animal. Resting, walking, seeing and keeping warm use energy, and an animal that runs out dies. The eighth gene, the marker, only picks the dark mark on a species’ icon. It does nothing for the animal, so whatever happens to it is chance.</p>
 <p>Species you make in the lab pay the same costs. Random species mostly die out within a year or two, because most points in the space do not fit the world they land in.</p>
 <details><summary>Laws and numbers taken from published work</summary><div class="scroll"><table id="laws"><thead><tr><th>What</th><th>Law or number</th><th>Source</th></tr></thead><tbody></tbody></table></div>
 <p>I checked these through search results that quote the papers, or through published code, not by reading every original paper. Growth is the least certain: the quoted text was partly unreadable.</p></details>
@@ -99,6 +106,7 @@
 <li>Species: no fixed limit, but only as many as there are animals.</li>
 <li>Speed: <span id="speedlimit"></span> More animals make each day slower.</li>
 </ul></details>
+<details><summary>How a creature gets its icon</summary><p>The classes come from the genes: diet, best temperature, speed, sight, wariness and the marker each put a species in one of 2 to 7 classes. Which picture stands for a class, and where the classes are split, are my design choices. Adult size shows only as size on the map, and size at birth does not show.</p><p>That makes 3,150 icons. In about 1 in 26 new worlds, two of the 16 random species share one, and the key then says so. At the smallest zoom on a phone, about 900 of them can still be told apart easily when the animal weighs 7 kg, and about 2,750 at 80 kg. Zoomed in three times, all of them can. I measured this by comparing pixels, not by asking people.</p></details>
 <details><summary>How a species’ best climate is worked out</summary><p>It is calculated from this model’s rules and is not a fact about real animals. The temperature is on the warm side of the range where its body spends nothing on heat or cold, because grass grows faster in the warm, but it is never under 5 °C or over 30 °C. The rain is what grew the most grass under steady grazing at that temperature. More rain floods the low ground. </p><p>I tried it in test worlds where a species met a rival that differed only in the temperature it likes. Against a rival that likes it 16 °C colder, the species won in all 24 worlds. Against one that likes it 16 °C warmer, it was about even. A species that likes −8 °C lost, because the cold it wants is too cold for grass. A cold-loving species on its own can even be more numerous in warmer weather, simply because more grass grows there.</p></details>
 <details><summary>How it is tested</summary><p>Automatic tests check that matter and water add up, that each animal's energy adds up from birth to death, and that species adapt to cold only when genes matter. With selection off, the variety of genes shrinks as fast as Malécot's kinship theory predicts from who had young with whom. In ideal generations it also shrinks by 1/(2<i>N</i>) each time, as Wright showed in 1931.</p></details>
 </section>

@@ -2,9 +2,9 @@
   'use strict';
   const $ = id => document.getElementById(id), { GENES, NG, YEAR } = Eco;
   const small = Math.min(innerWidth, innerHeight) < 600, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  // How a creature looks follows from the genes its species arrived with, and never changes.
-  // Colour: the temperature it likes. Shape: what it eats. Longer: faster. Mark: the marker gene, moved on if a living species of that colour already has it.
-  const BANDS = [['#3f86ff', 'cold'], ['#86ccff', 'cool'], ['#fff4d6', 'mild'], ['#ffb52e', 'warm'], ['#ff4a3d', 'hot']], INK = '#0b0e18', MARKS = 5, DASH = [[], [2, 3], [8, 4], [14, 4], [8, 3, 2, 3]];
+  // An icon follows from genes alone: the same genes give the same icon in the lab, on the map and in every world. Living species play no part.
+  // FROM THE GENES: which class each gene falls in. DESIGN: which picture stands for which class, and where the classes are split.
+  const BANDS = [['#3f86ff', 'cold'], ['#86ccff', 'cool'], ['#fff4d6', 'mild'], ['#ffb52e', 'warm'], ['#ff4a3d', 'hot']], INK = '#0b0e18', DASH = [[], [2, 3], [8, 4], [14, 4], [8, 3, 2, 3], [4, 4], [12, 3, 3, 3]];
   const VIEWS = { water: ['Water and snow', '0', '300 mm'], temp: ['Temperature', '−20 °C', '40 °C'], soil: ['Nutrients in the soil', '0', '1.1 kg per m²'], fungi: ['Fungi', '0', '0.4 kg per m²'], dead: ['Dead matter', '0', '0.4 kg per m²'] };
   const MIX = [['Animals', '#338ced', p => p.animals], ['Plants', '#0aac23', p => p.grass + p.shrub], ['Fungi', '#e24d8b', p => p.fungi], ['Dead matter', '#d28e05', p => p.litter]];
   const POOLS = [['animals', 'Animals', '#338ced'], ['soil', 'Soil', '#e76624'], ['grass', 'Grass', '#00a888'], ['litter', 'Dead matter', '#d28e05'], ['fungi', 'Fungi', '#e24d8b'], ['shrub', 'Shrubs', '#0aac23']];
@@ -24,17 +24,20 @@
     looks = []; hist = []; every = 5; picked = chosen = lit = null; allKinds = false; lastBlocked = 0; cam = { x: w.W / 2, y: w.H / 2, z: 1 };
     w.start(16); shadeLand(); paint(); record(); fit(); refresh();
   }
-  function lookFor(g, taken) {
-    const l = { band: Math.min(4, g[4] * 5 | 0), kind: g[3] < 0.35 ? 0 : g[3] < 0.65 ? 1 : 2, long: [1, 1.4, 2][g[1] < 0.33 ? 0 : g[1] > 0.67 ? 2 : 1], mark: Math.min(4, g[7] * MARKS | 0) };
-    l.colour = BANDS[l.band][0]; l.adult = GENES[0].to(g[0]);
-    const free = t => { for (let k = 0; k < MARKS; k++) { const m = (l.mark + k) % MARKS; if (!taken.some(o => o.band === l.band && o.mark === m && t(o))) return m; } return -1; };
-    let m = free(() => true); if (m < 0) m = free(o => o.kind === l.kind && o.long === l.long); if (m >= 0) l.mark = m;
-    return l;
+  const PARTS = [       // name, gene, where its classes split, what each class is called
+    ['shape', 3, [0.17, 0.35, 0.65, 0.83], ['eats plants', 'eats plants, some meat', 'hunts', 'hunts, eats remains', 'eats remains']],
+    ['band', 4, [0.2, 0.4, 0.6, 0.8], BANDS.map(b => b[1])],
+    ['long', 1, [0.33, 0.67], ['slow', 'medium pace', 'fast']],
+    ['feel', 2, [1 / 3, 2 / 3], ['sees near', 'sees some way', 'sees far']],
+    ['tail', 6, [0.5], ['bold', 'shy']],
+    ['mark', 7, [1, 2, 3, 4, 5, 6].map(k => k / 7), ['plain', 'dot', 'band', 'line', 'two dots', 'cross', 'two bands']]
+  ];
+  const ICONS = PARTS.reduce((n, p) => n * p[3].length, 1), LONG = [1, 1.35, 1.75];
+  function lookFor(g) {
+    const l = {}; for (const [k, i, cuts] of PARTS) l[k] = cuts.filter(c => g[i] >= c).length;
+    l.key = PARTS.map(p => l[p[0]]).join(''); l.colour = BANDS[l.band][0]; return l;
   }
-  function lookOf(id) {
-    while (looks.length < w.species.length) looks.push(lookFor(w.species[looks.length].genes, looks.filter((l, k) => w.species[k].n)));
-    return looks[id];
-  }
+  function lookOf(id) { while (looks.length < w.species.length) looks.push(lookFor(w.species[looks.length].genes)); return looks[id]; }
   const colourOf = id => lookOf(id).colour;
 
   // ---- The map
@@ -73,43 +76,55 @@
     lctx.putImageData(img, 0, 0); actx.putImageData(airImg, 0, 0);
   }
   const SX = x => (x - cam.x) * cam.z * px + cv.width / 2, SY = y => (y - cam.y) * cam.z * px + cv.height / 2;
-  // Bodies and marks in a frame that points along +x, r is half the width. The map and the key both draw from these numbers.
-  const BODY = l => l.kind === 1 ? [[1.55 * l.long, 0], [-0.95 * l.long, 1.25], [-0.95 * l.long, -1.25]] : [[1.4 * l.long, 0], [0, 1.4], [-1.4 * l.long, 0], [0, -1.4]];
-  const box = (x, y, a, b) => [[x - a, y - b], [x + a, y - b], [x + a, y + b], [x - a, y + b]];
-  const MARK = l => { const c = l.kind === 1 ? -0.3 * l.long : 0, a = 0.45 * l.long; return l.mark === 1 ? [box(c, 0, 0.42, 0.42)] : l.mark === 2 ? [box(c, 0, 0.2, 0.75)] : l.mark === 3 ? [box(c, 0, a + 0.15, 0.2)] : l.mark === 4 ? [box(c - a, 0, 0.25, 0.4), box(c + a, 0, 0.25, 0.4)] : []; };
-  const poly = (c, pts, x, y, p, q) => { for (let k = 0; k < pts.length; k++) { const X = x + pts[k][0] * p - pts[k][1] * q, Y = y + pts[k][0] * q + pts[k][1] * p; if (k) c.lineTo(X, Y); else c.moveTo(X, Y); } c.closePath(); };
-  const sizeOf = m => (1.4 + 0.75 * Math.cbrt(m)) * px * Math.pow(cam.z, 0.85) * 0.25;       // half the width on the map, so that weight shows
-  function icon(l, size = 22) {
-    const s = 7 / (l.kind ? 1.5 : 1.15) / l.long * (l.long > 1.5 ? 1.35 : l.long > 1.2 ? 1.15 : 1), at = pts => pts.map(p => (11 + p[0] * s).toFixed(1) + ',' + (11 + p[1] * s).toFixed(1)).join(' ');
-    return `<svg class="mark" width="${size}" height="${size}" viewBox="0 0 22 22" aria-hidden="true"><g stroke="${INK}">${l.kind ? `<polygon points="${at(BODY(l))}" fill="${l.colour}"/>` : `<ellipse cx="11" cy="11" rx="${(1.25 * l.long * s).toFixed(1)}" ry="${(1.25 * s).toFixed(1)}" fill="${l.colour}"/>`}</g>${MARK(l).map(m => `<polygon points="${at(m)}" fill="${INK}"/>`).join('')}</svg>`;
+  // Every icon is three paths, in units where a round body is 2.5 high. The map, the key and the lab all draw these same paths, never turned.
+  const paths = new Map();
+  function pathsOf(l) {
+    let p = paths.get(l.key); if (p) return p;
+    const L = 1.25 * LONG[l.long], f = v => +v.toFixed(2), dot = (x, y, q) => `M${f(x - q)} ${f(y)}a${f(q)} ${f(q)} 0 1 0 ${f(2 * q)} 0a${f(q)} ${f(q)} 0 1 0 ${f(-2 * q)} 0z`, bar = (x, y, a, b) => `M${f(x - a)} ${f(y - b)}h${f(2 * a)}v${f(2 * b)}h${f(-2 * a)}z`;
+    const body = [`M${f(-L)} 0A${f(L)} 1.25 0 1 0 ${f(L)} 0A${f(L)} 1.25 0 1 0 ${f(-L)} 0z`, `M${f(-L)} 1A${f(L)} 2.2 0 0 1 ${f(L)} 1z`, `M${f(1.1 * L)} 0L${f(-0.9 * L)} -1.3V1.3z`, `M${f(1.1 * L)} 0L${f(-L)} -1.35L${f(-0.45 * L)} 0L${f(-L)} 1.35z`, `M${f(1.1 * L)} 0L0 -1.4L${f(-1.1 * L)} 0L0 1.4z`][l.shape];
+    const [x, y, k] = [[0, 0, 1], [0, 0.15, 0.85], [-0.35 * L, 0, 0.75], [0.02 * L, 0, 0.62], [0, 0, 0.8]][l.shape], a = 0.42 * L * k;
+    const mark = ['', dot(x, y, 0.48 * k), bar(x, y, 0.22 * k, 0.85 * k), bar(x, y, 0.62 * L * k, 0.22 * k), dot(x - a, y, 0.34 * k) + dot(x + a, y, 0.34 * k), bar(x, y, 0.2 * k, 0.8 * k) + bar(x, y, 0.6 * L * k, 0.2 * k), bar(x - a * 0.8, y, 0.18 * k, 0.7 * k) + bar(x + a * 0.8, y, 0.18 * k, 0.7 * k)][l.mark];
+    const e = [0, 0.45, 1][l.feel], limbs = (e ? `M${f(0.7 * L)} -0.3L${f(L + e)} ${f(-0.6 - 0.5 * e)}M${f(0.7 * L)} 0.3L${f(L + e)} ${f(0.6 + 0.5 * e)}` : '') + (l.tail ? `M${f(-0.4 * L)} 0H${f(-L - 0.9)}` : '');
+    paths.set(l.key, p = { body, mark, limbs }); return p;
+  }
+  const sizeOf = m => (1.4 + 0.75 * Math.cbrt(m)) * px * Math.pow(cam.z, 0.85) * 0.29;       // half the height on the map is 1.25 of these, so that weight shows
+  function icon(l, h = 20) {
+    const p = pathsOf(l);
+    return `<svg class="mark" width="${h * 1.9}" height="${h}" viewBox="-19 -10 38 20" aria-hidden="true"><g transform="scale(5.8)" stroke-linejoin="round" stroke-linecap="round">${p.limbs ? `<path d="${p.limbs}" fill="none" stroke="${INK}" stroke-width=".7"/><path d="${p.limbs}" fill="none" stroke="${l.colour}" stroke-width=".36"/>` : ''}<path d="${p.body}" fill="${l.colour}" stroke="${INK}" stroke-width=".2"/>${p.mark ? `<path d="${p.mark}" fill="${INK}"/>` : ''}</g></svg>`;
+  }
+  // One small picture for each icon and size, drawn once and then stamped for every animal.
+  let stamps = new Map();
+  function stamp(l, r) {
+    const q = Math.max(2, Math.round(r * 2)), key = l.key + '/' + q; let c = stamps.get(key); if (c) return c;
+    if (stamps.size > 1500) stamps = new Map();
+    const p = pathsOf(l), s = q / 2, W = Math.ceil(s * 6.8) + 2, H = Math.ceil(s * 3.2) + 2, g = (c = document.createElement('canvas')).getContext('2d');
+    c.width = W; c.height = H; g.translate(W / 2, H / 2); g.scale(s, s); g.lineJoin = g.lineCap = 'round';
+    if (p.limbs) { const t = new Path2D(p.limbs); g.strokeStyle = INK; g.lineWidth = 0.7; g.stroke(t); g.strokeStyle = l.colour; g.lineWidth = 0.36; g.stroke(t); }
+    const b = new Path2D(p.body); g.strokeStyle = INK; g.lineWidth = Math.max(0.3, 1.6 / s); g.stroke(b); g.fillStyle = l.colour; g.fill(b);
+    if (p.mark) { g.fillStyle = INK; g.fill(new Path2D(p.mark)); }
+    stamps.set(key, c); return c;
   }
   const drops = Array.from({ length: 130 }, () => [Math.random(), Math.random(), Math.random()]);
   function draw(f) {
     const z = cam.z * px, W = w.W, H = w.H, a = w.a;
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(land, SX(0), SY(0), W * z, H * z);
+    if (show === 'land') ctx.drawImage(air, SX(0), SY(0), W * z, H * z);        // clouds lie under the animals, so that colours stay true
     const lists = w.species.map(() => null);
     for (let i = 0; i < w.n; i++) (lists[a.sp[i]] = lists[a.sp[i]] || []).push(i);
     const at = (i, p, q, L) => { const dx = q[i] - p[i]; return Math.abs(dx) > L / 2 ? q[i] : p[i] + dx * f; };
-    ctx.lineWidth = Math.max(1, px * 0.22 * Math.sqrt(cam.z)); ctx.strokeStyle = 'rgba(6,9,16,.9)'; ctx.lineJoin = 'round';
     if (lit !== null && !w.species[lit].n) lit = null;
     const order = lists.map((l, id) => id).filter(id => lists[id]).sort((p, q) => (p === lit) - (q === lit) || lists[q].length - lists[p].length);
     for (const id of order) {
-      const l = lookOf(id), body = BODY(l), marks = MARK(l), seen = [], inside = sizeOf(l.adult) > 3.2 * cv.width / cv.clientWidth;      // marks only where they can be read
-      ctx.globalAlpha = lit === null || lit === id ? 1 : 0.18; ctx.fillStyle = l.colour; ctx.beginPath();
+      const l = lookOf(id); ctx.globalAlpha = lit === null || lit === id ? 1 : 0.18;
       for (const i of lists[id]) {
-        const x = SX(at(i, a.px, a.x, W)), y = SY(at(i, a.py, a.y, H)), r = sizeOf(a.m[i]), e = 3 * r;
+        const x = SX(at(i, a.px, a.x, W)), y = SY(at(i, a.py, a.y, H)), r = sizeOf(a.m[i]), e = 4 * r;
         if (x < -e || y < -e || x > cv.width + e || y > cv.height + e) continue;
-        const p = r * Math.cos(a.dir[i]), q = r * Math.sin(a.dir[i]);
-        if (l.kind) poly(ctx, body, x, y, p, q); else { ctx.moveTo(x + 1.25 * l.long * p, y + 1.25 * l.long * q); ctx.ellipse(x, y, 1.25 * l.long * r, 1.25 * r, a.dir[i], 0, 6.2832); }
-        if (marks.length && inside) seen.push(x, y, p, q);
+        const c = stamp(l, r); ctx.drawImage(c, Math.round(x - c.width / 2), Math.round(y - c.height / 2));
       }
-      ctx.stroke(); ctx.fill();
-      if (seen.length) { ctx.fillStyle = INK; ctx.beginPath(); for (let k = 0; k < seen.length; k += 4) for (const m of marks) poly(ctx, m, seen[k], seen[k + 1], seen[k + 2], seen[k + 3]); ctx.fill(); }
     }
     ctx.globalAlpha = 1;
     if (show === 'land') {
-      ctx.drawImage(air, SX(0), SY(0), W * z, H * z);
       const wet = w.climate.rain;
       if (wet > 0.05 && !calm) {            // rain or snow, where it is falling
         const n = Math.min(130, 30 + wet * 16) | 0; ctx.lineWidth = Math.max(1, px * 0.18);
@@ -169,11 +184,11 @@
     if (!placing && note && performance.now() > noteEnd) { note = ''; $('hint').hidden = true; }
     const live = w.species.filter(s => s.n).length;
     $('count').textContent = num(w.n) + ' of at most ' + num(w.cap) + ' animals · ' + live + ' species' + (w.day < fullUntil ? ' · full, so some births fail' : '');
-    if (!pressing) drawKey(); drawMix();
+    if (!pressing) { drawKey(); drawAtlas(); } drawMix();
     $('speedlimit').textContent = `One day now takes this device about ${num(stepMs, 1)} thousandths of a second to work out, so at most about ${num(Math.min(1000, 1000 / stepMs * 0.6))} days a second.`;
     if (tab === 'species' && !pressing && ++beat % 3 === 0) drawSpecies(); if (tab === 'charts') drawCharts(); if (tab === 'lab') drawBudget();
   }
-  const LIKES = d => d < 0.17 ? 'eats plants' : d < 0.35 ? 'eats plants, some meat' : d < 0.65 ? 'hunts' : d < 0.83 ? 'hunts, eats remains' : 'eats remains';
+  const LIKES = d => PARTS[0][3][lookFor([0, 0, 0, d, 0, 0, 0, 0]).shape];
   let keyWas = '';
   function drawKey() {
     const living = w.species.filter(s => s.n).sort((a, b) => b.n - a.n), few = allKinds ? living : living.slice(0, 8), v = VIEWS[show];
@@ -181,7 +196,7 @@
     const land = v ? `<h3>${v[0]}</h3><div class="ramp" style="background:linear-gradient(90deg,${RAMPS[show].map(c => 'rgb(' + c + ')').join()})"></div><div class="ends"><span>${v[1]}</span><span>${v[2]}</span></div><button class="link" data-show="land">Back to the land</button>`
       : `<h3>Land</h3><ul class="sw">${sw('#467e30', 'Grass')}${sw('#174a30', 'Shrubs')}${sw('#887032', 'Dry grass')}${sw('#453a2a', 'Bare soil')}${sw('#1e4676', 'Flooded')}${sw('#d3dcec', 'Snow')}${sw('#8b948d', 'Cloud')}</ul>
         <p>Fungi and dead matter lie under the plants.</p><button class="link" data-show="fungi">Show fungi</button> <button class="link" data-show="dead">Show dead matter</button>`;
-    const kinds = `<h3>Creatures alive now</h3>` + (living.length ? '' : '<p>None. Release some from the lab.</p>') + `<div class="kinds">` + few.map(s => `<button class="kind" data-kind="${s.id}" aria-pressed="${lit === s.id}">${icon(lookOf(s.id))}<b>${esc(s.name)}</b><span>${num(s.n)}</span><i>${LIKES(s.genes[3])}, likes ${num(GENES[4].to(s.genes[4]))} °C</i></button>`).join('') + '</div>'
+    const kinds = `<h3>Creatures alive now</h3>` + (living.length ? '' : '<p>None. Release some from the lab.</p>') + `<div class="kinds">` + few.map(s => `<button class="kind" data-kind="${s.id}" aria-pressed="${lit === s.id}">${icon(lookOf(s.id))}<b>${esc(s.name)}</b><span>${num(s.n)}</span><i>${LIKES(s.genes[3])}, likes ${num(GENES[4].to(s.genes[4]))} °C${living.some(o => o !== s && lookOf(o.id).key === lookOf(s.id).key) ? '. Not the only one with this icon' : ''}</i></button>`).join('') + '</div>'
       + (living.length > 8 ? `<button class="link" data-all="1">${allKinds ? 'Show fewer' : 'Show all ' + living.length}</button>` : '') + (living.length ? `<p>Tap one to pick it out on the map. Its best climate is then under Species.</p>` : '');
     const html = land + kinds; if (html === keyWas) return; keyWas = html;
     const f = document.activeElement, at = f && $('keylist').contains(f) ? Object.entries(f.dataset)[0] : null;
@@ -189,14 +204,34 @@
     if (at) { const n = $('keylist').querySelector(`[data-${at[0]}="${at[1]}"]`); if (n) n.focus({ preventScroll: true }); }
   }
   function howTo() {
-    const l = (o, t) => `<li>${icon(Object.assign({ band: 2, kind: 0, long: 1, mark: 0, colour: '#a4afc8' }, o))}<span>${t}</span></li>`, C = k => num(-15 + 9 * k);
-    $('howto').innerHTML = `<h3>What a creature’s look means</h3><ul class="how">${l({}, 'Round: eats plants')}${l({ kind: 1 }, 'Triangle: hunts')}${l({ kind: 2 }, 'Diamond: eats remains')}${l({ long: 2 }, 'Longer body: faster')}${l({ mark: 2 }, 'Dark mark: tells species of one colour apart. Zoom in to see it on small ones')}</ul>
+    const l = (o, t) => `<li>${icon(lookWith(Object.assign({ shape: 0, band: 2, long: 0, feel: 0, tail: 0, mark: 0 }, o)))}<span>${t}</span></li>`, C = k => num(-15 + 9 * k);
+    $('howto').innerHTML = `<h3>What an icon means</h3><ul class="how">${l({}, 'Round: eats plants')}${l({ shape: 1 }, 'Dome: eats plants and some meat')}${l({ shape: 2 }, 'Triangle: hunts')}${l({ shape: 3 }, 'Arrow: hunts and eats remains')}${l({ shape: 4 }, 'Diamond: eats remains')}${l({ long: 2 }, 'Longer body: faster')}${l({ feel: 2 }, 'Longer feelers: sees further')}${l({ tail: 1 }, 'Tail: shy')}${l({ mark: 1 }, 'Dark mark: the marker gene')}</ul>
       <p>Colour is the temperature it likes, in °C:</p><div class="bands">${BANDS.map((b, k) => `<div><em style="background:${b[0]}"></em>${b[1]}<br>${C(k)} to ${C(k + 1)}</div>`).join('')}</div>
-      <p>Bigger means heavier, so the young are smaller. The look comes from the genes a species arrived with, and all of its animals share it for good.</p>`;
+      <p>Bigger on the map means heavier, so the young are smaller. The icon comes only from the genes a species arrived with. The same genes always give the same icon.</p><button class="link" data-atlas="1">See the map of all ${num(ICONS)} icons</button>`;
   }
+  // ---- The map of icons
+  const lookWith = o => { const g = Array(NG).fill(0.5); for (const [k, i, cuts] of PARTS) { const e = [0, ...cuts, 1]; g[i] = (e[o[k]] + e[o[k] + 1]) / 2; } return Object.assign(lookFor(g), { genes: g }); };
+  const spot = { shape: 0, band: 2, long: 1, feel: 0, tail: 0, mark: 0 };
+  let atlasWas = '';
+  function drawAtlas() {
+    const alive = new Map(); for (const s of w.species) if (s.n) { const k = lookOf(s.id).key; alive.set(k, (alive.get(k) || []).concat(s.name)); }
+    const was = JSON.stringify(spot) + [...alive]; if (was === atlasWas) return; atlasWas = was;
+    const now = lookWith(spot), f = document.activeElement, hold = f && $('atlas').contains(f) && f.dataset.pick;
+    const cell = o => { const l = lookWith(Object.assign({}, spot, o)), who = alive.get(l.key); return `<button data-pick="${l.key}" aria-pressed="${l.key === now.key}" aria-label="${PARTS.map(p => p[3][l[p[0]]]).join(', ')}"${who ? ' class="here"' : ''}>${icon(l)}</button>`; };
+    $('picks').innerHTML = [['mark', 'Mark: marker gene'], ['feel', 'Feelers: sight'], ['tail', 'Tail: wariness']].map(([k, t]) => `<div><h3>${t}</h3><div class="pk">${PARTS.find(p => p[0] === k)[3].map((n, v) => cell({ [k]: v })).join('')}</div></div>`).join('');
+    $('grid').innerHTML = `<div class="gh"><span></span>${BANDS.map((b, k) => `<span>${b[1]}<br>${num(-15 + 9 * k)} to ${num(-6 + 9 * k)} °C</span>`).join('')}</div>` + PARTS[0][3].map((n, v) => `<div class="gr"><b>${n}</b>${BANDS.map((b, k) => `<div>${LONG.map((q, m) => cell({ shape: v, band: k, long: m })).join('')}</div>`).join('')}</div>`).join('');
+    const who = alive.get(now.key), range = ([k, i, cuts]) => { const e = [0, ...cuts, 1], v = spot[k], t = GENES[i]; return `<li>${t.name}: ${trait(i, e[v])}${trait(i, e[v]) === trait(i, e[v + 1]) ? '' : ' to ' + trait(i, e[v + 1])}</li>`; };
+    $('spot').innerHTML = `${icon(now, 44)}<div><p><b>${PARTS.map(p => p[3][now[p[0]]]).join(', ')}</b></p><ul>${PARTS.filter(p => p[0] !== 'shape').map(range).join('')}</ul><p>${who ? 'Alive now with this icon: ' + who.map(esc).join(', ') + '.' : 'Nobody alive has this icon.'}</p><button class="btn pri" data-make="1">Make it in the lab</button></div>`;
+    if (hold) { const n = $('atlas').querySelector(`[data-pick="${now.key}"]`); if (n && !$('atlas').contains(document.activeElement)) n.focus({ preventScroll: true }); }
+  }
+  $('atlas').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.pick) { PARTS.forEach((p, k) => { spot[p[0]] = +b.dataset.pick[k]; }); const low = $('grid').contains(b); drawAtlas(); if (low && !wide.matches) $('spot').scrollIntoView({ block: 'nearest' }); }
+    else if (b.dataset.make) { const g = lookWith(spot).genes; PARTS.forEach(p => { lab[p[1]] = Math.round(g[p[1]] * 100) / 100; }); $('labname').value = Eco.nameSpecies(Math.random); syncLab(); open('lab'); $('panels').scrollIntoView({ block: 'start' }); }
+  });
   function drawMix() {
     const p = w.pools(), v = MIX.map(m => m[2](p)), all = v.reduce((a, b) => a + b), t = x => { x /= 1000; return num(x, x < 10 ? 1 : 0) + ' t'; }, by = [0, 0, 0];
-    for (const s of w.species) if (s.n) by[lookOf(s.id).kind] += s.n;
+    for (const s of w.species) if (s.n) by[[0, 0, 1, 2, 2][lookOf(s.id).shape]] += s.n;
     $('mixbar').innerHTML = MIX.map((m, k) => `<div style="flex:${v[k] / all} 0 0;background:${m[1]}"></div>`).join('');
     $('mixlist').innerHTML = MIX.map((m, k) => `<li><em style="background:${m[1]}"></em>${m[0]}<b>${num(100 * v[k] / all, v[k] / all < 0.1 ? 1 : 0)}%</b><span>${t(v[k])}</span></li>`).join('');
     $('mixnote').textContent = `By dry weight, in tonnes. The soil holds another ${t(p.soil)} of nutrients. By head: ${num(by[0])} plant eaters, ${num(by[1])} hunters, ${num(by[2])} that eat remains. So far ${num(w.births)} were born, ${num(w.deaths.hunger)} starved and ${num(w.deaths.eaten)} were eaten.`;
@@ -211,7 +246,7 @@
   const trait = (k, g) => { const v = GENES[k].to(g); return k === 0 ? kg(v) + ' kg' : k === 1 ? num(v, 1) + '×' : k === 2 ? num(v, 1) + ' cells' : k === 3 ? DIETS(v) : k === 4 ? num(v) + ' °C' : k === 5 ? num(v * 100) + '%' : k === 6 ? num(v * 100) + '%' : num(v, 2); };
   // The list is redrawn about once a second, but never under a finger, or the tap would be lost.
   let pressing = false, beat = 0;
-  for (const id of ['species', 'key']) $(id).addEventListener('pointerdown', () => { pressing = true; });
+  for (const id of ['species', 'key', 'atlas']) $(id).addEventListener('pointerdown', () => { pressing = true; });
   for (const e of ['pointerup', 'pointercancel']) addEventListener(e, () => setTimeout(() => { pressing = false; }, 80));
   function care(g) {
     const c = Eco.bestClimate(g), b = Eco.needs(g, c.temp), e = b.uptake, food = g[3] < 0.35 ? `about ${num(b.plants, b.plants < 10 ? 1 : 0)} kg of dry plants a day` : g[3] < 0.65 ? `about ${num(b.meat, b.meat < 10 ? 1 : 0)} kg of meat a day. It mostly catches animals of up to about ${kg(b.prey)} kg, so keep plant eaters of that size alive` : `about ${num(b.dead, b.dead < 10 ? 1 : 0)} kg of dead animals a day, so it needs many others living and dying around it`;
@@ -236,7 +271,7 @@
     }
     if (chosen !== null && w.species[chosen]) {
       const s = w.species[chosen], q = S[chosen];
-      html += `<div class="card"><h2>${icon(lookOf(chosen), 26)}${esc(s.name)}</h2><p>${s.n ? num(s.n) + ' alive' : 'Died out'}. Arrived in ${when(s.since)}. ${num(s.deaths.hunger)} starved, ${num(s.deaths.eaten)} were eaten, ${num(s.deaths.age)} died of old age.</p>
+      html += `<div class="card"><h2>${icon(lookOf(chosen), 24)}${esc(s.name)}</h2><p>${s.n ? num(s.n) + ' alive' : 'Died out'}. Arrived in ${when(s.since)}. ${num(s.deaths.hunger)} starved, ${num(s.deaths.eaten)} were eaten, ${num(s.deaths.age)} died of old age.</p>
         ${care(Array.from(q.m))}
         <h3>Genes then and now</h3>${GENES.map((g, k) => `<div class="g"><span>${g.name}</span><div class="t"><div class="r" style="left:${100 * Math.max(0, q.m[k] - q.v[k])}%;width:${100 * Math.min(1, 2 * q.v[k])}%"></div><div class="n" style="left:${100 * q.m[k]}%"></div><div class="f" style="left:${100 * s.genes[k]}%"></div></div><output>${trait(k, q.m[k])}</output></div>`).join('')}
         <p>White outline: the founders. Blue: the average now, and the spread around it.</p>
@@ -249,7 +284,8 @@
   }
   $('species').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.lab) { lab = Array.from(w.species[b.dataset.lab].n ? stats()[b.dataset.lab].m : w.species[b.dataset.lab].genes); syncLab(); $('labname').value = w.species[b.dataset.lab].name; open('lab'); }
+    if (b.dataset.lab) { lab = Array.from(w.species[b.dataset.lab].genes);        // as it arrived, so that the copy has the same icon
+      syncLab(); $('labname').value = w.species[b.dataset.lab].name; open('lab'); }
     else if (b.dataset.best) { const s = w.species[chosen], c = Eco.bestClimate(Array.from(s.n ? stats()[chosen].m : s.genes)); setClimate({ temp: c.temp, swing: 0, rain: c.rain, cloud: c.cloud }); say('The weather now suits ' + s.name); drawSpecies(); }
     else if (b.dataset.close) { chosen = lit = null; drawSpecies(); }
     else { chosen = lit = +b.dataset.id; if (picked !== null) { const i = find(picked); if (i < 0 || w.a.sp[i] !== chosen) picked = null; } drawSpecies(); $('detail').scrollIntoView({ block: 'start' }); }
@@ -258,6 +294,7 @@
   $('key').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
     if (d.show) { show = $('show').value = d.show; paint(); }
+    else if (d.atlas) { $('atlas').scrollIntoView({ block: 'start' }); return; }
     else if (d.all) allKinds = !allKinds;
     else if (d.kind) { const id = +d.kind; if (lit === id) lit = null; else { lit = chosen = id; picked = null; if (wide.matches) open('species'); } }
     drawKey();
@@ -341,7 +378,7 @@
   // ---- The lab
   $('genes').innerHTML = GENES.map((g, k) => `<div class="sl"><label for="g${k}">${g.name}</label><input type="range" id="g${k}" min="0" max="1" step="0.01"><output id="o${k}"></output></div>`).join('');
   GENES.forEach((g, k) => { $('g' + k).oninput = e => { lab[k] = +e.target.value; syncLab(); }; });
-  function syncLab() { lab.forEach((v, k) => { $('g' + k).value = v; $('o' + k).textContent = trait(k, v); }); $('labwhat').textContent = Eco.describe(lab) + '. Speed is compared with a typical mammal of its size, and size at birth with an adult. The marker gene does nothing.'; drawBudget(); }
+  function syncLab() { $('labicon').innerHTML = icon(lookFor(lab), 30); lab.forEach((v, k) => { $('g' + k).value = v; $('o' + k).textContent = trait(k, v); }); $('labwhat').textContent = Eco.describe(lab) + '. Speed is compared with a typical mammal of its size, and size at birth with an adult. The marker gene only sets the dark mark.'; drawBudget(); }
   function drawBudget() {
     const T = w.T, b = Eco.budget(lab, T), rows = [['Resting', b.rest], ['Heat or cold', b.cold], ['Walking', b.walk], ['Seeing', b.see]], foods = [['plants', b.plants, b.uptake[0], 'dry '], ['meat', b.meat, b.uptake[1], ''], ['carrion', b.dead, b.uptake[2], '']].filter(f => f[2] > 0.08).sort((p, q) => q[2] - p[2]);
     $('budget').innerHTML = rows.map(([n, v]) => `<div class="g"><span>${n}</span><div class="t"><div class="v" style="width:${100 * v / b.total}%"></div></div><output>${num(v, 2)} MJ</output></div>`).join('')
@@ -350,7 +387,8 @@
   const roll = () => { lab = GENES.map(() => Math.random()); $('labname').value = Eco.nameSpecies(Math.random); syncLab(); };
   $('roll').onclick = roll;
   function release(x, y) {
-    const s = w.release(lab, w.groupSize(lab), x, y, $('labname').value.trim() || undefined); setPlacing(false);
+    let name = $('labname').value.trim() || Eco.nameSpecies(Math.random); const base = name; for (let k = 2; w.species.some(s => s.name === name); k++) name = base + ' ' + k;      // a second group gets a number
+    const s = w.release(lab, w.groupSize(lab), x, y, name); setPlacing(false);
     chosen = s.id; say(s.n ? 'Released ' + s.n + ' ' + s.name : 'The world is full'); refresh();
   }
   function setPlacing(on) { placing = on; $('place').textContent = on ? 'Cancel' : 'Place on the map'; cv.style.cursor = on ? 'crosshair' : ''; if (on) { $('hint').textContent = 'Tap the map to release ' + w.groupSize(lab) + ' animals there'; $('hint').hidden = false; note = 'x'; } else $('hint').hidden = true; }
