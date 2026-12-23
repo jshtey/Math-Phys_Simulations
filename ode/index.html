@@ -4,90 +4,83 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Differential equation solver</title>
-<meta name="claude:search" content="An interactive ordinary differential equation solver. Type an equation such as y' = y(1 - y) or x'' + c x' + k x = 0, set the starting values, and see the solution over its slope field, or in the phase plane. A dark plot with a panel of controls beside it. Also: slope field plotter, phase portrait, direction field, ODE and initial value problem solver, Euler and Runge-Kutta comparison.">
+<meta name="claude:search" content="A graphing calculator for differential equations. Type an equation such as y' = y(1 - y), a start such as y(0) = 0.2 and constants such as a = 2 as lines in a list, and see the solutions over the slope field or in the phase plane on full-size graph paper. Drag, zoom, trace a curve, move sliders. Also: slope field plotter, phase portrait, direction field, ODE and initial value problem solver.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,500;0,600;1,400;1,500&display=swap">
-<link rel="stylesheet" href="ode.css?v=2">
-<style>.home{width:100%;margin:-8px 0 0}.home a{display:inline-block;padding:8px 0;color:inherit;font-size:14px;font-weight:600;line-height:20px;text-decoration:none}.home a:hover{text-decoration:underline}.home{margin-bottom:-8px}@media(min-width:901px){.cv{height:clamp(360px,calc(100vh - 254px),760px)}}</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,400;0,500;1,400;1,500&display=swap">
+<link rel="stylesheet" href="ode.css?v=3">
 </head>
 <body>
-<header>
-<nav class="home"><a href="../index.html">&#8592; All simulations</a></nav>
-  <h1>Differential equation solver</h1>
-  <p>Type an equation, set where it starts, and see the solution.</p>
-</header>
-<main class="app">
-  <div class="left">
-    <div class="stage">
-      <div class="cv">
-        <canvas id="plot" role="img" aria-label="Plot of the solution"></canvas>
-        <p id="stale" hidden>Still showing your last complete equation</p>
-        <div class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="fit">Fit</button></div>
-      </div>
-      <div class="bar">
-        <button id="play" aria-label="Play along the solution"><svg viewBox="0 0 20 20" aria-hidden="true"><path id="playicon" d="M5 3l12 7-12 7z"/></svg></button>
-        <input id="trace" type="range" min="0" max="1000" value="500" aria-label="Move along the solution">
-        <output id="read" for="trace"></output>
-        <div class="seg" id="views" hidden><button data-view="graph" aria-pressed="true">Graph</button><button data-view="phase" aria-pressed="false">Phase plane</button></div>
-      </div>
+<div id="app">
+  <header>
+    <a id="home" href="../index.html" aria-label="Home: all simulations"><svg viewBox="0 0 24 24"><path d="M3.5 11.5L12 4l8.5 7.5M6 9.8V20h4.5v-5.5h3V20H18V9.8"/></svg>&#8592; All simulations</a>
+    <h1>Differential equation solver</h1>
+    <button id="presets" aria-expanded="false" aria-haspopup="dialog">Presets</button>
+    <button id="help" class="ic" aria-label="How it works" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M7.2 12h.01M12 12h.01M16.8 12h.01" stroke-width="2.6"/></svg></button>
+  </header>
+  <aside id="side" aria-label="Equations, starts and constants">
+    <div id="bar">
+      <button id="plus" class="ic" aria-label="Add a line" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16" stroke-width="3.4" stroke-linecap="butt"/></svg></button>
+      <span><button id="undo" class="ic" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 5L4 10l5 5M4 10h10a5 5 0 0 1 5 5v2"/></svg></button><button id="redo" class="ic" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="M15 5l5 5-5 5M20 10H10a5 5 0 0 0-5 5v2"/></svg></button></span>
+      <button id="gear" class="ic" aria-label="Edit the list" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.6" stroke-width="3.6" stroke-linecap="butt" stroke-dasharray="2.985 2.985"/><circle cx="12" cy="12" r="5" stroke-width="3.6"/></svg></button>
+      <button id="fold" class="ic" aria-label="Hide the list"><svg viewBox="0 0 24 24"><path d="M4 5l8 7 8-7M4 12l8 7 8-7"/></svg></button>
+      <button id="wipe" hidden>Delete all</button><button id="done" hidden>Done</button>
     </div>
-    <div id="say" aria-live="polite"></div>
-  </div>
-  <div class="ctl">
-    <section>
-      <div class="two"><h2>Equation</h2><div class="seg" id="modes"><button data-mode="one" aria-pressed="true">One</button><button data-mode="two" aria-pressed="false">System of two</button></div></div>
-      <input id="eq0" class="eqin" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Equation">
-      <input id="eq1" class="eqin" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Second equation" hidden>
-      <div class="keys" id="keys" aria-label="Insert"></div>
-      <p id="err" class="err" role="alert"></p>
-      <div id="reads"></div>
-      <p id="kind" class="hint"></p>
-      <label class="lab" for="examples">Examples</label>
-      <select id="examples"></select>
-    </section>
-    <section>
-      <h2>Starting values</h2>
-      <div class="fields" id="starts"></div>
-      <p class="hint" id="taphint">Tap the plot to start another solution there, or drag the white dot.</p>
-      <button id="clear" class="btn" hidden>Clear the other curves</button>
-    </section>
-    <section id="s-par" hidden><h2>Constants</h2><div id="pars"></div></section>
-    <section>
-      <h2>Check your own answer</h2>
-      <input id="answer" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Your answer" placeholder="y = ">
-      <p id="verdict" class="hint">Solved it by hand? Type your formula to see it drawn over the solution.</p>
-    </section>
-    <section>
+    <div id="list"><div id="rows"></div><button id="add" aria-label="Add a line"><span class="gut"><span id="nextnum"></span></span></button></div>
+    <button id="padon" class="ic" aria-label="Show the keypad" aria-expanded="false"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 15h10"/></svg></button>
+    <div id="adds" class="menu" hidden><button data-add="eq"><b>Equation</b> y' = x &minus; y</button><button data-add="system"><b>System of two</b> x' = &hellip;, y' = &hellip;</button><button data-add="start"><b>Start</b> y(0) = 1</button><button data-add="constant"><b>Constant</b> a = 2, with a slider</button><button data-add="formula"><b>Your own formula</b> y = sin x, to check</button></div>
+  </aside>
+  <main id="graph">
+    <canvas id="plot" role="application" tabindex="0" aria-label="Graph"></canvas>
+    <div id="views" class="seg" hidden><button data-view="graph" aria-pressed="true">Graph</button><button data-view="phase" aria-pressed="false">Phase plane</button></div>
+    <div id="tools">
+      <button id="wrench" class="ic" aria-label="Graph settings" aria-expanded="false"><svg viewBox="0 0 24 24"><path class="solid" stroke-width="1" d="M21 7.2a5 5 0 0 1-6.7 5.1l-7.2 7.3a1.9 1.9 0 0 1-2.7-2.7l7.3-7.2A5 5 0 0 1 16.8 3l-2.9 3 .6 2.9 2.9.6z"/></svg></button>
+      <div><button id="zin" class="ic" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><button id="zout" class="ic" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button></div>
+      <button id="fit" class="ic" aria-label="Fit the curves in view"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+    </div>
+    <button id="unfold" class="ic" aria-label="Show the list" hidden><svg viewBox="0 0 24 24"><path d="M4 12l8-7 8 7M4 19l8-7 8 7"/></svg></button>
+    <div id="time" hidden><button id="play" class="ic" aria-label="Play"><svg viewBox="0 0 24 24"><path id="playicon" class="solid" d="M7 4l13 8-13 8z"/></svg></button><input id="clock" type="range" min="0" max="1000" value="0" aria-label="Time"><output id="now"></output></div>
+    <div id="settings" class="pop" hidden>
+      <h2>Graph settings</h2>
+      <div id="win"></div>
+      <label class="tick"><input type="checkbox" id="square"> Same scale on both axes</label>
+      <label class="tick"><input type="checkbox" id="field" checked> Slope field and arrows</label>
+      <label class="tick"><input type="checkbox" id="dark"> Dark</label>
+      <button id="fit2">Fit the curves in view</button>
       <h2>Compare a textbook method</h2>
-      <div class="seg wide" id="methods"><button data-m="" aria-pressed="true">Off</button><button data-m="euler" aria-pressed="false">Euler</button><button data-m="heun" aria-pressed="false">Heun</button><button data-m="rk4" aria-pressed="false">RK4</button></div>
-      <div id="steprow" class="sl" hidden><label for="step">Step size</label><input id="step" type="range" min="0" max="100" value="60"><output id="stepout"></output></div>
-      <p id="methodsay" class="hint">Watch its error shrink as the step gets smaller.</p>
-    </section>
-    <section>
-      <h2 id="winname">Window</h2>
-      <div class="fields" id="win"></div>
-    </section>
+      <div id="methods" class="seg wide"><button data-m="" aria-pressed="true">Off</button><button data-m="euler" aria-pressed="false">Euler</button><button data-m="heun" aria-pressed="false">Heun</button><button data-m="rk4" aria-pressed="false">RK4</button></div>
+      <div id="steprow" hidden><label for="step">Step <output id="stepout"></output></label><input id="step" type="range" min="0" max="100" value="60"></div>
+      <p id="methodsay"></p>
+    </div>
+    <div id="about" class="pop" hidden>
+      <h2>Lines you can type</h2>
+      <p><b>An equation:</b> y' = x - y, dy/dx = 2xy or x'' + x = 0, up to the fourth derivative. Two lines, x' = ... and y' = ..., make a system.</p>
+      <p><b>A start:</b> y(0) = 1, or y(0) = 1, y'(0) = 0 for a second-order equation. Each start gets its own curve. Drag its dot to move it.</p>
+      <p><b>A constant:</b> a = 2 gives a slider. <b>A formula:</b> y = e^(-x) is drawn dashed and checked against the equation.</p>
+      <p>Tap the graph to start a curve there. Tap a curve to read it, and slide along it. Tap a line's circle to hide its curve. The gear lets you copy, recolor and delete lines. log means the natural logarithm, and y^(1/3) the real cube root, also for negative y.</p>
+      <h2>How it solves</h2>
+      <p>A Runge–Kutta 5(4) method (Dormand and Prince) picks its own steps to keep the error near 1 part in 10⁸. When an equation is stiff, it switches to Radau IIA, an implicit method, and also tests the curve between the ends of each step.</p>
+      <p>Every solution is worked out four times: once to draw it, once 100 times more strictly, and twice with a push in the 14th digit at every step, up and down. The curve is dotted from where these part ways, as they do in chaos, or where a check gave up. That is strong evidence, but not a proof.</p>
+      <p>A curve ends where the solution does: at infinity, at an infinite slope, or where the equation divides by zero. Its line says why. A spike much narrower than a step, which is at most 1/60 of the window, can slip through. The names of equilibria come from the linear approximation, which can't tell a center from a very slow spiral.</p>
+    </div>
+  </main>
+  <div id="sheet" role="dialog" aria-label="Presets and new system" hidden>
+    <div id="sheethead"><div id="tabs" class="seg"><button data-tab="ready" aria-pressed="true">Presets</button><button data-tab="system" aria-pressed="false">New system</button></div><button id="shut" class="ic" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div id="ready"></div>
+    <form id="system" hidden>
+      <div id="fill"></div>
+      <label class="eq"><i>x</i>&#8202;&prime; =<input id="sx" class="mathin" type="text" value="y" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="x prime equals"></label>
+      <label class="eq"><i>y</i>&#8202;&prime; =<input id="sy" class="mathin" type="text" value="-x" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="y prime equals"></label>
+      <div class="two"><label class="eq"><i>x</i>(0) =<input id="sx0" class="mathin" type="text" value="1" autocomplete="off" spellcheck="false" aria-label="x at the start"></label><label class="eq"><i>y</i>(0) =<input id="sy0" class="mathin" type="text" value="0" autocomplete="off" spellcheck="false" aria-label="y at the start"></label></div>
+      <p id="syssay" role="status"></p>
+      <button id="sysgo" type="submit">Graph it</button>
+      <p>This replaces the lines in the list. Undo brings them back.</p>
+    </form>
   </div>
-</main>
-<div class="notes">
-  <div class="cols">
-    <section><h2>How it solves</h2>
-      <p>An equation of order n becomes n first-order ones, for y, y′ and so on. Those go through a Runge–Kutta 5(4) method (Dormand and Prince), which estimates its own error at every step and picks the step size to keep that error near 1 part in 10⁸.</p>
-      <p>Some equations are stiff: a fast decay forces tiny steps long after it has died out. When that shows up, the solver switches to Radau IIA, an implicit method that stays stable with large steps. It also tests the curve between the ends of each step, and shortens the step when that is off.</p>
-      <p>Every solution is worked out four times: once to draw it, once 100 times more strictly, and twice with a push in the 14th digit at every step, up and down. The figure under the plot is the largest gap between them at the same x. That is strong evidence, but not a proof.</p></section>
-    <section><h2>Where it stops</h2>
-      <p>A solution can end at a finite x. It can run off to infinity, its slope can become infinite, or the equation can divide by zero. The curve ends there and the text under the plot says why. Nothing is drawn across such a point.</p>
-      <p>If the runs part ways, the curve is dotted from there on. That happens in chaos, and in any equation that magnifies tiny errors, even one with a straight line for a solution, like y′ = 20(y − x) + 1. It is also dotted where a check gave up.</p>
-      <p>It can still miss things. A spike in the equation much narrower than a step, which is at most 1/60 of the window, can slip between steps. The names of the equilibria come from the linear approximation, which can't tell a center from a very slow spiral.</p></section>
-    <section><h2>Typing equations</h2>
-      <p>Write derivatives as y′ or dy/dx, up to the fourth. 2xy, sin 2x, e^(-x), |x| and sqrt(x) all work, and so do names like theta. Any other letter becomes a constant with a slider.</p>
-      <p>The highest derivative can stand anywhere, as in x² y″ + x y′ + (x² − 1) y = 0, as long as it isn't squared or inside a function.</p>
-      <p>log means the natural logarithm, and y^(1/3) means the real cube root, also for negative y. Check the line under the box: it shows how your equation was read.</p></section>
-  </div>
+  <div id="keypad" role="group" aria-label="Math keypad" hidden></div>
 </div>
-<script src="ode-math.js?v=2"></script>
-<script src="ode-solver.js?v=2"></script>
-<script src="app.js?v=2"></script>
+<script src="ode-math.js?v=3"></script>
+<script src="ode-solver.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

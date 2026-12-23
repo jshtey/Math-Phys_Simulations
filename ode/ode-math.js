@@ -261,13 +261,14 @@ function toText(n) {
 }
 const symbol = name => { const [a, b] = name.split('_'); return b ? `<msub><mi>${a}</mi><mn>${b}</mn></msub>` : `<mi>${a}</mi>`; };
 const row = (...p) => `<mrow>${p.join('')}</mrow>`, mo = c => `<mo>${c}</mo>`, wrap = x => row('<mo stretchy="false">(</mo>', x, '<mo stretchy="false">)</mo>');
+const primed = (name, n) => row(symbol(name), n ? `<mo class="pr" lspace="0" rspace="0">${['', '′', '″', '‴', '⁗'][n] || "'".repeat(n)}</mo>` : '');
 function toMath(n) {
   const w = (m, r) => rank(m) < r ? wrap(toMath(m)) : toMath(m);
   const lead = m => m.k === 'mul' || m.k === 'pow' ? lead(m.a) : m;
   switch (n.k) {
     case 'num': return n.v < 0 ? row(mo('−'), `<mn>${numText(-n.v)}</mn>`) : `<mn>${numText(n.v)}</mn>`;
     case 'const': case 'var': return symbol(n.name);
-    case 'der': return `<msup>${symbol(n.name)}<mo>${['', '′', '″', '‴', '⁗'][n.n] || '(' + n.n + ')'}</mo></msup>`;
+    case 'der': return primed(n.name, n.n);
     case 'neg': return row(mo('−'), w(n.a, 3));
     case 'add': return row(toMath(n.a), mo('+'), w(n.b, 2)); case 'sub': return row(toMath(n.a), mo('−'), w(n.b, 2));
     case 'mul': { const q = lead(n.b); return row(w(n.a, 3), q.k === 'num' ? mo('×') : '<mspace width="0.17em"/>', w(n.b, n.b.k === 'div' ? 3 : 3.5)); }
@@ -339,7 +340,7 @@ function build(texts) {
   sides.forEach((_, i) => at(i, () => {
     const names = [...new Set(ders[i].map(d => d.name))];
     if (!names.length) fail("There is no derivative here. Write it with a prime, like y'.");
-    if (names.length > 1) fail(system ? `Keep one derivative in each equation: this one has ${names.join("' and ")}'.` : `There are two unknown functions here, ${names.join(' and ')}. Switch to System of two.`);
+    if (names.length > 1) fail(system ? `Keep one derivative in each equation: this one has ${names.join("' and ")}'.` : `There are two unknown functions here, ${names.join(' and ')}. Give each one a line of its own.`);
     if (deps.includes(names[0])) fail(`Both equations are for ${names[0]}'. Use a different letter in one of them.`);
     const n = Math.max(...ders[i].map(d => d.n));
     if (system && n > 1) fail(`In a system, use first derivatives only. For ${names[0]}'', name the velocity and give it its own equation.`);
@@ -389,10 +390,12 @@ function build(texts) {
     answer(text, values) {
       const src = String(text).replace(new RegExp(`^\\s*${deps[0]}\\s*(\\(\\s*${x}\\s*\\))?\\s*=`), '');
       const e = parseExpr(src);
-      walk(e, m => { if (m.k === 'der') fail('Type the formula only, with no derivatives.'); if (m.k === 'var' && m.name !== x && !params.includes(m.name)) fail(deps.includes(m.name) ? `Write ${m.name} as a formula in ${x}, without ${m.name} itself.` : `${m.name} isn't in your equation. Use ${x}${params.length ? ', ' + params.join(', ') : ''} and numbers.`); });
-      const s = new Float64Array(1 + n + params.length); params.forEach((p, j) => s[n + 1 + j] = values?.[p] ?? 1);
-      const list = [compile(e, slot)]; let q = e;
-      for (let j = 0; j < n; j++) { q = diff(q, x); list.push(compile(q, slot)); }
+      const all = params.slice(), slot2 = { ...slot };   // constants that only the formula uses, such as C, count when they have a value
+      walk(e, m => { if (m.k === 'var' && m.name !== x && !deps.includes(m.name) && !all.includes(m.name) && values && m.name in values) { slot2[m.name] = n + 1 + all.length; all.push(m.name); } });
+      walk(e, m => { if (m.k === 'der') fail('Type the formula only, with no derivatives.'); if (m.k === 'var' && m.name !== x && !all.includes(m.name)) fail(deps.includes(m.name) ? `Write ${m.name} as a formula in ${x}, without ${m.name} itself.` : `${m.name} isn't in your equation. Use ${x}${params.length ? ', ' + params.join(', ') : ''} and numbers.`); });
+      const s = new Float64Array(1 + n + all.length); all.forEach((p, j) => s[n + 1 + j] = values?.[p] ?? 1);
+      const list = [compile(e, slot2)]; let q = e;
+      for (let j = 0; j < n; j++) { q = diff(q, x); list.push(compile(q, slot2)); }
       return { math: `<math>${toMath(e)}</math>`, at: (v, k = 0) => { s[0] = v; return list[k](s); } };
     },
   };
@@ -401,6 +404,33 @@ function number(text) {   // a plain number, or something like pi/4
   const e = parseExpr(text); if (some(e, m => m.k === 'var' || m.k === 'der')) fail('Type a number here.');
   const v = compile(e, {})([]); if (!Number.isFinite(v)) fail('That is not a finite number.'); return v;
 }
-const api = { build, parseExpr, compile, diff, toText, toMath, number, MathError };
+/* Lines in the list that are not equations. Each gives null when the text is something else.
+   start:    y(0) = 1, y'(0) = 0      -> [{ name, n, x, v }, ...]
+   constant: a = 2                    -> { name, v } */
+function parts(text) { const s = clean(text), out = ['']; let d = 0; for (const c of s) { if (c === '(') d++; if (c === ')') d--; if (c === ',' && !d) out.push(''); else out[out.length - 1] += c; } return out.map(q => q.trim()); }
+function start(text) {
+  const out = []; let first = true;
+  for (const s of parts(text)) {
+    const l = letterAt(s, 0), bad = () => { if (first) return null; fail(`After the comma, write another starting value, like ${out[0].name}'(${out[0].x}) = 0.`); };
+    if (!l) { if (first) return null; bad(); }
+    let i = l.end, n = 0; while (s[i] === "'") { i++; n++; } while (s[i] === ' ') i++;
+    if (s[i] !== '(') { if (first) return null; bad(); }
+    let j = i, d = 0; do { if (s[j] === '(') d++; if (s[j] === ')') d--; j++; } while (d && j < s.length);
+    const eq = /^\s*=(.*)$/.exec(s.slice(j)); let x; try { x = number(s.slice(i + 1, j - 1)); } catch (e) { if (first) return null; bad(); }
+    if (d || !eq) { if (first) return null; bad(); }
+    if (!eq[1].trim()) fail('The number is missing.'); const v = number(eq[1]); out.push({ name: l.name, n, x, v, math: row(primed(l.name, n), wrap(toMath(parseExpr(s.slice(i + 1, j - 1)))), mo('='), toMath(parseExpr(eq[1]))) }); first = false;
+  }
+  return out;
+}
+function constant(text) {
+  const s = clean(text).trim(), l = letterAt(s, 0); if (!l) return null; const m = /^\s*=(.+)$/.exec(s.slice(l.end)); if (!m) return null;
+  try { return { name: l.name, v: number(m[1]) }; } catch (e) { return null; }
+}
+function hasDerivative(text) { try { return tokenize(text).some(q => q.t === 'der'); } catch (e) { return /'|d\s*\w+\s*\/\s*d/.test(clean(text)); } }
+const line = (...p) => `<math>${row(...p)}</math>`, value = v => toMath(num(v));
+const sides = text => `<math>${row(clean(text).split('=').map(s => toMath(parseExpr(s))).join(mo('=')))}</math>`;
+/* the letters in a formula that are neither the unknown nor x */
+const letters = (text, skip) => { const out = []; walk(parseExpr(String(text).replace(/^[^=]*=/, '')), m => { if (m.k === 'var' && !skip.includes(m.name) && !out.includes(m.name)) out.push(m.name); }); return out; };
+const api = { letters, sides, start, constant, hasDerivative, primed, symbol, line, value, build, parseExpr, compile, diff, toText, toMath, number, MathError };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.ODEMath = api;
 })(typeof self !== 'undefined' ? self : this);
