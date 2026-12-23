@@ -105,9 +105,10 @@ let asked = 0; const next = f => { if (!asked) asked = requestAnimationFrame(() 
 function solve() { next(solveNow); }
 function solveNow() {
   if (!model) return;
-  remake(); const t = performance.now(), quick = dragging && slow > 30, height = inPhase() ? Math.max(S.ph[0][1] - S.ph[0][0], S.ph[1][1] - S.ph[1][0]) : S.w[1] - S.w[0];
-  sol = NUM.solve(prob, S.x0, S.y0, S.x[0], S.x[1], { width: S.x[1] - S.x[0], height, check: !quick, maxSteps: quick ? 5000 : 40000 });
-  kept = S.kept.map(k => NUM.solve(prob, k[0], k[1], S.x[0], S.x[1], { width: S.x[1] - S.x[0], height, check: false, maxSteps: 8000 }));
+  remake(); const t = performance.now(), quick = dragging && slow > 30, view = inPhase() ? S.ph : model.system ? [S.w, S.w] : [S.w], base = { width: S.x[1] - S.x[0], view };
+  sol = NUM.solve(prob, S.x0, S.y0, S.x[0], S.x[1], { ...base, check: !quick, maxSteps: quick ? 5000 : 40000, maxStiff: quick ? 2000 : 20000 });
+  // the other curves get the same checks, unless that takes too long: then they are drawn dotted, as unchecked
+  kept = S.kept.map(k => { const check = !dragging && performance.now() - t < 500, q = NUM.solve(prob, k[0], k[1], S.x[0], S.x[1], { ...base, check, maxSteps: 8000, maxStiff: 8000 }); if (!check && !dragging) q.trust = [q.x0, q.x0]; return q; });
   eqs = !model.autonomous || quick ? null : model.order === 1 && !model.system ? NUM.equilibria(prob, [S.w]) : inPhase() ? NUM.equilibria(prob, S.ph) : null;
   slow = performance.now() - t; $('clear').hidden = !S.kept.length; $('taphint').hidden = model.system && !inPhase();
   readAnswer(); showWindow(); if (!quick) say(); paint();
@@ -123,43 +124,66 @@ function say() {
     if (q.kind === 'vertical') key(`The slope becomes infinite at ${at}${q.what ? `, where ${words(prime(q.what))} reaches zero` : ''}. The solution ends there.`);
     if (q.kind === 'slope') key(`The slope grows without bound at ${at}, and ${who} slowly runs off to ${sign} with it. The solution ends there.`);
     if (q.kind === 'singular') key(`The equation breaks down at ${at}, because ${words(prime(q.what))} is zero there. Your starting values don't settle what happens beyond it, so the curve stops.`);
-    if (q.kind === 'domain') key(`Past ${at} the equation no longer gives a real number, so the curve stops.`);
+    if (q.kind === 'domain') key(q.sure ? `Past ${at} the equation no longer gives a real number, so the curve stops.` : `The solver can't get past ${at}: its next steps land where the equation gives no real number. The solution itself may go on.`);
     if (q.kind === 'huge') key(`The solution passes 10¹⁰⁰ at ${at}, and the solver stops there. That is large, but not infinite.`);
     if (q.kind === 'stick') { const v = s.Y[q.comp]; key(`At ${at} the solution reaches ${prime(model.labels[q.comp])} = ${Math.abs(v) < 1e-6 ? 0 : fmt(v)}, where the slope pulls it back infinitely fast from both sides. The solver can't follow it past that point.`); }
     if (q.kind === 'jump') key(`The slope keeps jumping back and forth at ${at}, so the solver can't go on.`);
     if (q.kind === 'steps') key(`The solver ran out of steps at ${at}: the solution changes too fast for a window this wide. Zoom in to see more.`);
   }
-  if (sol.several && !start) key(`More than one solution may pass through (${place(sol.several.x)}, ${fmt(Math.abs(sol.several.Y[0]) < 1e-9 ? 0 : sol.several.Y[0], 3)}), because the slope changes infinitely fast with ${y} there. Only one is drawn.`);
-  sol.trust.forEach((t, k) => { if (Number.isFinite(t)) key(`${k ? 'Past' : 'Before'} ${x} ≈ ${fmt(t, 3)} the curve is dotted. The second, stricter run goes somewhere else there, so don't trust it: this equation is too sensitive to its starting values.`); });
+  for (const q of sides) if (q.joined) key(`The solution reaches ${y} = ${fmt(q.joined.y)} at ${x} ≈ ${fmt(q.joined.x)} and follows it from there, since ${y} = ${fmt(q.joined.y)} solves the equation too.${q.joined.away ? ' It could also leave that line again later, so other solutions are possible.' : ''}`);
+  sol.doubt.forEach(d => { if (d !== null) key(`That stop is not certain: the stricter run goes on to ${x} ≈ ${place(d)}.`); });
+  if (sol.several && !start && !sides.some(q => q.joined && Math.abs(q.joined.x - sol.several.x) < 1e-3 * (S.x[1] - S.x[0]))) key(`More than one solution may pass through (${place(sol.several.x)}, ${fmt(Math.abs(sol.several.Y[0]) < 1e-9 ? 0 : sol.several.Y[0], 3)}), because the slope changes infinitely fast with ${y} there. Only one is drawn.`);
+  const lostAt = k => `${k ? 'Past' : 'Before'} ${x} ≈ ${fmt(sol.trust[k], 3)} the curve is dotted`;
+  sol.why.forEach((w, k) => {
+    if (w === 'strict') key(`${lostAt(k)}. A stricter run goes somewhere else there, so don't trust it: this equation magnifies small errors.`);
+    if (w === 'noise') key(`${lostAt(k)}. A push in the 14th digit changes where it goes, so don't trust it: this equation magnifies even rounding errors.`);
+    if (w === 'unchecked') key(`${lostAt(k)}, because a check ran out of steps there. That part is unchecked.`);
+  });
+  if (kept.some(q => q.why.some(Boolean) || q.trust[0] === q.trust[1])) out.push('<p>A gray curve is dotted where it fails the same checks, or where they would take too long.</p>');
   if (eqs?.length && eqs.length <= 9) out.push(`<p>Equilibria in view: ${eqs.map(q => (q.Y.length > 1 ? `(${q.Y.map(v => fmt(v, 3)).join(', ')}) ` : `${y} = ${fmt(q.Y[0], 4)} `) + ({ undecided: 'undecided by the linear test', centre: 'center' }[q.kind] || q.kind)).join(', ')}.</p>`);
   if (!start) {
     const n = sides.reduce((a, s) => a + s.steps, 0), st = sides.find(s => s.stiffFrom !== null);
-    const lost = sol.trust.some(Number.isFinite), e = sol.error;
-    out.push(`<p>Runge–Kutta 5(4), ${n.toLocaleString('en-US')} steps${st ? `, with Radau IIA from ${x} ≈ ${fmt(st.stiffFrom, 3)} on, where it turns stiff` : ''}. A run 100 times stricter stays within ${e < 1e-13 * (S.w[1] - S.w[0]) ? 'rounding error' : fmt(e, 1)}${lost ? ' until the dotted part' : ''}.</p>`);
+    const lost = sol.why.some(Boolean), e = sol.error;
+    out.push(`<p>Runge–Kutta 5(4), ${n.toLocaleString('en-US')} steps${st ? `, with Radau IIA from ${x} ≈ ${fmt(st.stiffFrom, 3)} on, where it turns stiff` : ''}. Checked against a run 100 times stricter and two with a push in the 14th digit: at the same ${x}, they differ by ${e < 1e-13 * (S.w[1] - S.w[0]) ? 'no more than rounding error' : 'at most ' + fmt(e, 1)}${lost ? ' up to the dotted part' : ''}.</p>`);
   }
   $('say').innerHTML = out.join('');
 }
 
 // ---------- your own answer, and the textbook methods ----------
 function readAnswer() {
-  const v = $('verdict'), text = S.answer.trim(); ans = null; $('answer').classList.remove('bad');
-  $('answer').disabled = model.system; if (model.system) { v.textContent = 'This works for one equation at a time.'; return; }
-  if (!text || /^[^=]*=\s*$/.test(text)) { v.textContent = 'Solved it by hand? Type your formula to see it drawn over the solution.'; return; }
-  let a; try { a = model.answer(text, S.p); } catch (e) { if (!(e instanceof M.MathError)) throw e; $('answer').classList.add('bad'); v.textContent = e.message; return; }
-  ans = a; const n = model.n, h = S.w[1] - S.w[0], F = new Float64Array(n), Y = new Float64Array(n); let off = 0, where = 0, miss = 0, tried = 0, seen = 0;
-  const lim = reach().map((b, k) => k ? Math.min(b, S.x[1], sol.trust[1]) : Math.max(b, S.x[0], sol.trust[0]));
-  for (let i = 0; i <= 400; i++) {
-    const x = S.x[0] + (S.x[1] - S.x[0]) * (i + .37) / 401.5;
-    if (x > lim[0] && x < lim[1]) { const s = sol.at(x), q = a.at(x); if (s && Math.abs(s[0]) < 100 * h) { seen++; prob.f(x, s, F); const d = Number.isFinite(q) ? Math.abs(q - s[0]) / Math.hypot(1, F[0] * (S.x[1] - S.x[0]) / h) : Infinity; if (d > off) { off = d; where = x; } } }
+  const v = $('verdict'); ans = null; $('answer').classList.remove('bad'); v.textContent = '';   // never leave an old verdict standing
+  try { v.innerHTML = verdict(); } catch (e) { ans = null; $('answer').classList.add('bad'); v.textContent = e instanceof M.MathError ? e.message : "This formula couldn't be checked."; }
+}
+function verdict() {
+  const text = S.answer.trim(); $('answer').disabled = model.system; if (model.system) return 'This works for one equation at a time.';
+  if (!text || /^[^=]*=\s*$/.test(text)) return 'Solved it by hand? Type your formula to see it drawn over the solution.';
+  const a = model.answer(text, S.p), n = model.n, h = S.w[1] - S.w[0], w = S.x[1] - S.x[0], F = new Float64Array(n), G = new Float64Array(n), Y = new Float64Array(n), X = esc(model.x), y = esc(prime(model.labels[0])); ans = a;
+  const [lo, hi] = reach(), near = Math.max(lo, S.x[0]), far = Math.min(hi, S.x[1]); if (!(far > near)) return 'There is no solution in view to compare with.';
+  // 1. does it start where the solution starts?
+  const start = model.labels.map((l, j) => [prime(l), a.at(S.x0, j), S.y0[j]]), size = Math.max(...S.y0.map(Math.abs)) || 1, wrong = start.filter(q => !(Math.abs(q[1] - q[2]) <= 1e-9 * Math.max(Math.abs(q[2]), 1e-3 * size)));
+  // 2. does it solve the equation? Put it in at the start and at 400 other points of the stretch where there is a solution
+  const pts = [S.x0], test = []; for (let i = 0; i < 400; i++) pts.push(near + (far - near) * ((i * .618034 + .37) % 1) * .9999); let none = null, tried = 0;
+  for (const x of pts) {
     for (let j = 0; j < n; j++) Y[j] = a.at(x, j); const top = a.at(x, n); prob.f(x, Y, F); const want = F[n - 1];
-    if ([top, want, ...Y].every(Number.isFinite)) { tried++; if (Math.abs(top - want) > 1e-6 * (Math.abs(top) + Math.abs(want) + 1e-3 * h)) miss++; }
+    if (!Number.isFinite(Y[0])) { if (x !== S.x0) none ??= x; continue; } if (![top, want, ...Y].every(Number.isFinite)) continue;
+    // how much rounding alone moves the two sides here
+    const x2 = x + 1e-13 * Math.max(Math.abs(x), 1e-3 * w), Z = Y.map(q => q * (1 + 1e-13)); prob.f(x, Z, G); const blur = 10 * (Math.abs(a.at(x2, n) - top) + Math.abs(G[n - 1] - want)); tried++;
+    test.push([x, top, want, Number.isFinite(blur) ? blur : 0]);
   }
-  const solves = tried > 20 && miss <= tried * .02, here = model.labels.map((l, j) => [l, a.at(S.x0, j), S.y0[j]]).filter(q => !(Math.abs(q[1] - q[2]) <= 1e-6 * Math.max(1, Math.abs(q[2]))));
-  if (seen && off < 1e-5 * h) v.innerHTML = '<b>Your answer matches the solution.</b>';
-  else if (solves && here.length) v.innerHTML = `<b>Your formula solves the equation, but it starts somewhere else.</b> ${here.map(q => `It has ${esc(prime(q[0]))}(${fmt(S.x0)}) = ${Number.isFinite(q[1]) ? fmt(q[1]) : 'no value'}, not ${fmt(q[2])}`).join('. ')}.`;
-  else if (solves) v.innerHTML = `<b>Your formula solves the equation and starts in the right place,</b> but it isn't the curve drawn here. ${sol.several ? 'More than one solution is possible.' : ''}`;
-  else if (!seen) v.textContent = 'There is no solution in view to compare with.';
-  else v.innerHTML = `<b>Your formula doesn't solve this equation.</b> ${Number.isFinite(off) ? `It is off by up to ${fmt(off, 2)}, near ${esc(model.x)} = ${fmt(where, 3)}.` : `It has no value near ${esc(model.x)} = ${fmt(where, 3)}.`}`;
+  const usual = test.map(q => Math.max(Math.abs(q[1]), Math.abs(q[2]))).sort((p, q) => p - q)[test.length >> 1] || 0, miss = test.filter(q => Math.abs(q[1] - q[2]) > 1e-8 * (Math.abs(q[1]) + Math.abs(q[2])) + 1e-9 * usual + q[3]), solves = tried > 100 && !miss.length;
+  // 3. does it follow the curve, as far as the curve can be trusted?
+  let off = 0, where = 0, seen = 0;
+  for (const x of pts) { if (x < sol.trust[0] || x > sol.trust[1]) continue; const s = sol.at(x), q = a.at(x); if (!s || Math.abs(s[0]) > 100 * h || !Number.isFinite(q)) continue; seen++; prob.f(x, s, F); const d = Math.abs(q - s[0]); if (d > off && d > 1e-6 * w * Math.abs(F[0])) { off = d; where = x; } }
+  const follows = off <= Math.max(1e-6 * h, 20 * sol.error), gone = start[0][1], bad = miss.sort((p, q) => (q[0] === S.x0) - (p[0] === S.x0) || Math.abs(q[1] - q[2]) - Math.abs(p[1] - p[2]))[0];
+  const sides = bad && `at ${X} = ${fmt(bad[0], 3)} its ${esc(prime(model.deps[0] + "'".repeat(n)))} is ${fmt(bad[1], 4)}, and the equation asks for ${fmt(bad[2], 4)}`, begins = () => wrong.map(q => `It has ${esc(q[0])}(${fmt(S.x0)}) = ${Number.isFinite(q[1]) ? fmt(q[1], Math.abs(q[1] - q[2]) < 1e-3 * Math.abs(q[2]) ? 10 : 4) : 'no value'}, not ${fmt(q[2], 6)}`).join('. ') + '.', close = seen && off < 5e-3 * h;
+  if (!Number.isFinite(gone)) return `<b>Your formula has no value at ${X} = ${fmt(S.x0)},</b> where the solution starts.${close ? ' Everywhere else it was tried, it stays on the curve.' : ''}`;
+  if (tried <= 100) return `Your formula has a value at too few points here to check it.`;
+  if (solves && wrong.length) return `<b>Your formula solves the equation, but it starts somewhere else.</b> ${begins()}`;
+  if (solves && none !== null) return `<b>Your formula fits where it has a value,</b> but it has none at ${X} = ${fmt(none, 3)}, where the solution goes on.`;
+  if (solves && follows) return `<b>Your answer checks out.</b> It has the right starting values and satisfies the equation at all ${tried} points tried${seen ? ', and it follows the curve' : ''}.`;
+  if (solves) return `<b>Your formula solves the equation and starts in the right place,</b> but it isn't the curve drawn here. ${sol.several ? 'More than one solution is possible.' : ''}`;
+  if (close) return `<b>Close, but not a solution.</b> It stays within ${fmt(Math.max(off, 1e-15), 1)} of the curve, but ${sides}.${wrong.length ? ' ' + begins() : ''}`;
+  return `<b>Your formula doesn't solve this equation:</b> ${sides}.${seen && off ? ` It is off the curve by up to ${fmt(off, 2)}, near ${X} = ${fmt(where, 3)}.` : ''}`;
 }
 const stepSize = () => { const v = (S.x[1] - S.x[0]) * 10 ** (-3.4 + 2.6 * S.step / 100), k = 10 ** Math.floor(Math.log10(v)), m = v / k; return +((m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * k).toPrecision(3); };
 function methodRun() {
@@ -233,7 +257,9 @@ function paint() {
   if (phase || (model.order === 1 && !model.system)) slopes();
   if (!phase && eqs) for (const q of eqs) line([[0, py(q.Y[0])], [W, py(q.Y[0])]], MUTE, 1, [2, 5]);
   const comps = phase ? [null] : model.system ? [1, 0] : [0], tone = i => i === 1 ? SECOND : INK, [lo, hi] = S.x;
-  for (const k of kept) for (const i of comps) for (const s of [k.left, k.right]) line(trail(s, i, lo, hi), KEPT, 1.8);
+  for (const q of kept) for (const i of comps) [q.left, q.right].forEach((s, k) => {
+    if (!s) return; const t = q.trust[k], cut = Number.isFinite(t) ? t : k ? hi : lo; line(trail(s, i, q.x0, cut), KEPT, 1.8); if (cut !== (k ? hi : lo)) line(trail(s, i, cut, k ? hi : lo), KEPT, 1.4, [2, 5]);
+  });
   // the solution: solid while two runs agree, dotted after
   for (const i of comps) [sol.left, sol.right].forEach((s, k) => {
     if (!s) return; const t = sol.trust[k], cut = Number.isFinite(t) ? t : k ? hi : lo;
@@ -258,7 +284,7 @@ function paint() {
   // the marker that the slider moves
   const t = traceX(), v = sol.at(t);
   if (v) for (const i of phase ? [null] : model.system ? [0, 1] : [0]) { const x = i === null ? px(v[0]) : px(t), y = py(i === null ? v[1] : v[i]); ctx.beginPath(); ctx.arc(x, y, 6, 0, 7); ctx.strokeStyle = '#0b0c0d'; ctx.lineWidth = 5; ctx.stroke(); ctx.strokeStyle = METHOD; ctx.lineWidth = 2.5; ctx.stroke(); }
-  $('read').textContent = `${model.x} = ${fmt(t, 3)}, ` + (v ? model.labels.slice(0, 2).map((l, j) => `${prime(l)} = ${fmt(Math.abs(v[j]) < 1e-12 ? 0 : v[j], 4)}`).join(', ') : 'no solution here');
+  $('read').textContent = `${model.x} = ${fmt(t, 3)}, ` + (v ? model.labels.slice(0, 2).map((l, j) => `${prime(l)} = ${fmt(Math.abs(v[j]) < 1e-12 ? 0 : v[j], 4)}`).join(', ') : 'no solution here') + (v && (t < sol.trust[0] || t > sol.trust[1]) ? ' (not reliable)' : '');
   cv.setAttribute('aria-label', `${phase ? 'Phase plane' : 'Graph'} of ${model.text.join(' and ')}, starting at ${model.x} = ${fmt(S.x0)} with ${model.labels.map((l, j) => `${l} = ${fmt(S.y0[j])}`).join(', ')}`);
 }
 

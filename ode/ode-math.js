@@ -14,6 +14,8 @@ const FN = {
   sqrt: Math.sqrt, cbrt: Math.cbrt, abs: Math.abs, sign: Math.sign, step: x => x < 0 ? 0 : 1, floor: Math.floor,
   min: Math.min, max: Math.max,
 };
+// only made by diff(), never typed: the slope of whichever of the first two is larger or smaller, and no value where they tie
+const INNER = { upper: (a, b, c, d) => a > b ? c : b > a ? d : c === d ? c : NaN, lower: (a, b, c, d) => a < b ? c : b < a ? d : c === d ? c : NaN };
 const ALIAS = { arcsin: 'asin', arccos: 'acos', arctan: 'atan', log: 'ln', sgn: 'sign', heaviside: 'step' };
 const GREEK = { alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', zeta: 'ζ', eta: 'η', theta: 'θ', kappa: 'κ', lambda: 'λ', mu: 'μ', nu: 'ν', xi: 'ξ', rho: 'ρ', sigma: 'σ', tau: 'τ', phi: 'φ', chi: 'χ', psi: 'ψ', omega: 'ω', Omega: 'Ω', Gamma: 'Γ', Delta: 'Δ', Phi: 'Φ', Psi: 'Ψ' };
 const WORDS = [...Object.keys(FN), ...Object.keys(ALIAS), ...Object.keys(GREEK), 'pi'].sort((a, b) => b.length - a.length);
@@ -142,7 +144,7 @@ function parseTokens(tok) {
     if (k.t === 'sym' || k.t === 'der') {
       i++; const n = k.t === 'sym' ? { k: 'var', name: k.name } : { k: 'der', name: k.name, n: k.n, by: k.by };
       // y(x) typed as function notation: remember it, and settle later whether it means "y" or "y times x"
-      if (k.touch && tok[i]?.t === '(' && tok[i + 1]?.t === 'sym' && tok[i + 2]?.t === ')' && tok[i + 3]?.t !== '^') { const of = tok[i + 1].name; i += 3; return { k: 'mul', a: n, b: { k: 'var', name: of }, call: true }; }
+      if (k.touch && tok[i]?.t === '(' && tok[i + 1]?.t === 'sym' && tok[i + 2]?.t === ')') { const of = tok[i + 1].name; i += 3; return { k: 'mul', a: n, b: { k: 'var', name: of }, call: true, ...(t() === '^' && { open: true }) }; }
       return n;
     }
     if (k.t === '(') { const saved = bars; bars = 0; const a = group(); bars = saved; return a; }
@@ -176,7 +178,10 @@ function parseTokens(tok) {
   if (i < tok.length) { const k = tok[i]; fail(k.t === ')' ? 'There is a closing bracket too many.' : k.t === ',' ? 'Type one equation here. Starting values go in their own boxes.' : `${k.shown} can't come right${after()}.`); }
   return a;
 }
-const parseExpr = src => { const k = tokenize(src); if (k.some(q => q.t === '=')) fail('Leave out the = sign here.'); return parseTokens(k); };
+/* y(x)^2 is the square of y, but a(x)^2 with a plain letter a is a times x^2. Which one it is depends on what a is, so the parser
+   keeps both readings open and this settles it. isCall says whether a node such as y(x) is the unknown function. */
+const settle = (q, isCall) => map(q, m => m.call && isCall(m) ? m.a : m.k === 'pow' && m.a.call && m.a.open ? { k: 'mul', a: m.a.a, b: { k: 'pow', a: m.a.b, b: m.b } } : m);
+const parseExpr = src => { const k = tokenize(src); if (k.some(q => q.t === '=')) fail('Leave out the = sign here.'); return settle(parseTokens(k), () => false); };
 function parseSides(src) {
   const k = tokenize(src); if (!k.length) fail('Type an equation.');
   const at = k.findIndex(q => q.t === '=');
@@ -210,7 +215,7 @@ function compile(n, slot) {   // slot: name -> place in the array s that holds x
       if (r && r[1] % 2 === 1) { const p = r[0] / r[1], odd = r[0] % 2 !== 0; return s => { const v = a(s); return v < 0 ? (odd ? -1 : 1) * Math.pow(-v, p) : Math.pow(v, p); }; }   // the real odd root
       const b = c(n.b); return s => Math.pow(a(s), b(s));
     }
-    case 'fn': { const f = FN[n.f], a = c(n.args[0]); if (n.args.length === 2) { const b = c(n.args[1]); return s => f(a(s), b(s)); } return s => f(a(s)); }
+    case 'fn': { if (INNER[n.f]) { const f = INNER[n.f], [a, b, u, v] = n.args.map(c); return s => f(a(s), b(s), u(s), v(s)); } const f = FN[n.f], a = c(n.args[0]); if (n.args.length === 2) { const b = c(n.args[1]); return s => f(a(s), b(s)); } return s => f(a(s)); }
   }
 }
 
@@ -230,12 +235,14 @@ function diff(n, x) {
       if (!has(n.a)) return mul(mul(n, n.a.k === 'const' && n.a.name === 'e' ? ONE : fn('ln', n.a)), d(n.b));
       return mul(n, add(mul(d(n.b), fn('ln', n.a)), div(mul(n.b, d(n.a)), n.a)));
     case 'fn': {
+      if (n.f === 'max' || n.f === 'min') return fn(n.f === 'max' ? 'upper' : 'lower', n.args[0], n.args[1], d(n.args[0]), d(n.args[1]));
+      if (INNER[n.f]) return fn(n.f, n.args[0], n.args[1], d(n.args[2]), d(n.args[3]));
       const u = n.args[0], du = d(u), sq = m => pow(m, num(2));
       const D = { sin: () => fn('cos', u), cos: () => neg(fn('sin', u)), tan: () => sq(fn('sec', u)), sec: () => mul(fn('sec', u), fn('tan', u)), csc: () => neg(mul(fn('csc', u), fn('cot', u))), cot: () => neg(sq(fn('csc', u))),
         asin: () => div(ONE, fn('sqrt', sub(ONE, sq(u)))), acos: () => neg(div(ONE, fn('sqrt', sub(ONE, sq(u))))), atan: () => div(ONE, add(ONE, sq(u))),
         sinh: () => fn('cosh', u), cosh: () => fn('sinh', u), tanh: () => sub(ONE, sq(fn('tanh', u))), asinh: () => div(ONE, fn('sqrt', add(sq(u), ONE))), acosh: () => div(ONE, mul(fn('sqrt', sub(u, ONE)), fn('sqrt', add(u, ONE)))), atanh: () => div(ONE, sub(ONE, sq(u))),
         exp: () => n, ln: () => div(ONE, u), log10: () => div(ONE, mul(u, num(Math.LN10))), sqrt: () => div(ONE, mul(num(2), n)), cbrt: () => div(ONE, mul(num(3), sq(n))), abs: () => fn('sign', u), sign: () => ZERO, step: () => ZERO, floor: () => ZERO }[n.f];
-      return D ? mul(D(), du) : null;
+      return D ? mul(D(), du) : num(NaN);   // no rule: no value, which never counts as a match
     }
   }
 }
@@ -348,7 +355,7 @@ function build(texts) {
   if (!x) { const free = c => !deps.includes(c); x = free('t') && calls.has('t') ? 't' : free('x') && calls.has('x') ? 'x' : !free('x') || system ? (free('t') ? 't' : 's') : used.has('x') ? 'x' : used.has('t') && free('t') ? 't' : deps[0] === 'y' ? 'x' : free('t') ? 't' : 'x'; }
   if (deps.includes(x)) fail(`${x} can't be both the unknown function and what it depends on.`);
   // y(x) is y, and y' in Leibniz form is y'
-  const tidy = q => map(q, m => m.call && deps.includes(m.a.name) && m.b.name === x ? m.a : m);
+  const tidy = q => settle(q, m => deps.includes(m.a.name) && m.b.name === x);
   const shown = sides.map(p => p.map(tidy));
   // state: one equation of order n has y, y', ...; a system has its two unknowns
   const labels = system ? deps.slice() : Array.from({ length: orders[0] }, (_, j) => deps[0] + "'".repeat(j)), n = labels.length;
@@ -385,8 +392,8 @@ function build(texts) {
       walk(e, m => { if (m.k === 'der') fail('Type the formula only, with no derivatives.'); if (m.k === 'var' && m.name !== x && !params.includes(m.name)) fail(deps.includes(m.name) ? `Write ${m.name} as a formula in ${x}, without ${m.name} itself.` : `${m.name} isn't in your equation. Use ${x}${params.length ? ', ' + params.join(', ') : ''} and numbers.`); });
       const s = new Float64Array(1 + n + params.length); params.forEach((p, j) => s[n + 1 + j] = values?.[p] ?? 1);
       const list = [compile(e, slot)]; let q = e;
-      for (let j = 0; j < n && q; j++) { q = diff(q, x); list.push(q && compile(q, slot)); }
-      return { math: `<math>${toMath(e)}</math>`, at: (v, k = 0) => { s[0] = v; return list[k] ? list[k](s) : NaN; } };
+      for (let j = 0; j < n; j++) { q = diff(q, x); list.push(compile(q, slot)); }
+      return { math: `<math>${toMath(e)}</math>`, at: (v, k = 0) => { s[0] = v; return list[k](s); } };
     },
   };
 }

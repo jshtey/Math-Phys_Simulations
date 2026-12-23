@@ -3,7 +3,8 @@
    Main method: Dormand and Prince's Runge-Kutta 5(4) with adaptive steps and its own 4th-order interpolant between steps.
    Stiff equations: when Hairer and Wanner's test says that stability and not accuracy is what limits the step,
    it carries on with Radau IIA, an implicit 5th-order method that stays stable at large steps.
-   It never steps over a point where the equation stops making sense: see `status` below. */
+   It never steps over a point where the equation stops making sense: see `status` below.
+   solve() then runs the same problem again in other ways and says how far each run can be trusted. */
 (function (root) {
 'use strict';
 const finite = Y => { for (const v of Y) if (!Number.isFinite(v)) return false; return true; };
@@ -20,17 +21,22 @@ const S6 = Math.sqrt(6), RC = [(4 - S6) / 10, (4 + S6) / 10, 1];
 const RA = [[(88 - 7 * S6) / 360, (296 - 169 * S6) / 1800, (-2 + 3 * S6) / 225], [(296 + 169 * S6) / 1800, (88 + 7 * S6) / 360, (-2 - 3 * S6) / 225], [(16 - S6) / 36, (16 + S6) / 36, 1 / 9]];
 const RE = [(-13 - 7 * S6) / 3, (-13 + 7 * S6) / 3, -1 / 3], MU = 3 + Math.cbrt(9) - Math.cbrt(3);
 
-function luSolve(M, b) {   // Gaussian elimination with row swaps; overwrites both, false when singular
-  const n = b.length;
+function factor(M, n, piv) {   // LU with row swaps in a flat array, in place; false when singular
   for (let c = 0; c < n; c++) {
-    let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
-    if (!(Math.abs(M[p][c]) > 0)) return false;
-    if (p !== c) { [M[p], M[c]] = [M[c], M[p]]; [b[p], b[c]] = [b[c], b[p]]; }
-    for (let r = c + 1; r < n; r++) { const q = M[r][c] / M[c][c]; if (q) { for (let k = c; k < n; k++) M[r][k] -= q * M[c][k]; b[r] -= q * b[c]; } }
+    let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r * n + c]) > Math.abs(M[p * n + c])) p = r;
+    if (!(Math.abs(M[p * n + c]) > 0)) return false; piv[c] = p;
+    if (p !== c) for (let k = 0; k < n; k++) { const q = M[p * n + k]; M[p * n + k] = M[c * n + k]; M[c * n + k] = q; }
+    for (let r = c + 1; r < n; r++) { const q = M[r * n + c] /= M[c * n + c]; if (q) for (let k = c + 1; k < n; k++) M[r * n + k] -= q * M[c * n + k]; }
   }
-  for (let r = n - 1; r >= 0; r--) { for (let k = r + 1; k < n; k++) b[r] -= M[r][k] * b[k]; b[r] /= M[r][r]; }
   return true;
 }
+function back(M, n, piv, b) {   // solves with a factored matrix; overwrites b
+  for (let c = 0; c < n; c++) { const p = piv[c]; if (p !== c) { const q = b[p]; b[p] = b[c]; b[c] = q; } }
+  for (let r = 1; r < n; r++) for (let k = 0; k < r; k++) b[r] -= M[r * n + k] * b[k];
+  for (let r = n - 1; r >= 0; r--) { for (let k = r + 1; k < n; k++) b[r] -= M[r * n + k] * b[k]; b[r] /= M[r * n + r]; }
+  return b;
+}
+function luSolve(M, b) { const n = b.length, A = Float64Array.from(M.flatMap(r => Array.from(r))), piv = new Int32Array(n); if (!factor(A, n, piv)) return false; back(A, n, piv, b); return true; }
 function jacobian(f, x, Y, F, scale) {
   const n = Y.length, J = Array.from({ length: n }, () => new Float64Array(n)), Z = Float64Array.from(Y), G = new Float64Array(n);
   for (let j = 0; j < n; j++) {
@@ -76,17 +82,22 @@ function integrate(p, x0, Y0, x1, o = {}) {
   const hmax = o.hmax ?? W / 60, maxSteps = o.maxSteps ?? 40000, guards = p.guards || [];
   const X = [x0], H = [], R = [];                // step k starts at X[k], has length H[k] and interpolant R[k]
   let x = x0, Y = Float64Array.from(Y0), F = new Float64Array(n), radauFrom = -1, rejected = 0, xEnd = x0;
-  const out = (kind, more) => ({ X, H, R, n, dir, xEnd, xStart: x0, status: { kind, x: xEnd, ...more }, steps: H.length, rejected, stiffFrom: radauFrom < 0 ? null : X[radauFrom], Y: Array.from(Y) });
+  let still = false;
+  const out = (kind, more) => {
+    if (n === 1 && (kind === 'domain' || kind === 'stick')) { const c = rest(1e-5); if (c) return c; }
+    return result(kind, more);
+  };
+  const result = (kind, more) => ({ X, H, R, n, dir, still, xEnd, xStart: x0, status: { kind, x: xEnd, ...more }, steps: H.length, rejected, stiffFrom: radauFrom < 0 ? null : X[radauFrom], Y: Array.from(Y) });
   f(x, Y, F);
-  const g0 = guards.map(g => g.g(x, Y));
-  if (!finite(F) || !finite(Y)) return out('start', { what: guards.find((g, i) => g0[i] === 0)?.text });
+  const g0 = guards.map(g => g.g(x, Y)); still = F.every(v => v === 0);
+  if (!finite(F) || !finite(Y)) return result('start', { what: guards.find((g, i) => g0[i] === 0)?.text });
   // error scale: relative to each component, with a floor from the largest it has been
   const most = new Float64Array(n), top0 = Math.max(...Y.map(Math.abs), ...F.map(v => Math.abs(v) * W * 1e-3));
   for (let i = 0; i < n; i++) most[i] = Math.max(Math.abs(Y[i]), 1e-6 * top0, 1e-9);
   const weight = (i, v) => rtol * (Math.abs(v) + 1e-3 * most[i]);
   if (!span) return out('done');
   const K = Array.from({ length: 7 }, () => new Float64Array(n)), T = new Float64Array(n), T6 = new Float64Array(n), YN = new Float64Array(n), FN = new Float64Array(n);
-  let h = Math.min(hmax, 1e-4 * W, span), last = false, stiff = 0, calm = 0, radau = !!o.forceStiff, prevErr = 1, badTail = 0, glast = g0, jumps = 0;
+  let h = Math.min(hmax, 1e-4 * W, span), last = false, stiff = 0, calm = 0, radau = !!o.forceStiff, prevErr = 1, badTail = 0, glast = g0, jumps = 0, nans = 0;
   const gmost = g0.map(Math.abs), size = () => Math.max(...most);
   if (radau) radauFrom = 0;
   const hmin = () => 1e-14 * Math.max(Math.abs(x), 1e-2 * W);
@@ -104,31 +115,43 @@ function integrate(p, x0, Y0, x1, o = {}) {
   };
   const rkDense = s => { const r = new Float64Array(5 * n); for (let i = 0; i < n; i++) { const d = YN[i] - Y[i], b = s * K[0][i] - d; let q = 0; for (let j = 0; j < 7; j++) q += D[j] * K[j][i]; r.set([Y[i], d, b, d - s * K[6][i] - b, s * q], 5 * i); } return r; };
 
-  let Z = null, J = null;
+  let J = null; const N3 = 3 * n, Z = [0, 1, 2].map(() => new Float64Array(n)), G = [0, 1, 2].map(() => new Float64Array(n)), BIG = new Float64Array(N3 * N3), bigP = new Int32Array(N3), SM = new Float64Array(n * n), smP = new Int32Array(n), rhs = new Float64Array(N3), V = new Float64Array(n), Q = new Float64Array(n);
   const radauStep = s => {
     if (!J) J = jacobian(f, x, Y, F, most);
     for (const r of J) if (!finite(r)) return NaN;
-    Z = [0, 1, 2].map(() => new Float64Array(n)); const G = [0, 1, 2].map(() => new Float64Array(n)); let ok = false, was = Infinity;
+    for (let k = 0; k < 3; k++) { Z[k].fill(0); for (let i = 0; i < n; i++) for (let l = 0; l < 3; l++) for (let j = 0; j < n; j++) BIG[(k * n + i) * N3 + l * n + j] = (k === l && i === j ? 1 : 0) - s * RA[k][l] * J[i][j]; }
+    if (!factor(BIG, N3, bigP)) return Infinity;
+    let ok = false, was = Infinity;
     for (let it = 0; it < 12 && !ok; it++) {
       for (let k = 0; k < 3; k++) { for (let i = 0; i < n; i++) T[i] = Y[i] + Z[k][i]; f(x + RC[k] * s, T, G[k]); if (!finite(G[k])) return NaN; }
-      const M = Array.from({ length: 3 * n }, () => new Float64Array(3 * n)), b = new Float64Array(3 * n);
-      for (let k = 0; k < 3; k++) for (let i = 0; i < n; i++) {
-        let v = -Z[k][i]; for (let l = 0; l < 3; l++) { v += s * RA[k][l] * G[l][i]; for (let j = 0; j < n; j++) M[k * n + i][l * n + j] = (k === l && i === j ? 1 : 0) - s * RA[k][l] * J[i][j]; }
-        b[k * n + i] = v;
-      }
-      if (!luSolve(M, b)) return Infinity;
-      let e = 0; for (let k = 0; k < 3; k++) for (let i = 0; i < n; i++) { Z[k][i] += b[k * n + i]; e = Math.max(e, Math.abs(b[k * n + i]) / weight(i, Y[i] + Z[k][i])); }
+      for (let k = 0; k < 3; k++) for (let i = 0; i < n; i++) { let v = -Z[k][i]; for (let l = 0; l < 3; l++) v += s * RA[k][l] * G[l][i]; rhs[k * n + i] = v; }
+      back(BIG, N3, bigP, rhs);
+      let e = 0; for (let k = 0; k < 3; k++) for (let i = 0; i < n; i++) { Z[k][i] += rhs[k * n + i]; e = Math.max(e, Math.abs(rhs[k * n + i]) / weight(i, Y[i] + Z[k][i])); }
       if (!Number.isFinite(e)) return NaN;
       ok = e < 1e-3 || (it > 2 && e < 0.05 && e >= was); if (it > 3 && e > 2 * was) return Infinity; was = e;
     }
     if (!ok) return Infinity;
     for (let i = 0; i < n; i++) YN[i] = Y[i] + Z[2][i];
     f(x + s, YN, FN); if (!finite(FN)) return NaN;
-    const est = base => { const M = Array.from({ length: n }, (_, i) => Float64Array.from({ length: n }, (_, j) => (i === j ? MU / s : 0) - J[i][j])); const b = Float64Array.from({ length: n }, (_, i) => base[i] + (RE[0] * Z[0][i] + RE[1] * Z[1][i] + RE[2] * Z[2][i]) / s); return luSolve(M, b) ? b : null; };
-    const size = b => { let e = 0; for (let i = 0; i < n; i++) e = Math.max(e, Math.abs(b[i]) / weight(i, Math.max(Math.abs(Y[i]), Math.abs(YN[i])))); return e; };
-    let b = est(F); if (!b) return Infinity; let e = size(b);
-    if (e > 1) { for (let i = 0; i < n; i++) T[i] = Y[i] + b[i]; const Q = new Float64Array(n); f(x, T, Q); if (finite(Q)) { b = est(Q); if (b) e = Math.min(e, size(b)); } }
-    return e;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) SM[i * n + j] = (i === j ? MU / s : 0) - J[i][j];
+    if (!factor(SM, n, smP)) return Infinity;
+    const est = base => { for (let i = 0; i < n; i++) V[i] = base[i] + (RE[0] * Z[0][i] + RE[1] * Z[1][i] + RE[2] * Z[2][i]) / s; back(SM, n, smP, V); let e = 0; for (let i = 0; i < n; i++) e = Math.max(e, Math.abs(V[i]) / weight(i, Math.max(Math.abs(Y[i]), Math.abs(YN[i])))); return e; };
+    let e = est(F);
+    if (e > 1) { for (let i = 0; i < n; i++) T[i] = Y[i] + V[i]; f(x, T, Q); if (finite(Q)) e = Math.min(e, est(Q)); }
+    return e > 1 ? e : Math.max(e, between(s));
+  };
+  /* The ends of a stiff step can be right while the curve drawn between them is not: the equation pulls the ends back into
+     line, but nothing pulls the interpolant. So put the interpolant into the equation at three points inside the step. What
+     is left over, passed through the same matrix as the error estimate, is about how far the drawn curve is off there. */
+  const itol = 1e-2 * Math.sqrt(rtol);
+  const between = s => {
+    const r = radauDense(); let worst = 0;
+    for (const t of [0.07, 0.4, 0.85]) {
+      const p = value(r, n, t); f(x + t * s, p, Q); if (!finite(Q)) return NaN;
+      for (let i = 0; i < n; i++) { const k = 5 * i, a = r[k + 1], b = r[k + 2], c = r[k + 3]; V[i] = (a + b * (1 - 2 * t) + c * (2 * t - 3 * t * t)) / s - Q[i]; }
+      back(SM, n, smP, V); for (let i = 0; i < n; i++) worst = Math.max(worst, Math.abs(V[i]) / (itol * Math.max(Math.abs(p[i]), 0.3 * most[i])));
+    }
+    return worst;
   };
   const radauDense = () => {   // the cubic through the start and the three stages
     const r = new Float64Array(5 * n), [a, c] = RC;
@@ -137,12 +160,13 @@ function integrate(p, x0, Y0, x1, o = {}) {
   };
 
   for (;;) {
-    if (H.length >= maxSteps || (radau && H.length - radauFrom > 8000)) return out('steps');
-    if (H.length % 20 === 19 && h < 1e-3 * W) { const c = stuck(); if (c >= 0) return trim(c); }
+    if (H.length >= maxSteps || (radau && H.length - radauFrom > (o.maxStiff ?? 20000))) return out('steps');
+    if (H.length % 20 === 19 && h < 1e-3 * W) { const c = stuck(); if (c >= 0) return trim(c); if (n === 1 && nans > 4) { const q = rest(1e-10); if (q) return q; } nans = 0; }
     last = h >= Math.abs(x1 - x) * (1 - 1e-12); if (last) h = Math.abs(x1 - x);
+    if (!radau && o.stiffAt !== undefined && (x - o.stiffAt) * dir >= 0) { radau = true; radauFrom = H.length; }
     const s = dir * h, e = radau ? radauStep(s) : rkStep(s);
     if (!(e <= 1)) {
-      rejected++; badTail = Number.isNaN(e) ? badTail + 1 : 0;
+      rejected++; if (Number.isNaN(e)) nans++; badTail = Number.isNaN(e) ? badTail + 1 : 0;
       h *= Number.isFinite(e) ? Math.max(0.2, 0.9 * Math.pow(e, radau ? -0.25 : -0.2)) : 0.37;
       if (h < hmin()) { if (!overJump()) return ending(badTail > 2); if (jumps > 60) return out('jump'); }
       continue;
@@ -156,7 +180,7 @@ function integrate(p, x0, Y0, x1, o = {}) {
       for (let j = 1; j <= N && hit < 0; j++) {
         const a = v[j - 1], b = v[j];
         if (b === 0) hit = j / N;
-        else if (a * b < 0) { let lo = (j - 1) / N, hi = j / N, ga = a; for (let q = 0; q < 60; q++) { const m = (lo + hi) / 2, gm = at(m); if (gm * ga > 0) { lo = m; ga = gm; } else hi = m; } if (Math.min(Math.abs(at(lo)), Math.abs(at(hi))) < 1e-6 * Math.max(Math.abs(a), Math.abs(b))) hit = hi; }
+        else if (a * b < 0) { let lo = (j - 1) / N, hi = j / N, ga = a; for (let q = 0; q < 60; q++) { const m = (lo + hi) / 2, gm = at(m); if (gm * ga > 0) { lo = m; ga = gm; } else hi = m; } if (Math.min(Math.abs(at(lo)), Math.abs(at(hi))) < 1e-6 * Math.max(Math.abs(a), Math.abs(b)) + 1e-14 * Math.max(Math.abs(x), h) * Math.abs(b - a) * N / h) hit = hi; }   // the second part: x itself has only 16 digits
         else if (j < N && Math.abs(b) < Math.abs(a) && Math.abs(b) <= Math.abs(v[j + 1])) {   // may touch zero without crossing it
           let lo = (j - 1) / N, hi = (j + 1) / N; for (let q = 0; q < 80; q++) { const m1 = hi - 0.618034 * (hi - lo), m2 = lo + 0.618034 * (hi - lo); if (Math.abs(at(m1)) < Math.abs(at(m2))) hi = m2; else lo = m1; }
           if (Math.abs(at((lo + hi) / 2)) < 1e-10 * Math.abs(a)) hit = (lo + hi) / 2;
@@ -175,6 +199,8 @@ function integrate(p, x0, Y0, x1, o = {}) {
       if (b > 0 && h < 0.5 * hmax && h * Math.sqrt(a / b) > (rtol < 1e-6 ? 1 : 3.25)) { /* at tight tolerances, accuracy alone keeps this near 0.1 */ calm = 0; stiff++; } else if (stiff && ++calm === 6) stiff = 0;
     }
     X.push(xn); H.push(s); R.push(r); x = xn; xEnd = x; Y = Float64Array.from(YN); F = Float64Array.from(FN); J = null; badTail = 0;
+    if (still) still = F.every(v => v === 0);
+    if (o.noise) { for (let i = 0; i < n; i++) Y[i] += o.noise * (Math.abs(Y[i]) + Math.abs(s * F[i])); f(x, Y, T); if (finite(T)) F.set(T); else Y = Float64Array.from(YN); }
     let big = 0; for (let i = 0; i < n; i++) { const v = Math.abs(Y[i]); if (v > most[i]) most[i] = v; big = Math.max(big, v); }
     if (last) return out('done');
     if (big > 1e100) return out('huge');
@@ -207,6 +233,22 @@ function integrate(p, x0, Y0, x1, o = {}) {
     let k = H.length; const near = 1e-7 * most[c]; while (k > 1 && Math.abs(R[k - 1][5 * c] - Y[c]) < near) k--;
     X.length = k + 1; H.length = R.length = k; xEnd = X[k]; Y = value(R[k - 1], n, 1); return out('stick', { comp: c });
   }
+  /* The solution has run into the edge of where the equation is real, or onto a value it can't leave. If y = c is there, with c a
+     zero of something under a root (or the value itself, when it is stuck), and y = c solves the equation all the way to x1,
+     then the solution goes on along it: both sides of the join have slope zero. */
+  function rest(rel) {
+    const near = rel * Math.max(size(), 1e-3), tries = [Math.abs(Y[0]) < near ? 0 : Y[0], +Y[0].toPrecision(6)], P = new Float64Array(1), D = new Float64Array(1);
+    for (const q of p.roots || []) { let c = Y[0]; for (let k = 0; k < 30; k++) { const d = 1e-7 * Math.max(Math.abs(c), size()), g = q.g(xEnd, [c]), m = (q.g(xEnd, [c + d]) - q.g(xEnd, [c - d])) / (2 * d); if (!Number.isFinite(g / m)) break; c -= g / m; if (Math.abs(g / m) < 1e-16 * Math.abs(c)) break; } tries.push(Math.abs(c) < 1e-12 * size() ? 0 : c, +c.toPrecision(12)); }
+    for (const c of tries) {
+      if (!(Math.abs(c - Y[0]) < near)) continue; let ok = true, away = false; const d = 1e-9 * Math.max(size(), Math.abs(c));
+      for (let k = 0; k <= 60 && ok; k++) { const q = xEnd + (x1 - xEnd) * k / 60; P[0] = c; f(q, P, D); ok = D[0] === 0; P[0] = c + d; f(q, P, D); if (dir * D[0] > 0) away = true; P[0] = c - d; f(q, P, D); if (dir * D[0] < 0) away = true; }
+      if (!ok || Math.abs(x1 - xEnd) < 1e-12 * W) continue;
+      const left = 2 * Math.abs((Y[0] - c) / F[0]), joined = { x: xEnd + (left < 1e-3 * W ? dir * left : 0), y: c, away }; /* the last bit of a parabola */ H.push(x1 - xEnd); R.push(Float64Array.of(c, 0, 0, 0, 0)); X.push(x1); xEnd = x1; Y = Float64Array.of(c); return { ...result('done'), joined };
+    }
+    return null;
+  }
+  /* A rejected trial step alone doesn't prove that the equation ends here. Look just ahead along the slope. */
+  function edge() { for (const d of [1e-10, 1e-8, 1e-6]) { for (let i = 0; i < n; i++) T[i] = Y[i] + dir * d * W * F[i]; f(x + dir * d * W, T, FN); if (finite(FN)) return false; } return true; }
   function ending(bad) {   // the steps have shrunk to nothing: say why
     const back = d => { const q = xEnd - dir * d * W; return (q - x0) * dir > 0 ? sample({ X, H, R, n, dir, xEnd }, q) : Y0; };
     let comp = 0, ratio = 0; const far = back(1e-3);
@@ -214,7 +256,7 @@ function integrate(p, x0, Y0, x1, o = {}) {
     const slope = Math.max(...Array.from(F, v => Math.abs(v))) * W, steep = slope > 1e4 * Math.max(...far.map(Math.abs), 1e-3);
     const zero = guards.find((g, i) => Math.abs(g.g(x, Y)) < 1e-6 * gmost[i]), what = zero?.text;
     if (Math.abs(Y[0]) > 50 * Math.max(Math.abs(far[0]), 1e-3) || (n > 1 && p.system && ratio > 50)) return out('blowup', { comp, sign: Math.sign(Y[p.system ? comp : 0]), what: zero?.onlyX ? what : undefined });
-    if (bad && !steep) return out('domain');
+    if (bad && !steep) return out('domain', { sure: edge() });
     const a = back(1e-5), b = back(1e-8), d1 = Math.abs(a[0] - b[0]), d2 = Math.abs(b[0] - Y[0]);
     return out(d2 > 0.3 * d1 && d2 > 1e-6 * size() ? 'slope' : zero && (zero.onlyX || !steep) ? 'singular' : 'vertical', { what, sign: Math.sign(Y[0]) });
   }
@@ -231,27 +273,57 @@ function sample(sol, x) {   // the solution at any x that was reached, or null
   return value(R[lo], n, (x - X[lo]) / H[lo]);
 }
 
-/* Solve both ways from x0 across [lo, hi], then again with a tolerance 100 times tighter, and measure how far apart the two are.
-   box: { width, height } of the picture, so that distance is judged as the eye sees it. */
+/* Solve both ways from x0 across [lo, hi], then check it three more times:
+     - with a tolerance 100 times tighter, which shows the error the method itself makes;
+     - twice with a push of 1e-14 of the value at every step, up and down. That is about 100 rounding errors. Both runs above can
+       share the same rounding error, so when an equation magnifies it, only these two show it.
+   Everything is compared at the same x. error: the largest gap at points in view. trust: how far out from x0 the runs agree, with
+   why[side] = 'strict', 'noise', or 'unchecked' when a check gave up earlier than the solution did.
+   o.view: [[lo, hi], ...], the visible range of each component to compare (o.height is short for one of that height). */
 function solve(p, x0, Y0, lo, hi, o = {}) {
-  const width = o.width || hi - lo, height = o.height || 1, rtol = o.rtol ?? 1e-8, W = Math.max(width, Math.abs(lo - x0), Math.abs(hi - x0)), opt = { ...o, width: W, hmax: Math.min(width, W) / 60 };
+  const width = o.width || hi - lo, W = Math.max(width, Math.abs(lo - x0), Math.abs(hi - x0)), rtol = o.rtol ?? 1e-8;
+  const view = o.view || Array.from({ length: p.system ? p.n : 1 }, () => [-10 * (o.height || 1), 10 * (o.height || 1)]), tall = view.map(v => o.view ? v[1] - v[0] : o.height || 1), height = Math.max(...tall);
+  const opt = { ...o, height, width: W, hmax: Math.min(width, W) / 60 };
   const sides = [lo, hi].map(b => (b - x0) * (b === lo ? -1 : 1) > 0 ? integrate(p, x0, Y0, b, { ...opt, rtol }) : null);
   const at = x => { const s = x < x0 ? sides[0] : sides[1]; if (x === x0) return Float64Array.from(Y0); return s ? sample(s, x) : null; };
-  const res = { x0, Y0: Array.from(Y0), left: sides[0], right: sides[1], at, error: 0, trust: [-Infinity, Infinity], several: several(p, x0, Y0, sides) };
+  const res = { x0, Y0: Array.from(Y0), left: sides[0], right: sides[1], at, error: 0, trust: [-Infinity, Infinity], why: [null, null], doubt: [null, null], several: several(p, x0, Y0, sides) };
   if (o.check === false) return res;
-  const F = new Float64Array(p.n), N = o.samples || 400;
+  const F = new Float64Array(p.n), cap = o.maxSteps ?? 40000, stiff = o.maxStiff ?? 20000, slack = 1e-4 * width;
   sides.forEach((s, k) => {
     if (!s || !s.H.length) return;
-    const t = integrate(p, x0, Y0, k ? hi : lo, { ...opt, rtol: rtol / 100, maxSteps: 2 * (o.maxSteps ?? 40000) });
-    for (let j = 1; j <= N; j++) {
-      const x = x0 + (s.xEnd - x0) * j / N, a = sample(s, x), b = sample(t, x); if (!a || !b) break;
-      if (x < lo || x > hi) continue;
-      p.f(x, a, F); let d = 0;
-      for (let i = 0; i < p.n; i++) { if (!p.system && i) break; if (Math.abs(a[i]) > 1e3 * height) continue; d = Math.max(d, Math.abs(a[i] - b[i]) / Math.hypot(1, F[i] * width / height)); }
-      if (!Number.isFinite(d)) continue;
-      if (d > 0.005 * height) { res.trust[k] = x0 + (s.xEnd - x0) * (j - 1) / N; break; }
-      res.error = Math.max(res.error, d);
+    const end = k ? hi : lo, strict = integrate(p, x0, Y0, end, { ...opt, rtol: rtol / 100, maxSteps: 2 * cap, maxStiff: 2 * stiff, stiffAt: s.stiffFrom ?? undefined }), runs = [['strict', () => strict]];
+    // these need to go no further than the curve is still good for
+    if (!s.still) for (const q of [1e-14, -1e-14]) runs.push(['noise', () => integrate(p, x0, Y0, limit < Infinity ? x0 + s.dir * Math.min(limit + slack, Math.abs(end - x0)) : end, { ...opt, rtol, noise: q })]);
+    // where to look: evenly, and twice inside each step (thinned out when there are thousands)
+    const xs = []; for (let j = 1; j <= 400; j++) xs.push(x0 + (s.xEnd - x0) * j / 400);
+    const skip = Math.max(1, Math.ceil(s.H.length / 1500)); for (let j = 0; j < s.H.length; j += skip) for (const t of [0.42, 0.86]) { const x = s.X[j] + t * s.H[j]; if ((x - s.xEnd) * s.dir < 0) xs.push(x); }
+    xs.sort((a, b) => (a - b) * s.dir);
+    // past a point where solutions meet, a push may rightly end up on another one
+    const split = res.several && (res.several.x - x0) * s.dir >= 0 ? res.several.x : s.joined ? s.joined.x : null;
+    const A = xs.map(x => x < lo || x > hi ? null : sample(s, x)); let limit = Infinity;
+    for (const [why, run] of runs) {
+      const t = run(); let good = x0, gap = 0;
+      for (let j = 0; j < xs.length; j++) {
+        const x = xs[j], a = A[j]; if (!a) continue; if (Math.abs(x - x0) >= limit) break;
+        if (why === 'noise' && split !== null && (x - split) * s.dir >= -slack) break;
+        const b = sample(t, x); let lost = null, here = 0;
+        if (!b) { if (Math.abs(x - t.xEnd) < slack || Math.abs(x - s.xEnd) < slack) continue; lost = t.status.kind === 'steps' ? 'unchecked' : why; if (t.status.kind === 'huge') continue; if (lost === 'unchecked') good = t.xEnd; }
+        else {
+          p.f(x, a, F);
+          for (let i = 0; i < view.length; i++) {
+            const v = a[i], d = Math.abs(v - b[i]); if (Number.isNaN(d) || Math.abs(v) > 1e3 * height) continue;
+            // on a near-vertical stretch, a shift of a tenth of a pixel sideways is not a disagreement
+            if (d > 0.005 * tall[i] && d > 1e-4 * width * Math.abs(F[i])) lost = why;
+            if (v >= view[i][0] && v <= view[i][1]) here = Math.max(here, d);
+          }
+        }
+        if (lost) { limit = Math.abs(good - x0); res.trust[k] = good; res.why[k] = lost; break; }
+        good = x; gap = Math.max(gap, here);
+      }
+      res.error = Math.max(res.error, gap);
     }
+    // the strict run carries on where this one stopped: then the stop itself is in doubt
+    const t = strict; if (!['done', 'steps', 'start', 'huge'].includes(s.status.kind) && (t.xEnd - s.xEnd) * s.dir > 1e-3 * width) res.doubt[k] = t.xEnd;
   });
   return res;
 }
@@ -274,6 +346,7 @@ function fixed(p, method, x0, Y0, x1, h) {
 /* Does the slope change infinitely fast with y at this point? Then more than one solution may pass through it. */
 function maybeSeveral(p, x, Y) {
   const n = p.n, F = new Float64Array(n), G = new Float64Array(n), size = Math.max(1, ...Array.from(Y, Math.abs)); p.f(x, Y, F); if (!finite(F)) return false;
+  if (n === 1 && Math.abs(F[0]) > 1e-3 * size) return false;   // a curve that crosses such a point at a slope still has only one way on
   for (let j = 0; j < n; j++) for (const side of [1, -1]) {
     const L = [1e-4, 1e-10].map(d => { const Z = Float64Array.from(Y); Z[j] += side * d * size; p.f(x, Z, G); return Math.max(...Array.from(G, (v, i) => Math.abs(v - F[i]))) / (d * size); });
     if (Number.isFinite(L[0]) && Number.isFinite(L[1]) && L[1] > 30 * L[0] && L[1] > 30) return true;
