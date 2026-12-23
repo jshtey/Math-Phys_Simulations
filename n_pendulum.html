@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>N-pendulum</title>
+<style>
+:root{color-scheme:light;--bg:#fff;--page:#EEF1F4;--ink:#1B2430;--mute:#5B6B7A;--rule:#D5DCE3;--acc:#2B4C7E;--trace:#D1462F}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--page);color:var(--ink);font:16px/1.5 "Avenir Next","Segoe UI",system-ui,-apple-system,sans-serif;overflow-x:clip}
+h1,h2{font-weight:600;letter-spacing:-.01em;margin:0}
+i{font-family:Georgia,"Times New Roman",serif}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+.band{max-width:1280px;margin-inline:auto;padding-inline:max(3vw,16px)}
+header{padding-block:16px 10px}
+h1{font-size:28px;line-height:1.15}
+header p{margin:4px 0 0;color:var(--mute);max-width:66ch}
+.app{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,380px);gap:0 28px;align-items:start}
+.stage{position:sticky;top:0;background:var(--page);z-index:2;padding-block:4px 8px}
+.cv{position:relative;width:100%;height:calc(100vh - 230px);min-height:340px;border:1px solid var(--rule);border-radius:10px;overflow:hidden;background:var(--bg)}
+.cv canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+.cv canvas.held{cursor:grabbing}
+.read{position:absolute;left:12px;top:9px;margin:0;font-size:13px;line-height:1.5;color:var(--mute);font-variant-numeric:tabular-nums;pointer-events:none}
+.bar{display:flex;align-items:center;gap:8px;margin-top:8px}
+.ib{flex:none;display:inline-grid;place-items:center;width:44px;height:44px;border-radius:50%;border:1px solid var(--rule);background:var(--bg);padding:0}
+.ib svg{width:20px;height:20px;fill:currentColor}
+.pri{background:var(--acc);color:#fff;border-color:var(--acc)}
+.links{flex:1 1 0;display:flex;align-items:center;gap:10px;font-size:15px}
+.links label{flex:none}
+.links input{flex:1 1 0}
+.links output{flex:none;width:2.2em;text-align:right;font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}
+section.part{border-top:1px solid var(--rule);padding:16px 0 18px}
+section.part:first-child{border-top:0;padding-top:4px}
+h2{font-size:18px;line-height:1.2;margin-bottom:10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip,.btn{min-height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--rule);background:var(--bg);font-size:14px}
+.chip[aria-pressed=true]{background:var(--acc);color:#fff;border-color:var(--acc)}
+.sl{display:grid;grid-template-columns:5em minmax(0,1fr) 5em;align-items:center;gap:10px;font-size:14px}
+.sl output{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+input[type=range]{-webkit-appearance:none;appearance:none;background:none;height:44px;width:100%;margin:0;cursor:pointer;touch-action:pan-y}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:#C3CDD7}
+input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:#C3CDD7}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-9px;border-radius:50%;background:var(--acc);border:3px solid var(--page)}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--acc);border:3px solid var(--page)}
+.hint{margin:0 0 10px;font-size:14px;line-height:1.45;color:var(--mute);max-width:66ch}
+#chart{display:block;width:100%;height:200px}
+#verdict{margin:6px 0 10px;font-size:15px;min-height:3em}
+.notes{border-top:1px solid var(--rule);margin-top:12px;padding-block:22px 40px;font-size:15px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 44px}
+.notes p,.notes ul{max-width:64ch;margin:0 0 12px}.notes ul{padding-left:1.2em}
+.notes li{margin-bottom:4px}
+@media (max-width:900px){
+.app,.notes{grid-template-columns:minmax(0,1fr)}
+header{padding-block:12px 6px}
+h1{font-size:24px}
+header p{font-size:15px;line-height:1.4}
+.stage{border-bottom:1px solid var(--rule)}
+.cv{height:44vh;height:44svh;min-height:260px}
+section.part:first-child{padding-top:14px}
+}
+@media (max-width:900px) and (max-height:560px){.stage{position:static}.cv{height:80vh}}
+</style>
+<style>.home{width:100%;margin:-8px 0 0}.home a{display:inline-block;padding:8px 0;color:inherit;font-size:14px;font-weight:600;line-height:20px;text-decoration:none}.home a:hover{text-decoration:underline}.home{margin-bottom:-4px}@media(min-width:901px){.cv{height:calc(100vh - 262px)}}</style>
+</head>
+<body>
+<header class="band">
+<nav class="home"><a href="index.html">&#8592; All simulations</a></nav>
+<h1>N-pendulum</h1>
+<p>A chain of pendulums, 2 m long in total. Drag any bead to pull it.</p>
+</header>
+
+<main class="band app">
+<section class="stage" aria-label="Simulation">
+  <div class="cv"><canvas id="sim" role="img" aria-label="A chain of pendulums hanging from a fixed point, and the path of its tip"></canvas><p class="read" id="read"></p></div>
+  <div class="bar">
+    <button class="ib pri" id="play" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="pico" d=""/></svg></button>
+    <button class="ib" id="restart" aria-label="Start again"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V2L7 6.5 12 11V8a5 5 0 1 1-5 5H4a8 8 0 1 0 8-8z"/></svg></button>
+    <div class="links"><label for="n">Links</label><input type="range" id="n" min="0" step="1"><output id="nout" for="n"></output></div>
+  </div>
+</section>
+
+<div>
+<section class="part">
+  <h2>Start from</h2>
+  <div class="chips" id="starts" role="group" aria-label="Starting shape"></div>
+</section>
+<section class="part">
+  <h2>Settings</h2>
+  <div class="sl"><label for="g">Gravity</label><input type="range" id="g" min="0" max="20" step="0.01"><output id="gout" for="g"></output></div>
+  <div class="sl"><label for="drag">Drag</label><input type="range" id="drag" min="0" max="2" step="0.01"><output id="dragout" for="drag"></output></div>
+  <div class="sl"><label for="speed">Speed</label><input type="range" id="speed" min="0.1" max="2" step="0.1"><output id="speedout" for="speed"></output></div>
+  <div class="sl" style="grid-template-columns:5em minmax(0,1fr)"><span>Tip trail</span><span class="chips" id="trails" role="group" aria-label="Tip trail"></span></div>
+</section>
+<section class="part">
+  <h2>Is it a polymer?</h2>
+  <p class="hint">How far each link strays from straight down, on average: 0 is never, 1 is any direction. Red dots are this chain. The black line is the textbook polymer, a freely jointed chain, at the temperature that this chain's energy gives. Nothing is fitted.</p>
+  <canvas id="chart" role="img" aria-label="How far each link strays from straight down, this chain against the polymer model"></canvas>
+  <p id="verdict" role="status"></p>
+  <button class="btn" id="ff">Skip ahead 1 minute</button>
+</section>
+</div>
+</main>
+
+<div class="band"><div class="notes">
+<div>
+<h2>What it shares with a polymer</h2>
+<p>Started with enough energy, a long chain is chaotic and acts as its own heat bath. Its average shape then matches a polymer pinned at one end and pulled: links near the pivot carry the most weight and line up the most, and the free end is close to a random coil.</p>
+<p>A gentle start doesn't do that. The chain keeps swinging in the pattern it started with, and its free end strays much less than a polymer's would.</p>
+<h2>What it lacks</h2>
+<ul>
+<li>A real polymer sits in a liquid that kicks it and drags on it, so it wriggles and never swings. This chain moves by its own inertia.</li>
+<li>The polymer's temperature comes from the liquid. Here it is the chain's own energy, fixed at the start.</li>
+<li>For a real polymer, the weight of its links hardly matters. The pull comes from something else, such as a flow or optical tweezers.</li>
+<li>This chain is flat, has no stiffness, and passes through itself.</li>
+</ul>
+</div>
+<div>
+<h2>The link to the spirograph</h2>
+<p>The tip is a sum of arrows joined end to end, exactly as in the spirograph. There each arrow turns at its own constant speed. Here the links push and pull on each other, so their speeds keep changing and the curve almost never repeats.</p>
+<p>For small swings the two meet. The sideways motion of the tip is then a sum of <i>N</i> steady oscillations, and each one is a pair of equal spirograph arrows turning opposite ways.</p>
+<h2>What is computed</h2>
+<p>Newton's laws for <i>N</i> equal point masses on rigid, massless rods. The rod tensions are solved exactly at every step, which gives the same equations as the triple pendulum's Lagrangian. The steps are adaptive Runge–Kutta of order 5.</p>
+<p>The mass cancels out. Drag is a force against each bead's velocity. Your pull is a damped spring from the bead to your finger or mouse. If a long chain is too much for your device, the clock slows down and the physics stays the same.</p>
+</div>
+</div></div>
+
+<script>
+// ---------- core ----------
+// N equal point masses on N massless rigid rods of length l, hung from a fixed point, moving in a plane. Rods can pass through each other.
+// theta[i] is the angle of rod i from straight down, omega[i] its rate. y points down. Everything is per unit bead mass, so the mass drops out.
+//
+// Newton for bead i, with t[i] the tension of rod i divided by the bead mass and u[i] the unit vector along rod i, away from the pivot:
+//   a[i] = f[i] - t[i] u[i] + t[i+1] u[i+1]
+// A rod keeps its length, so along rod i   u[i].(a[i] - a[i-1]) = -l omega[i]^2.
+// That is one equation per rod, each touching only its neighbours: a tridiagonal system for the tensions, solved in O(N) steps.
+// Across rod i, theta'' = n[i].(a[i] - a[i-1]) / l with n[i] = du[i]/dtheta[i].
+// These are the same equations as Lagrange's with the N x N mass matrix (tests/physics.test.js checks that).
+class Chain {
+  constructor(N, length = 2, g = 9.81) {
+    this.N = N; this.l = length / N; this.g = g; this.drag = 0; this.pull = null; this.time = 0; this.h = 1e-3; this.fresh = false;
+    this.y = new Float64Array(2 * N);                       // theta[0..N-1], omega[0..N-1]
+    const a = () => new Float64Array(N + 2), b = () => new Float64Array(2 * N);
+    this.s = a(); this.c = a(); this.fx = a(); this.fy = a(); this.t = a(); this.e = a(); this.r = a();
+    this.k = Array.from({ length: 7 }, b); this.tmp = b();
+  }
+  rhs(y, out) {
+    const { N, l, g, drag, s, c, fx, fy, t, e, r, pull } = this;
+    let x = 0, z = 0, vx = 0, vz = 0;
+    for (let i = 1; i <= N; i++) {
+      const th = y[i - 1], w = y[N + i - 1], S = s[i] = Math.sin(th), C = c[i] = Math.cos(th);
+      vx += l * w * C; vz -= l * w * S;
+      fx[i] = -drag * vx; fy[i] = g - drag * vz;            // gravity, and drag proportional to speed
+      if (pull) {
+        x += l * S; z += l * C;
+        if (i === pull.i) { fx[i] += pull.k * (pull.x - x) - pull.c * vx; fy[i] += pull.k * (pull.y - z) - pull.c * vz; }
+      }
+    }
+    // forward sweep:  -cos(i-1,i) t[i-1] + d t[i] - cos(i,i+1) t[i+1] = l omega^2 + u[i].(f[i] - f[i-1]),  d = 1 at the pivot, 2 elsewhere
+    for (let i = 1; i <= N; i++) {
+      const w = y[N + i - 1], first = i === 1;
+      let d = first ? 1 : 2, b = l * w * w + s[i] * (fx[i] - (first ? 0 : fx[i - 1])) + c[i] * (fy[i] - (first ? 0 : fy[i - 1]));
+      if (!first) { const q = s[i] * s[i - 1] + c[i] * c[i - 1]; d -= q * e[i - 1]; b += q * r[i - 1]; }
+      e[i] = i < N ? (s[i] * s[i + 1] + c[i] * c[i + 1]) / d : 0; r[i] = b / d;
+    }
+    t[N + 1] = 0; t[0] = 0;
+    for (let i = N; i >= 1; i--) t[i] = r[i] + e[i] * t[i + 1];
+    for (let i = 1; i <= N; i++) {
+      const first = i === 1;
+      let a = c[i] * (fx[i] - (first ? 0 : fx[i - 1])) - s[i] * (fy[i] - (first ? 0 : fy[i - 1]));
+      if (i < N) a += t[i + 1] * (s[i + 1] * c[i] - c[i + 1] * s[i]);
+      if (!first) a += t[i - 1] * (s[i - 1] * c[i] - c[i - 1] * s[i]);
+      out[i - 1] = y[N + i - 1]; out[N + i - 1] = a / l;
+    }
+  }
+  // One adaptive Dormand-Prince 5(4) step, no longer than max. Returns the time it covered.
+  step(max, tol = 1e-8) {
+    const { y, k, tmp, N } = this, n = 2 * N;
+    if (!this.fresh) { this.rhs(y, k[0]); this.fresh = true; }
+    for (let tries = 0; ; tries++) {
+      const h = Math.min(this.h, max);
+      const [k0, k1, k2, k3, k4, k5, k6] = k;
+      for (let i = 0; i < n; i++) tmp[i] = y[i] + h * k0[i] / 5;
+      this.rhs(tmp, k1);
+      for (let i = 0; i < n; i++) tmp[i] = y[i] + h * (3 / 40 * k0[i] + 9 / 40 * k1[i]);
+      this.rhs(tmp, k2);
+      for (let i = 0; i < n; i++) tmp[i] = y[i] + h * (44 / 45 * k0[i] - 56 / 15 * k1[i] + 32 / 9 * k2[i]);
+      this.rhs(tmp, k3);
+      for (let i = 0; i < n; i++) tmp[i] = y[i] + h * (19372 / 6561 * k0[i] - 25360 / 2187 * k1[i] + 64448 / 6561 * k2[i] - 212 / 729 * k3[i]);
+      this.rhs(tmp, k4);
+      for (let i = 0; i < n; i++) tmp[i] = y[i] + h * (9017 / 3168 * k0[i] - 355 / 33 * k1[i] + 46732 / 5247 * k2[i] + 49 / 176 * k3[i] - 5103 / 18656 * k4[i]);
+      this.rhs(tmp, k5);
+      for (let i = 0; i < n; i++) tmp[i] = y[i] + h * (35 / 384 * k0[i] + 500 / 1113 * k2[i] + 125 / 192 * k3[i] - 2187 / 6784 * k4[i] + 11 / 84 * k5[i]);
+      this.rhs(tmp, k6);
+      let err = 0; const wScale = Math.sqrt(9.81 / this.l) + 1;
+      for (let i = 0; i < n; i++) {
+        const q = h * (71 / 57600 * k0[i] - 71 / 16695 * k2[i] + 71 / 1920 * k3[i] - 17253 / 339200 * k4[i] + 22 / 525 * k5[i] - k6[i] / 40);
+        const z = i < N ? q : q / (wScale + Math.abs(y[i]));
+        err += z * z;
+      }
+      err = Math.sqrt(err / n) / tol;
+      const grow = err > 0 ? Math.min(4, Math.max(0.2, 0.9 * Math.pow(err, -0.2))) : 4;
+      if (err <= 1 || h < 1e-12) {
+        y.set(tmp); const f = k[0]; k[0] = k[6]; k[6] = f;     // the last stage is the first of the next step
+        if (h === this.h || grow < 1) this.h = h * grow;
+        this.time += h; return h;
+      }
+      this.h = h * grow;
+    }
+  }
+  touch() { this.fresh = false; this.h = Math.min(this.h, 1e-3); }   // after a change to the state or the forces
+  advance(dt) { let left = dt; while (left > 1e-13) left -= this.step(left); }
+  // Energy per unit bead mass, zero with every bead level with the pivot
+  energy() {
+    const { N, l, g, y } = this; let vx = 0, vy = 0, h = 0, K = 0, V = 0;
+    for (let i = 0; i < N; i++) { const S = Math.sin(y[i]), C = Math.cos(y[i]), w = y[N + i]; vx += l * w * C; vy -= l * w * S; h += l * C; K += (vx * vx + vy * vy) / 2; V -= g * h; }
+    return { K, V, E: K + V };
+  }
+  points(out) {
+    let x = 0, y = 0; out[0] = out[1] = 0;
+    for (let i = 0; i < this.N; i++) { x += this.l * Math.sin(this.y[i]); y += this.l * Math.cos(this.y[i]); out[2 * i + 2] = x; out[2 * i + 3] = y; }
+    return out;
+  }
+}
+// The polymer model: a freely jointed chain in a plane. Its links point independently of each other, and the only thing that lines them up is a pull.
+// At temperature T a link pulled with force F has  mean cos = I1(x) / I0(x),  x = F l / kT  (I0, I1 modified Bessel functions).
+// In a hanging chain the pull on link i is the weight below it, (N - i + 1) m g.
+function align(x) {                                          // I1(x) / I0(x) by its continued fraction
+  if (x > 60) return 1 - 1 / (2 * x) - 1 / (8 * x * x) - 1 / (8 * x * x * x);
+  let q = 0; for (let k = Math.ceil(x) + 30; k >= 1; k--) q = 1 / (2 * k / x + q);
+  return q;
+}
+// kT per unit bead mass, from the energy alone: E = N kT / 2 + the mean potential energy of the model at that temperature
+function temperature(N, l, g, E) {
+  const at = T => { let e = N * T / 2; for (let j = 1; j <= N; j++) e -= j * g * l * align(j * g * l / T); return e; };
+  let a = 1e-12, b = 1; while (at(b) < E) b *= 2;
+  for (let i = 0; i < 60; i++) { const m = (a + b) / 2; if (at(m) < E) a = m; else b = m; }
+  return (a + b) / 2;
+}
+// ---------- core end ----------
+
+const $ = id => document.getElementById(id);
+const LENGTH = 2, TOL = 1e-7, SETTLE = 10, SHORT = 6;         // m, error per step, s before averaging starts, s of short trail
+const COUNTS = [...Array(20).keys()].map(i => i + 1);
+for (let n = 25; n <= 100; n += 5) COUNTS.push(n);
+for (let n = 110; n <= 200; n += 10) COUNTS.push(n);
+const STARTS = {
+  out: ['Straight out', () => Math.PI / 2],
+  up: ['Upside down', () => Math.PI - 0.02],
+  coil: ['Random coil', () => (Math.random() * 2 - 1) * Math.PI],
+  small: ['Small swing', () => Math.PI / 18],
+};
+const TRAILS = { none: 'Off', short: 'Short', long: 'Long' };
+const state = { n: 30, start: 'out', g: 9.81, drag: 0, speed: 1, trail: 'short', playing: !matchMedia('(prefers-reduced-motion: reduce)').matches };
+
+let chain, pts, trail = [], E0 = 0, avg, skip = 0, rate = 1, last = 0, sampled = -1;
+
+// ---------- the simulation ----------
+function restart() {
+  chain = new Chain(state.n, LENGTH, state.g); chain.drag = state.drag;
+  const f = STARTS[state.start][1];
+  for (let i = 0; i < state.n; i++) chain.y[i] = f();
+  pts = new Float64Array(2 * state.n + 2); trail = []; inked = 0; skip = 0; sampled = -1;
+  disturbed();
+}
+// The energy or the forces changed, so averages and the energy check begin again
+function disturbed() {
+  chain.touch(); E0 = chain.energy().E;
+  avg = { from: chain.time + SETTLE, sum: new Float64Array(chain.N), n: 0 };
+}
+const comparable = () => chain.N >= 10 && chain.drag === 0 && !chain.pull;
+const SAMPLE = 1 / 240;
+let due = 0;                                                  // simulated time still owed
+// Runs up to dt of simulated time, or until ms of real time have gone. Returns the time it covered.
+function run(dt, ms) {
+  const stop = performance.now() + ms; let done = 0;
+  due += dt;
+  while (due > 1e-9) {
+    // to the next sample, so that averages are even in time however long a frame takes
+    const h = Math.min(due, SAMPLE - (chain.time % SAMPLE) + 1e-12), t = chain.step(h, TOL);
+    due -= t; done += t;
+    if (h - t < 1e-13) sample();
+    if (performance.now() > stop) { due = 0; break; }
+  }
+  return done;
+}
+function sample() {
+  const k = Math.floor(chain.time / SAMPLE + 1e-6); if (k === sampled) return; sampled = k;
+  if (state.trail !== 'none') {
+    chain.points(pts); trail.push(pts[2 * chain.N], pts[2 * chain.N + 1], chain.time);
+    const keep = 3 * Math.round((state.trail === 'short' ? SHORT : 600) / SAMPLE); if (trail.length > keep * 1.2) { inked = Math.max(0, inked - (trail.length - keep) / 3); trail.splice(0, trail.length - keep); }
+  }
+  if (comparable() && chain.time > avg.from) { for (let i = 0; i < chain.N; i++) avg.sum[i] += Math.cos(chain.y[i]); avg.n++; }
+}
+
+// ---------- drawing ----------
+const sim = $('sim'), ctx = sim.getContext('2d'), chart = $('chart'), cx = chart.getContext('2d');
+const ink = document.createElement('canvas'), ix = ink.getContext('2d');   // the long trail so far, so that a frame only adds the new piece
+let W = 0, H = 0, S = 1, CW = 0, CH = 0, inked = 0;
+function fit() {
+  const d = Math.min(3, devicePixelRatio || 1);
+  W = sim.clientWidth; H = sim.clientHeight;
+  sim.width = ink.width = Math.round(W * d); sim.height = ink.height = Math.round(H * d);
+  for (const c of [ctx, ix]) c.setTransform(d, 0, 0, d, 0, 0);
+  ix.strokeStyle = '#E38E82'; ix.lineWidth = 1.5; ix.lineJoin = ix.lineCap = 'round'; inked = 0;
+  S = (Math.min(W, H) / 2 - 14) / LENGTH;
+  draw(); drawChart();
+}
+const X = x => W / 2 + S * x, Y = y => H / 2 + S * y;
+function draw() {
+  if (!W) return;
+  ctx.clearRect(0, 0, W, H); ctx.lineJoin = ctx.lineCap = 'round';
+  const N = chain.N, m = trail.length / 3;
+  if (state.trail !== 'none' && m > 1) {
+    ctx.strokeStyle = '#D1462F'; ctx.lineWidth = 1.5;
+    if (state.trail === 'long') {
+      if (!inked) ix.clearRect(0, 0, W, H);
+      ix.beginPath(); for (let i = Math.max(0, inked - 1); i < m; i++) ix.lineTo(X(trail[3 * i]), Y(trail[3 * i + 1])); ix.stroke(); inked = m;
+      ctx.drawImage(ink, 0, 0, W, H);
+    } else {
+      const now = chain.time, bands = 24;                     // fades with age, drawn in bands so that it stays quick
+      for (let b = 0; b < bands; b++) {
+        const old = now - SHORT * (1 - b / bands), young = now - SHORT * (1 - (b + 1) / bands);
+        let i = Math.max(0, m - 3 - Math.ceil((now - old) / SAMPLE)), on = false;
+        ctx.globalAlpha = 0.85 * (b + 1) / bands; ctx.beginPath();
+        for (; i < m && trail[3 * i + 2] <= young + SAMPLE; i++) if (trail[3 * i + 2] >= old - 1.5 * SAMPLE) { on = true; ctx.lineTo(X(trail[3 * i]), Y(trail[3 * i + 1])); }
+        if (on) ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+  chain.points(pts);
+  const gap = S * chain.l, r = Math.min(8, Math.max(1.2, gap * 0.24));
+  ctx.strokeStyle = '#1B2430'; ctx.lineWidth = Math.min(3, Math.max(1.6, gap * 0.1));
+  ctx.beginPath(); for (let i = 0; i <= N; i++) ctx.lineTo(X(pts[2 * i]), Y(pts[2 * i + 1])); ctx.stroke();
+  ctx.fillStyle = '#2B4C7E'; ctx.beginPath();
+  for (let i = 1; i < N; i++) { const x = X(pts[2 * i]), y = Y(pts[2 * i + 1]); ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, 7); }
+  ctx.fill();
+  ctx.fillStyle = '#D1462F'; ctx.beginPath(); ctx.arc(X(pts[2 * N]), Y(pts[2 * N + 1]), Math.max(4, r), 0, 7); ctx.fill();
+  ctx.fillStyle = '#1B2430'; ctx.beginPath(); ctx.arc(W / 2, H / 2, 4, 0, 7); ctx.fill();
+  if (chain.pull) {
+    const p = chain.pull; ctx.strokeStyle = '#2B4C7E'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 5]);
+    ctx.beginPath(); ctx.moveTo(X(pts[2 * p.i]), Y(pts[2 * p.i + 1])); ctx.lineTo(X(p.x), Y(p.y)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath(); ctx.arc(X(p.x), Y(p.y), 9, 0, 7); ctx.stroke();
+  }
+}
+function readout() {
+  const lines = [chain.time.toFixed(1) + ' s'];
+  if (skip > 0) lines.push('skipping ahead, ' + Math.ceil(skip) + ' s left');
+  else if (state.playing && rate < 0.9) lines.push('running at ' + Math.max(1, Math.round(rate * 100)) + '% of the speed you set');
+  if (chain.drag === 0 && !chain.pull) {
+    const d = Math.abs(chain.energy().E - E0) / Math.max(1e-9, chain.g * LENGTH * (chain.N + 1) / 2 + Math.abs(E0));
+    lines.push('energy error ' + (d < 1e-5 ? 'under 0.001' : (100 * d).toFixed(d < 1e-3 ? 3 : 1)) + '%');
+  }
+  $('read').innerHTML = lines.join('<br>');
+}
+// How far link i strays from straight down, on average: 1 - mean cos. The chain's own, beside the polymer's
+function drawChart() {
+  const N = chain.N, say = $('verdict'), stop = N < 10 ? 'Use at least 10 links to compare with a polymer.'
+    : chain.drag > 0 ? 'Set drag to 0 to compare. With drag, the chain keeps losing energy and has no fixed temperature.'
+    : chain.pull ? 'Let go of the chain to compare.' : '';
+  chart.hidden = !!stop;
+  if (stop) { say.textContent = stop; return; }
+  if (chart.clientWidth !== CW || !CH) {
+    const d = Math.min(3, devicePixelRatio || 1); CW = chart.clientWidth; CH = chart.clientHeight;
+    chart.width = Math.round(CW * d); chart.height = Math.round(CH * d); cx.setTransform(d, 0, 0, d, 0, 0);
+  }
+  cx.clearRect(0, 0, CW, CH);
+  const kT = temperature(N, chain.l, chain.g, E0), model = [], mine = []; let gap = 0, size = 0;
+  for (let i = 1; i <= N; i++) { model.push(1 - align((N - i + 1) * chain.g * chain.l / kT)); size += model[i - 1]; }
+  if (avg.n) for (let i = 0; i < N; i++) { mine.push(1 - avg.sum[i] / avg.n); gap += Math.abs(mine[i] - model[i]); }
+  const top = 1.15 * Math.max(1e-9, ...model, ...mine), step = [1, 2, 5, 10].map(q => q * 10 ** Math.floor(Math.log10(top / 2))).filter(q => top / q >= 2).pop();
+  const L = 46, R = 8, T = 8, B = 24, x = i => L + (CW - L - R) * (i / (N - 1)), y = v => T + (CH - T - B) * (1 - v / top);
+  cx.font = '12px "Avenir Next","Segoe UI",system-ui,sans-serif'; cx.textBaseline = 'middle';
+  cx.strokeStyle = '#D5DCE3'; cx.fillStyle = '#5B6B7A'; cx.lineWidth = 1; cx.textAlign = 'right';
+  for (let v = 0; v <= top; v += step) { cx.beginPath(); cx.moveTo(L, y(v)); cx.lineTo(CW - R, y(v)); cx.stroke(); cx.fillText(+v.toPrecision(2), L - 7, y(v)); }
+  cx.textBaseline = 'alphabetic'; cx.textAlign = 'left'; cx.fillText('pivot', L, CH - 6); cx.textAlign = 'right'; cx.fillText('free end', CW - R, CH - 6);
+  cx.strokeStyle = '#1B2430'; cx.lineWidth = 2; cx.beginPath(); model.forEach((v, i) => cx.lineTo(x(i), y(v))); cx.stroke();
+  cx.fillStyle = '#D1462F'; mine.forEach((v, i) => { cx.beginPath(); cx.arc(x(i), y(v), N > 80 ? 2 : 3, 0, 7); cx.fill(); });
+  const secs = Math.round(avg.n * SAMPLE), off = Math.round(100 * gap / size);
+  say.textContent = size < 1e-6 * N ? 'The chain is at rest. Give it a pull, or start again.'
+    : !avg.n ? 'Red dots for this chain appear once it has run for ' + SETTLE + ' s.'
+    : secs < 40 ? 'Averaged over ' + secs + ' s so far. A minute or more evens it out.'
+    : (off <= 10 ? 'It matches the polymer: ' : off <= 20 ? 'Close to the polymer: ' : 'Not like the polymer: ') + off + '% off the line, averaged over ' + secs + ' s.';
+}
+
+// ---------- the loop ----------
+let ticks = 0;
+function frame(now) {
+  const dt = Math.min(1 / 20, (now - last) / 1000 || 0); last = now;
+  if (skip > 0) {
+    skip -= run(Math.min(skip, 1), 28); due = 0; if (skip < 1e-6) skip = 0;
+  } else if (state.playing && dt > 0) {
+    const want = dt * state.speed, got = run(want, 12); rate += (Math.min(1, got / want) - rate) * 0.08;
+  }
+  if (state.playing || skip > 0 || ticks < 2) { draw(); if (ticks % 6 === 0) readout(); if (ticks % 20 === 0) drawChart(); }
+  $('ff').textContent = skip > 0 ? 'Stop skipping' : 'Skip ahead 1 minute';
+  ticks++; requestAnimationFrame(frame);
+}
+function refresh() { draw(); readout(); drawChart(); }
+
+// ---------- controls ----------
+function show() {
+  $('nout').textContent = state.n; $('gout').textContent = state.g.toFixed(2) + ' m/s²'; $('dragout').textContent = state.drag ? state.drag.toFixed(2) + ' /s' : 'none'; $('speedout').textContent = state.speed.toFixed(1) + '×';
+  $('n').value = COUNTS.indexOf(state.n); $('n').setAttribute('aria-valuetext', state.n + ' links'); $('g').value = state.g; $('drag').value = state.drag; $('speed').value = state.speed;
+  for (const b of document.querySelectorAll('.chip')) b.setAttribute('aria-pressed', String(b.dataset.v === state[b.dataset.k]));
+  $('pico').setAttribute('d', state.playing ? 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z' : 'M8 5l11 7-11 7z'); $('play').setAttribute('aria-label', state.playing ? 'Pause' : 'Play');
+}
+function chips(box, key, items, act) {
+  for (const [v, label] of items) {
+    const b = document.createElement('button'); b.className = 'chip'; b.dataset.k = key; b.dataset.v = v; b.textContent = label;
+    b.onclick = () => { state[key] = v; act(); show(); refresh(); }; box.append(b);
+  }
+}
+chips($('starts'), 'start', Object.entries(STARTS).map(([k, v]) => [k, v[0]]), restart);
+chips($('trails'), 'trail', Object.entries(TRAILS), () => { trail = []; inked = 0; });
+$('n').max = COUNTS.length - 1;
+$('n').oninput = e => { const n = COUNTS[+e.target.value]; if (n !== state.n) { state.n = n; restart(); show(); refresh(); } };
+$('g').oninput = e => { state.g = chain.g = +e.target.value; disturbed(); show(); refresh(); };
+$('drag').oninput = e => { state.drag = chain.drag = +e.target.value; disturbed(); show(); refresh(); };
+$('speed').oninput = e => { state.speed = +e.target.value; show(); };
+$('play').onclick = () => { state.playing = !state.playing; skip = 0; rate = 1; show(); refresh(); };
+$('restart').onclick = () => { restart(); show(); refresh(); };
+$('ff').onclick = () => { skip = skip > 0 ? 0 : 60; letGo(); };
+
+// Pull a bead with a damped spring: 200 N/m and 10 N s/m for a chain of 1 kg
+const at = e => { const b = sim.getBoundingClientRect(); return [(e.clientX - b.left - W / 2) / S, (e.clientY - b.top - H / 2) / S]; };
+let finger = null;
+sim.addEventListener('pointerdown', e => {
+  if (finger !== null) return;
+  const [x, y] = at(e); let best = 0, d = 44 / S; chain.points(pts);
+  for (let i = 1; i <= chain.N; i++) { const q = Math.hypot(pts[2 * i] - x, pts[2 * i + 1] - y); if (q < d) { d = q; best = i; } }
+  if (!best) return;
+  e.preventDefault(); finger = e.pointerId; try { sim.setPointerCapture(finger); } catch {}
+  chain.pull = { i: best, x, y, k: 200 * chain.N, c: 10 * chain.N }; sim.classList.add('held'); skip = 0;
+  if (!state.playing) { state.playing = true; show(); }
+  disturbed();
+});
+sim.addEventListener('pointermove', e => { if (e.pointerId !== finger || !chain.pull) return; [chain.pull.x, chain.pull.y] = at(e); chain.touch(); });
+function letGo(e) { if (e && e.pointerId !== finger) return; finger = null; sim.classList.remove('held'); if (chain.pull) { chain.pull = null; disturbed(); } }
+for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) sim.addEventListener(t, letGo);
+
+restart(); show(); new ResizeObserver(fit).observe(sim); fit(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>
