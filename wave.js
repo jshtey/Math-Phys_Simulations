@@ -2,7 +2,8 @@
   'use strict';
   const $ = id => document.getElementById(id), sim = Wave.WaveSim();
   const { nx, ny } = sim, cv = $('view'), ctx = cv.getContext('2d'), img = ctx.createImageData(nx, ny);
-  let running = true, tool = 'up', brush = 7, ptr = null, amp = 1;
+  let running = true, tool = 'up', brush = 7, ptr = null, amp = 1, over = null, shown = 0, slide = null;
+  const down = new Map();   // the fingers on the water, or the mouse while its button is down
 
   function draw() {
     // Scale the colours to the biggest waves, easing so that they don't flicker.
@@ -23,13 +24,23 @@
     ctx.putImageData(img, 0, 0);
   }
 
+  // The circle shows how far around the pointer you reach: for a ripple the radius of the bump (its standard deviation),
+  // for a wall its edge. It follows a mouse, and a finger while it is down. While the size changes in
+  // another way than by scrolling, it shows in the middle.
+  const reach = () => tool === 'wall' || tool === 'erase' ? Math.max(2, Math.round(brush / 2)) : brush;
+  function circle(now) {
+    const w = cv.clientWidth, at = over || (now < shown ? [w / 2, cv.clientHeight / 2] : null), s = $('ring').style;
+    $('ring').hidden = !at;
+    if (at) { s.left = at[0] + 'px'; s.top = at[1] + 'px'; s.width = s.height = 2 * reach() / nx * w + 'px'; }
+  }
+
   function press(n) {
     // Fill the gap between two pointer positions so that quick strokes stay joined.
     const [x0, y0] = ptr.old, [x1, y1] = ptr.now, wall = tool === 'wall' || tool === 'erase';
     const steps = wall ? Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 2)) : 1;
     for (let k = 1; k <= steps; k++) {
       const x = Math.round(x0 + (x1 - x0) * k / steps), y = Math.round(y0 + (y1 - y0) * k / steps);
-      if (wall) sim.paintWall(x, y, Math.max(2, Math.round(brush / 2)), tool === 'wall');
+      if (wall) sim.paintWall(x, y, reach(), tool === 'wall');
       else sim.push(x, y, brush, (ptr.neg !== (tool === 'down') ? -0.8 : 0.8) * n / 2);
     }
     ptr.old = ptr.now;
@@ -40,9 +51,13 @@
   function frame(now) {
     owed = Math.min(8, owed + Math.min(0.1, (now - last) / 1000) * 120); last = now;
     const n = Math.floor(owed); owed -= n;
-    if (ptr && n) press(n);
+    if (ptr && n) {
+      // A finger starts pushing a tenth of a second late, and then makes up for it: a second finger may be about to land, to change the size
+      ptr.wait += n;
+      if (now >= ptr.from) { press(ptr.wait); ptr.wait = 0; }
+    }
     if (running) for (let k = 0; k < n; k++) sim.step();
-    draw(); requestAnimationFrame(frame);
+    draw(); circle(now); requestAnimationFrame(frame);
   }
 
   function sync() {
@@ -63,16 +78,45 @@
   $('play').onclick = () => { running = !running; sync(); };
   $('calm').onclick = () => sim.reset();
   $('clear').onclick = () => sim.clearWalls();
-  $('brush').oninput = e => { brush = +e.target.value; sync(); };
+  const resize = to => { brush = Math.max(2, Math.min(40, to)); $('brush').value = brush; shown = performance.now() + 900; sync(); };
+  $('brush').oninput = e => resize(+e.target.value);
+  // The two size buttons of a touch screen: a tap is one size, holding one keeps going
+  for (const [id, by] of [['less', -1], ['more', 1]]) {
+    let timer;
+    const stop = () => clearTimeout(timer), go = wait => { resize(brush + by); timer = setTimeout(go, wait, 70); };
+    $(id).addEventListener('pointerdown', e => { if (!e.button) { stop(); go(400); } });
+    for (const end of ['pointerup', 'pointerleave', 'pointercancel']) $(id).addEventListener(end, stop);
+    $(id).addEventListener('contextmenu', e => e.preventDefault());
+    $(id).addEventListener('click', e => { if (e.detail === 0) resize(brush + by); });   // from the keyboard
+  }
   $('c').oninput = e => { sim.c = +e.target.value; sync(); };
   $('damp').oninput = e => { sim.damping = 1 - e.target.value; sync(); };
   $('wrap').onchange = e => { sim.wrap = e.target.checked; };
 
   const at = e => { const r = cv.getBoundingClientRect(); return [Math.floor((e.clientX - r.left) / r.width * nx), Math.floor((e.clientY - r.top) / r.height * ny)]; };
-  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); const p = at(e); ptr = { old: p, now: p, neg: e.button === 2 }; });
-  cv.addEventListener('pointermove', e => { if (ptr) ptr.now = at(e); });
-  cv.addEventListener('pointerup', () => { if (ptr && ptr.now !== ptr.old) press(1); ptr = null; });
-  cv.addEventListener('pointercancel', () => { ptr = null; });
+  const follow = e => { const r = cv.getBoundingClientRect(); over = [e.clientX - r.left, e.clientY - r.top]; };
+  // Two fingers that slide up make the circle larger, and down smaller, 8 px for each size
+  const height = () => [...down.values()].reduce((a, y) => a + y, 0) / down.size;
+  cv.addEventListener('pointerdown', e => {
+    cv.setPointerCapture(e.pointerId); down.set(e.pointerId, e.clientY);
+    if (down.size > 1) { ptr = over = null; slide = { y: height(), brush }; resize(brush); return; }
+    follow(e); const p = at(e), touch = e.pointerType === 'touch';
+    ptr = { old: p, now: p, neg: e.button === 2, wait: 0, from: touch ? performance.now() + 100 : 0 };
+  });
+  cv.addEventListener('pointermove', e => {
+    if (down.has(e.pointerId)) down.set(e.pointerId, e.clientY);
+    if (slide) { if (down.size > 1) resize(slide.brush + Math.round((slide.y - height()) / 8)); return; }
+    if (ptr) ptr.now = at(e);
+    if (ptr || e.pointerType !== 'touch') follow(e);
+  });
+  const lift = e => {
+    down.delete(e.pointerId);
+    if (ptr && e.type === 'pointerup' && (ptr.now !== ptr.old || ptr.wait)) press(Math.max(1, ptr.wait));
+    ptr = null; if (slide) slide = down.size ? { y: height(), brush } : null;   // a finger that stays down draws nothing
+    if (e.pointerType === 'touch' || e.type === 'pointercancel') over = null;
+  };
+  cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', lift);
+  cv.addEventListener('pointerleave', () => { if (!ptr) over = null; });
   cv.addEventListener('contextmenu', e => e.preventDefault());
 
   // Scrolling over the water changes the brush size: up is larger, down is smaller, one size for each click of a mouse wheel.
@@ -81,7 +125,7 @@
   let rolled = 0, flip = 1, lastRoll = -1e9;
   cv.addEventListener('wheel', e => {
     if (e.ctrlKey) return;   // that is how a pinch arrives, to zoom the page
-    e.preventDefault();
+    e.preventDefault(); follow(e);
     if (e.timeStamp - lastRoll > 250) {
       const click = e.deltaMode === 1 || (e.wheelDeltaY && Math.abs(e.wheelDeltaY) % 120 === 0);
       flip = e.webkitDirectionInvertedFromDevice === undefined ? (click ? 1 : -1) : e.webkitDirectionInvertedFromDevice ? -1 : 1;
