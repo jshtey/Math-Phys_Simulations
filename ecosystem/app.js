@@ -387,9 +387,10 @@
   const roll = () => { lab = GENES.map(() => Math.random()); $('labname').value = Eco.nameSpecies(Math.random); syncLab(); };
   $('roll').onclick = roll;
   function release(x, y) {
-    let name = $('labname').value.trim() || Eco.nameSpecies(Math.random); const base = name; for (let k = 2; w.species.some(s => s.name === name); k++) name = base + ' ' + k;      // a second group gets a number
+    const same = w.species.find(s => s.genes.every((v, k) => v === lab[k])), before = w.n;       // the same genes are the same creature
+    let name = $('labname').value.trim() || Eco.nameSpecies(Math.random); const base = name; for (let k = 2; w.species.some(s => s.name === name); k++) name = base + ' ' + k;      // another creature with this name gets a number
     const s = w.release(lab, w.groupSize(lab), x, y, name); setPlacing(false);
-    chosen = s.id; say(s.n ? 'Released ' + s.n + ' ' + s.name : 'The world is full'); refresh();
+    chosen = s.id; say(w.n > before ? 'Released ' + (w.n - before) + (same ? ' more ' : ' ') + s.name : 'The world is full'); refresh();
   }
   function setPlacing(on) { placing = on; $('place').textContent = on ? 'Cancel' : 'Place on the map'; cv.style.cursor = on ? 'crosshair' : ''; if (on) { $('hint').textContent = 'Tap the map to release ' + w.groupSize(lab) + ' animals there'; $('hint').hidden = false; note = 'x'; } else $('hint').hidden = true; }
   $('place').onclick = () => setPlacing(!placing);

@@ -231,12 +231,14 @@
     }
 
     /* Put a species into the world: n animals of mixed ages around one place, each a little different.
-       Their bodies are new matter, which w.added records. */
+       Their bodies are new matter, which w.added records.
+       CHOSEN: a species is its founding genes, so a release with the same eight genes joins the species that has them, even one that had died out. */
     w.release = (genes, n, x, y, name, spread) => {
       const L = longest(GENES[0].to(genes[0]));
-      const s = { id: w.species.length, name: name || nameSpecies(rnd), genes: Float64Array.from(genes), since: w.day, n: 0, peak: 0, gone: 0, born: 0, deaths: { hunger: 0, eaten: 0, age: 0 },
+      const old = w.species.find(s => s.genes.every((v, k) => v === genes[k]));
+      const s = old || { id: w.species.length, name: name || nameSpecies(rnd), genes: Float64Array.from(genes), since: w.day, n: 0, peak: 0, gone: 0, born: 0, deaths: { hunger: 0, eaten: 0, age: 0 },
         bin: L / 40, seen: new Float64Array(41), died: new Float64Array(41) };
-      w.species.push(s);
+      if (old) s.gone = 0; else w.species.push(s);
       const sd = spread === undefined ? 0.03 : spread, R = 7;
       let count = 0;
       for (let k = 0; k < n && w.n < cap; k++, count++) {
@@ -247,7 +249,7 @@
         A.wait[i] = BROOD * Math.pow(A.adult[i], 0.25) * rnd();
         A.got[i] = A.m[i] * E_WET; w.added += DRY * A.m[i];
       }
-      s.n = s.peak = count;
+      s.n += count; s.peak = Math.max(s.peak, s.n);
       return s;
     };
     // Large animals live at lower density, about M^-0.75 (Damuth 1981), so fewer of them are released. CHOSEN: 70 at 5 kg, at least 8.

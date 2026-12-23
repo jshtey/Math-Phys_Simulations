@@ -95,6 +95,13 @@ const GRAZER = [0.4, 0.5, 0.5, 0.03, 0.6, 0.5, 0.4, 0.5];
   const on = shift(false), off = shift(true);
   check('selection: grazers adapt to the cold when genes matter', on < -0.05 && Math.abs(off) < Math.abs(on) / 2, 'best temperature moved ' + (45 * on).toFixed(1) + ' °C, with selection off ' + (45 * off).toFixed(1) + ' °C');
 }
+{ // The same genes are the same species, alive or died out. One gene apart is another.
+  const w = World({ seed: 3, W: 64, H: 48, arrivals: false }), m0 = w.matter(), a = w.release(GRAZER, 20, 20, 20, 'a'), b = w.release(GRAZER, 20, 24, 20, 'b'), other = w.release(GRAZER.map((v, k) => k === 7 ? 0.6 : v), 20, 50, 40, 'c');
+  let mixed = 0; const first = new Set(w.a.id.subarray(0, 20)), second = new Set(w.a.id.subarray(20, 40)); w.onBirth = (c, m, f) => { const p = w.a.id[m], q = w.a.id[f]; if (first.has(p) && second.has(q) || second.has(p) && first.has(q)) mixed++; };
+  const joined = a === b && a.n === 40 && other !== a && w.species.length === 2; run(w, 700);
+  w.climate = { temp: -40, swing: 0, rain: 0, cloud: 0 }; run(w, 500); const out = a.n === 0 && a.gone > 0, c = w.release(GRAZER, 10, 20, 20); w.climate = { temp: 15, swing: 0, rain: 2.2, cloud: 0.3 }; run(w, 5);
+  check('the same genes are the same species, and both groups breed together', joined && mixed > 0 && out && c === a && a.n > 0 && !a.gone && Math.abs(w.matter() - m0 - w.added) / m0 < 1e-10, mixed + ' young with a parent from each group');
+}
 { // Best climate: at each temperature the rain it gives should grow close to the most grass under steady grazing.
   const harvest = (temp, rain) => { let s = 0; for (const seed of [1, 2]) {
     const w = World({ seed, W: 40, H: 30, cap: 1, arrivals: false }); w.climate = { temp, swing: 0, rain, cloud: 0.3 };
