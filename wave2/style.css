@@ -1,0 +1,77 @@
+/* The look of the first wave sim: this starts as a copy of wave.css. What this page adds is at the end. */
+:root{color-scheme:dark;--bg:#161b2c;--page:#0b0e18;--ink:#ebeef7;--mute:#a4afc8;--rule:#36405c;--acc:#5fa5ff}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--page);color:var(--ink);font:16px/1.55 "Avenir Next","Segoe UI",system-ui,-apple-system,sans-serif;overflow-x:clip}
+a{color:var(--acc);text-underline-offset:3px}
+i,h1,h2{font-weight:600;letter-spacing:-.01em;margin:0}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}button:disabled{opacity:.4;cursor:default}
+.band{max-width:1360px;margin-inline:auto;padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:0 22px;font-size:15px}
+.top a{display:inline-flex;align-items:center;min-height:44px;color:var(--ink);text-decoration:none}
+.top a:hover{text-decoration:underline}
+.top a:first-child{margin-right:auto;font-weight:600}
+
+/* Simulation pages */
+.simhead{padding-block:6px 14px;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 24px}
+.simhead h1{font-size:30px;line-height:1.1;flex:0 0 auto;max-width:100%}
+.simhead p{margin:0;color:var(--mute);flex:1 1 320px;max-width:66ch}
+.app{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,400px);gap:0 28px;align-items:start}
+.stage{position:sticky;top:0;background:var(--page);z-index:2;padding-block:4px 8px}
+.cv{position:relative;width:100%;height:clamp(380px,calc(100vh - 190px),720px);border:1px solid var(--rule);border-radius:10px;overflow:hidden;background:var(--bg)}
+.cv canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
+.ib{flex:none;display:inline-grid;place-items:center;width:44px;height:44px;border-radius:50%;border:1px solid var(--rule);background:var(--bg);padding:0}
+.ib svg{width:20px;height:20px;fill:currentColor}
+.pri{background:var(--acc)!important;color:#080d18;border-color:var(--acc)!important}
+.grow{flex:1 1 170px;display:flex;align-items:center;gap:10px;font-size:14px;color:var(--mute)}
+.seg{display:inline-flex;max-width:100%;border:1px solid var(--rule);border-radius:22px;overflow:hidden}
+.seg button{border:0;background:none;min-height:42px;padding:0 14px;font-size:14px;line-height:1.2;color:var(--mute)}
+.seg button+button{border-left:1px solid var(--rule)}
+.seg button[aria-pressed=true]{background:var(--acc);color:#080d18}
+.ctl section{border-top:1px solid var(--rule);padding:18px 0 20px}
+.ctl section:first-child{border-top:0;padding-top:4px}
+.ctl h2{font-size:19px;line-height:1.2;margin-bottom:10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.chip,.btn{min-height:42px;padding:0 14px;border-radius:21px;border:1px solid var(--rule);background:var(--bg);font-size:14px}
+.chip[aria-pressed=true]{background:var(--acc);color:#080d18;border-color:var(--acc)}
+.sl{display:grid;grid-template-columns:7.4em minmax(0,1fr) 5.4em;align-items:center;gap:10px;font-size:14px}
+.sl output{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+input[type=range]{-webkit-appearance:none;appearance:none;background:none;height:44px;width:100%;margin:0;cursor:pointer;touch-action:pan-y}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:var(--rule)}
+input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:var(--rule)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-9px;border-radius:50%;background:var(--acc);border:3px solid var(--page)}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--acc);border:3px solid var(--page)}
+input[type=text],select{height:44px;font-size:16px;padding:0 10px;border:1px solid var(--rule);border-radius:10px;background:var(--bg);width:100%}
+.tick{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px;cursor:pointer}
+.tick input{width:20px;height:20px;margin:0;accent-color:var(--acc)}
+.hint{margin:8px 0;font-size:14px;line-height:1.45;color:var(--mute)}
+.notes{border-top:1px solid var(--rule);margin-top:20px;padding-block:24px 44px;font-size:15px}
+@media (max-width:960px){
+.app{grid-template-columns:minmax(0,1fr)}
+.stage{border-bottom:1px solid var(--rule)}
+.cv{height:clamp(270px,45vh,440px);height:clamp(270px,45svh,440px)}
+.ctl section:first-child{padding-top:16px}
+}
+@media (max-width:960px) and (max-height:560px){.stage{position:static}}
+
+/* Wave sim V2 */
+.cv{cursor:crosshair;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.bar button{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.size{display:none;gap:6px}
+.size .ib{font-size:22px;line-height:1}
+@media (any-pointer:coarse){.size{display:inline-flex}}
+#typed{display:flex;gap:8px;margin:0 0 4px}
+#typed input{flex:1}
+#error{margin:4px 0 8px;color:#ffb27a;font-size:14px}
+.notes p{margin:0 0 10px;max-width:90ch}
+.notes code{color:var(--ink)}
+@media (max-width:480px){.bar{gap:6px}.bar .btn,.bar .seg button{padding:0 7px;font-size:13px}.bar .ib{width:40px;height:40px}.simhead h1{font-size:26px}}
+#harmonics{margin-top:8px}
+#harmonics [hidden]{display:none}
+#about{min-height:4.4em}
+#about sup,#about sub{line-height:0}
+#sing[aria-pressed=true]{background:var(--acc);color:#080d18;border-color:var(--acc)}

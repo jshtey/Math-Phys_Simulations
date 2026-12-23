@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wave sim V2</title>
+<meta name="claude:search" content="Waves on any surface: pull up a torus, sheet, drum, sphere or other 3D shape, let go, and watch the waves travel around it. A thin ring shows the brush size. You can also type your own equation in x, y and z for the surface. Dark, full-window wave equation sandbox, ripple tank on curved surfaces.">
+<meta name="description" content="Waves on any surface. Pull up and let go to make waves on a torus, a sphere, a drum or a shape from your own equation.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="band top"><a href="https://jshtey.github.io/Math-Phys_Simulations/">&#8592; All simulations</a><a href="https://jshtey.github.io/Math-Phys_Simulations/wave.html">First wave sim</a></nav>
+<header class="band simhead">
+<h1>Wave sim V2</h1>
+<p>Press on the surface, pull up and let go to make waves. Choose or type a surface for them to travel around.</p>
+</header>
+<main class="band app">
+<section class="stage" aria-label="Simulation">
+  <div class="cv" id="cv" role="img" tabindex="0" aria-label="A surface with waves on it. Crests are gold and troughs are blue. Press on it and drag up or down to pull it, and let go to make waves. Drag beside it to turn it."></div>
+  <div class="bar">
+    <button class="ib pri" id="play" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="pico" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
+    <span class="seg" id="tool" role="group" aria-label="What dragging does"><button data-v="1" aria-pressed="true">Pull up</button><button data-v="-1" aria-pressed="false">Push down</button></span>
+    <span class="size" role="group" aria-label="Brush size"><button class="ib" id="less" aria-label="Smaller brush">&#8722;</button><button class="ib" id="more" aria-label="Larger brush">+</button></span>
+    <button class="btn" id="calm">Calm</button>
+  </div>
+</section>
+<div class="ctl">
+<section><h2>Surface</h2><div class="chips" id="surfaces"></div>
+  <form id="typed" hidden><input type="text" id="equation" aria-label="Equation of the surface in x, y and z" value="x^4 + y^4 + z^4 = 1" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn">Show</button></form>
+  <p id="error" role="alert" hidden></p>
+</section>
+<section><h2>Harmonics</h2>
+  <button class="btn" id="sing" aria-pressed="false">Play a standing wave</button>
+  <div id="harmonics" hidden>
+    <div class="sl"><label for="one" id="onename"></label><input type="range" id="one" step="1"><output id="oneout"></output></div>
+    <div class="sl" id="tworow"><label for="two" id="twoname"></label><input type="range" id="two" step="1"><output id="twoout"></output></div>
+    <p class="hint" id="about" aria-live="polite"></p>
+  </div>
+</section>
+<section><h2>Settings</h2>
+  <div class="sl"><label for="brush">Brush size</label><input type="range" id="brush" min="2" max="40" step="1" value="7"><output id="brushout"></output></div>
+  <div class="sl"><label for="c">Wave speed</label><input type="range" id="c" min="0.1" max="1.6" step="0.05" value="0.8"><output id="cout"></output></div>
+  <div class="sl"><label for="damp">Damping</label><input type="range" id="damp" min="0" max="1" step="0.02" value="0.24"><output id="dampout"></output></div>
+  <p class="hint" id="hint">Drag beside the surface to turn it. Scroll to change the brush size. Zoom with a trackpad pinch, or Ctrl and scroll.</p>
+</section>
+</div>
+</main>
+<section class="band notes">
+<p>The waves follow the wave equation, <i>u<sub>tt</sub></i> = <i>c</i>²∇²<i>u</i>, on the surface itself, where ∇² follows its curves. The surface is about 16,000 points joined into triangles, stepped by finite elements and leapfrog. Edges are held at zero, so waves reflect from them upside down.</p>
+<p>For your own surface, type any equation in <i>x</i>, <i>y</i> and <i>z</i>, such as <code>z = x y</code> or <code>x^2 + y^2 = z^2 + 0.3</code>. It is drawn for <i>x</i>, <i>y</i> and <i>z</i> from −2 to 2, and gets an edge where it is cut off. You can use sin, cos, exp, sqrt and abs.</p>
+<p>A harmonic, or standing wave, is a shape that swings in place: ∇²<i>f</i> = −<i>k</i>²<i>f</i>, at <i>ck</i>/2π swings a second. Every surface of finite size has them, an endless list of them, and any wave on it is a mix of them. Only a few shapes have a formula: sines on the flat sheet, Bessel functions on the drum, spherical harmonics on the sphere. For every other shape this page calculates the lowest ones from the same triangles that the waves run on. On a shape with symmetry, several harmonics can share one frequency. Any mix of those is a harmonic too, so which ones you see is then arbitrary. A standing wave plays without damping until you pull on the surface.</p>
+<p>How accurate it is: on the drum and the sphere the answer is known: pulses agree with it to within about 6% after crossing the surface. Calculated harmonics agree with the formulas on the sheet, drum and sphere to within 0.1% in frequency, and on the torus with a separate calculation. Higher harmonics are less exact than low ones. Other surfaces have no formula to compare with, so there the only checks are that energy is kept and that the answer settles as the triangles get smaller: pulses on the pretzel, hills and sponge change by a few percent with five times as many points.</p>
+<p>Where it simplifies: <i>u</i> is one number at each point, drawn as colour and as height out of the surface. Small waves are drawn up to about three times taller so that you can see them. The shape itself never bends or stretches, so this is not a real skin or metal shell. While you hold a patch, your hand carries it and waves already there pass through as if it were free; when you let go it starts from rest. On a closed surface each pull has its average taken out, since nothing would pull the whole surface back.</p>
+</section>
+<script src="exact.js"></script>
+<script src="surface.js"></script>
+<script src="shapes.js"></script>
+<script src="harmonics.js"></script>
+<script src="draw.js"></script>
+<script src="brush.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
