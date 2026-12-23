@@ -1,0 +1,509 @@
+/* The ecosystem: soil, water, plants, fungi and animals on a grid that wraps around at its edges.
+   One step is one day. Nothing here knows which species ought to win.
+
+   Units. Matter in the soil, plants, fungi and dead remains is kg of dry matter in each cell. Animals are kg of live mass.
+   Energy is MJ, water is mm, temperature is °C.
+
+   MEASURED marks a published law or number, with its source.
+   CHOSEN marks a number picked for this model. It is not a measurement. */
+(function (root) {
+  'use strict';
+
+  const CELL = 5;                 // CHOSEN: a cell is 5 m by 5 m
+  const AREA = CELL * CELL;
+  const YEAR = 365;
+
+  // ---- Sun, air and water
+  const LAT = 45 * Math.PI / 180; // CHOSEN: 45° north
+  const LAPSE = 6.5;              // MEASURED: °C lost per km of height (standard atmosphere; FAO-56 eq. 7 uses the same)
+  const RELIEF = 0.5;             // CHOSEN: km from the valley floor to the highest top
+  const BUCKET = 150;             // MEASURED: mm of water that soil holds (Manabe 1969)
+  const BUCKET_DRY = 0.75;        // MEASURED: below this share of the bucket, evaporation falls in proportion (Manabe 1969)
+  const MELT = 2.7;               // MEASURED: mm of snow melted per day per °C, middle of 1.8 to 3.7 (US Army Corps of Engineers EM 1110-2-1406)
+  const SNOW_FULL = 20;           // CHOSEN: mm of water lying as snow that covers a cell completely
+  const SNOW_DIG = 250;           // CHOSEN: mm of water lying as snow that is too deep to dig through for food. No measured cutoff was found; caribou use snow up to about 50 cm deep
+  const ALB_LAND = 0.25, ALB_SNOW = 0.8;   // MEASURED: share of sunlight reflected by green grass and by fresh snow (standard tables)
+  const POND_MAX = 250;           // CHOSEN: mm of standing water above which it drains out of the world
+
+  // ---- Plants and fungi
+  const RUE = 1.4e-3;             // MEASURED: kg of dry matter grown per MJ of sunlight caught (Monteith 1977, crops with no shortages)
+  const K_LIGHT = 0.5;            // MEASURED: how fast a grass canopy dims the light (Beer-Lambert law; mean of grasslands in Zhang et al. 2014)
+  const LEAF_G = 10, LEAF_S = 4;  // CHOSEN: m² of leaf per kg of grass and of shrub
+  const SHRUB_RUE = 0.45;         // CHOSEN: share of a shrub's growth left after building wood
+  const DIE_G = 0.007, DIE_S = 0.0024;     // CHOSEN: share that dies back in a day at 15 °C; slower in the cold, like decay
+  const CANOPY = 0.6;             // CHOSEN: shrubs never shade more than this share of a cell
+  const N_HALF = 0.08 * AREA;     // CHOSEN: kg of nutrients in a cell at which growth is half as fast
+  const STUB = 0.03 * AREA;       // CHOSEN: kg of grass in a cell that is too short to graze
+  const GRAZE = 1.3 / AREA, BROWSE = 0.1 / AREA;     // CHOSEN: a 10 kg animal can crop 1.3 m² of grass and 0.1 m² of shrub in a day; both grow as M^0.75, like needs
+  const Q10 = 1.72;               // MEASURED: soil respiration speeds up this much per 10 °C (Raich's global model, as quoted in later work)
+  const CUE = 0.27;               // MEASURED: share of their food that soil microbes turn into growth (Sinsabaugh et al. 2016)
+  const ROT = 0.16, ROT_HALF = 0.06 * AREA, DIE_F = 0.012;   // CHOSEN: how fast fungi feed at 15 °C, when litter is scarce for them, how fast they die
+
+  // ---- Animals
+  const E_WET = 7, E_DRY = 20;    // MEASURED: MJ per kg of live and of dry tissue (Cummins & Wuychek 1967; rounded)
+  const DRY = E_WET / E_DRY;      // so 35% of an animal is dry matter
+  const KLEIBER = 3.4 * 0.0864;   // MEASURED: resting heat 3.4 M^0.75 watts (Kleiber 1961), here in MJ a day
+  const STRIDE = 10.7e-6, STRIDE_P = 0.684;  // MEASURED: cost of walking 10.7 M^-0.316 J per kg per m (Taylor, Heglund & Maloiy 1982)
+  const WALK = 1000;              // CHOSEN: m a day for a 1 kg animal. MEASURED: it grows as M^0.25 (Garland 1983; Carbone et al. 2005)
+  const WINDING = 900;            // CHOSEN: m walked for each cell of progress, since real paths wind about
+  const SIGHT_COST = 0.05, SIGHT_REF = 5;    // MEASURED: vision takes 5 to 15% of resting energy in a cave fish's sighted relative (Moran et al. 2015). CHOSEN: 5% at 5 cells, growing with the area seen
+  const BODY_T = 38, COMFORT = 10;           // CHOSEN: body temperature, and half the width of the comfortable range
+  const EAT_PLANT = 0.45, EAT_FLESH = 0.85;  // MEASURED: share of food taken up from plants and from flesh (Yodzis & Innes 1992)
+  const DIET_WIDTH = 0.2;         // CHOSEN: how fast a gut suited to one food gets worse at the next
+  const LEFTOVERS = 0.5;          // CHOSEN: hunters also eat carcasses, half as well as fresh prey, so their young can live off kills
+  const SCOPE = 5;                // MEASURED: most energy taken in day after day, in multiples of resting heat (Peterson, Nagy & Diamond 1990: most are 1.5 to 5)
+  const GROW = 0.25 / Math.pow(1000, 0.25);  // MEASURED: growth dm/dt = a m^0.75 (1 - (m/M)^0.25), a about 0.25 g^0.25 a day (West, Brown & Enquist 2001)
+  const FAT = 1.3, STARVE = 0.6;  // CHOSEN: heaviest and lightest body, as multiples of lean mass
+  const MATURE = 0.8, READY = 1.2;           // CHOSEN: share of adult mass, and fatness, needed to breed
+  const BROOD = 150;              // CHOSEN: days between litters for a 1 kg animal. MEASURED: it grows as about M^0.25
+  const CATCH = 0.5;              // CHOSEN: how often an attack works against prey that is much slower and smaller
+  const ARRIVE = 0.4;             // CHOSEN: years between arrivals of a new random species, on average
+  const KIN = 0.15;               // CHOSEN: two animals can breed if their genes differ by less than this on average
+
+  /* The space of life. Every gene runs from 0 to 1, and to() turns it into a trait. */
+  const GENES = [
+    { key: 'size', name: 'Adult size', low: 'small', high: 'large', to: g => 5 * Math.pow(60, g), unit: 'kg' },
+    { key: 'speed', name: 'Speed', low: 'slow', high: 'fast', to: g => 0.25 * Math.pow(16, g), unit: '× typical' },
+    { key: 'sight', name: 'Sight', low: 'near', high: 'far', to: g => 1 + 9 * g, unit: 'cells' },
+    { key: 'diet', name: 'Diet', low: 'plants', high: 'dead flesh', to: g => g, unit: '' },
+    { key: 'temp', name: 'Best temperature', low: 'cold', high: 'warm', to: g => -15 + 45 * g, unit: '°C' },
+    { key: 'young', name: 'Size at birth', low: 'many small', high: 'one large', to: g => 0.02 * Math.pow(15, g), unit: 'of adult' },
+    { key: 'wary', name: 'Wariness', low: 'bold', high: 'shy', to: g => g, unit: 'of sight' },
+    { key: 'marker', name: 'Marker', low: '', high: '', to: g => g, unit: '' }   // does nothing, so it only drifts
+  ];
+  const NG = GENES.length;
+  const bell = (d, c) => Math.exp(-((d - c) * (d - c)) / (2 * DIET_WIDTH * DIET_WIDTH));
+
+  /* What an animal of this mass spends in a day, in MJ. The lab uses the same functions as the world. */
+  const resting = m => KLEIBER * Math.pow(m, 0.75);
+  // Heat: below the comfortable range, resting heat rises along a line that would reach zero at body temperature
+  // (Scholander et al. 1950). Above it the same slope is used in reverse, which is a simplification.
+  function heatFactor(T, best) {
+    const lo = best - COMFORT, hi = best + COMFORT, span = BODY_T - lo;
+    return T < lo ? (BODY_T - T) / span : T > hi ? 1 + (T - hi) / span : 1;
+  }
+  const sightShare = r => SIGHT_COST * (r / SIGHT_REF) * (r / SIGHT_REF);
+  const walkCost = (m, metres) => STRIDE * Math.pow(m, STRIDE_P) * metres;
+  const dayWalk = (m, speed) => WALK * Math.pow(m, 0.25) * speed;
+  // Longest life in years, 4.88 M^0.153 with M in grams, from animals kept in zoos and labs (de Magalhães et al. 2007). MEASURED
+  const longest = adult => 4.88 * Math.pow(adult * 1000, 0.153) * YEAR;
+  const uptake = d => [EAT_PLANT * bell(d, 0), EAT_FLESH * bell(d, 0.5), EAT_FLESH * Math.max(bell(d, 1), LEFTOVERS * bell(d, 0.5))];
+  // CHOSEN: how likely an attack works. Predators over 21.5 kg take prey near their own mass,
+  // smaller ones take prey under about half of it (Carbone et al. 1999); the curve itself is made up.
+  function catchChance(mHunter, sHunter, mPrey, sPrey) {
+    const q = mPrey / (mHunter * (mHunter > 21.5 ? 1 : 0.45)), a = sHunter * Math.pow(mHunter, 0.25), b = sPrey * Math.pow(mPrey, 0.25);
+    return CATCH * a * a / (a * a + b * b) / (1 + q * q * q * q);
+  }
+
+  function Random(seed) {         // xorshift128, seeded by splitmix32
+    let s = seed >>> 0;
+    const mix = () => { s = (s + 0x9e3779b9) | 0; let t = s ^ (s >>> 16); t = Math.imul(t, 0x21f0aaad); t ^= t >>> 15; t = Math.imul(t, 0x735a2d97); return (t ^ (t >>> 15)) >>> 0; };
+    let a = mix(), b = mix(), c = mix(), d = mix(), spare = null;
+    const r = () => { let t = d; const u = a; d = c; c = b; b = u; t ^= t << 11; t ^= t >>> 8; a = t ^ u ^ (u >>> 19); return (a >>> 0) / 4294967296; };
+    r.normal = () => {
+      if (spare !== null) { const v = spare; spare = null; return v; }
+      const u = Math.sqrt(-2 * Math.log(1 - r())), v = 2 * Math.PI * r(); spare = u * Math.sin(v); return u * Math.cos(v);
+    };
+    return r;
+  }
+
+  // Smooth random ground that joins up at the edges, ranked so that its values are spread evenly from 0 to 1.
+  function noise(W, H, rnd, coarse, octaves) {
+    const out = new Float64Array(W * H);
+    for (let o = 0, amp = 1; o < octaves; o++, amp *= 0.45) {
+      const nx = coarse << o, ny = Math.max(2, Math.round(nx * H / W)), p = Array.from({ length: nx * ny }, () => rnd());
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const fx = x / W * nx, fy = y / H * ny, ix = fx | 0, iy = fy | 0, s = fx - ix, t = fy - iy;
+        const u = s * s * (3 - 2 * s), v = t * t * (3 - 2 * t), jx = (ix + 1) % nx, jy = (iy + 1) % ny;
+        out[y * W + x] += amp * ((p[iy * nx + ix] * (1 - u) + p[iy * nx + jx] * u) * (1 - v) + (p[jy * nx + ix] * (1 - u) + p[jy * nx + jx] * u) * v);
+      }
+    }
+    const order = Array.from(out.keys()).sort((a, b) => out[a] - out[b]), rank = new Float64Array(W * H);
+    order.forEach((i, k) => { rank[i] = (k + 0.5) / order.length; });
+    return rank;
+  }
+
+  /* Sunlight on a clear day, MJ per m² (FAO-56 equations 21 to 25, and 37 for the 0.75 that reaches the ground). MEASURED */
+  function clearSun(day) {
+    const a = 2 * Math.PI * day / YEAR, dr = 1 + 0.033 * Math.cos(a), dec = 0.409 * Math.sin(a - 1.39);
+    const ws = Math.acos(-Math.tan(LAT) * Math.tan(dec));
+    return 0.75 * 1440 / Math.PI * 0.082 * dr * (ws * Math.sin(LAT) * Math.sin(dec) + Math.cos(LAT) * Math.cos(dec) * Math.sin(ws));
+  }
+  const cloudDim = n => 1 - 0.75 * Math.pow(n, 3.4);      // MEASURED: Kasten & Czeplak 1980, n is the share of sky covered
+  // Water a well-watered meadow gives off, mm a day (Makkink 1957, as used by the Dutch weather service). MEASURED
+  function evaporation(T, sun) {
+    const e = 0.6108 * Math.exp(17.27 * T / (T + 237.3)), slope = 4098 * e / ((T + 237.3) * (T + 237.3));
+    return 0.65 * slope / (slope + 0.0665) * sun / (2.501 - 0.00238 * T);
+  }
+  // How growth depends on warmth: the temperature half of Lieth's Miami model, from 0 to 1. MEASURED for whole years, used here day by day
+  const warmth = T => 1 / (1 + Math.exp(1.315 - 0.119 * T));
+
+  function World(opt) {
+    const o = Object.assign({ W: 160, H: 100, seed: 1, cap: 5000, matter: 1.05, mutation: 0.012, neutral: false, arrivals: true }, opt);
+    const { W, H, cap } = o, N = W * H, rnd = Random(o.seed);
+    const f64 = () => new Float64Array(N);
+    const w = {
+      W, H, N, cap, rnd, opt: o, day: 90, n: 0, T: 0, sun: 0,
+      climate: { temp: 11, swing: 9, rain: 2.2, cloud: 0.45 },
+      mutation: o.mutation, neutral: o.neutral, arrivals: o.arrivals,
+      height: f64(), soil: f64(), grass: f64(), shrub: f64(), litter: f64(), flesh: f64(), fungi: f64(), water: f64(), snow: f64(), sky: f64(),
+      species: [], added: 0, waterIn: 0, waterOut: 0, blocked: 0, births: 0, deaths: { hunger: 0, eaten: 0, age: 0 }, onBirth: null, onDeath: null
+    };
+    const { height, soil, grass, shrub, litter, flesh, fungi, water, snow } = w;
+
+    // Animals: parallel arrays, the living ones first.
+    const A = w.a = {
+      x: new Float64Array(cap), y: new Float64Array(cap), px: new Float64Array(cap), py: new Float64Array(cap), dir: new Float64Array(cap),
+      m: new Float64Array(cap), lean: new Float64Array(cap), age: new Float64Array(cap), life: new Float64Array(cap), wait: new Float64Array(cap),
+      got: new Float64Array(cap), spent: new Float64Array(cap), given: new Float64Array(cap),   // each animal's energy account, MJ
+      sp: new Int32Array(cap), id: new Int32Array(cap), gen: new Int32Array(cap), kids: new Int32Array(cap), kills: new Int32Array(cap), dead: new Uint8Array(cap),
+      genes: new Float64Array(cap * 2 * NG),      // two copies of each gene, one from each parent
+      // traits worked out from the genes
+      adult: new Float64Array(cap), speed: new Float64Array(cap), sight: new Float64Array(cap), best: new Float64Array(cap), young: new Float64Array(cap), wary: new Float64Array(cap),
+      ep: new Float64Array(cap), em: new Float64Array(cap), ed: new Float64Array(cap)
+    };
+    const scalars = Object.keys(A).filter(k => k !== 'genes');
+    let nextId = 1;
+
+    // ---- The land
+    const ground = noise(W, H, rnd, 3, 4), rich = noise(W, H, rnd, 6, 3), skyMap = noise(W, H, rnd, 3, 4), bush = noise(W, H, rnd, 9, 3);
+    for (let i = 0; i < N; i++) {
+      height[i] = RELIEF * Math.pow(Math.max(0, ground[i] - 0.22) / 0.78, 1.6);    // the lowest fifth is a flat valley floor
+      const all = AREA * o.matter * (0.6 + 0.8 * rich[i]);
+      grass[i] = 0.2 * all; shrub[i] = all * 0.25 * Math.max(0, bush[i] - 0.5) * 2; litter[i] = 0.12 * all; fungi[i] = 0.05 * all;
+      soil[i] = all - grass[i] - shrub[i] - litter[i] - fungi[i];
+      water[i] = 0.7 * BUCKET;
+    }
+    const right = new Int32Array(N), down = new Int32Array(N), left = new Int32Array(N), up = new Int32Array(N);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x; right[i] = y * W + (x + 1) % W; left[i] = y * W + (x + W - 1) % W; down[i] = ((y + 1) % H) * W + x; up[i] = ((y + H - 1) % H) * W + x;
+    }
+    const wrapX = x => x < 0 ? x + W : x >= W ? x - W : x, wrapY = y => y < 0 ? y + H : y >= H ? y - H : y;
+    const cellOf = (x, y) => Math.min(H - 1, y | 0) * W + Math.min(W - 1, x | 0);
+    w.cellOf = cellOf;
+    w.tempAt = i => w.T - LAPSE * height[i];
+
+    w.matter = () => {
+      let t = 0;
+      for (let i = 0; i < N; i++) t += soil[i] + grass[i] + shrub[i] + litter[i] + flesh[i] + fungi[i];
+      for (let i = 0; i < w.n; i++) t += DRY * A.m[i];
+      return t;
+    };
+    w.waterHeld = () => { let t = 0; for (let i = 0; i < N; i++) t += water[i] + snow[i]; return t; };
+    w.pools = () => {
+      const p = { soil: 0, grass: 0, shrub: 0, litter: 0, fungi: 0, animals: 0 };
+      for (let i = 0; i < N; i++) { p.soil += soil[i]; p.grass += grass[i]; p.shrub += shrub[i]; p.litter += litter[i] + flesh[i]; p.fungi += fungi[i]; }
+      for (let i = 0; i < w.n; i++) p.animals += DRY * A.m[i];
+      return p;
+    };
+
+    // ---- Genes
+    function express(i) {
+      const s = w.species[A.sp[i]], g = 2 * NG * i, v = k => w.neutral ? s.genes[k] : (A.genes[g + 2 * k] + A.genes[g + 2 * k + 1]) / 2;
+      A.adult[i] = GENES[0].to(v(0)); A.speed[i] = GENES[1].to(v(1)); A.sight[i] = GENES[2].to(v(2)); A.best[i] = GENES[4].to(v(4)); A.young[i] = GENES[5].to(v(5)); A.wary[i] = v(6);
+      const e = uptake(v(3)); A.ep[i] = e[0]; A.em[i] = e[1]; A.ed[i] = e[2];
+    }
+    w.setNeutral = on => { w.neutral = on; for (let i = 0; i < w.n; i++) express(i); };
+    w.gene = (i, k) => (A.genes[2 * NG * i + 2 * k] + A.genes[2 * NG * i + 2 * k + 1]) / 2;
+    const reflect = v => v < 0 ? -v : v > 1 ? 2 - v : v;
+    // Mendel: a child gets one of the two copies of each gene from each parent, at random. Each copy may change a little.
+    function inherit(child, mother, father) {
+      const c = 2 * NG * child, a = 2 * NG * mother, b = 2 * NG * father;
+      for (let k = 0; k < NG; k++) {
+        let u = A.genes[a + 2 * k + (rnd() < 0.5 ? 1 : 0)], v = A.genes[b + 2 * k + (rnd() < 0.5 ? 1 : 0)];
+        if (w.mutation > 0) { u = reflect(u + w.mutation * rnd.normal()); v = reflect(v + w.mutation * rnd.normal()); }
+        A.genes[c + 2 * k] = u; A.genes[c + 2 * k + 1] = v;
+      }
+    }
+    w.inherit = inherit;
+    const alike = (i, j) => {
+      if (w.neutral) return true;
+      let s = 0; const a = 2 * NG * i, b = 2 * NG * j;
+      for (let k = 0; k < NG - 1; k++) { const d = (A.genes[a + 2 * k] + A.genes[a + 2 * k + 1] - A.genes[b + 2 * k] - A.genes[b + 2 * k + 1]) / 2; s += d * d; }
+      return s < KIN * KIN * (NG - 1);
+    };
+
+    function born(x, y, sp, mass, gen) {
+      const i = w.n++;
+      A.x[i] = A.px[i] = x; A.y[i] = A.py[i] = y; A.dir[i] = rnd() * 2 * Math.PI; A.sp[i] = sp; A.m[i] = A.lean[i] = mass; A.age[i] = 0; A.wait[i] = 0;
+      A.got[i] = mass * E_WET; A.spent[i] = A.given[i] = 0; A.id[i] = nextId++; A.gen[i] = gen; A.kids[i] = A.kills[i] = A.dead[i] = 0;
+      return i;
+    }
+
+    /* Put a species into the world: n animals of mixed ages around one place, each a little different.
+       Their bodies are new matter, which w.added records. */
+    w.release = (genes, n, x, y, name, spread) => {
+      const L = longest(GENES[0].to(genes[0]));
+      const s = { id: w.species.length, name: name || nameSpecies(rnd), genes: Float64Array.from(genes), since: w.day, n: 0, peak: 0, gone: 0, born: 0, deaths: { hunger: 0, eaten: 0, age: 0 },
+        bin: L / 40, seen: new Float64Array(41), died: new Float64Array(41) };
+      w.species.push(s);
+      const sd = spread === undefined ? 0.03 : spread, R = 7;
+      let count = 0;
+      for (let k = 0; k < n && w.n < cap; k++, count++) {
+        const r = R * Math.sqrt(rnd()), t = 2 * Math.PI * rnd(), i = born(wrapX((x + r * Math.cos(t) + W) % W), wrapY((y + r * Math.sin(t) + H) % H), s.id, 1, 0);
+        for (let g = 0; g < 2 * NG; g++) A.genes[2 * NG * i + g] = reflect(Math.min(1, Math.max(0, genes[g >> 1])) + sd * rnd.normal());
+        express(i);
+        A.lean[i] = A.adult[i] * (0.35 + 0.6 * rnd()); A.m[i] = A.lean[i] * 1.1; A.age[i] = 0.25 * longest(A.adult[i]) * rnd(); A.life[i] = longest(A.adult[i]);
+        A.wait[i] = BROOD * Math.pow(A.adult[i], 0.25) * rnd();
+        A.got[i] = A.m[i] * E_WET; w.added += DRY * A.m[i];
+      }
+      s.n = s.peak = count;
+      return s;
+    };
+    // Large animals live at lower density, about M^-0.75 (Damuth 1981), so fewer of them are released. CHOSEN: 70 at 5 kg, at least 8.
+    w.groupSize = g => Math.max(8, Math.round(70 * Math.pow(GENES[0].to(g[0]) / 5, -0.75)));
+    w.randomGenes = () => Array.from({ length: NG }, () => rnd());
+
+    // ---- Weather and water
+    let skyX = 0, skyY = 0;
+    function weather() {
+      const c = w.climate, d = w.day % YEAR;
+      w.T = c.temp + c.swing * Math.cos(2 * Math.PI * (d - 200) / YEAR);       // CHOSEN: warmest in the middle of July
+      w.sun = clearSun(d) * cloudDim(c.cloud);
+      skyX = (skyX + 2.3) % W; skyY = (skyY + 0.37 + H) % H;
+      const sx = skyX | 0, sy = skyY | 0, cover = c.cloud, amount = cover > 0 ? c.rain / cover : 0;
+      for (let y = 0, i = 0; y < H; y++) {
+        const row = ((y + H - sy) % H) * W;
+        for (let x = 0; x < W; x++, i++) {
+          const T = w.T - LAPSE * height[i];
+          let q = x - sx; if (q < 0) q += W;
+          const over = skyMap[row + q] < cover;
+          w.sky[i] = over ? Math.min(1, 0.15 + (cover - skyMap[row + q]) * 5) : 0;     // how thick the cloud looks
+          if (over && amount) { if (T > 0) water[i] += amount; else snow[i] += amount; w.waterIn += amount; }
+          let white = 0;
+          if (snow[i] > 0) {
+            if (T > 0) { const melt = Math.min(snow[i], MELT * T); snow[i] -= melt; water[i] += melt; }
+            white = Math.min(1, snow[i] / SNOW_FULL);
+          }
+          if (T > 0 && water[i] > 0) {
+            const soaked = (1 - ALB_LAND - (ALB_SNOW - ALB_LAND) * white) / (1 - ALB_LAND);
+            const out = Math.min(water[i], evaporation(T, w.sun * soaked) * (1 - white) * Math.min(1, water[i] / (BUCKET_DRY * BUCKET)));
+            water[i] -= out; w.waterOut += out;
+          }
+          if (water[i] > BUCKET) {                 // what the soil cannot hold runs to the lowest neighbour, or stands as a pond
+            const h = height[i] * 1e6 + water[i];
+            let to = -1, low = h;
+            for (const j of [right[i], left[i], down[i], up[i]]) { const v = height[j] * 1e6 + Math.max(BUCKET, water[j]); if (v < low) { low = v; to = j; } }
+            if (to >= 0) { const move = Math.min(water[i] - BUCKET, (h - low) / 2); water[i] -= move; water[to] += move; }
+            if (water[i] > BUCKET + POND_MAX) { w.waterOut += water[i] - BUCKET - POND_MAX; water[i] = BUCKET + POND_MAX; }
+          }
+        }
+      }
+    }
+
+    // ---- Plants and fungi
+    function grow() {
+      const spread = w.day % 4 === 0;
+      for (let i = 0; i < N; i++) {
+        const T = w.T - LAPSE * height[i], wet = Math.min(1, water[i] / (BUCKET_DRY * BUCKET));
+        if (T > 0) {
+          const white = Math.min(1, snow[i] / SNOW_FULL), pond = Math.max(0, 1 - Math.max(0, water[i] - BUCKET) / 100);
+          const shade = CANOPY * (1 - Math.exp(-K_LIGHT * LEAF_S * shrub[i] / AREA)), sunG = 1 - Math.exp(-K_LIGHT * LEAF_G * grass[i] / AREA);
+          // Liebig's law of the minimum: water or nutrients, whichever is shorter.
+          const best = RUE * w.sun * AREA * (1 - white) * pond * warmth(T) * Math.min(wet, soil[i] / (soil[i] + N_HALF));
+          let gs = best * shade * SHRUB_RUE, gg = best * (1 - shade) * sunG;
+          const want = gs + gg;
+          if (want > 0.5 * soil[i]) { const k = 0.5 * soil[i] / want; gs *= k; gg *= k; }
+          soil[i] -= gs + gg; shrub[i] += gs; grass[i] += gg;
+          // Fungi eat what is dead, keep a quarter and give the rest back to the soil.
+          const pace = Math.pow(Q10, (T - 15) / 10) * wet, food = litter[i] + flesh[i];
+          const eat = Math.min(0.5 * food, ROT * pace * fungi[i] * food / (food + ROT_HALF));
+          if (eat > 0) {
+            const share = eat / food; litter[i] -= share * litter[i]; flesh[i] -= share * flesh[i];
+            fungi[i] += CUE * eat; soil[i] += eat - CUE * eat;
+          }
+          const df = DIE_F * pace * fungi[i]; fungi[i] -= df; litter[i] += df;
+        }
+        const age = Math.pow(Q10, (T - 15) / 10), dg = Math.min(0.5, DIE_G * age) * grass[i], ds = Math.min(0.5, DIE_S * age) * shrub[i]; grass[i] -= dg; shrub[i] -= ds; litter[i] += dg + ds;
+      }
+      if (spread) for (let i = 0; i < N; i++) for (const j of [right[i], down[i]]) {   // seeds, spores and seeping nutrients. CHOSEN rates
+        let d = 0.004 * (grass[i] - grass[j]); grass[i] -= d; grass[j] += d;
+        d = 0.0004 * (shrub[i] - shrub[j]); shrub[i] -= d; shrub[j] += d;
+        d = 0.004 * (fungi[i] - fungi[j]); fungi[i] -= d; fungi[j] += d;
+        d = 0.004 * (soil[i] - soil[j]); soil[i] -= d; soil[j] += d;
+      }
+    }
+
+    // ---- Animals
+    const B = 6, BW = Math.ceil(W / B), BH = Math.ceil(H / B), start = new Int32Array(BW * BH + 1), list = new Int32Array(cap), slot = new Int32Array(cap);
+    function sortIntoBins() {
+      start.fill(0);
+      for (let i = 0; i < w.n; i++) { const b = Math.min(BH - 1, (A.y[i] / B) | 0) * BW + Math.min(BW - 1, (A.x[i] / B) | 0); slot[i] = b; start[b + 1]++; }
+      for (let b = 0; b < BW * BH; b++) start[b + 1] += start[b];
+      const at = start.slice(0, BW * BH);
+      for (let i = 0; i < w.n; i++) list[at[slot[i]]++] = i;
+    }
+    let kinStart = new Int32Array(2);
+    const kinList = new Int32Array(cap);
+    function sortByKind() {
+      const S = w.species.length; kinStart = new Int32Array(S + 1);
+      for (let i = 0; i < w.n; i++) kinStart[A.sp[i] + 1]++;
+      for (let s = 0; s < S; s++) kinStart[s + 1] += kinStart[s];
+      const at = kinStart.slice(0, S);
+      for (let i = 0; i < w.n; i++) kinList[at[A.sp[i]]++] = i;
+    }
+    const apart = (a, b, L) => { let d = b - a; if (d > L / 2) d -= L; else if (d < -L / 2) d += L; return d; };
+    const RAY = Array.from({ length: 8 }, (_, k) => [Math.cos(k * Math.PI / 4), Math.sin(k * Math.PI / 4)]);
+    const open = c => 1 - Math.min(1, snow[c] / SNOW_DIG);
+    // MJ an animal could take up from what lies in a cell. Snow makes plants harder to reach.
+    const plantsIn = (c, bite) => (Math.max(0, grass[c] - STUB) * Math.min(0.5, GRAZE * bite) + Math.min(0.05, BROWSE * bite) * shrub[c]) * open(c);
+    const mealAt = (i, c, bite) => E_DRY * (A.ep[i] * plantsIn(c, bite) + A.ed[i] * flesh[c]);
+
+    const kill = (i, why) => { A.dead[i] = 1; w.deaths[why]++; w.species[A.sp[i]].deaths[why]++; if (w.onDeath) w.onDeath(i, why); };
+
+    function live(i) {
+      const s = w.species[A.sp[i]], m = A.m[i], cell0 = cellOf(A.x[i], A.y[i]), T = w.T - LAPSE * height[cell0], rest = resting(m), x0 = A.x[i], y0 = A.y[i];
+      A.px[i] = x0; A.py[i] = y0;
+      const full = FAT * A.lean[i], hungry = m < 0.98 * full, adult = A.lean[i] >= MATURE * A.adult[i], ready = adult && A.wait[i] <= 0 && m >= READY * A.lean[i];
+      const room = Math.max(0, (full - m) * E_WET) + rest, r = A.sight[i], hunter = A.em[i] > 0.2, bite = Math.pow(m / 10, 0.75);
+
+      // Look around.
+      let tx = 0, ty = 0, go = 0, best = 0, prey = -1, mate = -1, mateD = 1e9, threatD = 1e9, fx = 0, fy = 0;
+      const bx0 = Math.floor((x0 - r) / B), bx1 = Math.min(bx0 + BW - 1, Math.floor((x0 + r) / B)), by0 = Math.floor((y0 - r) / B), by1 = Math.min(by0 + BH - 1, Math.floor((y0 + r) / B));
+      for (let by = by0; by <= by1; by++) for (let bx = bx0; bx <= bx1; bx++) {
+        const b = ((by + BH) % BH) * BW + (bx + BW) % BW;
+        for (let k = start[b]; k < start[b + 1]; k++) {
+          const j = list[k];
+          if (j === i || A.dead[j]) continue;
+          if (A.sp[j] === A.sp[i]) {
+            if (!ready || A.lean[j] < MATURE * A.adult[j]) continue;
+            const dx = apart(x0, A.x[j], W), dy = apart(y0, A.y[j], H), d = Math.hypot(dx, dy);
+            if (d <= r && d < mateD && alike(i, j)) { mateD = d; mate = j; }
+          } else {
+            const danger = A.em[j] > 0.2 && m < 1.5 * A.m[j], food = hunter && hungry && A.m[j] < 1.5 * m;
+            if (!danger && !food) continue;
+            const dx = apart(x0, A.x[j], W), dy = apart(y0, A.y[j], H), d = Math.hypot(dx, dy);
+            if (d > r) continue;
+            if (danger && d < r * A.wary[i] && d < threatD) { threatD = d; fx = -dx; fy = -dy; }
+            if (food) { const v = catchChance(m, A.speed[i], A.m[j], A.speed[j]) * Math.min(room, A.m[j] * E_WET * A.em[i]) / (1 + d); if (v > best) { best = v; prey = j; tx = dx; ty = dy; } }
+          }
+        }
+      }
+      let reach = dayWalk(m, A.speed[i]) / WINDING, moved = 0.3 * reach;    // CHOSEN: even an animal that stays put walks a third of its day
+      if (threatD < 1e9) { const d = Math.hypot(fx, fy) || 1; tx = fx / d * reach; ty = fy / d * reach; go = 1; prey = -1; }
+      else if (hungry) {
+        const here = Math.min(room, mealAt(i, cell0, bite));
+        if (here > best) { best = here; prey = -1; tx = ty = 0; }
+        if (here < rest * 1.5) for (let k = 0; k < 8; k++) for (let q = 1 + rnd() * 0.99; q <= r; q += r > 5 ? 2 : 1) {     // look along eight lines
+          const c = cellOf(wrapX(x0 + RAY[k][0] * q), wrapY(y0 + RAY[k][1] * q)), v = Math.min(room, mealAt(i, c, bite)) / (1 + q);
+          if (v > best) { best = v; prey = -1; tx = RAY[k][0] * q; ty = RAY[k][1] * q; }
+        }
+        if (best > 0.15 * rest) go = tx || ty ? 1 : 0; else { go = 1; prey = -1; A.dir[i] += 0.5 * rnd.normal(); tx = Math.cos(A.dir[i]) * reach; ty = Math.sin(A.dir[i]) * reach; }
+      }
+      if (ready && mate < 0 && threatD === 1e9 && prey < 0) {        // head for a partner by scent or call: the nearest of up to 24 of its kind
+        const lo = kinStart[A.sp[i]], count = kinStart[A.sp[i] + 1] - lo, tries = Math.min(24, count);
+        let far = 1e9;
+        for (let k = 0, at = (rnd() * count) | 0; k < tries; k++) {
+          const j = kinList[lo + (at + k) % count];
+          if (j === i || A.dead[j] || A.lean[j] < MATURE * A.adult[j]) continue;
+          const dx = apart(x0, A.x[j], W), dy = apart(y0, A.y[j], H), d = Math.hypot(dx, dy);
+          if (d < far && alike(i, j)) { far = d; tx = dx; ty = dy; go = 1; }
+        }
+      }
+
+      // Move.
+      let near = true;
+      if (go) {
+        const d = Math.hypot(tx, ty), f = d > reach ? reach / d : 1; near = d <= reach + 1; moved = Math.max(moved, d * f);
+        A.x[i] = wrapX(((x0 + tx * f) % W + W) % W); A.y[i] = wrapY(((y0 + ty * f) % H + H) % H);
+        if (threatD < 1e9 || d > 1) A.dir[i] = Math.atan2(ty, tx);
+      }
+      const cell = cellOf(A.x[i], A.y[i]);
+
+      // Eat. What is not taken up falls as dung.
+      let got = 0;
+      const eat = (pool, kg, e) => { if (kg <= 0 || e <= 0) return; pool[cell] -= kg; got += kg * E_DRY * e; litter[cell] += kg * (1 - e); };
+      if (prey >= 0 && near && !A.dead[prey]) {
+        if (rnd() < catchChance(m, A.speed[i], A.m[prey], A.speed[prey])) {
+          // One big meal may exceed the daily limit, which is an average over many days.
+          const kg = Math.min(A.m[prey], room / (E_WET * A.em[i])) * DRY;
+          flesh[cell] += DRY * A.m[prey]; A.m[prey] = 0; kill(prey, 'eaten'); A.kills[i]++;
+          eat(flesh, Math.min(kg, flesh[cell]), A.em[i]);
+        }
+      } else if (hungry && threatD === 1e9) {
+        let left = Math.min(room, SCOPE * rest);
+        if (A.ed[i] > 0.05) { const kg = Math.min(flesh[cell], left / (E_DRY * A.ed[i])); eat(flesh, kg, A.ed[i]); left -= got; }
+        if (A.ep[i] > 0.05 && left > 0) {
+          const see = open(cell), g = Math.min(Math.max(0, grass[cell] - STUB) * Math.min(0.5, GRAZE * bite) * see, left / (E_DRY * A.ep[i])); eat(grass, g, A.ep[i]); left -= g * E_DRY * A.ep[i];
+          if (left > 0) eat(shrub, Math.min(Math.min(0.05, BROWSE * bite) * shrub[cell] * see, left / (E_DRY * A.ep[i])), A.ep[i]);
+        }
+      }
+
+      // Pay. The matter that is burned goes back to the soil as nutrients.
+      const cost = rest * (heatFactor(T, A.best[i]) + sightShare(r)) + walkCost(m, moved * WINDING);
+      A.got[i] += got; A.spent[i] += cost; A.m[i] += (got - cost) / E_WET; soil[cell] += cost / E_DRY;
+      if (A.m[i] > A.lean[i] && A.lean[i] < A.adult[i])
+        A.lean[i] += Math.min(A.m[i] - A.lean[i], GROW * Math.pow(A.lean[i], 0.75) * (1 - Math.pow(A.lean[i] / A.adult[i], 0.25)));
+
+      // Breed.
+      A.wait[i]--;
+      if (ready && mate >= 0 && A.m[i] >= READY * A.lean[i]) {
+        const baby = A.young[i] * A.adult[i], count = Math.min(12, Math.floor((A.m[i] - 0.95 * A.lean[i]) / baby));
+        for (let k = 0; k < count; k++) {
+          if (w.n >= cap) { w.blocked++; break; }
+          const c = born(A.x[i], A.y[i], A.sp[i], baby, Math.max(A.gen[i], A.gen[mate]) + 1);
+          inherit(c, i, mate); express(c); if (w.onBirth) w.onBirth(c, i, mate); A.life[c] = longest(A.adult[c]); if (A.lean[c] > A.adult[c]) A.lean[c] = A.adult[c];
+          A.m[i] -= baby; A.given[i] += baby * E_WET; A.kids[i]++; A.kids[mate]++; w.births++; s.born++;
+          A.wait[i] = BROOD * Math.pow(A.adult[i], 0.25);
+        }
+      }
+
+      // Life tables: days lived and deaths, by age.
+      const bin = Math.min(40, (A.age[i] / s.bin) | 0); s.seen[bin]++;
+      A.age[i]++;
+      if (A.m[i] < STARVE * A.lean[i]) kill(i, 'hunger'); else if (A.age[i] > A.life[i]) kill(i, 'age');
+    }
+
+    w.step = () => {
+      w.day++;
+      weather(); grow();
+      sortIntoBins(); sortByKind();
+      const n = w.n, first = (rnd() * n) | 0;                 // nobody is always first to the food
+      for (let k = 0; k < n; k++) { const i = (first + k) % n; if (!A.dead[i]) live(i); }
+      for (let i = w.n - 1; i >= 0; i--) if (A.dead[i]) {
+        const s = w.species[A.sp[i]]; s.died[Math.min(40, (A.age[i] / s.bin) | 0)]++;
+        flesh[cellOf(A.x[i], A.y[i])] += DRY * A.m[i];
+        const z = --w.n;
+        if (z !== i) { for (const key of scalars) A[key][i] = A[key][z]; A.genes.copyWithin(2 * NG * i, 2 * NG * z, 2 * NG * (z + 1)); }
+        A.dead[z] = 0;
+      }
+      for (const s of w.species) s.n = 0;
+      for (let i = 0; i < w.n; i++) w.species[A.sp[i]].n++;
+      for (const s of w.species) { if (s.n > s.peak) s.peak = s.n; if (!s.n && !s.gone) s.gone = w.day; }
+      if (w.arrivals && rnd() < 1 / (ARRIVE * YEAR) && w.n < 0.9 * cap) { const g = w.randomGenes(); w.release(g, w.groupSize(g), rnd() * W, rnd() * H); }
+    };
+    w.start = kinds => { for (let k = 0; k < kinds; k++) { const g = w.randomGenes(); w.release(g, w.groupSize(g), rnd() * W, rnd() * H); } };
+    weather(); w.waterIn = w.waterOut = 0;
+    return w;
+  }
+
+  // Survival to each age from a species' life table: multiply together the shares that get through each age class.
+  function survival(s) {
+    const out = [1]; let l = 1;
+    for (let b = 0; b < 40; b++) { if (s.seen[b] < 1) break; l *= Math.exp(-s.died[b] / s.seen[b] * s.bin); out.push(l); }
+    return out;
+  }
+
+  // The daily budget of a grown animal with these genes at temperature T, for the lab.
+  function budget(genes, T) {
+    const t = genes.map((g, k) => GENES[k].to(g)), m = t[0], rest = resting(m), e = uptake(genes[3]);
+    const cold = rest * (heatFactor(T, t[4]) - 1), see = rest * sightShare(t[2]), walk = walkCost(m, dayWalk(m, t[1])), total = rest + cold + see + walk;
+    return { rest, cold, see, walk, total, uptake: e, plants: total / (E_DRY * e[0]), meat: total / (E_WET * e[1]), dead: total / (E_WET * e[2]), life: longest(m) / YEAR, baby: t[5] * m, brood: BROOD * Math.pow(m, 0.25), day: dayWalk(m, t[1]) / 1000,
+      litter: Math.max(1, Math.min(12, Math.floor(0.3 / t[5]))), limit: SCOPE * rest };
+  }
+
+  function describe(genes) {
+    const m = GENES[0].to(genes[0]), d = genes[3], sp = genes[1];
+    const eats = d < 0.17 ? 'plant eater' : d < 0.35 ? 'eats plants and some meat' : d < 0.65 ? 'hunter' : d < 0.83 ? 'hunter and scavenger' : 'scavenger';
+    return `${m < 10 ? m.toFixed(1) : Math.round(m)} kg, ${sp < 0.33 ? 'slow' : sp > 0.67 ? 'fast' : 'medium pace'}, ${eats}`;
+  }
+  function nameSpecies(r) {
+    const p = a => a[(r() * a.length) | 0];
+    const a = p(['Bar', 'Cel', 'Dro', 'Fen', 'Gal', 'Hes', 'Kor', 'Lum', 'Mel', 'Nor', 'Ost', 'Pra', 'Quil', 'Ros', 'Sil', 'Tar', 'Ul', 'Ver', 'Xan', 'Zor']);
+    const b = p(['a', 'e', 'i', 'o', 'u', 'ani', 'ero', 'ido', 'omi']), c = p(['don', 'lis', 'mys', 'nax', 'pus', 'rex', 'ris', 'tes', 'thos', 'via']);
+    return a + b + c + ' ' + p(['agilis', 'borea', 'campi', 'dulcis', 'errans', 'fusca', 'gracilis', 'lenta', 'minor', 'nivea', 'pallida', 'robusta', 'silva', 'tarda', 'vaga', 'viridis']);
+  }
+
+  root.Eco = { World, GENES, NG, Random, survival, budget, describe, nameSpecies, heatFactor, resting, walkCost, longest, uptake, evaporation, clearSun, cloudDim, catchChance, YEAR, BUCKET, SNOW_FULL, E_WET, E_DRY, DRY, CELL, MATURE };
+  if (typeof module !== 'undefined') module.exports = root.Eco;
+})(typeof window === 'undefined' ? globalThis : window);

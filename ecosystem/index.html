@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ecosystem simulator</title>
+<meta name="claude:search" content="A living world on a grid: soil, water, grass, shrubs, fungi and thousands of animals whose species are random points in a space of eight genes. Change the temperature, rain, snow and clouds, design a species in the lab and release it, and watch who survives. Dark page with a map, charts and survival curves. Artificial life, evolution and food web sandbox, in the spirit of Conway's Game of Life.">
+<meta name="description" content="A living world with a few local rules and no script: plants, fungi and animals whose species are random points in a space of genes. Change the climate, or make a species and release it.">
+<link rel="stylesheet" href="eco.css">
+</head>
+<body>
+<nav class="band top"><a id="home" href="../index.html">&#8592; All simulations</a></nav>
+<header class="band simhead">
+<h1>Ecosystem simulator</h1>
+<p>Species are random, and nobody decides who wins. Change the weather, or make a species of your own and let it go.</p>
+</header>
+<main class="band app">
+<section class="stage" aria-label="Simulation">
+  <div class="cv" id="cv"><canvas id="view" role="img" aria-label="Map of the world seen from above, with plants, water, snow and animals"></canvas>
+    <p id="sky"></p><p id="hint" role="status" hidden></p></div>
+  <div class="bar">
+    <button class="ib pri" id="play" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="pico" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
+    <span class="seg" id="speed" role="group" aria-label="Speed"><button data-v="6">Slow</button><button data-v="30">Normal</button><button data-v="1000">Fast</button></span>
+    <select id="show" aria-label="What the map shows"><option value="land">Land</option><option value="water">Water</option><option value="temp">Temperature</option><option value="soil">Nutrients</option><option value="fungi">Fungi</option></select>
+    <button class="btn" id="fresh" aria-label="New world">New<span> world</span></button>
+  </div>
+  <p id="count" class="hint"></p>
+</section>
+<div class="ctl">
+  <div class="tabs" role="tablist" id="tabs"><button role="tab" id="t-weather" aria-controls="weather">Weather</button><button role="tab" id="t-species" aria-controls="species">Species</button><button role="tab" id="t-lab" aria-controls="lab">Lab</button><button role="tab" id="t-charts" aria-controls="charts">Charts</button></div>
+
+  <section id="weather" role="tabpanel" aria-labelledby="t-weather">
+    <div class="chips" id="presets"></div>
+    <div class="sl"><label for="temp">Temperature</label><input type="range" id="temp" min="-20" max="40" step="0.5"><output id="tempout"></output></div>
+    <div class="sl"><label for="swing">Seasons</label><input type="range" id="swing" min="0" max="25" step="0.5"><output id="swingout"></output></div>
+    <div class="sl"><label for="rain">Rain and snow</label><input type="range" id="rain" min="0" max="12" step="0.1"><output id="rainout"></output></div>
+    <div class="sl"><label for="cloud">Clouds</label><input type="range" id="cloud" min="0" max="100" step="1"><output id="cloudout"></output></div>
+    <p class="hint">Temperature is the average over the year in the valley, and seasons add to it in summer and take away in winter. It falls as snow below 0 °C. Rain needs clouds.</p>
+    <h2>World</h2>
+    <label class="tick"><input type="checkbox" id="arrivals" checked>Now and then a new random species arrives</label>
+    <label class="tick"><input type="checkbox" id="selection" checked>Genes matter</label>
+    <p class="hint">Switch this off and every animal behaves like the founders of its species. Its genes are still passed on, but they only drift.</p>
+  </section>
+
+  <section id="species" role="tabpanel" aria-labelledby="t-species" hidden>
+    <div id="detail"></div>
+    <div id="list"></div>
+    <p class="hint">Circles eat plants, triangles hunt and diamonds scavenge.</p>
+  </section>
+
+  <section id="lab" role="tabpanel" aria-labelledby="t-lab" hidden>
+    <div class="row"><input type="text" id="labname" aria-label="Name of the species" maxlength="28" autocomplete="off" spellcheck="false"><button class="btn" id="roll">Random</button></div>
+    <p id="labwhat" class="hint"></p>
+    <div id="genes"></div>
+    <div class="row"><button class="btn pri" id="place">Place on the map</button><button class="btn" id="drop">Release anywhere</button></div>
+    <h2>What it costs to live</h2>
+    <div id="budget"></div>
+  </section>
+
+  <section id="charts" role="tabpanel" aria-labelledby="t-charts" hidden>
+    <h2>Animals of each species</h2><div class="chart"><canvas id="c-pop"></canvas></div><div class="legend" id="l-pop"></div>
+    <h2>Where the matter is</h2><div class="chart"><canvas id="c-pool"></canvas></div><div class="legend" id="l-pool"></div>
+    <h2>The space of life</h2>
+    <div class="row axes"><label>Across<select id="ax"></select></label><label>Up<select id="ay"></select></label></div>
+    <div class="chart tall"><canvas id="c-space"></canvas></div>
+    <p class="hint">Each dot is an animal, placed by two of its genes.</p>
+  </section>
+</div>
+</main>
+<section class="band notes">
+<h2>How it works</h2>
+<p>Each cell of the map holds soil nutrients, water, snow, grass, shrubs, fungi and remains. Plants take nutrients from the soil. Animals eat plants, each other or the dead. Fungi break down what is left and give the nutrients back, so matter goes round in a loop and none is lost. One step is one day.</p>
+<p>A species is a point in a space of eight genes. Every animal carries two copies of each gene, gets one from each parent, and each copy changes a little on the way. No rule scores an animal. Resting, walking, seeing and keeping warm use energy, and an animal that runs out dies. The eighth gene, the marker, does nothing, so whatever happens to it is chance.</p>
+<p>Species you make in the lab pay the same costs. Random species mostly die out within a year or two, because most points in the space do not fit the world they land in.</p>
+<details><summary>Laws and numbers taken from published work</summary><div class="scroll"><table id="laws"><thead><tr><th>What</th><th>Law or number</th><th>Source</th></tr></thead><tbody></tbody></table></div>
+<p>I checked these through search results that quote the papers, or through published code, not by reading every original paper. Growth is the least certain: the quoted text was partly unreadable.</p></details>
+<details><summary>What is simplified or made up</summary><ul>
+<li>The world is small and squeezed. A cell is 5 m across, but an animal covers it only after walking 900 m, because real paths wind about. The edges join up, so walking off one side brings you back on the other.</li>
+<li>These numbers are choices, not measurements: how fast plants and fungi die back, how much an animal can graze in a day, how deep a snow animals can dig through, how likely an attack is to work, how fat an animal can get and how thin it can get before it dies, the days between litters, the size of a comfortable temperature range, and how fast mutations change a gene.</li>
+<li>Diet is one line from plants to meat to the dead, so an animal cannot be good at plants and carrion but bad at meat.</li>
+<li>Animals warm themselves as mammals do. There are no cold-blooded animals, no eggs and no disease. All animals can bear young and any two of a species can pair, if their genes are close enough. Parents do not care for their young.</li>
+<li>Being too hot costs as much as being equally too cold. Real animals sweat, pant and hide instead.</li>
+<li>All living and dead matter has the same makeup, and the carbon that plants take from the air is not followed.</li>
+<li>Snow reflects sunlight away from the ground, but does not cool the air, since you set the temperature.</li>
+<li>There is room for a limited number of animals. When the world is full, some births fail, and the line under the map says so.</li>
+</ul></details>
+<details><summary>How it is tested</summary><p>Automatic tests check that matter and water add up, that each animal's energy adds up from birth to death, and that species adapt to cold only when genes matter. With selection off, the variety of genes shrinks as fast as Malécot's kinship theory predicts from who had young with whom. In ideal generations it also shrinks by 1/(2<i>N</i>) each time, as Wright showed in 1931.</p></details>
+</section>
+<script src="world.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
