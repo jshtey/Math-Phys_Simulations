@@ -107,14 +107,16 @@
     #spiro {
       --size: clamp(180px, 100vw - 480px, max(200px, min(36vh, 340px)));
       flex: none;
-      width: var(--size);
-      height: var(--size);
-      margin: -20px 0 -35px;
+      --glow: calc(0.04 * var(--size));   /* room around the drawing for its glow, which takes no space on the page */
+      width: calc(1.08 * var(--size));
+      height: calc(1.08 * var(--size));
+      margin: calc(-20px - var(--glow)) calc(0px - var(--glow)) calc(-35px - var(--glow));
+      pointer-events: none;
     }
     @media (max-width: 560px) {
       h1 { font-size: 26px; }
       .intro { gap: 6px; }
-      #spiro { --size: clamp(84px, 100vw - 252px, 260px); margin: -14px -6px -14px 0; }
+      #spiro { --size: clamp(84px, 100vw - 252px, 260px); margin: calc(-14px - var(--glow)) calc(-6px - var(--glow)) calc(-14px - var(--glow)) calc(0px - var(--glow)); }
     }
     .grid {
       display: grid;
@@ -190,7 +192,7 @@
         <h1>Math & Physics Simulations</h1>
         <p class="subtitle">A collection of epic simulations.</p>
       </div>
-      <canvas id="spiro" width="800" height="800" aria-hidden="true"></canvas>
+      <canvas id="spiro" width="864" height="864" aria-hidden="true"></canvas>
     </div>
     
     <div class="grid">
@@ -379,23 +381,29 @@
     const curve = Array.from({ length: N }, (_, n) => tips(n / N)[3]);
     // The first turn builds the shape up on its own layer, a little each frame. After that the pen keeps going round over it.
     const layer = document.createElement('canvas');
-    // As many pixels as it shows on this screen, up to 800 across. The drawing below is in units of 1/400 of that.
-    const px = Math.min(800, Math.ceil(Math.max(260, cv.clientWidth) * Math.min(2, devicePixelRatio || 1)));
+    // As many pixels as it shows on this screen, up to 864 across. The drawing below is 400 units wide, with 16 more on each side for its glow.
+    const px = Math.min(864, Math.ceil(Math.max(281, cv.clientWidth) * Math.min(2, devicePixelRatio || 1)));
     cv.width = cv.height = layer.width = layer.height = px;
-    ctx.scale(px / 400, px / 400);
+    for (const c of [ctx, layer.getContext('2d')]) { c.scale(px / 432, px / 432); c.translate(16, 16); }
     const ink = layer.getContext('2d'), hue = ink.createRadialGradient(200, 200, 0, 200, 200, 192);
     hue.addColorStop(0, '#B97A00'); hue.addColorStop(0.3, '#D1462F'); hue.addColorStop(0.6, '#7A3B8F'); hue.addColorStop(0.95, '#2B4C7E');
-    ink.scale(px / 400, px / 400); ink.strokeStyle = hue; ink.lineWidth = 1.1; ink.lineJoin = 'round';
+    ink.strokeStyle = hue; ink.lineWidth = 1.1; ink.lineJoin = 'round';
     let done = 0, t0;
     const draw = now => {
       t0 ??= now;
       const turns = still ? 1 : (now - t0) / 1000 / LAP, to = Math.min(N, Math.floor(turns * N));
       if (to > done) { ink.beginPath(); for (let n = done; n <= to; n++) ink.lineTo(curve[n % N][0], curve[n % N][1]); ink.stroke(); done = to; }
-      ctx.clearRect(0, 0, 400, 400);
-      ctx.drawImage(layer, 0, 0, 400, 400);
+      ctx.clearRect(-16, -16, 432, 432);
+      ctx.drawImage(layer, -16, -16, 432, 432);
       if (still) return;
       const p = tips(turns % 1), head = Math.floor(turns * N);
-      ctx.strokeStyle = '#D1462F'; ctx.lineWidth = 3; ctx.lineCap = ctx.lineJoin = 'round';
+      ctx.strokeStyle = '#D1462F'; ctx.lineCap = ctx.lineJoin = 'round';
+      for (const [wide, long] of [[6, 1], [9, 0.8], [12, 0.6], [15, 0.4]]) {   // a slight glow round it
+        ctx.globalAlpha = 0.09; ctx.lineWidth = wide; ctx.beginPath();
+        for (let n = head; n >= Math.max(0, head - TAIL * long); n--) ctx.lineTo(curve[n % N][0], curve[n % N][1]);
+        ctx.stroke();
+      }
+      ctx.lineWidth = 3;
       for (let k = 0; k < TAIL; k += 10) {   // a short bright tail behind the pen
         ctx.globalAlpha = 0.8 * (1 - k / TAIL); ctx.beginPath();
         for (let n = head - k; n >= Math.max(0, head - k - 10); n--) ctx.lineTo(curve[n % N][0], curve[n % N][1]);
@@ -404,7 +412,9 @@
       ctx.globalAlpha = 0.85; ctx.strokeStyle = ctx.fillStyle = '#1B2430'; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.moveTo(200, 200); for (const q of p) ctx.lineTo(q[0], q[1]); ctx.stroke();
       ctx.beginPath(); for (const q of [[200, 200], p[0], p[1], p[2]]) { ctx.moveTo(q[0] + 4.5, q[1]); ctx.arc(q[0], q[1], 4.5, 0, 7); } ctx.fill();
-      ctx.globalAlpha = 1; ctx.fillStyle = '#D1462F'; ctx.beginPath(); ctx.arc(p[3][0], p[3][1], 7, 0, 7); ctx.fill();
+      ctx.fillStyle = '#D1462F';
+      for (const [r, strong] of [[18, 0.07], [14, 0.1], [10.5, 0.16], [7, 1]]) { ctx.globalAlpha = strong; ctx.beginPath(); ctx.arc(p[3][0], p[3][1], r, 0, 7); ctx.fill(); }
+      ctx.globalAlpha = 1;
       requestAnimationFrame(draw);
     };
     requestAnimationFrame(draw);
