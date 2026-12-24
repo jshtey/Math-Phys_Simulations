@@ -1,7 +1,7 @@
 /* The page: building, playing, plotting, sharing. Physics is in machine-solver.js, drawing in draw.js. */
 {
 'use strict';
-const PAGE = '';                                  // set to the page's public address when it is shown inside a frame
+const PAGE = /(^|\.)github\.io$|^localhost$/.test(location.hostname) ? '' : 'https://claude.ai/artifact/48MdTkjRcxQWb8Gt2y6Szp';     // inside claude.ai the page can't see its own address
 const { Machine } = MachineSolver, { hypot, max, min, abs, PI, round, sqrt } = Math, $ = id => document.getElementById(id), copy = o => JSON.parse(JSON.stringify(o));
 const cv = $('cv'), cx = cv.getContext('2d'), TOL = 1e-7, coarse = matchMedia('(pointer:coarse)').matches, REACH = coarse ? 24 : 15;
 let spec = { nodes: [], parts: [] }, name = '', about = '', from = '';       // what is on the paper
