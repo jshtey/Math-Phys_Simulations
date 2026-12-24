@@ -29,7 +29,7 @@
     const fell = (i, q, burnt) => { if (tree[i] > 0) { const d = q * tree[i]; tree[i] -= d; (burnt ? soil : litter)[i] += d; } };        // trees that fall become litter, and those that burn become ash in the soil
     const fuel = i => (grass[i] + shrub[i] + litter[i] + 0.3 * tree[i]) / A2, dryness = i => snow[i] > 1 || water[i] > Eco.BUCKET + 5 ? 0 : Math.max(0, 1 - water[i] / (0.85 * Eco.BUCKET));
     const burn = i => {
-      const g = 0.85 * grass[i], s = 0.5 * shrub[i], l = 0.7 * litter[i], f = 0.3 * flesh[i]; fell(i, 0.25 + 0.4 * w.blaze.s, true);
+      const hot = w.sown ? [w.sorts[w.kindG[i]].burn, w.sorts[w.kindS[i]].burn, w.sorts[w.kindT[i]].burn] : null, g = (hot ? Math.min(0.98, 0.85 * hot[0]) : 0.85) * grass[i], s = (hot ? Math.min(0.98, 0.5 * hot[1]) : 0.5) * shrub[i], l = 0.7 * litter[i], f = 0.3 * flesh[i]; const t0 = tree[i]; fell(i, Math.min(0.95, (0.25 + 0.4 * w.blaze.s) * (hot ? hot[2] : 1)), true); w.kgs[6 * w.kindG[i] + 3] += g; w.kgs[6 * w.kindS[i] + 3] += s; w.kgs[6 * w.kindT[i] + 3] += t0 - tree[i];
       grass[i] -= g; shrub[i] -= s; litter[i] -= l; flesh[i] -= f; soil[i] += g + s + l + f;
     };
     const AROUND = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 0.5], [1, -1, 0.5], [-1, 1, 0.5], [-1, -1, 0.5]];       // the same on all sides, so only wind (from the west) gives a fire a direction. CHOSEN: corners catch half as easily

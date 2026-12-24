@@ -204,3 +204,4 @@ input[type=range]::-webkit-slider-thumb{background:radial-gradient(circle at 35%
 .pic{gap:5px;padding:0 11px 0 8px}@media (max-width:1099px){body{background:#0b0e18}}
 .more{margin-top:8px}.more .btn{margin:8px 0 4px}.chip.aiming{outline:2px solid #ffd23a;outline-offset:1px}#callmore .sl,#hazmore .sl{margin:2px 0}#callmore output,#hazmore output{font-size:13px}
 .landkey .kind{cursor:default}.landkey .gl{flex:none}
+table.plain{width:100%;border-collapse:collapse;font-size:14px;margin:2px 0 10px}table.plain td{padding:5px 0;border-bottom:1px solid var(--rule)}table.plain td:last-child{text-align:right;font-variant-numeric:tabular-nums}#mawinfo{flex-basis:100%;margin:4px 0 0;font-size:14px;color:var(--mute)}#mawinfo span:first-child{color:#ff9ccc;font-weight:600}.chip.beast[aria-pressed=true]{outline:2px solid var(--acc)}#planticon img{display:block}.kind img.mark{grid-row:1/3}

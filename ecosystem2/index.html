@@ -35,13 +35,13 @@
   <div class="row brushes" id="lands" role="group" aria-label="Paint a kind of land"><h3>Paint land</h3></div>
   <div class="row brushes" id="brushes" role="group" aria-label="Put on the map"><h3>Put on the map</h3><button class="chip" data-brush="tree">Trees</button><button class="chip" data-brush="shrub">Shrubs</button><button class="chip" data-brush="grass">Grass</button><button class="chip" data-brush="water">Water</button><button class="chip" data-brush="clear">Clear</button><label id="brushbox" hidden>Size <input type="range" id="brush" min="1" max="12" step="1" value="4"></label></div>
   <div class="row" id="life" role="group" aria-label="World"><h3>World</h3><button class="btn" id="fresh" aria-label="New world">New world</button><button class="btn" id="restart">Restart ecosystem</button><button class="btn bad" id="killall">Kill all</button></div>
-  <div class="row" id="stepin" role="group" aria-label="Step in"><h3>Step in</h3><button class="btn" id="evolve">Evolve people</button><button class="btn" id="devolve">Devolve people</button><button class="btn beastly" id="unleash">Release Vorrgash</button><button class="btn beastly" id="rampage" hidden>Rampage</button><button class="btn beastly" id="slay" hidden>Kill Vorrgash</button><label class="preybox">Vorrgash hunts <select id="prey"></select></label><p id="beastinfo" role="status" hidden></p></div>
+  <div class="row" id="stepin" role="group" aria-label="Step in"><h3>Step in</h3><button class="btn" id="evolve">Evolve people</button><button class="btn" id="devolve">Devolve people</button><button class="btn beastly" id="unleash">Release Vorrgash</button><button class="btn beastly" id="rampage" hidden>Rampage</button><button class="btn beastly" id="slay" hidden>Kill Vorrgash</button><button class="btn beastly" id="sprout">Grow Sweetmaw</button><button class="btn beastly" id="unroot" hidden>Pull out Sweetmaw</button><label class="preybox">Vorrgash hunts <select id="prey"></select></label><p id="beastinfo" role="status" hidden></p><p id="mawinfo" role="status" hidden></p></div>
 </div>
 <div class="newsbox"><h3>What just happened</h3><ul id="news"></ul></div>
 <div id="under"></div>
 </div>
 <div class="ctl" id="panels">
-  <div class="tabs" role="tablist" id="tabs"><button role="tab" id="t-key" aria-controls="key">Key</button><button role="tab" id="t-weather" aria-controls="weather">Weather</button><button role="tab" id="t-hazard" aria-controls="hazard">Disasters</button><button role="tab" id="t-people" aria-controls="people">People</button><button role="tab" id="t-species" aria-controls="species">Animals</button><button role="tab" id="t-lab" aria-controls="lab">Lab</button><button role="tab" id="t-rules" aria-controls="rules">Rules</button><button role="tab" id="t-charts" aria-controls="charts">Charts</button></div>
+  <div class="tabs" role="tablist" id="tabs"><button role="tab" id="t-key" aria-controls="key">Key</button><button role="tab" id="t-weather" aria-controls="weather">Weather</button><button role="tab" id="t-hazard" aria-controls="hazard">Disasters</button><button role="tab" id="t-people" aria-controls="people">People</button><button role="tab" id="t-species" aria-controls="species">Animals</button><button role="tab" id="t-flora" aria-controls="flora">Plants</button><button role="tab" id="t-lab" aria-controls="lab">Lab</button><button role="tab" id="t-rules" aria-controls="rules">Rules</button><button role="tab" id="t-charts" aria-controls="charts">Charts</button></div>
 
   <section id="key" aria-label="Key">
     <div id="keylist"></div>
@@ -96,8 +96,17 @@
     <div id="list"></div>
   </section>
 
+  <section id="flora" role="tabpanel" aria-labelledby="t-flora" hidden>
+    <div id="plantcard"></div>
+    <h2>Plants growing now</h2>
+    <p class="hint">Tap one to see what it is, how much of it was eaten and how much died. You can also tap a plant on the map.</p>
+    <div id="plantlist" class="kinds"></div>
+    <h3>Real plants</h3><p class="hint">Pick one, then tap or drag on the map to plant it.</p><div class="chips" id="realplants"></div>
+    <div class="row" style="margin-top:10px"><button class="btn" id="toplantlab">Make your own plant</button></div>
+  </section>
+
   <section id="lab" role="tabpanel" aria-labelledby="t-lab" hidden>
-    <div class="row"><span class="seg" id="labkind" role="group" aria-label="What to make"><button data-k="animals" aria-pressed="true">Animals</button><button data-k="people" aria-pressed="false">People</button></span></div>
+    <div class="row"><span class="seg" id="labkind" role="group" aria-label="What to make"><button data-k="animals" aria-pressed="true">Animals</button><button data-k="people" aria-pressed="false">People</button><button data-k="plants" aria-pressed="false">Plants</button></span></div>
     <div id="labanimals">
     <details class="fold" id="zoo"><summary>Real animals</summary><div id="zoolist"></div><p class="hint">Pick one to load it, then release it. Each is the creature of this world most like that animal.</p></details>
     <p id="zooinfo" class="hint" hidden></p>
@@ -108,6 +117,14 @@
     <div class="sl"><label for="group">Group size</label><input type="range" id="group" min="0.1" max="5" step="0.1" value="1"><output id="groupout"></output></div>
     <div class="row"><button class="btn pri" id="place">Place on the map</button><button class="btn" id="drop">Release anywhere</button></div>
     <details class="fold" open><summary>What it costs to live</summary><div id="budget"></div></details>
+    </div>
+    <div id="labplants" hidden>
+      <h3>Start from a real plant</h3><div class="chips" id="plantkinds"></div><p id="plantinfo" class="hint"></p>
+      <div class="row"><span id="planticon"></span><input type="text" id="plantname" aria-label="Name of the plant" maxlength="24" autocomplete="off" spellcheck="false"><button class="btn" id="plantroll">Random</button><button class="btn" id="plantsuit">Suit this weather</button></div>
+      <div class="row"><span class="seg" id="plantlayer" role="group" aria-label="How tall it grows"></span></div>
+      <div id="planttraits"></div>
+      <div id="plantcost"></div>
+      <div class="row"><button class="btn pri" id="plantput">Plant it on the map</button></div>
     </div>
     <div id="labpeople" hidden>
       <p class="hint">1× is an ordinary person of this world. Change what you like, then release a new camp or change everyone.</p>
@@ -208,7 +225,7 @@
 <li>Hunting animals can attack people. They pick by the same rule as with other animals: nothing over 1.5 times their own weight. How often they attack and how it ends are made up. The slider Danger from animals under Rules changes it. So are all the numbers for taming: from the first farmers on, people tame plant eaters that live in herds, at most one for each person.</li>
 <li>Real foragers need far more land than this map. Here they can eat about 2% of the plants in a square each time they pass.</li>
 <li>Left out: war, trade, religion, money, cities’ waste, families and choices.</li>
-<li>The trees, bushes, tufts, crops and ripples on the map are pictures. One is drawn for some of the squares, where the simulation really has that plant or water, and more of it makes it bigger. The kind of tree is only a picture too: firs where it is cold, palms where it is hot.</li>
+<li>The trees, bushes, tufts, crops and ripples on the map are pictures. One is drawn for some of the squares, where the simulation really has that plant or water, and more of it makes it bigger.</li>
 <li>Every animal has its own icon. When there are many, the icons get smaller, and animals standing on one spot are drawn a little apart so you can see them. The icons glide after the animals, which can walk far in a day. Only the picture does this. A number at a camp, such as ×5, says how many people are at home; zoom in to see them.</li>
 <li>Zoom in to see a word under each one. For animals it is what they really did that day in the model. For people it is the work they did for their camp. Where each person walks is only for show.</li>
 <li>Names such as “Lone donkey” or “Snoozy badger” are nicknames made from the genes: the animal word from the food and size, the first word from how it lives and looks. In the lab the name changes as you change the genes, unless you type your own. The animals are invented, so a “pig” here is just a big plant eater. No two species in a world share a name.</li>
@@ -223,6 +240,15 @@
 <li>If people die out, a new group comes after a year, unless you killed them all or set newcomers to nobody.</li>
 <li>Newcomers come from outside the map and are counted as added matter.</li>
 <li>What keeps people from filling the map is land. Births and newcomers slow down as the land for farming fills up.</li>
+</ul></details>
+<details><summary>Plants: what is real and what is made up</summary><ul>
+<li>Every plant grows by the same laws as the wild ones: light, warmth, water and nutrients. A square has one kind of low plant, one kind of bush and one kind of tree. Where two kinds meet, the one that does better there usually takes the ground.</li>
+<li>Published: a cactus grows two to six times as much for each liter of water as an ordinary plant, but less when there is plenty of water (a plant model from 2018). Clover takes 10 to 300 kg of nitrogen per hectare from the air each year. Plants that grow fast have short-lived leaves (Wright and others 2004).</li>
+<li>From a theory: pests gather where a plant is common, so rare plants have it easier (Janzen 1970, Connell 1971). How strong that is here is my own number.</li>
+<li>My own numbers: every trait of the real plants, set from how they are known to live, and what thorns, poison, fruit and the other traits cost in growth. Each is the plant of this world most like the real one, not a copy.</li>
+<li>Sweetmaw is made up, and so are luring and trapping. Real plants that catch animals take insects, and at most something as small as a mouse. Its scent draws animals and people from up to 125 m. Wary animals resist it, heavy ones often get away, and later ages know better than to go near. The bodies feed its soil, so it grows more where it kills more.</li>
+<li>Ways to beat Sweetmaw: fire burns nearly all of it, frost and drought weaken it, and people cut it down once it has taken someone. Later ages do that much faster. Or pull it out yourself.</li>
+<li>In a world with many kinds of land, seeds of real plants blow in about four times a year. That number is made up. Newcomers under Rules switches it off too.</li>
 </ul></details>
 <details><summary>Kinds of land: what is real and what is made up</summary><ul>
 <li>You paint a kind of land once. After that nothing holds it in place. A forest that is eaten, burned or too dry thins out, and plants move in from the sides. The name of a square comes from what grows and lies there now.</li>
@@ -267,6 +293,7 @@
 </section>
 <script src="world.js"></script>
 <script src="danger.js"></script>
+<script src="plants.js"></script>
 <script src="disasters.js"></script>
 <script src="people.js"></script>
 <script src="animals.js"></script>

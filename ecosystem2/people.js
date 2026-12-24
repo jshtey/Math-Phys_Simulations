@@ -275,8 +275,10 @@
       if (c.store < keep) for (let k = 0; k < workers; k++) {
         const most = A.gather * crowd * (farm ? WILD : 1), reach = able[k].tr ? Math.min(W / 2, A.range * able[k].tr.speed) : A.range; let got = 0; for (let q = 0; q < 45 && got < most; q++) {
           const r = reach * Math.sqrt(rnd()), t = 2 * Math.PI * rnd(), i = w.cellOf(wx(c.x + r * Math.cos(t)), wy(c.y + r * Math.sin(t))); if (P.field[i]) continue;
-          const open = 1 - Math.min(1, snow[i] / Eco.SNOW_DIG), g = Math.min(most - got, A.share * open * Math.max(0, grass[i] - Eco.STUB)), s = Math.min(most - got - g, A.share * open * shrub[i]);
-          grass[i] -= g; shrub[i] -= s; got += g + s;
+          const open = 1 - Math.min(1, snow[i] / Eco.SNOW_DIG), g = Math.min(most - got, A.share * open * Math.max(0, grass[i] - Eco.STUB)), s = w.sown && (w.sorts[w.kindS[i]].poison > 0 || w.sorts[w.kindS[i]].trap > 0) ? 0 : Math.min(most - got - g, A.share * open * shrub[i]);
+          grass[i] -= g; shrub[i] -= s; got += g + s; w.kgs[6 * w.kindG[i] + 5] += g; w.kgs[6 * w.kindS[i] + 5] += s;
+          // Fruit: up to six times as much of a bush or tree in fruit is worth picking. People leave poisonous and deadly plants alone. CHOSEN
+          if (w.sown) for (const [pool, kind] of [[shrub, w.kindS], [w.tree, w.kindT]]) { const o = w.sorts[kind[i]]; if (!(o.berries > 0) || got >= most) continue; const d = Math.min(most - got, Math.min(0.5, 6 * A.share * o.berries) * open * pool[i] * 0.3); pool[i] -= d; got += d; w.kgs[6 * o.id + 5] += d; }
         }
         put(c, got); if (got > 0) able[k].job = 'gathering';
       }

@@ -1,0 +1,32 @@
+/* Run with: node ecosystem2/test7.js
+   Kinds of plants: matter, climate, what each trait does, and Sweetmaw. */
+'use strict';
+const E = require('./world.js'), X = require('./disasters.js'), P = require('./people.js'), F = require('./plants.js'), J = require('./jump.js');
+let failed = 0; const check = (name, ok, note) => { if (!ok) failed++; console.log((ok ? 'ok    ' : 'FAIL  ') + name + (note ? '  (' + note + ')' : '')); };
+const make = (seed, more, n = 16) => { const w = E.World(Object.assign({ seed, W: 112, H: 96, cap: 3500, arrivals: false }, more)); F.add(w); X.add(w); P.add(w, { cap: 400 }); w.start(n); return w; }, run = (w, d) => { for (let i = 0; i < d; i++) w.step(); };
+const real = (w, name) => w.newPlant(Object.assign({ real: true }, F.REAL.find(r => r.name === name))), own = (w, layer, t) => w.newPlant({ name: 'Test', layer, traits: Object.assign({}, F.PLAIN, { best: w.climate.temp + 4 }, t) });
+const warm = (w, T) => { w.climate = Object.assign({}, w.climate, { temp: T, swing: 5 }); };
+
+// Plugging the plants in changes nothing until one is planted.
+{ const a = E.World({ seed: 1, W: 112, H: 96, cap: 3500 }), b = E.World({ seed: 1, W: 112, H: 96, cap: 3500 }); F.add(b); for (const w of [a, b]) { X.add(w); P.add(w, { cap: 400 }); w.start(16); w.people.arrive(); run(w, 700); } check('a world without special plants runs exactly as before', a.n === b.n && a.matter() === b.matter() && a.people.list.length === b.people.list.length, a.n + ' animals'); }
+// Matter adds up through planting, eating, fire, traps, poison, picking and uprooting.
+{ const w = make(2, { lands: true, arrivals: true }); w.people.arrive(); const m0 = w.matter() - w.added; let r = 5; const at = () => { r = (r * 16807) % 2147483647; return r / 2147483647; };
+  w.sprout(); for (let k = 0; k < 60; k++) { const q = F.REAL[(at() * F.REAL.length) | 0]; w.plant(real(w, q.name), 112 * at(), 96 * at(), 2 + 6 * at()); if (k % 9 === 0) w.disaster('fire', 0.6); if (k % 14 === 13) w.uproot(real(w, q.name)); if (k === 30) w.sprout(); run(w, 9); }
+  const m = Math.abs(w.matter() - w.added - m0) / m0; let least = 0; for (const p of ['soil', 'grass', 'shrub', 'tree', 'litter', 'flesh', 'fungi']) for (const v of w[p]) if (!(v >= least)) least = v; check('matter adds up and nothing goes below zero', m < 1e-10 && least > -1e-9, m.toExponential(1) + ', least ' + least.toExponential(1)); }
+// The counts on a card add up to what is there.
+{ const w = make(3, {}, 0), id = real(w, 'Clover'), a0 = w.added; w.plant(id, 56, 48, 8); const put = w.plantMass(id); run(w, 500); const K = k => w.kgs[6 * id + k], left = w.plantMass(id), sum = put + K(0) - K(1) - K(2) - K(3) - K(4) - K(5); check('grown less eaten, died, burned, pushed out and picked is what is left', Math.abs(sum - left) < 0.02 * put, Math.round(sum) + ' against ' + Math.round(left) + ' kg'); }
+// Each does well in its own climate and badly in the wrong one.
+{ const left = (name, T, rain) => { const w = make(4, {}, 0); warm(w, T); if (rain) w.climate.rain = rain; run(w, 40); const id = real(w, name); w.plant(id, 56, 48, 7); const m = w.plantMass(id); run(w, 3 * 365); return w.plantMass(id) / m; };
+  for (const [name, good, bad] of [['Pine', 6, 28], ['Palm', 27, 6], ['Bamboo', 22, 0], ['Oak', 15, -4]]) { const a = left(name, good), b = left(name, bad); check(`${name} does better at ${good} °C than at ${bad} °C`, a > 1.5 * b, a.toFixed(2) + ' against ' + b.toFixed(2)); }
+  const c = left('Cactus', 25, 0.35), b = left('Berry bush', 25, 0.35); check('in a dry, hot land cactus does better than a berry bush', c > 1.5 * b, c.toFixed(2) + ' against ' + b.toFixed(2)); }
+// Traits do what the lab says, with everything else the same.
+{ const N0 = w => { let t = 0; w.cellsNear(56, 48, 6, i => { t += w.soil[i] + w.grass[i] + w.litter[i]; }); return t; }, clover = fix => { const w = make(5, {}, 0), id = own(w, 0, { fix }); w.plant(id, 56, 48, 9); const a = w.added; run(w, 365); return w.added - a; }; const a = clover(1), b = clover(0); check('a plant that feeds the soil brings in matter from the air, and another brings none', a > 0 && b === 0, a.toFixed(1) + ' kg');
+  const eaten = t => { let s = 0; for (const seed of [6, 7, 8, 9]) { const w = make(seed), id = own(w, 0, t); for (let x = 8; x < 112; x += 12) for (let y = 8; y < 96; y += 12) w.plant(id, x, y, 9); run(w, 200); s += w.kgs[6 * id + 1]; } return s; }; const e0 = eaten({}), e1 = eaten({ thorns: 1 }); check('animals eat less of a plant with thorns', e1 < 0.8 * e0, Math.round(e1) + ' against ' + Math.round(e0) + ' kg');
+  let kills = 0, none = 0; for (const seed of [6, 7, 8, 9]) for (const poison of [0, 1]) { const w = make(seed), id = own(w, 0, { poison }); for (let x = 8; x < 112; x += 12) for (let y = 8; y < 96; y += 12) w.plant(id, x, y, 9); run(w, 200); if (poison) kills += w.sorts[id].kills; else none += w.sorts[id].kills; } check('poison kills some of those that eat it', kills > 0 && none === 0, kills + ' deaths'); }
+// Sweetmaw draws animals in, kills, and can be beaten.
+{ let boss = 0, tame = 0; for (const seed of [11, 12, 13, 14, 15, 16]) { const w = make(seed); run(w, 200); w.sprout(); run(w, 60); boss += w.deaths.trap || 0; const v = make(seed); run(v, 200); v.sprout(); v.sorts[v.maw.id].lure = 0; run(v, 60); tame += v.deaths.trap || 0; } check('Sweetmaw kills more with its scent than without', boss > 1.3 * tame, boss + ' against ' + tame);
+  const w = make(17); run(w, 200); w.sprout(); run(w, 10); const kg = w.maw.kg, at = w.maw; for (let k = 0; k < 3 && w.maw; k++) { w.disaster('fire', 1, at.x, at.y); run(w, 6); } const after = w.maw ? w.maw.kg : 0; check('fire takes most of Sweetmaw', after < 0.5 * kg, Math.round(kg) + ' to ' + Math.round(after) + ' kg');
+  const v = make(18); run(v, 100); v.sprout(); v.unroot(); check('you can pull it out', !v.maw && !!v.mawEnd); }
+// Saving, and the jump.
+{ const w = make(21, { lands: true }); w.sprout(); run(w, 60); const v = make(22); v.load(structuredClone(w.save())); run(w, 60); run(v, 60); check('a saved world with special plants goes on the same', w.n === v.n && w.matter() === v.matter() && w.sorts.length === v.sorts.length); const m = w.matter() - w.added; J.leap(w, 50 * 365); check('a jump keeps the matter', Math.abs(w.matter() - w.added - m) / m < 1e-9); run(w, 30); check('and the world runs on after it', w.n >= 0 && isFinite(w.matter())); }
+console.log(failed ? failed + ' failed' : 'All passed'); process.exit(failed ? 1 : 0);

@@ -40,6 +40,7 @@
   const TWIG = 0.5 / AREA;        // CHOSEN: m² of tree leaves that a 10 kg leaf eater can crop in a day, as far up as it reaches
   const REACH_ALL = 1500;         // CHOSEN: a giraffe of 1,500 kg reaches every leaf, a smaller animal a share that falls as M^0.6. MEASURED: only the order, taller browsers eat higher up (du Toit 1990)
   const DIM = 0.5;                // CHOSEN: under full trees an animal sees half as far
+  const FIX = 0.0023;             // From measured 10 to 300 kg of nitrogen per hectare a year in clover pastures (reviews): 150 kg, 3% nitrogen in dry plants (CHOSEN) and 220 days of growth. It stops where the soil is rich, as in real clover
   const LOAM = 0, SAND = 1, ROCK = 2, BOG = 3, DESERT = 4;
   const HOLDS = [BUCKET, 75, 40, BUCKET, 75];                // mm of water the ground can hold. MEASURED: sand holds about half as much for plants as loam, 0.08 against 0.15 (LibreTexts, irrigation tables). CHOSEN: thin soil on rock
   const RAIN_SHADOW = 0.25, DESERT_WARM = 3;                 // SIMPLIFIED: a real desert is dry because of the climate over hundreds of km. Here this patch gets a quarter of the rain. CHOSEN: 3 °C warmer, since little of the sun's heat goes into drying the ground
@@ -186,7 +187,7 @@
   const FINE = 1024, EXP = Float64Array.from({ length: 16 * FINE + 2 }, (_, k) => Math.exp(-k / FINE));
   const fade = x => { if (x >= 16) return 0; const q = x * FINE, k = q | 0, a = EXP[k]; return a + (EXP[k + 1] - a) * (q - k); };
 
-  const tally = () => ({ hunger: 0, eaten: 0, age: 0, fire: 0, flood: 0, quake: 0, volcano: 0, meteor: 0, tornado: 0, plague: 0, storm: 0, lightning: 0, hail: 0, cold: 0, heat: 0, thirst: 0, people: 0, you: 0 });
+  const tally = () => ({ hunger: 0, eaten: 0, age: 0, fire: 0, flood: 0, quake: 0, volcano: 0, meteor: 0, tornado: 0, plague: 0, poison: 0, trap: 0, storm: 0, lightning: 0, hail: 0, cold: 0, heat: 0, thirst: 0, people: 0, you: 0 });
   /* Weather you can call up. Each one changes today's weather c and returns today's temperature. s is how strong it is, from 0 to 1. CHOSEN amounts: the first number is at a strength of a quarter, the second at full strength.
      The full strengths are near the worst that is known: about 70 m/s of wind as in the strongest hurricanes, and 300 mm of rain in a day. */
   const upTo = (now, top, s) => s <= 0.25 ? now * s * 4 : now * Math.pow(top / now, (s - 0.25) / 0.75);
@@ -225,14 +226,21 @@
       sp: new Int32Array(ROOM), id: new Int32Array(ROOM), gen: new Int32Array(ROOM), kids: new Int32Array(ROOM), kills: new Int32Array(ROOM), dead: new Uint8Array(ROOM), act: new Uint8Array(ROOM), tame: new Int32Array(ROOM), sick: new Int16Array(ROOM),
       genes: new Float64Array(ROOM * 2 * NG),      // two copies of each gene, one from each parent
       // traits worked out from the genes
-      adult: new Float64Array(ROOM), speed: new Float64Array(ROOM), sight: new Float64Array(ROOM), best: new Float64Array(ROOM), young: new Float64Array(ROOM), wary: new Float64Array(ROOM), half: new Float64Array(ROOM), loss: new Float64Array(ROOM), save: new Float64Array(ROOM), reach: new Float64Array(ROOM), upkeep: new Float64Array(ROOM), gap: new Float64Array(ROOM), fat: new Float64Array(ROOM), growth: new Float64Array(ROOM), herd: new Float64Array(ROOM), armour: new Float64Array(ROOM), eg: new Float64Array(ROOM), es: new Float64Array(ROOM),
+      adult: new Float64Array(ROOM), speed: new Float64Array(ROOM), sight: new Float64Array(ROOM), best: new Float64Array(ROOM), young: new Float64Array(ROOM), wary: new Float64Array(ROOM), half: new Float64Array(ROOM), loss: new Float64Array(ROOM), save: new Float64Array(ROOM), reach: new Float64Array(ROOM), dose: new Float64Array(ROOM), by: new Uint8Array(ROOM), upkeep: new Float64Array(ROOM), gap: new Float64Array(ROOM), fat: new Float64Array(ROOM), growth: new Float64Array(ROOM), herd: new Float64Array(ROOM), armour: new Float64Array(ROOM), eg: new Float64Array(ROOM), es: new Float64Array(ROOM),
       ep: new Float64Array(ROOM), em: new Float64Array(ROOM), ed: new Float64Array(ROOM)
     };
     const scalars = Object.keys(A).filter(k => k !== 'genes');
     let nextId = 1;
 
     // ---- The land
-    w.dug = new Float64Array(N); const ground_ = w.ground = new Uint8Array(N), tree = w.tree = f64(), warm = w.warm = f64(), lift = w.lift = f64(), lapse = f64(), canopy = f64(); w.landed = false;        // landed: some ground is not plain loam, or there are trees. Without it everything runs as before
+    w.dug = new Float64Array(N); const ground_ = w.ground = new Uint8Array(N), tree = w.tree = f64(), warm = w.warm = f64(), lift = w.lift = f64(), lapse = f64(), canopy = f64(); w.landed = false;
+    /* KINDS OF PLANTS, see plants.js. Each square has one kind in each of its three layers: low plants, bushes and trees. The first three kinds are the wild grass, shrub and tree of the plain rules.
+       sown: some other kind grows here. Without it everything runs as before. kgs counts kg for each kind: grown, eaten, died back, burned, crowded out, picked by people. */
+    const kindG = w.kindG = new Uint8Array(N), kindS = w.kindS = new Uint8Array(N).fill(1), kindT = w.kindT = new Uint8Array(N).fill(2), kgs = w.kgs = new Float64Array(256 * 6); w.sown = false; w.calls = [];
+    w.sorts = ['Wild grass', 'Wild shrub', 'Wild tree'].map((name, layer) => ({ id: layer, name, layer, plain: true, food: 1, thorns: 0, poison: 0, berries: 0, hardy: 0, wetfeet: 0, lure: 0, trap: 0, burn: 1, spread: 1, fix: 0, pace: 1, gain: 1, kills: 0, folk: 0, by: {}, since: 90 }));
+    // How well a kind does in a square: warmth, water and nutrients. For the wild ones this is what grow() does anyway.
+    const suits = (s, T, wet, nut, over) => { if (s.plain) return Math.min(wet, nut) * Math.max(0, 1 - Math.max(0, over) / 100); const q = (T - s.best) / s.half; return s.gain * Math.exp(-q * q) * Math.min(1, nut, wet / (1 - 0.85 * s.hardy)) * Math.max(0, Math.min(1, 1 - (over - 150 * s.wetfeet) / 100)); };
+    w.suits = suits;        // landed: some ground is not plain loam, or there are trees. Without it everything runs as before
     const ground = noise(W, H, rnd, 3, 4), rich = noise(W, H, rnd, 6, 3), skyMap = noise(W, H, rnd, 3, 4), bush = noise(W, H, rnd, 9, 3);
     for (let i = 0; i < N; i++) {
       height[i] = RELIEF * Math.pow(Math.max(0, ground[i] - 0.22) / 0.78, 1.6);    // the lowest fifth is a flat valley floor
@@ -306,7 +314,7 @@
     function born(x, y, sp, mass, gen) {
       const i = w.n++;
       A.x[i] = A.px[i] = x; A.y[i] = A.py[i] = y; A.dir[i] = rnd() * 2 * Math.PI; A.sp[i] = sp; A.m[i] = A.lean[i] = mass; A.age[i] = 0; A.wait[i] = 0;
-      A.got[i] = mass * E_WET; A.spent[i] = A.given[i] = 0; A.id[i] = nextId++; A.gen[i] = gen; A.kids[i] = A.kills[i] = A.dead[i] = A.sick[i] = A.tame[i] = 0;
+      A.got[i] = mass * E_WET; A.spent[i] = A.given[i] = 0; A.id[i] = nextId++; A.gen[i] = gen; A.kids[i] = A.kills[i] = A.dead[i] = A.sick[i] = A.tame[i] = A.dose[i] = 0;
       return i;
     }
 
@@ -423,7 +431,18 @@
     const coolQ = f64(), coolW = f64(), shadeAll = () => { for (let i = 0; i < N; i++) canopy[i] = tree[i] > 0 ? CANOPY_T * (1 - fade(K_TREE * LEAF_T / AREA * tree[i])) : 0; };
     const heights = w.heights = () => { sorted = false; for (let i = 0; i < N; i++) { lapse[i] = warm[i] - LAPSE * height[i]; coolQ[i] = Math.pow(Q10, lapse[i] / 10); coolW[i] = Math.exp(0.119 * LAPSE * height[i]) * (warm[i] ? Math.exp(-0.119 * warm[i]) : 1); } if (w.landed) shadeAll(); };
     heights();
+    // A faster kind also dies back faster (the trade-off is Wright's, 2004). CHOSEN: far outside the warmth that suits it, up to several times as fast, and a hardy one hardly minds dry ground.
+    const dies = (s, T, wet) => s.plain ? 1 : s.pace * (1 + 4 * Math.max(0, Math.abs(T - s.best) / s.half - 1.6)) * (s.layer === 2 ? (1 + 3 * (1 - wet) * (1 - s.hardy)) / (1 + 3 * (1 - wet)) : 1);
+    /* Two kinds that meet in the same layer. Seeds and runners of each try the other's square, about once in 4 days. The better one does there and the more there is of it, the more often it wins. What stood there dies. CHOSEN */
+    const TAKES = [0.05, 0.02, 0.004];
+    const contest = (pool, kind, i, j, layer) => {
+      const go = (p, q) => { const a = w.sorts[kind[p]], b = w.sorts[kind[q]], m = pool[p], n = pool[q]; if (m < 0.01 * AREA) return false; const T = w.T + lapse[q], wet = Math.min(1, water[q] / (BUCKET_DRY * BUCKET)), nut = soil[q] / (soil[q] + N_HALF), over = water[q] - BUCKET - (ground_[q] === BOG ? 60 : 0), x = suits(a, T, wet, nut, over) * (a.pests || 1), y = suits(b, T, wet, nut, over) * (b.pests || 1);
+        if (x <= 0 || rnd() >= TAKES[layer] * a.spread * m / (m + n + 0.02 * AREA) * 2 * x * x / (x * x + y * y)) return false; litter[q] += n; kgs[6 * b.id + 4] += n; const d = 0.15 * m; pool[p] -= d; pool[q] = d; kind[q] = a.id; return true; };
+      if (T4 > 0 && !go(i, j)) go(j, i);
+    };
+    let T4 = 0;
     function grow() {
+      T4 = w.T;
       const spread = w.day % 4 === 0, dayQ = Math.pow(Q10, (w.T - 15) / 10), dayW = Math.exp(1.315 - 0.119 * w.T), kS = K_SHRUB * LEAF_S / AREA, kG = K_LIGHT * LEAF_G / AREA, light = RUE * w.sun * AREA; if (w.landed) shadeAll();
       for (let i = 0; i < N; i++) {
         const off = w.dT ? w.dT[i] : 0, T = w.T + lapse[i] + off, wet = Math.min(1, water[i] / (BUCKET_DRY * BUCKET)), age = off ? dayQ * coolQ[i] * Math.pow(Q10, off / 10) : dayQ * coolQ[i];
@@ -432,10 +451,12 @@
           const shade = over * CANOPY * (1 - fade(kS * shrub[i])), sunG = 1 - fade(kG * grass[i]);
           // Liebig's law of the minimum: water or nutrients, whichever is shorter.
           const best = light * (1 - white) * pond / (1 + dayW * coolW[i] * (off ? Math.exp(-0.119 * off) : 1)) * Math.min(wet, soil[i] / (soil[i] + N_HALF));
-          let gs = best * shade * SHRUB_RUE, gg = best * (over - shade) * sunG, gt = over < 1 ? best * (1 - over) * TREE_RUE * wet : 0;        // trees stand above the rest and need more water: wet counts twice. CHOSEN
+          let gs = best * shade * SHRUB_RUE, gg = best * (over - shade) * sunG, gt = over < 1 ? best * (1 - over) * TREE_RUE * wet : 0;
+          if (w.sown) { const S_ = w.sorts, a = S_[kindG[i]], b = S_[kindS[i]], c = S_[kindT[i]]; if (!(a.plain && b.plain && c.plain)) { const nut = soil[i] / (soil[i] + N_HALF), deep = water[i] - BUCKET - (ground_[i] === BOG ? 60 : 0), all = light * (1 - white) / (1 + dayW * coolW[i] * (off ? Math.exp(-0.119 * off) : 1)); if (!a.plain) gg = all * suits(a, T, wet, nut, deep) * (over - shade) * sunG; if (!b.plain) gs = all * suits(b, T, wet, nut, deep) * shade * SHRUB_RUE; if (!c.plain && over < 1) gt = all * suits(c, T, wet, nut, deep) * (1 - over) * TREE_RUE * Math.min(1, wet / (1 - 0.85 * c.hardy));
+            if (a.fix > 0) { const d = FIX * AREA * a.fix * sunG * wet * Math.max(0, 1 - soil[i] / (0.3 * AREA)); soil[i] += d; w.added += d; } } }        // trees stand above the rest and need more water: wet counts twice. CHOSEN
           const want = gs + gg + gt;
           if (want > 0.5 * soil[i]) { const k = 0.5 * soil[i] / want; gs *= k; gg *= k; gt *= k; }
-          soil[i] -= gs + gg + gt; tree[i] += gt; shrub[i] += gs; grass[i] += gg;
+          soil[i] -= gs + gg + gt; tree[i] += gt; kgs[6 * kindG[i]] += gg; kgs[6 * kindS[i]] += gs; if (gt) kgs[6 * kindT[i]] += gt; shrub[i] += gs; grass[i] += gg;
           // Fungi eat what is dead, keep a quarter and give the rest back to the soil.
           const pace = age * wet, food = litter[i] + flesh[i];
           const eat = Math.min(0.5 * food, ROT * pace * fungi[i] * food / (food + ROT_HALF));
@@ -445,13 +466,14 @@
           }
           const df = DIE_F * pace * fungi[i]; fungi[i] -= df; litter[i] += df;
         }
-        const dg = Math.min(0.5, DIE_G * age) * grass[i], ds = Math.min(0.5, DIE_S * age) * shrub[i]; grass[i] -= dg; shrub[i] -= ds; litter[i] += dg + ds;
-        if (tree[i] > 0) { const dt = Math.min(0.5, DIE_T * age * (1 + 3 * (1 - wet))) * tree[i]; tree[i] -= dt; litter[i] += dt; }        // CHOSEN: four times as fast on bone-dry ground
+        let pg = 1, ps = 1, pt = 1; if (w.sown) { const S_ = w.sorts; pg = dies(S_[kindG[i]], T, wet); ps = dies(S_[kindS[i]], T, wet); pt = dies(S_[kindT[i]], T, wet); }
+        const dg = Math.min(0.5, DIE_G * age * pg) * grass[i], ds = Math.min(0.5, DIE_S * age * ps) * shrub[i]; kgs[6 * kindG[i] + 2] += dg; kgs[6 * kindS[i] + 2] += ds; grass[i] -= dg; shrub[i] -= ds; litter[i] += dg + ds;
+        if (tree[i] > 0) { const dt = Math.min(0.5, DIE_T * age * (1 + 3 * (1 - wet)) * pt) * tree[i]; tree[i] -= dt; kgs[6 * kindT[i] + 2] += dt; litter[i] += dt; }        // CHOSEN: four times as fast on bone-dry ground
       }
       if (spread) for (let i = 0; i < N; i++) for (let k = 0; k < 2; k++) {   // seeds, spores and seeping nutrients. CHOSEN rates
-        const j = k ? down[i] : right[i]; let d = 0.004 * (grass[i] - grass[j]); grass[i] -= d; grass[j] += d;
-        d = 0.0004 * (shrub[i] - shrub[j]); shrub[i] -= d; shrub[j] += d;
-        if (w.landed && (tree[i] || tree[j])) { d = 0.0001 * (tree[i] - tree[j]); tree[i] -= d; tree[j] += d; }
+        const j = k ? down[i] : right[i]; let d = 0; if (kindG[i] !== kindG[j]) contest(grass, kindG, i, j, 0); else { d = 0.004 * (grass[i] - grass[j]); grass[i] -= d; grass[j] += d; }
+        if (kindS[i] !== kindS[j]) contest(shrub, kindS, i, j, 1); else { d = 0.0004 * (shrub[i] - shrub[j]); shrub[i] -= d; shrub[j] += d; }
+        if (w.landed && (tree[i] || tree[j])) { if (kindT[i] !== kindT[j]) contest(tree, kindT, i, j, 2); else { d = 0.0001 * (tree[i] - tree[j]); tree[i] -= d; tree[j] += d; } }
         d = 0.004 * (fungi[i] - fungi[j]); fungi[i] -= d; fungi[j] += d;
         d = 0.004 * (soil[i] - soil[j]); soil[i] -= d; soil[j] += d;
       }
@@ -479,7 +501,17 @@
     const RAY = Array.from({ length: 8 }, (_, k) => [Math.cos(k * Math.PI / 4), Math.sin(k * Math.PI / 4)]);
     const open = c => 1 - Math.min(1, snow[c] / SNOW_DIG);
     // MJ an animal could take up from what lies in a cell. Snow makes plants harder to reach.
-    const plantsIn = (i, c, bite) => (Math.max(0, grass[c] - STUB) * Math.min(0.5, GRAZE * bite * A.eg[i]) + Math.min(0.05, BROWSE * bite * A.es[i]) * shrub[c] + (tree[c] > 0 ? Math.min(0.15, TWIG * bite * A.es[i]) * A.reach[i] * tree[c] : 0)) * open(c);
+    // Other kinds of plants: thorns keep part of a bite out, berries also feed those that eat grass, and a lure makes a square look like more food than it is to all but the wary. CHOSEN
+    const soft = s => 1 - 0.85 * s.thorns, leafy = (s, i) => s.berries > 0 ? Math.max(A.es[i], s.berries * A.eg[i]) : A.es[i], looks = (s, i) => s.plain ? 1 : soft(s) * s.food * (1 - 0.6 * s.poison) * (1 + 5 * s.lure * (1 - A.wary[i])), worth = (s, i) => Math.min(0.8, A.ep[i] * s.food);
+    const sownIn = (i, c, bite) => { const a = w.sorts[kindG[c]], b = w.sorts[kindS[c]], t = w.sorts[kindT[c]]; return (Math.max(0, grass[c] - STUB) * Math.min(0.5, GRAZE * bite * A.eg[i]) * looks(a, i) + Math.min(0.05 + 0.1 * b.berries, BROWSE * bite * leafy(b, i) * (1 + 3 * b.berries)) * shrub[c] * looks(b, i) + (tree[c] > 0 ? Math.min(0.15, TWIG * bite * leafy(t, i)) * A.reach[i] * tree[c] * looks(t, i) : 0)) * open(c); };
+    // Takes up to `left` MJ from the plants of square c. Used only where other kinds grow.
+    const cropSown = (i, c, bite, left) => {
+      let all = 0; const see = open(c), take = (pool, kind, part, rich) => { const s = w.sorts[kind[c]], e = worth(s, i), kg = Math.min(part * soft(s) * see * rich, left / (E_DRY * e)); if (!(kg > 0)) return; pool[c] -= kg; litter[c] += kg * (1 - e); all += kg * E_DRY * e; left -= kg * E_DRY * e; bitten(i, s, kg); if (s.poison > 0) { A.dose[i] += s.poison * kg / (0.025 * A.m[i]); A.by[i] = s.id; }
+        if (s.berries > 0 && rnd() < 0.02 * s.berries) { const x = A.x[i] + 12 * (rnd() - 0.5), y = A.y[i] + 12 * (rnd() - 0.5), q = cellOf(foldX(x), foldY(y)); if (pool[q] < 0.05 * AREA && kind[q] !== s.id && pool[c] > 0.02 * AREA && water[q] < BUCKET + 5) { litter[q] += pool[q]; pool[q] = 0.01 * AREA; pool[c] -= 0.01 * AREA; kind[q] = s.id; } } };        // seeds travel in the animals that eat the fruit
+      const b = w.sorts[kindS[c]], t = w.sorts[kindT[c]]; take(grass, kindG, Math.min(0.5, GRAZE * bite * A.eg[i]), Math.max(0, grass[c] - STUB)); if (left > 1e-9) take(shrub, kindS, Math.min(0.05 + 0.1 * b.berries, BROWSE * bite * leafy(b, i) * (1 + 3 * b.berries)), shrub[c]); if (tree[c] > 0 && left > 1e-9) take(tree, kindT, Math.min(0.15, TWIG * bite * leafy(t, i)) * A.reach[i], tree[c]); return all;
+    };
+    const bitten = (i, s, kg) => { kgs[6 * s.id + 1] += kg; const k = A.sp[i]; s.by[k] = (s.by[k] || 0) + kg; };
+    const plantsIn = (i, c, bite) => w.sown ? sownIn(i, c, bite) : (Math.max(0, grass[c] - STUB) * Math.min(0.5, GRAZE * bite * A.eg[i]) + Math.min(0.05, BROWSE * bite * A.es[i]) * shrub[c] + (tree[c] > 0 ? Math.min(0.15, TWIG * bite * A.es[i]) * A.reach[i] * tree[c] : 0)) * open(c);
     const mealAt = (i, c, bite) => E_DRY * (A.ep[i] * plantsIn(i, c, bite) + A.ed[i] * flesh[c]);
 
     const kill = w.kill = (i, why) => { A.dead[i] = 1; w.deaths[why]++; w.species[A.sp[i]].deaths[why]++; if (w.onDeath) w.onDeath(i, why); };
@@ -544,6 +576,9 @@
         }
       }
 
+      // A plant that lures: it draws those that are not fleeing, not on prey and not wary. CHOSEN
+      if (w.calls.length && threatD === 1e9 && prey < 0) for (const c of w.calls) { const dx = c.x - x0, dy = c.y - y0, d = Math.hypot(dx, dy); if (d < c.R && d > 0.7 && rnd() < c.s * (1 - 0.9 * A.wary[i]) * (1 - d / c.R / 2)) { tx = dx; ty = dy; go = 1; act = 5; mate = -1; break; } }
+
       if (!go && hn && threatD === 1e9 && prey < 0 && !(hungry && best > 0)) {     // herding: a fed animal walks toward the middle of the kin it sees
         const d = Math.hypot(hx / hn, hy / hn); if (d > 1.5) { tx = hx / hn * A.herd[i]; ty = hy / hn * A.herd[i]; go = 1; act = 7; }
       }
@@ -576,15 +611,17 @@
       } else if (hungry && threatD === 1e9) {
         let left = Math.min(room, SCOPE * rest * (1 - 0.25 * A.save[i]));
         if (A.ed[i] > 0.05) { const kg = Math.min(flesh[cell], left / (E_DRY * A.ed[i])); eat(flesh, kg, A.ed[i]); left -= got; }
-        if (A.ep[i] > 0.05 && left > 0) {
-          const see = open(cell), g = Math.min(Math.max(0, grass[cell] - STUB) * Math.min(0.5, GRAZE * bite * A.eg[i]) * see, left / (E_DRY * A.ep[i])); eat(grass, g, A.ep[i]); left -= g * E_DRY * A.ep[i]; if (g > 0) act = 1;
-          if (left > 0) eat(shrub, Math.min(Math.min(0.05, BROWSE * bite * A.es[i]) * shrub[cell] * see, left / (E_DRY * A.ep[i])), A.ep[i]);
-          if (tree[cell] > 0) { left = Math.min(room, SCOPE * rest * (1 - 0.25 * A.save[i])) - got; if (left > 0) { eat(tree, Math.min(Math.min(0.15, TWIG * bite * A.es[i]) * A.reach[i] * tree[cell], left / (E_DRY * A.ep[i])), A.ep[i]); act = act || 1; } }
+        if (A.ep[i] > 0.05 && left > 0 && w.sown) {
+          got += cropSown(i, cell, bite, left); if (A.adult[i] > 300) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { left = Math.min(room, SCOPE * rest * (1 - 0.25 * A.save[i])) - got; if (left > 1e-9 && (dx || dy)) got += cropSown(i, cellOf(foldX(A.x[i] + dx), foldY(A.y[i] + dy)), bite, left); } if (got > 0) act = 1;
+        } else if (A.ep[i] > 0.05 && left > 0) {
+          const see = open(cell), g = Math.min(Math.max(0, grass[cell] - STUB) * Math.min(0.5, GRAZE * bite * A.eg[i]) * see, left / (E_DRY * A.ep[i])); if (g > 0) { eat(grass, g, A.ep[i]); bitten(i, w.sorts[0], g); } left -= g * E_DRY * A.ep[i]; if (g > 0) act = 1;
+          if (left > 0) { const q = Math.min(Math.min(0.05, BROWSE * bite * A.es[i]) * shrub[cell] * see, left / (E_DRY * A.ep[i])); if (q > 0) { eat(shrub, q, A.ep[i]); bitten(i, w.sorts[1], q); } }
+          if (tree[cell] > 0) { left = Math.min(room, SCOPE * rest * (1 - 0.25 * A.save[i])) - got; if (left > 0) { const q = Math.min(Math.min(0.15, TWIG * bite * A.es[i]) * A.reach[i] * tree[cell], left / (E_DRY * A.ep[i])); eat(tree, q, A.ep[i]); bitten(i, w.sorts[2], q); act = act || 1; } }
           /* One square cannot fill an animal of more than 300 kg, which only the lab can make. It also crops the 8 squares around it, by the same rule, until it is full. CHOSEN */
           if (A.adult[i] > 300) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
             left = Math.min(room, SCOPE * rest * (1 - 0.25 * A.save[i])) - got; if (left <= 1e-9 || (!dx && !dy)) continue; const c = cellOf(foldX(A.x[i] + dx), foldY(A.y[i] + dy)), most = left / (E_DRY * A.ep[i]);
             const a = Math.min(Math.max(0, grass[c] - STUB) * Math.min(0.5, GRAZE * bite * A.eg[i]) * open(c), most), b = Math.min(Math.min(0.05, BROWSE * bite * A.es[i]) * shrub[c] * open(c), most - a), t = tree[c] > 0 ? Math.min(Math.min(0.15, TWIG * bite * A.es[i]) * A.reach[i] * tree[c], most - a - b) : 0;
-            grass[c] -= a; shrub[c] -= b; tree[c] -= t; got += (a + b + t) * E_DRY * A.ep[i]; litter[c] += (a + b + t) * (1 - A.ep[i]); if (a + b + t > 0) act = 1;
+            grass[c] -= a; shrub[c] -= b; tree[c] -= t; if (a > 0) bitten(i, w.sorts[0], a); if (b > 0) bitten(i, w.sorts[1], b); if (t > 0) bitten(i, w.sorts[2], t); got += (a + b + t) * E_DRY * A.ep[i]; litter[c] += (a + b + t) * (1 - A.ep[i]); if (a + b + t > 0) act = 1;
           }
         }
       }
@@ -710,6 +747,7 @@
       heights();
     };
     w.paint = (kind, x, y, R) => {
+      if (typeof kind === 'string' && kind.startsWith('plant:')) return w.plant(+kind.slice(6), x, y, R);
       if (kind === 'tree') w.landed = true;
       if (kind in LANDS && kind !== 'lake') { let low = Infinity; w.cellsNear(x, y, R, i => { low = Math.min(low, height[i]); }); w.cellsNear(x, y, R, (i, d) => lay(i, kind, 1 - Math.pow(d / (R + 0.5), 2), low)); heights(); return; }
       let bed = Infinity, was = false; if (kind === 'lake') { w.cellsNear(x, y, R, i => { bed = Math.min(bed, height[i]); if (w.dug[i] > 0) was = true; }); if (!was) bed -= 0.008; }        // the bed is level, or the water would run out at the low end
@@ -743,7 +781,7 @@
     };
     // Back to the founders of a species: every living one gets their genes at once. Made up. Their bodies change with it, and w.added records that matter.
     w.devolve = id => { const s = w.species[id]; let n = 0; for (let i = 0; i < w.n; i++) if (A.sp[i] === id && !A.dead[i]) { const was = A.adult[i]; for (let g = 0; g < 2 * NG; g++) A.genes[2 * NG * i + g] = s.genes[g >> 1]; const lean = A.lean[i], m = A.m[i]; express(i); const f = A.adult[i] / was; A.lean[i] = lean * f; A.m[i] = m * f; A.got[i] += (A.m[i] - m) * E_WET; w.added += DRY * (A.m[i] - m); n++; } return n; };
-    w.start = kinds => { if (o.lands) w.mixLands(); for (let k = 0; k < kinds; k++) { const g = w.randomGenes(), [x, y] = o.lands ? goodSpot(g) : [rnd() * W, rnd() * H]; w.release(g, w.groupSize(g), x, y); } };
+    w.start = kinds => { if (o.lands) { w.mixLands(); if (w.plantMix) w.plantMix(); } for (let k = 0; k < kinds; k++) { const g = w.randomGenes(), [x, y] = o.lands ? goodSpot(g) : [rnd() * W, rnd() * H]; w.release(g, w.groupSize(g), x, y); } };
     // With many kinds of land, a first group settles at the best of 12 places for its food and its warmth. CHOSEN. Later newcomers land anywhere, as before.
     const goodSpot = g => {
       let top = -Infinity, best; const leaf = g[15], reach = Math.min(1, Math.pow(GENES[0].to(g[0]) / REACH_ALL, 0.6)), likes = GENES[4].to(g[4]), half = GENES[9].to(g[9]);
