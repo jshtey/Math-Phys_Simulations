@@ -143,9 +143,6 @@
     w.killAll = () => { let n = 0; w.later = null; w.still = true; for (let i = 0; i < w.n; i++) if (!a.dead[i]) { w.kill(i, 'you'); n++; } w.bury(); const p = w.people ? w.people.killAll() : 0; w.sickNow = 0; return [n, p]; };
 
     /* Put life back. The genes come from the climate now, and test.js checks that they last. CHOSEN, by trial. */
-    const let_go = ([name, genes, share, groups], where) => {
-      for (let k = 0; k < groups; k++) { const [x, y] = where(), old = w.species.find(s => s.name === name && !s.genes.every((v, q) => v === genes[q])); w.release(genes, Math.max(4, Math.round(w.groupSize(genes) * share)), x, y, old ? name + ' ' + (w.species.filter(s => s.name.startsWith(name)).length + 1) : name); }
-    };
     /* MEASURED: 10,000 kg of prey feed about 90 kg of one kind of hunter (Carbone and Gittleman 2002). The hunter comes when that is enough for a group of at least FEW,
        and the group has the size that the rule gives. CHOSEN: FEW. */
     const FEW = 6, preyMass = () => { let t = 0; for (let i = 0; i < w.n; i++) if (a.em[i] < 0.2) t += a.m[i]; return t; };
@@ -156,11 +153,11 @@
     w.restart = () => {
       w.still = false;
       const made = [], n0 = w.n, good = far => { let best = [W / 2, H / 2], bv = -1; for (let k = 0; k < 60; k++) { const x = rnd() * W, y = rnd() * H; if (made.some(p => Math.hypot(w.apart(x, p[0], W), w.apart(y, p[1], H)) < far)) continue; let v = 0; w.cellsNear(x, y, 5, i => { v += Math.max(0, grass[i] - Eco.STUB) + 0.1 * shrub[i] - (water[i] > Eco.BUCKET + 60 ? 5 : 0); }); if (v > bv) { bv = v; best = [x, y]; } } made.push(best); return best; };
-      const kinds = suited(w);
-      for (const kind of kinds) if (kind[1][3] <= 0.35) let_go(kind, () => good(14));
-      w.later = kinds.find(k => k[1][3] > 0.35);      // the hunter waits for enough prey, or it would eat the last of them
+      const kinds = suited(w, rnd);
+      for (const [, genes, share] of kinds.slice(0, 3)) w.release(genes, Math.max(6, Math.round(w.groupSize(genes) * share)), ...good(14));
+      w.later = kinds[3];      // the hunter waits for enough prey, or it would eat the last of them
       const P = w.people, back = P && !P.list.length ? (P.arrive(), P.list.length) : 0;        // people come back too, at the stage they had reached
-      const text = w.n === n0 ? 'The world is full.' : `Life is back: ${w.n - n0} animals of ${kinds.length - 1} species that suit the weather now${back ? `, and ${back} people` : ''}. A hunter comes when there is enough prey.` + (w.climate.temp < 3 || w.climate.rain < 0.8 ? ' It is so cold or dry that they may not last.' : '');
+      const text = w.n === n0 ? 'The world is full.' : `Life is back: ${w.n - n0} animals of ${kinds.length - 1} species that suit the weather more or less${back ? `, and ${back} people` : ''}. A hunter comes when there is enough prey.` + (w.climate.temp < 3 || w.climate.rain < 0.8 ? ' It is so cold or dry that they may not last.' : '');
       w.tell(text); return { text, n: w.n - n0 };
     };
     // CHOSEN: when disasters come by themselves, each kind has this chance a year. Real rates for so small a patch are far lower.
@@ -173,14 +170,17 @@
       for (let i = 0; i < N; i++) if (w.lava[i] > 0) { w.lava[i]--; const v = grass[i] + shrub[i]; if (v > 0 && w.lava[i] > 60) { soil[i] += v; grass[i] = shrub[i] = 0; } }      // nothing grows on hot rock
     });
   }
-  // Species that suit the average weather: name, genes, share of a normal group, number of groups.
-  function suited(w) {
-    const c = w.climate, at = d => Math.max(0, Math.min(1, (c.temp + d + 15) / 45)), make = o => { const g = Eco.PLAIN.slice(); g[16] = c.temp < 4 ? 0.7 : 0.252; g[17] = c.temp < 4 || c.rain < 0.8 ? 0.7 : 0; for (const k in o) g[k] = o[k]; return g; };
+  /* Species that suit the average weather: name, genes, share of a normal group. The plant eaters suit it only roughly: every gene is moved by chance, so each Restart gives others, and some do badly.
+     The bigger an animal, the fewer the land can feed (Damuth's rule follows from the energy each one needs), so most of them are big. CHOSEN, by trial: the sizes, ROUGH, WARM (typical moves of a gene) and SHARE (of a normal group). */
+  const ROUGH = 0.12, WARM = 0.1, SHARE = 0.8;
+  function suited(w, rnd = () => 0.5) {
+    const c = w.climate, hard = c.temp < 4 || c.rain < 0.8 /* where little grows, one small kind and a small hunter do better */, at = d => Math.max(0, Math.min(1, (c.temp + d + 15) / 45)), make = o => { const g = Eco.PLAIN.slice(); g[16] = c.temp < 4 ? 0.7 : 0.252; g[17] = c.temp < 4 || c.rain < 0.8 ? 0.7 : 0; for (const k in o) g[k] = o[k]; return g; };
+    const near = g => g.map((v, k) => k === 3 ? v : k === 7 ? rnd() : Math.max(0, Math.min(1, v + (rnd() + rnd() - 1) * 2.45 * (k === 0 ? 0.04 : k === 4 ? WARM : ROUGH))));
     return [
-      ['Meadow bunny', make({ 0: 0.2, 4: at(2), 9: 0.7, 6: 0.6, 7: 0.1 }), 1.5, 2],
-      ['Valley goat', make({ 0: 0.36, 1: 0.6, 4: at(-2), 9: 0.7, 7: 0.3, 13: 0.4 }), 1.5, 2],
-      ['Bush deer', make({ 0: 0.45, 4: at(1), 9: 0.7, 7: 0.6, 15: 0.75 }), 1.5, 1],
-      ['Shadow fox', make({ 0: 0.2, 1: 0.84, 2: 0.69, 3: 0.59, 4: at(0), 5: 0.75, 8: 0.66, 9: 0.7, 7: 0.45, 10: 0.13, 11: 0.38, 12: 0.81 }), 0.35, 1]
+      [null, near(make({ 0: hard ? 0.3 : 0.5, 4: at(2), 9: 0.7, 6: 0.6 })), SHARE],
+      [null, near(make({ 0: 0.7, 1: 0.6, 4: at(-2), 9: 0.7, 13: 0.4 })), SHARE],
+      [null, near(make({ 0: 0.9, 4: at(1), 9: 0.7, 15: 0.75 })), SHARE],
+      ['Shadow fox', make({ 0: hard ? 0.3 : 0.47, 1: 0.84, 2: 0.69, 3: 0.59, 4: at(0), 5: 0.75, 8: 0.66, 9: 0.7, 7: 0.45, 10: 0.13, 11: 0.38, 12: 0.81 }), 0]
     ];
   }
   Eco.suited = suited;
