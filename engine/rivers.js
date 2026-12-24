@@ -12,6 +12,9 @@
      dz/dt = U - K Q^m S + (G p0 / Q) * (sediment coming through)
    The river cuts as in mountain.js and drops a share of its load; the more water, the smaller the share. G has no unit.
    p0 is the mean rain of the map, so with even rain G p0 / Q is G / (drained area). G = 0 is mountain.js itself.
+   SOURCE: Davy & Lague 2009, 10.1029/2008JF001146; checked: other source (Landlab, and its results in tests/land.js); 2026-12-24
+   SOURCE: Yuan et al. 2019, 10.1029/2018JF004867; checked: abstract, and the authors' FastScape code; 2026-12-24
+   CHOSEN: G = 1 to start with. K, m and the slope power 1 are mountain.js's own
    SOLVED backwards in time, so long steps are stable: add up the load from the peaks down with the last guess of the
    heights, solve the heights from the river mouths up with that load, and repeat until nothing moves (Yuan et al. 2019).
    A cell's own fresh cuttings count in the load it drops from, as in Davy and Lague (2009) and Landlab.
@@ -21,7 +24,7 @@
    settle(), one step later than V2 alone would do it. With G = 0 V2's own code runs, untouched. Laid-down sediment is as hard as rock in both: a simplification. */
 (function (root) {
 'use strict';
-const TOL = 1e-3, TURNS = 200;     // stop when no height changes by more than this (m), or after this many turns: chosen
+const TOL = 1e-3, TURNS = 200;     // stop when no height changes by more than this (m), or after this many turns. CHOSEN
 
 function attach(m, o) {
   o = Object.assign({ G: 1, trap: true, debris: true }, o); const v2 = typeof m.settle === 'function' && !!m.load, rest = m.settle, N = m.z.length, held = new Float64Array(N), arrive = new Float64Array(N), still = new Uint8Array(N), plain = m.rivers, area = m.cell * m.cell;

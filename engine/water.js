@@ -21,14 +21,20 @@
      Time: Heun's two stages, then one correction that makes the backward Euler friction second order. The form of the
      correction is that of Chertock, Cui, Kurganov and Wu (2015); how it is applied to Manning's law here is our own
      algebra, checked by the convergence test. order: 1 takes one stage and no correction.
+   SOURCE: Delestre et al., FullSWOF, arXiv 1204.3210, eqs 7-12 and 15-22; checked: paper; 2026-12-24
+   SOURCE: Audusse et al. 2004, 10.1137/S1064827503431090, eqs 2.9, 2.13, 2.16; checked: paper (by the Solver map, not here); its
+           bed-step rule is too slow where cell x slope is more than the depth (arXiv 1206.4986), so the next one is used
+   SOURCE: Chen & Noelle 2017, 10.1137/15M1053074; checked: abstract; 2026-12-24
+   SOURCE: Xia & Liang 2018, 10.1016/j.advwatres.2018.05.004; checked: abstract; 2026-12-24
+   SOURCE: Chertock, Cui, Kurganov & Wu 2015, 10.1137/151005798; checked: other source (the authors' slides); 2026-12-24
    NOT PHYSICS, AND KEPT: DRY, CFL, SLOWEST and STILL below, each explained where it stands. There is no speed cap. */
 (function (root) {
 'use strict';
-const G = 9.81, RHO = 1000;
-const DRY = 1e-5;       // m. A cell with less water than this holds it still. A numerical limit: chosen
-const CFL = 0.42;       // share of a cell a wave may cross in one step. Below the 0.5 that keeps depths positive: chosen
-const SLOWEST = 1;      // m/s. Steps are never longer than if some wave moved this fast, so new rain cannot jump cells: chosen
-const STILL = 1e-6;     // m/s. A 10 by 10 tile slower than this, with calm neighbors, is skipped until something reaches it: chosen
+const G = 9.81, RHO = 1000;     // CHOSEN: m/s2 and kg/m3, the usual round values; fresh water, also for the sea
+const DRY = 1e-5;       // m. A cell with less water than this holds it still. CHOSEN: a numerical limit
+const CFL = 0.42;       // share of a cell a wave may cross in one step. Below the 0.5 that keeps depths positive. CHOSEN
+const SLOWEST = 1;      // m/s. Steps are never longer than if some wave moved this fast, so new rain cannot jump cells. CHOSEN
+const STILL = 1e-6;     // m/s. A 10 by 10 tile slower than this, with calm neighbors, is skipped until something reaches it. CHOSEN
 const T = 10;
 const SIDES = ['west', 'east', 'north', 'south'], KINDS = ['wall', 'open', 'through', 'sea'];
 const half = (a, b) => a * b <= 0 ? 0 : 0.5 * (Math.abs(a) < Math.abs(b) ? a : b);
@@ -36,7 +42,13 @@ const half = (a, b) => a * b <= 0 ? 0 : 0.5 * (Math.abs(a) < Math.abs(b) ? a : b
 /* Flood sediment (off unless asked for). Volumes of solid rock are in m; layers on the bed include their pores.
    Mud: lifted at M (tau/tauE - 1) (Partheniades 1965), settles at ws C all the time.
    Gravel: rolls along the bed at 3.97 (theta - 0.0495)^1.5 (Meyer-Peter and Mueller as refitted by Wong and Parker 2006).
-   Settling speed: Ferguson and Church (2004). The default sizes, tauE, M and pores are choices inside published ranges. */
+   Settling speed: Ferguson and Church (2004).
+   SOURCE: Partheniades 1965, 10.1061/JYCEAJ.0001165; the law; checked: other source; 2026-12-24
+   SOURCE: Wong & Parker 2006, 10.1061/(ASCE)0733-9429(2006)132:11(1159); 3.97, 0.0495, power 1.5, no units; for a plane bed of
+           even grains; checked: no (reference only); 2026-12-24
+   SOURCE: Ferguson & Church 2004, 10.1306/051204740933; C1 = 18, C2 = 1 for natural sand; checked: other source; 2026-12-24
+   CHOSEN: tauE 0.5 Pa and M 1e-4 kg/m2/s, inside the 0.1 to 5 Pa and 1e-5 to 5e-4 kg/m2/s that later papers give for mud
+   CHOSEN: grains of 0.03 mm (silt) and 30 mm (gravel), quartz at 2650 kg/m3, 40% pores, water viscosity 1e-6 m2/s (20 C) */
 const SEDIMENT = { mudSize: 3e-5, tauE: 0.5, M: 1e-4, gravelSize: 0.03, density: 2650, pores: 0.4, mud: 0, gravel: 0 };
 function settling(d, density) { const R = density / RHO - 1; return R * G * d * d / (18 * 1e-6 + Math.sqrt(0.75 * 1 * R * G * d * d * d)); }
 
@@ -49,7 +61,7 @@ class Water {
     const F = v => { const a = new Float64Array(n); if (v !== undefined && v !== null) { if (typeof v === 'number') a.fill(v); else { if (v.length !== n) throw new Error('A map has ' + v.length + ' cells, the grid has ' + n); a.set(v); } } return a; };
     this.z = F(o.z); this.h = F(o.h); this.hu = F(); this.hv = F();
     if (o.u) for (let c = 0; c < n; c++) this.hu[c] = this.h[c] * o.u[c]; if (o.v) for (let c = 0; c < n; c++) this.hv[c] = this.h[c] * o.v[c];
-    this.manning = F(o.manning === undefined ? 0.035 : o.manning);       // s/m^(1/3). 0.035: a natural stream (Chow 1959): chosen default
+    this.manning = F(o.manning === undefined ? 0.035 : o.manning);       // s/m^(1/3). CHOSEN: 0.035, a clean natural channel. SOURCE: Arcement & Schneider 1984, USGS WSP 2339, gravel 0.028 to 0.035, more with plants; checked: other source (Solver map); 2026-12-24
     this.rain = F(); this.springs = []; this.source = F();                // m/s
     this.fixed = new Uint8Array(n); this.seaLevel = o.seaLevel === undefined ? 0 : o.seaLevel;
     const e = o.edges || 'open'; this.edges = SIDES.map(s => { const k = KINDS.indexOf(typeof e === 'string' ? e : e[s] || 'open'); if (k < 0) throw new Error('Edges are ' + KINDS.join(', ')); return k; });

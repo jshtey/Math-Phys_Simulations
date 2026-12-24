@@ -71,16 +71,22 @@ Edges, all alike or per side: `'wall'`, `'open'` (water leaves), `'through'` (wh
 
 ## Sources, and what was read
 
-| Used for | Source | Read for this work? |
+| Used for | Source | Checked |
 |---|---|---|
-| Water scheme | Delestre et al., FullSWOF, arXiv 1204.3210 | Yes, the equations were compared |
-| Bed steps | Audusse et al. (2004); Chen & Noelle (2017) | No |
-| Friction step | Xia & Liang (2018); Chertock et al. (2015). The formula for Manning friction was worked out here | No |
-| Rivers with sediment | Yuan et al. (2019); Davy & Lague (2009) | No. The authors' FastScape code and Landlab were compared |
-| Mud and gravel | Partheniades (1965); Ferguson & Church (2004); Wong & Parker (2006) | No |
-| Exact answers | Ritter (1892), Stoker (1957), Thacker (1981) | No. Each formula is checked by the solver closing in on it as cells shrink |
+| Water scheme | Delestre et al., FullSWOF, arXiv 1204.3210 | Paper: the equations were compared |
+| Slopes inside cells | Audusse et al. 2004, 10.1137/S1064827503431090 | Paper, by the Solver map |
+| Bed steps | Chen & Noelle 2017, 10.1137/15M1053074 | Abstract |
+| Friction step | Xia & Liang 2018, 10.1016/j.advwatres.2018.05.004 | Abstract |
+| Friction at second order | Chertock et al. 2015, 10.1137/151005798. The formula for Manning friction was worked out here | Other source: the authors' slides |
+| Manning 0.035 | Arcement & Schneider 1984, USGS WSP 2339 | Other source: the Solver map |
+| Rivers with sediment | Davy & Lague 2009, 10.1029/2008JF001146 | Other source: Landlab |
+| How they are solved | Yuan et al. 2019, 10.1029/2018JF004867 | Abstract, and the authors' FastScape code |
+| Mud | Partheniades 1965, 10.1061/JYCEAJ.0001165 | Other source |
+| Settling | Ferguson & Church 2004, 10.1306/051204740933 | Other source |
+| **Gravel** | Wong & Parker 2006, 10.1061/(ASCE)0733-9429(2006)132:11(1159) | **No.** 3.97 and 0.0495 still need checking |
+| Exact answers | Ritter 1892, Stoker 1957, Thacker 1981 | No, but the solver closes in on each as cells shrink |
 
-"No" means the rule was written from general knowledge of it. Check the paper before calling it verified.
+The words are those of the Solver map: only "paper" means the equation was read in the paper itself. The same tags stand in the code as `SOURCE` and `CHOSEN`.
 
 No code was taken from others. Celeris-WebGPU was looked at (MIT license) and not used.
 

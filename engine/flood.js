@@ -13,7 +13,8 @@
    Rain keeps the pattern of the terrain's yearly rain, scaled so its map mean is the storm asked for (chosen). It falls as
    snow and stays where the air is below 0 C, with a mix up to 2 C, the rule of mountain.js. Bare ice melts by degree-days
    with the numbers of mountain.js. Water runs on top of the ice. Snow on the ground does not melt: the format does not hold it.
-   Rivers that enter a piece bring the steady flow of all rain and melt upstream (chosen: no delay, and lakes upstream are full). */
+   Rivers that enter a piece bring the steady flow of all rain and melt upstream (chosen: no delay, and lakes upstream are full).
+   SOURCE: snow and melt numbers are mountain.js's own (its header names the papers). CHOSEN: 0.91, ice over water density. */
 (function (root) {
 'use strict';
 let M = root.Mountain, W = root.Water;
