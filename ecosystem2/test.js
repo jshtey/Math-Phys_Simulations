@@ -1,4 +1,4 @@
-/* Run with: node ecosystem_v1_5/test.js, then node ecosystem_v1_5/test2.js
+/* Run with: node ecosystem2/test.js, then node ecosystem2/test2.js
    Checks that matter and water are conserved, that every animal's energy adds up, that the climate does what it should,
    and that with selection switched off genes drift as fast as population genetics predicts. */
 'use strict';
