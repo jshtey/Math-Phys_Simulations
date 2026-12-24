@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Rocket lab V1</title>
+<title>Rocket sim V1</title>
 <meta name="claude:search" content="Build a rocket from tanks, engines, fins, boosters and a crew capsule, then launch it and try to reach space or orbit and land safely. Fly by hand or let the autopilot do it. Real engine numbers and real physics decide whether it flies, tips over, breaks, burns up or crashes. Dark page with a side view from the pad to orbit. Rocket builder game, spaceflight simulator.">
 <meta name="description" content="Build a rocket and try to reach space, or blow up trying.">
 <link rel="stylesheet" href="style.css">
@@ -11,7 +11,7 @@
 <body>
 <nav class="band top" id="nav"><a href="../index.html">&#8592; All simulations</a></nav>
 <header class="band simhead">
-<h1>Rocket lab V1</h1>
+<h1>Rocket sim V1</h1>
 <p>Build a rocket and try to reach space, or blow up trying. Real engines, real physics.</p>
 </header>
 <main class="band app">
@@ -30,8 +30,9 @@
 <div id="buildside">
 <section><h2>Ready to launch</h2><div id="ready"></div><p class="hint" id="about"></p></section>
 <section><h2>What it can do</h2><div id="stats"></div><div class="meter"><i id="dvbar"></i><u style="left:62.7%"></u></div><div class="ends"><span id="dvtext"></span><span>Orbit: about 9,400</span></div><p class="hint" id="verdict"></p></section>
-<section><h2>Add a part</h2><div id="parts"></div><p class="hint">Tap a part to add it, or drag it onto the rocket. Tap a part on the rocket to change it, or drag it up and down.</p></section>
-<section id="editbox"><h2 id="editname">Change a part</h2><div id="edit"></div></section>
+<section><h2>Add a part</h2><div class="seg" id="groups" role="group" aria-label="Kinds of parts"></div><div id="parts"></div><p class="hint">Tap a card to add it, or drag it onto the rocket. Tap a part on the rocket to change it.</p></section>
+<section id="editbox"><h2 id="editname">Change a part</h2><div id="edit"></div><p class="hint">Green on a slider is what real rockets use. Past it, the same physics still runs.</p></section>
+<section><h2>Fuel lab</h2><div id="lab"></div></section>
 <section><h2>Whole rocket</h2><div class="chips"><button class="btn" id="bigger">Bigger</button><button class="btn" id="smaller">Smaller</button><button class="btn" id="stagebtn">Add a stage below</button><button class="btn" id="clear">Start empty</button></div></section>
 </div>
 <div id="flyside" hidden>
@@ -44,6 +45,7 @@
 <section class="band notes" id="notes">
 <div><h2>Solved from laws</h2><ul>
 <li><b>Thrust and falling weight.</b> An engine pushes with its thrust in space minus air pressure times nozzle area. The rocket gets lighter as fuel burns, and delta-v is Tsiolkovsky’s equation.</li>
+<li><b>Changing the fuel or pressure.</b> Push follows the pressure inside the engine. A better fuel leaves faster, so the same push burns less of it. Light fuels need bigger tanks because each one fills the space its own density needs.</li>
 <li><b>Gravity</b> falls off with height as Newton says. An orbit is just falling sideways fast enough, so nothing in the code makes orbits happen.</li>
 <li><b>Turning.</b> Wind on the nose, body and fins and the tilt of the engines twist the rocket about its balance point, which moves as the tanks empty. That is why it tips over.</li>
 <li><b>Air below 86 km</b> comes from the layers of the U.S. Standard Atmosphere 1976, and air turns with Earth. Florida’s spin gives you the first 408 m/s.</li>
@@ -53,10 +55,17 @@
 <li><b>Heating</b> is Sutton and Graves’ formula (1971): the square root of air density times speed cubed.</li>
 <li><b>Air from 86 to 1,000 km</b> is a table of the same 1976 standard, from the open package ussa1976.</li>
 <li><b>Tank weight</b> is a fit through two real stages, Saturn V’s first and second. Falcon 9’s first stage then comes out 5% light and its second 22% heavy, and Saturn V’s third 34% light.</li>
+<li><b>Fuels.</b> Each real fuel’s best speed, heat and mix come from a table of ideal engines (JANNAF data, on Wikipedia’s Liquid rocket propellant page). An engine keeps its own quality when you swap fuel. Alcohol isn’t in that table, so I estimated it at 7% below kerosene.</li>
+<li><b>Engine heating</b> grows as pressure to the power 0.8, from Bartz’s formula.</li>
+<li><b>Soda and mints</b> uses the 9 m record fountain: water needs 13 m/s to get that high. <b>Steam</b> uses a tested hot water rocket, with a jet at 1,140 mph.</li>
+<li><b>Solid motor</b> cases weigh 15.5% of the fuel, so the Shuttle booster comes out at its real weight.</li>
 <li><b>Capsule weight</b> is a curve through Mercury and Apollo. Side boosters are the Space Shuttle’s, scaled by volume.</li></ul></div>
 <div><h2>Simplified or made up</h2><ul>
 <li><b>How strong things are.</b> Side wind bends the rocket like a beam, but I chose the limits: it snaps at 150 million pascals of stress and is crushed at 100 kPa of air pressure. Real rockets stay near 35. A parachute tears at 12 kPa.</li>
 <li><b>Heat limits.</b> Bare metal fails at 543 °C, where aluminum alloy 2219 starts to melt. I chose 1,227 °C for an insulated nose and 3,027 °C for a heat shield. The whole rocket shares one skin temperature.</li>
+<li><b>Zoomium</b> doesn’t exist. Neither does anything beyond the green part of a slider: the physics still runs, but nobody could build it.</li>
+<li><b>Bad fuel mixes.</b> How much speed they lose, how hot too much oxygen gets, and when an engine blows up (1.25 times its normal heating or 2.6 times its pressure) are my guesses.</li>
+<li><b>Weights and limits I guessed:</b> legs, struts, adapters, separators and fins, how much struts stiffen, and that bare engines survive landing at 6 m/s. The escape tower weighs what Apollo’s did and throws the capsule clear at 60 m/s. The power supply for the ion engine isn’t counted.</li>
 <li><b>How explosions, flames and smoke look.</b> Only the size of the fireball follows the fuel left. The boom record is all the energy left in the fuel, plus the speed at a crash. A real blast lets out much less at once.</li>
 <li>Speeds shown are over the ground. Seen from space, an orbit going east is about 1,500 km/h faster.</li>
 <li>The view is flat, with no wind or weather, and Earth is a perfect ball. Its green patches are drawn, not mapped.</li>
@@ -67,6 +76,7 @@
 <li>A round orbit for 100 laps: energy changed by 3 parts in 10<sup>14</sup>.</li>
 <li>Falling in even air: settled speed within 0.15%. Landing speed under a parachute within 0.03%.</li>
 <li>100 seconds of powered flight against the site’s equation solver: 6 cm apart at 99 km.</li>
+<li><b>Landing on legs:</b> Boomerang flies past 100 km and comes back to touch down at about 4 m/s.</li>
 <li><b>Freedom 7 (1961):</b> with the lean set so that the top is right, engine cutoff is 4% too fast and it lands 17% too far.</li></ul></div>
 <div class="wide"><h2>Against Apollo 11</h2>
 <p>Saturn V with its published weights, engines and cutoff times. One number, the lean after liftoff, is set so that the direction at first stage cutoff is right. Everything in the table is then predicted.</p>
@@ -78,7 +88,7 @@
 <p class="hint">The engines here burn 1.8% more than their rating, because the published weights say so. At exactly their rating, the sim is 4% too low and 6% too slow at 162 s. The strongest air pressure is 7% too low and comes 8 s early. The second stage finishes about 30 s early, because the real one turned its engines down near the end and this one doesn’t.</p></div>
 <div class="wide"><h2>Where the numbers come from</h2>
 <div class="scroll"><table><thead><tr><th>Engine</th><th>Thrust at sea level</th><th>In space</th><th>Specific impulse in space</th><th>Weight</th></tr></thead><tbody id="engtable"></tbody></table></div>
-<p class="hint">Engines, stages and boosters: the Wikipedia pages of each, which cite the makers. I read those, not the makers’ papers. Falcon 9 numbers trace to SpaceX’s user guide. The Redstone’s thrust in space is from K. McCutcheon’s engine history. For Rutherford, the impulse in space is worked out from its two thrusts. Where no sea-level thrust is published, it is worked out from the nozzle’s width. Merlin Vacuum’s weight isn’t published, so it uses the Merlin 1D’s. Heat in the fuels: standard lower heating values. Apollo 11: NASA SP-4029, Apollo by the Numbers, and the AS-506 mission reports, read through search results because NASA’s site was out of reach here. Freedom 7: NASA’s mission page and The Mercury-Redstone Project.</p></div>
+<p class="hint">Engines, stages and boosters: the Wikipedia pages of each, which cite the makers. I read those, not the makers’ papers. Falcon 9 numbers trace to SpaceX’s user guide. The Redstone’s thrust in space is from K. McCutcheon’s engine history. For Rutherford, the impulse in space is worked out from its two thrusts. Where no sea-level thrust is published, it is worked out from the nozzle’s width. Merlin Vacuum’s weight isn’t published, so it uses the Merlin 1D’s. R-4D and NSTAR: their Wikipedia pages. The steering wheels are the Space Station’s, 258 N·m from 272 kg, and the escape tower is Apollo’s, 4,042 kg; I took both from memory and couldn’t check them here. Heat in the fuels: standard lower heating values. Apollo 11: NASA SP-4029, Apollo by the Numbers, and the AS-506 mission reports, read through search results because NASA’s site was out of reach here. Freedom 7: NASA’s mission page and The Mercury-Redstone Project.</p></div>
 </section>
 <script src="rocket-physics.js"></script>
 <script src="parts.js"></script>
