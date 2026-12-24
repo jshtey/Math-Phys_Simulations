@@ -34,7 +34,7 @@
     w.slay = why => { const n = w.beasts.length; for (const b of w.beasts.slice()) end(b, why || 'you'); return n; };
     w.rampage = b => { if (!b || b.rage > 0 || w.day < b.ready) return false; b.rage = RAGE; b.before = b.kills + b.people; w.tell && w.tell(`${NAME} is on a rampage!`, b.x, b.y); return true; };
     const killP = (b, p) => { w.people.slay(p, 'vorrgash'); b.people++; b.last = w.day; };
-    const smash = b => { w.cellsNear(b.x, b.y, 2, i => { const v = 0.9 * (w.grass[i] + w.shrub[i]); w.litter[i] += v; w.grass[i] *= 0.1; w.shrub[i] *= 0.1; }); if (w.people) w.people.strike(b.x, b.y, 4, 'vorrgash', () => 0, 0.5); };
+    const smash = b => { w.cellsNear(b.x, b.y, 2, i => { const v = 0.9 * (w.grass[i] + w.shrub[i]); w.litter[i] += v; w.grass[i] *= 0.1; w.shrub[i] *= 0.1; if (w.tree[i] > 0) { const t = 0.5 * w.tree[i]; w.tree[i] -= t; w.litter[i] += t; } }); if (w.people) w.people.strike(b.x, b.y, 4, 'vorrgash', () => 0, 0.5); };
     // Those who can fight. A monster hunter is worth 1. Others count by their skill and speed, or by the weapons of their age, whichever is more.
     const grown = p => !p.dead && p.age >= 12 * YEAR, hero = p => !!p.tr && p.tr.hunt >= HERO, best = 15 * 2 * 4 / 5, worth = p => Math.max(p.tr ? w.people.chase(p.tr) : 1, 0.4 / w.people.ageOf(p.camp).arms) / best;
     function battle(b) {

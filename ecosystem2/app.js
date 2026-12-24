@@ -6,8 +6,8 @@
   // FROM THE GENES: which class each gene falls in. DESIGN: which picture stands for which class, and where the classes are split.
   const BANDS = [['#5f8fd9', 'cold'], ['#a9cbe8', 'cool'], ['#e0cc9f', 'mild'], ['#e59a34', 'warm'], ['#cf5232', 'hot']], INK = '#0b0e18', DASH = [[], [2, 3], [8, 4], [14, 4], [8, 3, 2, 3], [4, 4], [12, 3, 3, 3]];
   const VIEWS = { water: ['Water and snow', '0', '300 mm'], temp: ['Temperature', '−20 °C', '40 °C'], soil: ['Nutrients in the soil', '0', '1.1 kg per m²'], fungi: ['Fungi', '0', '0.4 kg per m²'], dead: ['Dead matter', '0', '0.4 kg per m²'] };
-  const MIX = [['Animals', '#338ced', p => p.animals], ['Plants', '#0aac23', p => p.grass + p.shrub], ['Fungi', '#e24d8b', p => p.fungi], ['Dead matter', '#d28e05', p => p.litter], ['People and food', '#9b7bea', p => p.people]];
-  const POOLS = [['animals', 'Animals', '#338ced'], ['soil', 'Soil', '#e76624'], ['grass', 'Grass', '#00a888'], ['litter', 'Dead matter', '#d28e05'], ['fungi', 'Fungi', '#e24d8b'], ['shrub', 'Shrubs', '#0aac23'], ['people', 'People and food', '#9b7bea']];
+  const MIX = [['Animals', '#338ced', p => p.animals], ['Plants', '#0aac23', p => p.grass + p.shrub + p.tree], ['Fungi', '#e24d8b', p => p.fungi], ['Dead matter', '#d28e05', p => p.litter], ['People and food', '#9b7bea', p => p.people]];
+  const POOLS = [['animals', 'Animals', '#338ced'], ['soil', 'Soil', '#e76624'], ['grass', 'Grass', '#00a888'], ['litter', 'Dead matter', '#d28e05'], ['fungi', 'Fungi', '#e24d8b'], ['shrub', 'Shrubs', '#0aac23'], ['tree', 'Trees', '#2f7d5b'], ['people', 'People and food', '#9b7bea']];
   const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const CLIMATES = { Mild: [11, 9, 2.2, 45], Rainforest: [25, 2, 7, 70], Savanna: [24, 4, 1.2, 25], Drought: [22, 8, 0.6, 10], Tundra: [1, 13, 0.5, 50], 'Ice age': [-2, 11, 0.5, 60] };
 
@@ -19,7 +19,7 @@
 
   function newWorld(s) {
     const climate = w && w.climate, arrivals = w && w.still ? w.arrivals : $('arrivals').checked, neutral = !$('selection').checked;
-    seed = s; w = Eco.World({ W: small ? 112 : 160, H: small ? 96 : 100, seed, cap: small ? 3500 : 6000, arrivals, neutral });
+    seed = s; w = Eco.World({ W: small ? 112 : 160, H: small ? 96 : 100, seed, cap: small ? 3500 : 6000, arrivals, neutral, lands: $('mixedland').checked });
     EcoDisasters.add(w); EcoPeople.add(w, { cap: small ? 400 : 700 }); EcoBeast.add(w); w.auto = $('auto').checked; w.mutation = +$('mut').value / 1000; rules();
     if (climate) w.climate = climate;
     looks = []; hist = []; every = 5; picked = chosen = lit = null; allKinds = false; lastBlocked = 0; $('arrivals').checked = arrivals; tree.z = tree.x = tree.y = 0; shown.clear(); cam = { x: w.W / 2, y: w.H / 2, z: 1 };
@@ -57,6 +57,7 @@
   const mix = (a, b, t) => a + (b - a) * t;
   const ramp = (t, stops) => { t = Math.max(0, Math.min(0.9999, t)) * (stops.length - 1); const k = t | 0, a = stops[k], b = stops[k + 1]; return [mix(a[0], b[0], t - k), mix(a[1], b[1], t - k), mix(a[2], b[2], t - k)]; };
   const RAMPS = { water: [[34, 32, 40], [28, 66, 112], [51, 140, 237], [190, 222, 255]], soil: [[24, 24, 34], [120, 82, 12], [240, 190, 80]], fungi: [[24, 24, 34], [130, 40, 82], [250, 150, 195]], dead: [[24, 24, 34], [120, 82, 12], [240, 190, 80]], temp: [[60, 120, 225], [150, 180, 215], [128, 128, 136], [215, 150, 110], [225, 85, 50]] };
+  const GROUND = [null, [226, 205, 150], [124, 121, 124], [52, 84, 62], [222, 184, 112]];      // sand, rock, wet peat, desert
   function paint() {
     if (w.reliefChanged) { w.reliefChanged = false; shadeLand(); }
     const field = w.people.field, lava = w.lava, d = img.data, c = airImg.data, N = w.N, A = Eco.CELL * Eco.CELL;
@@ -65,7 +66,9 @@
       if (show === 'land') {
         const wet = Math.min(1, w.water[i] / Eco.BUCKET), gr = 1 - Math.exp(-w.grass[i] / A * 3.2), sh = Math.min(0.8, 1 - Math.exp(-w.shrub[i] / A * 5)), pond = Math.min(1, Math.max(0, w.water[i] - Eco.BUCKET) / 80), sn = Math.min(1, w.snow[i] / Eco.SNOW_FULL), dry = Math.max(0, 1 - wet * 2);
         r = mix(104 - 34 * wet, 84 + 78 * dry, gr); g = mix(80 - 24 * wet, 142 - 4 * dry, gr); b = mix(56 - 14 * wet, 54 + 14 * dry, gr);
+        const kind = w.ground[i]; if (kind) { const G = GROUND[kind], q = (kind === 3 ? 0.45 : 1 - 0.75 * gr); r = mix(r, G[0], q); g = mix(g, G[1], q); b = mix(b, G[2], q); }
         r = mix(r, 34, sh); g = mix(g, 88, sh); b = mix(b, 52, sh);
+        const tc = Math.min(0.9, w.canopy[i] * 1.05); if (tc > 0) { r = mix(r, 22, tc); g = mix(g, 62, tc); b = mix(b, 38, tc); }
         const l = relief[i]; r *= l; g *= l; b *= l;
         if (field[i] === 2) { r = mix(r, 122, 0.8); g = mix(g, 114, 0.8); b = mix(b, 108, 0.8); }
         else if (field[i]) { const k = ((i / w.W | 0) & 1 ? 0.62 : 0.4) * (0.4 + 0.6 * gr); r = mix(r, 214, k); g = mix(g, 176, k); b = mix(b, 74, k); }
@@ -88,6 +91,16 @@
   const chance = k => { const v = Math.sin(k * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
   function seedSpots() { spots = []; for (let y = 0, k = 0; y < w.H; y += 2) for (let x = 0; x < w.W; x += 2, k++) spots.push([Math.min(w.W - 0.6, x + 2 * chance(k)), Math.min(w.H - 0.6, y + 2 * chance(k + 0.5)), chance(k + 0.25)]); }
   const PLANT = {
+    // A leafy tree, a fir for the cold, a palm for the heat, a cactus for shrubs in the desert, reeds, rocks and dunes.
+    oak: g => { g.fillStyle = '#4a3220'; g.fillRect(-0.13, 0.1, 0.26, 0.6); for (const [c, q, o] of [['#0c2415', 1.12, 0], ['#1f5a31', 1, 0], ['#2f7a3e', 0.74, -0.1], ['#56a04c', 0.4, -0.24]]) { g.fillStyle = c; for (const [x, y, R] of [[-0.36, -0.08, 0.4], [0.36, -0.06, 0.4], [0, -0.42, 0.48]]) { g.beginPath(); g.arc(x + o * 0.6, y + o, R * q, 0, 6.2832); g.fill(); } } },
+    fir: g => { g.fillStyle = '#4a3220'; g.fillRect(-0.1, 0.35, 0.2, 0.4); for (const [c, k] of [['#0a2018', 1.12], ['#1c5240', 1]]) { g.fillStyle = c; for (const [y, q] of [[0.45, 0.62], [0.08, 0.5], [-0.28, 0.36]]) { g.beginPath(); g.moveTo(-q * k, y + 0.03); g.lineTo(0, y - 0.72 * k); g.lineTo(q * k, y + 0.03); g.closePath(); g.fill(); } } g.fillStyle = '#3f8464'; for (const [y, q] of [[0.36, 0.42], [0, 0.32], [-0.36, 0.2]]) { g.beginPath(); g.moveTo(-q, y); g.lineTo(-0.05, y - 0.45); g.lineTo(0, y); g.closePath(); g.fill(); } },
+    firsnow: g => { PLANT.fir(g); g.fillStyle = '#f2f7ff'; for (const [y, q] of [[0.2, 0.34], [-0.14, 0.28], [-0.5, 0.22]]) { g.beginPath(); g.moveTo(-q, y); g.lineTo(0, y - 0.42); g.lineTo(q, y); g.quadraticCurveTo(0, y - 0.16, -q, y); g.fill(); } },
+    palm: g => { g.lineCap = 'round'; g.strokeStyle = '#6d4d2c'; g.lineWidth = 0.17; g.beginPath(); g.moveTo(0.1, 0.72); g.quadraticCurveTo(-0.12, 0.2, 0, -0.3); g.stroke(); for (const [c, W] of [['#0f3a20', 0.3], ['#3d9a4a', 0.18]]) { g.strokeStyle = c; g.lineWidth = W; g.beginPath(); for (const [x, y] of [[-0.85, -0.05], [-0.7, -0.6], [0, -0.95], [0.7, -0.6], [0.85, -0.05]]) { g.moveTo(0, -0.34); g.quadraticCurveTo(x * 0.6, y - 0.3, x, y); } g.stroke(); } },
+    cactus: g => { g.lineCap = 'round'; g.lineJoin = 'round'; for (const [c, W] of [['#12351f', 0.42], ['#3f8f50', 0.28]]) { g.strokeStyle = c; g.lineWidth = W; g.beginPath(); g.moveTo(0, 0.55); g.lineTo(0, -0.6); g.moveTo(0, 0.12); g.lineTo(-0.42, 0.12); g.lineTo(-0.42, -0.25); g.moveTo(0, -0.05); g.lineTo(0.42, -0.05); g.lineTo(0.42, -0.42); g.stroke(); } },
+    reed: g => { g.lineCap = 'round'; g.strokeStyle = '#7fae4e'; g.lineWidth = 0.12; g.beginPath(); for (const [x, t] of [[-0.4, -0.5], [-0.1, -0.12], [0.15, 0.2], [0.42, 0.55]]) { g.moveTo(x, 0.55); g.lineTo(t, -0.6); } g.stroke(); g.strokeStyle = '#7a4a26'; g.lineWidth = 0.22; g.beginPath(); for (const [x, y] of [[-0.12, -0.62], [0.55, -0.6]]) { g.moveTo(x, y); g.lineTo(x, y + 0.3); } g.stroke(); },
+    rock: g => { for (const [c, P] of [['#22222a', [[-0.95, 0.5], [-0.6, -0.35], [-0.1, -0.72], [0.5, -0.45], [0.98, 0.5]]], ['#7b7982', [[-0.82, 0.42], [-0.52, -0.28], [-0.08, -0.58], [0.42, -0.36], [0.84, 0.42]]], ['#aeacb4', [[-0.72, 0.3], [-0.5, -0.24], [-0.08, -0.56], [0.02, -0.1], [-0.3, 0.32]]]]) { g.fillStyle = c; g.beginPath(); P.forEach(([x, y], k) => k ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.fill(); } },
+    peak: g => { PLANT.rock(g); g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(-0.52, -0.2); g.lineTo(-0.08, -0.6); g.lineTo(0.44, -0.34); g.lineTo(0.28, -0.12); g.lineTo(0.06, -0.26); g.lineTo(-0.16, -0.02); g.closePath(); g.fill(); },
+    dune: g => { g.lineCap = 'round'; for (const [c, o] of [['rgba(140,96,40,.55)', 0.1], ['rgba(255,236,186,.9)', 0]]) { g.strokeStyle = c; g.lineWidth = 0.13; g.beginPath(); g.moveTo(-0.9, 0.15 + o); g.quadraticCurveTo(-0.3, -0.4 + o, 0.1, 0.05 + o); g.quadraticCurveTo(0.45, -0.2 + o, 0.9, 0.1 + o); g.stroke(); } },
     bush: g => { for (const [c, r, o] of [['#0f2a1c', 1.16, 0], ['#2a6a3a', 1, 0], ['#3f8a48', 0.72, -0.16], ['#6cb45c', 0.38, -0.34]]) { g.fillStyle = c; for (const [x, y, q] of [[-0.42, 0.1, 0.42], [0.42, 0.12, 0.4], [0, -0.18, 0.54]]) { g.beginPath(); g.arc(x + o * 0.6, y + o, q * r, 0, 6.2832); g.fill(); } } },
     dry: g => { for (const [c, r, o] of [['#2c2414', 1.16, 0], ['#7a6a34', 1, 0], ['#a08c48', 0.7, -0.16]]) { g.fillStyle = c; for (const [x, y, q] of [[-0.42, 0.1, 0.42], [0.42, 0.12, 0.4], [0, -0.18, 0.54]]) { g.beginPath(); g.arc(x + o * 0.6, y + o, q * r, 0, 6.2832); g.fill(); } } },
     white: g => { PLANT.bush(g); g.fillStyle = '#eef3fb'; for (const [x, y, q] of [[-0.45, -0.1, 0.33], [0.42, -0.08, 0.3], [0, -0.42, 0.42]]) { g.beginPath(); g.arc(x, y, q, 0, 6.2832); g.fill(); } },
@@ -101,7 +114,7 @@
   };
   function plant(kind, r) {
     const q = Math.max(2, Math.round(r * 2)), id = kind + q; let c = plants.get(id); if (c) return c; c = document.createElement('canvas'); c.width = c.height = Math.ceil(q * 1.5) + 2; const g = c.getContext('2d'); g.translate(c.width / 2, c.height / 2 + q * 0.1); g.scale(q / 2, q / 2);
-    if (kind !== 'ripple' && kind !== 'drift') { g.fillStyle = 'rgba(8,14,10,.3)'; g.beginPath(); g.ellipse(0.12, 0.5, 0.75, 0.2, 0, 0, 6.2832); g.fill(); } PLANT[kind](g); plants.set(id, c); return c;
+    if (kind !== 'ripple' && kind !== 'drift' && kind !== 'dune') { g.fillStyle = 'rgba(8,14,10,.3)'; g.beginPath(); g.ellipse(0.12, 0.5, 0.75, 0.2, 0, 0, 6.2832); g.fill(); } PLANT[kind](g); plants.set(id, c); return c;
   }
   function drawCover() {
     const now = performance.now(), view = [cam.x, cam.y, cam.z, cv.width, cv.height, seed].join(), key = view + '/' + w.day; if (key === coverWas || (coverWas.startsWith(view + '/') && now - coverAt < 200)) return; coverWas = key; coverAt = now;
@@ -112,9 +125,14 @@
     for (const [x, y, u] of spots) {
       const X = SX(x), Y = SY(y); if (X < -20 || Y < -20 || X > cover.width + 20 || Y > cover.height + 20) continue; const i = w.cellOf(x, y); if (w.lava[i] > 0 || field[i] === 2 || w.ash[i] > 0.12 || w.scorch[i] > 0.6 && !w.burning.has(i)) continue;
       const deep = w.water[i] - Eco.BUCKET, snow = Math.min(1, w.snow[i] / Eco.SNOW_FULL), sh = w.shrub[i] / A, gr = w.grass[i] / A, dry = w.water[i] < 0.3 * Eco.BUCKET; let k = '', r = 0;
+      const kind = w.ground[i], can = w.canopy[i];
       if (w.burning.has(i)) { k = 'flame'; r = 1.3; } else if (field[i]) { if (gr > 0.05 || u < 0.6) { k = 'crop'; r = 0.95; } } else if (deep > 60) { if (u < 0.35) { k = 'ripple'; r = 1.1; } }
+      else if (can > 0.08 && u < 0.12 + 0.85 * can) { const mild = w.climate.temp + w.warm[i]; k = mild < 5 || (u * 97 | 0) % 5 === 0 && mild < 16 ? (snow > 0.4 ? 'firsnow' : 'fir') : mild > 21 && kind !== 2 ? 'palm' : snow > 0.4 ? 'white' : 'oak'; r = 1.15 + 0.7 * can + 0.35 * chance(i); }
+      else if (kind === 2 && u < 0.3 && sh < 0.12) { k = snow > 0.4 || w.warm[i] < -7 ? 'peak' : 'rock'; r = 0.8 + 2.6 * u; }
+      else if (kind === 4 && sh > 0.012 && u < 0.05 + 2 * sh) { k = 'cactus'; r = 1; } else if (kind === 4 && u > 0.8 && gr < 0.05) { k = 'dune'; r = 1.3; }
+      else if (kind === 3 && u < 0.4 && gr > 0.04 && snow < 0.5) { k = 'reed'; r = 0.95 + 0.3 * u; }
       else if (sh > 0.09 && u < 0.35 + 2.2 * sh) { k = snow > 0.4 ? 'white' : dry ? 'dry' : 'bush'; r = 0.7 + Math.min(0.75, 1.6 * sh) + 0.25 * u; } else if (snow > 0.7) { if (u < 0.22) { k = 'drift'; r = 0.9 + u; } }
-      else if (gr > 0.06 && u < 0.5) { k = dry ? 'straw' : 'grass'; r = 0.55 + Math.min(0.5, gr); } else if (gr < 0.03 && u < 0.14) { k = 'stone'; r = 0.5 + 2 * u; }
+      else if (gr > 0.06 && u < 0.5) { k = dry ? 'straw' : 'grass'; r = 0.55 + Math.min(0.5, gr); } else if (gr < 0.03 && u < 0.14 && kind !== 1 && kind !== 4) { k = 'stone'; r = 0.5 + 2 * u; }
       if (k) { const c = plant(k, r * big); cctx.drawImage(c, Math.round(X - c.width / 2), Math.round(Y - c.height / 2)); }
     }
   }
@@ -404,11 +422,23 @@
     const html = w.news.slice(-(wide.matches ? 5 : 3)).reverse().map(n => `<li><b>${when(n.day)}</b> ${esc(n.text)}</li>`).join('') || '<li>Nothing big yet.</li>';
     if (html !== newsWas) { newsWas = html; $('news').innerHTML = html; }
   }
+  // Every kind of land with its picture and how much of the map it covers now. Counted at most once a second.
+  const LANDSAY = { forest: 'tall trees, shade, leaves for tall animals', meadow: 'open grass', shrubland: 'low bushes', desert: 'hot, dry sand', wetland: 'reeds in shallow water', rocky: 'thin soil on stone', snowy: 'cold, almost bare', lake: 'deep water', beach: 'bare sand by the water' };
+  const LANDNAME = { flooded: 'Flooded ground', bare: 'Bare ground' }; let landWas = [], landAt = 0;
+  function landKey() {
+    if (performance.now() - landAt > 1000 || !landWas.length) { landAt = performance.now(); const c = {}; for (let i = 0; i < w.N; i++) { const k = w.landAt(i); c[k] = (c[k] || 0) + 1; } landWas = Object.keys(Eco.LANDS).map(k => [k, c[k] || 0]); }
+    return landWas.map(([k, n]) => { const p = 100 * n / w.N; return `<div class="kind">${ART.glyph('b-' + k)}<b>${Eco.LANDS[k]}</b><span>${n ? p < 1 ? 'under 1%' : num(p) + '%' : 'none'}</span><i>${LANDSAY[k]}</i></div>`; }).join('');
+  }
+  // What changed most in a species since it came, in words. Not the marker, which does nothing.
+  function changed(s, q) {
+    const c = GENES.map((g, k) => [k, q.m[k] - s.genes[k]]).filter(([k, d]) => GENES[k].key !== 'marker' && Math.abs(d) > 0.03).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 4);
+    return `<h3>How it has changed since it came</h3><p>${c.length ? c.map(([k, d]) => `<b>${GENES[k].name}</b> toward ${GENES[k][d > 0 ? 'high' : 'low']}, from ${trait(k, s.genes[k])} to ${trait(k, q.m[k])}`).join('<br>') : 'Hardly at all so far.'}</p>`;
+  }
   function drawKey() {
     const living = w.species.filter(s => s.n).sort((a, b) => b.n - a.n), few = allKinds ? living : living.slice(0, 8), v = VIEWS[show];
     const sw = (c, t) => `<li><em style="background:${c}"></em>${t}</li>`;
     const land = v ? `<h3>${v[0]}</h3><div class="ramp" style="background:linear-gradient(90deg,${RAMPS[show].map(c => 'rgb(' + c + ')').join()})"></div><div class="ends"><span>${v[1]}</span><span>${v[2]}</span></div><button class="link" data-show="land">Back to the land</button>`
-      : `<h3>Land</h3><ul class="sw">${sw('#4f8a35', 'Grass')}${sw('#2a6a3a', 'Shrubs')}${sw('#a08a42', 'Dry grass')}${sw('#5e4a34', 'Bare soil')}${sw('#20639a', 'Flooded')}${sw('#d3dcec', 'Snow')}${sw('#8b948d', 'Cloud')}${sw('#c4a24a', 'Farm field')}${sw('#8c847c', 'Built ground')}${sw('#ff9a1e', 'Fire')}${sw('#b04a2a', 'Lava')}</ul>
+      : `<h3>Land</h3><div class="kinds landkey">${landKey()}</div><ul class="sw">${sw('#a08a42', 'Dry grass')}${sw('#5e4a34', 'Bare soil')}${sw('#20639a', 'Flooded')}${sw('#d3dcec', 'Snow')}${sw('#8b948d', 'Cloud')}${sw('#c4a24a', 'Farm field')}${sw('#8c847c', 'Built ground')}${sw('#ff9a1e', 'Fire')}${sw('#b04a2a', 'Lava')}</ul>
         <p>Fungi and dead matter lie under the plants.</p><button class="link" data-show="fungi">Show fungi</button> <button class="link" data-show="dead">Show dead matter</button>`;
     const kinds = `<h3>Creatures alive now</h3>` + (living.length ? '' : '<p>None. Release some from the lab.</p>') + `<div class="kinds">` + few.map(s => `<button class="kind" data-kind="${s.id}" aria-pressed="${lit === s.id}">${icon(lookOf(s.id))}<b>${esc(s.name)}</b><span>${num(s.n)}</span><i>${LIKES(s.genes[3])}, likes ${num(GENES[4].to(s.genes[4]))} °C${living.some(o => o !== s && lookOf(o.id).key === lookOf(s.id).key) ? '. Not the only one with this icon' : ''}</i></button>`).join('') + '</div>'
       + (living.length > 8 ? `<button class="link" data-all="1">${allKinds ? 'Show fewer' : 'Show all ' + living.length}</button>` : '') + (living.length ? `<p>Tap one to pick it out on the map. Its best climate is then under Animals.</p>` : '');
@@ -535,6 +565,7 @@
       html += `<div class="card"><h2>${icon(lookOf(chosen), 24)}${esc(s.name)}</h2><p>${s.n ? num(s.n) + ' alive' : 'Died out'}. Arrived in ${when(s.since)}. ${num(s.deaths.hunger)} starved, ${num(s.deaths.eaten)} were eaten, ${num(s.deaths.age)} died of old age.${(t => t.length ? ' Weather and disasters: ' + t.map(([q, n]) => `${HURT[q]} ${num(s.deaths[q])}`).join(', ') + '.' : '')(Object.entries(HURT).filter(([q]) => s.deaths[q]))}</p>
         ${care(Array.from(q.m))}
         ${s.real ? `<p>The first ones were set to be like a real ${esc(s.real.toLowerCase())}. They evolve like the rest. If they change too much to breed with the first ones, they get a new name.</p>` : s.was ? `<p>These come from ${esc(s.was.toLowerCase())} that changed too much to breed with the first ones.</p>` : ''}
+        ${changed(s, q)}
         <h3>Genes then and now</h3>${GENES.map((g, k) => { const wide = Math.min(q.m[k], s.genes[k]) < 0 || Math.max(q.m[k], s.genes[k]) > 1, [lo, hi] = wide ? g.reach : [0, 1], at = v => 100 * Math.max(0, Math.min(1, (v - lo) / (hi - lo))); return `<div class="g"><span>${g.name}</span><div class="t"><div class="r" style="left:${at(q.m[k] - q.v[k])}%;width:${at(q.m[k] + q.v[k]) - at(q.m[k] - q.v[k])}%"></div><div class="n" style="left:${at(q.m[k])}%"></div><div class="f" style="left:${at(s.genes[k])}%"></div></div><output>${trait(k, q.m[k])}</output></div>`; }).join('')}
         <p>White outline: the founders. Blue: the average now, and the spread around it.</p>
         <h3>Share still alive at each age</h3><div class="chart" style="height:130px"><canvas id="c-life"></canvas></div>
@@ -730,7 +761,8 @@
   $('sun').oninput = e => setClimate({ sun: e.target.value / 100 });
   $('wind').oninput = e => setClimate({ wind: +e.target.value });
   const CALLS = { rain: 'Rain', storm: 'Thunderstorm', snow: 'Snow', blizzard: 'Blizzard', clear: 'Clear sky', heat: 'Heat wave', cold: 'Cold snap', drought: 'Drought' };
-  for (const b of $('brushes').querySelectorAll('button')) { b.classList.add('pic'); b.insertAdjacentHTML('afterbegin', ART.glyph('b-' + b.dataset.brush)); }
+  $('lands').insertAdjacentHTML('beforeend', Object.entries(Eco.LANDS).map(([k, t]) => `<button class="chip" data-brush="${k}">${t}</button>`).join(''));
+  for (const b of document.querySelectorAll('.brushes button')) { b.classList.add('pic'); b.insertAdjacentHTML('afterbegin', ART.glyph('b-' + b.dataset.brush)); }
   $('calls').innerHTML = Object.entries(CALLS).map(([k, t]) => `<button class="chip pic" data-call="${k}" aria-pressed="false">${ART.glyph(k)}<span>${t}</span></button>`).join('');
   /* Sliders under More. Each has one step more at its left end, which means automatic: then the strength decides. name, from, to, step, what it says, what it means for the world. */
   const POINTS = ['east', 'southeast', 'south', 'southwest', 'west', 'northwest', 'north', 'northeast'], toward = v => 'to ' + POINTS[v], angle = v => v * Math.PI / 4, kmh = v => num(v) + ' km/h';
@@ -763,11 +795,11 @@
   }
   // ---- Brushes: put water and plants on the map by tapping or dragging
   let brush = null, brushAt = null;
-  function setBrush(k) { brush = k; brushAt = null; if (k && placing) setPlacing(false); if (k && aim) setAim(null); for (const b of $('brushes').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.brush === k)); $('brushbox').hidden = !k; cv.style.cursor = k ? 'crosshair' : ''; if (k) say(wide.matches ? 'Tap or drag on the map. Tap the button again to stop' : 'Tap or drag on the map', 4); }
-  $('brushes').onclick = e => { const b = e.target.closest('button'); if (b && !ahead) setBrush(brush === b.dataset.brush ? null : b.dataset.brush); };
+  function setBrush(k) { brush = k; brushAt = null; if (k && placing) setPlacing(false); if (k && aim) setAim(null); for (const b of document.querySelectorAll('.brushes button')) b.setAttribute('aria-pressed', String(b.dataset.brush === k)); $('brushbox').hidden = !k; cv.style.cursor = k ? 'crosshair' : ''; if (k) say(wide.matches ? 'Tap or drag on the map. Tap the button again to stop' : 'Tap or drag on the map', 4); }
+  $('lands').onclick = $('brushes').onclick = e => { const b = e.target.closest('button'); if (b && !ahead) setBrush(brush === b.dataset.brush ? null : b.dataset.brush); };
   function stroke(cx, cy) {
     const [x, y] = at(cx, cy), R = +$('brush').value; if (x < 0 || y < 0 || x >= w.W || y >= w.H) { brushAt = null; return; } if (brushAt && Math.hypot(brushAt[0] - x, brushAt[1] - y) < Math.max(1, R * 0.4)) return;
-    brushAt = [x, y]; w.paint(brush, x, y, R); if (brush === 'lake' || brush === 'clear') shadeLand(); painted = -1;
+    brushAt = [x, y]; w.paint(brush, x, y, R); if (brush in Eco.LANDS || brush === 'clear') shadeLand(); coverWas = ''; painted = -1;
   }
   function setAim(k) { if (k && brush) setBrush(null); aim = k; for (const b of $('hazards').children) b.setAttribute('aria-pressed', String(b.dataset.haz === k)); for (const b of $('calls').children) b.classList.toggle('aiming', 'w:' + b.dataset.call === k); if (k) cv.scrollIntoView({ block: 'nearest' }); cv.style.cursor = k ? 'crosshair' : ''; if (k) { say('Tap the map to choose where', 60); } else { note = ''; $('hint').hidden = true; } }
   $('hazards').onclick = e => { const b = e.target.closest('button'); if (!b) return; const k = b.dataset.haz; if (placing) setPlacing(false); if (aim === k) setAim(null); else if ($('aimed').checked && EcoDisasters.KINDS[k][1]) setAim(k); else strike(k); };
@@ -930,7 +962,7 @@
     if (who) { pickedPerson = who.id; picked = lit = null; folkWas = ''; open('people'); return; }
     pickedPerson = null;
     if (best >= 0) { picked = w.a.id[best]; chosen = lit = w.a.sp[best]; open('species'); }
-    else { picked = lit = null; const c = w.cellOf(x, y), A = Eco.CELL * Eco.CELL; say(`${num(w.tempAt(c))} °C, ${num(w.height[c] * 1000)} m up. ${num(w.water[c])} mm of water${w.snow[c] > 1 ? ', ' + num(w.snow[c]) + ' mm as snow' : ''}. Per m²: ${num(w.grass[c] / A, 2)} kg grass, ${num(w.shrub[c] / A, 2)} kg shrubs, ${num(w.fungi[c] / A, 2)} kg fungi.`, 6); }
+    else { picked = lit = null; const c = w.cellOf(x, y), A = Eco.CELL * Eco.CELL; say(`${LANDNAME[w.landAt(c)] || Eco.LANDS[w.landAt(c)]}. ${num(w.tempAt(c))} °C, ${num(w.height[c] * 1000)} m up. ${num(w.water[c])} mm of water${w.snow[c] > 1 ? ', ' + num(w.snow[c]) + ' mm as snow' : ''}. Per m²: ${num(w.grass[c] / A, 2)} kg grass, ${num(w.shrub[c] / A, 2)} kg shrubs, ${w.tree[c] > 0 ? num(w.tree[c] / A, 2) + ' kg trees, ' : ''}${num(w.fungi[c] / A, 2)} kg fungi.`, 6); }
   };
   cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', lift);
   cv.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0025)), e.clientX, e.clientY); }, { passive: false });

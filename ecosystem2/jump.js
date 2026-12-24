@@ -61,7 +61,7 @@
   function leap(w, days, BED = 12) {
     // While Vorrgash lives, nothing here is usual, so those days are worked out one by one. It starves in the end. Should it still live after 4 years, the jump leaves it out.
     for (let k = 0; w.beasts && w.beasts.length && days > YEAR && k < 4 * YEAR; k++) { w.step(); days--; } if (w.beasts && w.beasts.length) w.slay('hunger');
-    const years = days / YEAR, { W, H, N, rnd, a: A } = w, P = w.people, total = w.matter(), added = w.added, end = w.day + days;
+    const years = days / YEAR, { W, H, N, rnd, a: A } = w, P = w.people, wood = w.landed ? w.tree.reduce((t, v) => t + v, 0) : 0, total = w.matter() - wood, added = w.added, end = w.day + days;
     const from = { day: w.day, n: w.n }, pool = w.pools(), arrivals = w.arrivals, open = arrivals && !w.still;
     // Who is there now.
     const old = w.species.filter(s => s.n).map(s => ({ s, since: s.since, n: s.n, e: 0, genes: new Float64Array(NG) })), at = new Map(old.map(o => [o.s.id, o]));
@@ -124,7 +124,7 @@
     for (const o of old) if (!o.s.n) o.s.gone = Math.min(end, o.gone);
     if (folk) P.renew(folk.n, folk.level);
     w.rename();
-    w.added = added; const over = w.matter() - total; let stock = 0; for (const k of KEYS) for (const v of w[k]) stock += v; const c = 1 - over / stock; for (const k of KEYS) for (let i = 0; i < N; i++) w[k][i] *= c;       // their bodies are made of the land's own matter
+    w.added = added; const over = w.matter() - total - wood; let stock = 0; for (const k of KEYS) for (const v of w[k]) stock += v; const c = 1 - over / stock; for (const k of KEYS) for (let i = 0; i < N; i++) w[k][i] *= c;       // their bodies are made of the land's own matter
 
     // The last BED days are worked out exactly, so that animals, plants and people find their feet.
     w.arrivals = false; for (let d = 0; d < BED; d++) w.step(); w.arrivals = arrivals;

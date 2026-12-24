@@ -154,8 +154,8 @@ progress{width:100%;height:10px;accent-color:var(--acc)}
 .kind b{white-space:normal;overflow:visible;text-overflow:clip}
 .treetop{display:flex;align-items:center;gap:6px;margin-bottom:8px}.treetop h2{flex:1;margin:0}.treetop .btn{min-width:42px}.treetop .btn:disabled{opacity:.4}#tree{display:block;width:100%;height:120px;border:1px solid var(--rule);border-radius:10px;cursor:grab}
 .how .tame{width:16px;height:16px;border-radius:50%;border:2px solid #ffb3e0;margin:0 11px}.ages small{color:var(--mute);font-size:13px}
-#brushes{margin:4px 0 10px}#brushes span{font-size:14px;color:var(--mute)}#brushes .chip[aria-pressed=true]{background:var(--acc);color:#080d18}#brushbox{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--mute)}#brushbox[hidden]{display:none}#brushbox input{width:110px}
-@media (max-width:600px){#brushes{gap:6px}#brushes span{flex-basis:100%}#brushes .chip{padding:0 11px}}
+.brushes{margin:4px 0 10px}.brushes span{font-size:14px;color:var(--mute)}.brushes .chip[aria-pressed=true]{background:var(--acc);color:#080d18}#brushbox{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--mute)}#brushbox[hidden]{display:none}#brushbox input{width:110px}
+@media (max-width:600px){.brushes{gap:6px}.brushes span{flex-basis:100%}.brushes .chip{padding:0 11px}}
 .how .many{min-width:22px;margin:0 8px;padding:0 5px;border-radius:9px;background:#0b0e18;border:1px solid var(--rule);font:600 11.5px/16px "Segoe UI",system-ui,sans-serif;text-align:center}
 
 /* Tidier: the time and map view stay by the map, the rest is in three named rows and in folding groups */
@@ -203,3 +203,4 @@ input[type=range]::-webkit-slider-thumb{background:radial-gradient(circle at 35%
 @media (prefers-reduced-motion:no-preference){.btn,.chip,.haz,.ib{transition:background .15s,border-color .15s,transform .08s}}
 .pic{gap:5px;padding:0 11px 0 8px}@media (max-width:1099px){body{background:#0b0e18}}
 .more{margin-top:8px}.more .btn{margin:8px 0 4px}.chip.aiming{outline:2px solid #ffd23a;outline-offset:1px}#callmore .sl,#hazmore .sl{margin:2px 0}#callmore output,#hazmore output{font-size:13px}
+.landkey .kind{cursor:default}.landkey .gl{flex:none}

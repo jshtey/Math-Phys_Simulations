@@ -213,7 +213,7 @@
       for (const c of P.camps) { if (T.length) c.fields = c.fields.filter(f => P.field[f] !== 2); for (const f of c.fields) P.field[f] = 1; }
     }
     // Built ground is kept bare. What grew there becomes dead matter.
-    function pave() { const T = P.camps.filter(c => c.level >= ROADS && !c.goal); if (!T.length && !P.roads.length) return; if (T.map(c => c.id + ':' + c.houses.length).join() !== paved) markFields(); for (let i = 0; i < N; i++) if (P.field[i] === 2) { litter[i] += grass[i] + shrub[i]; grass[i] = shrub[i] = 0; } }
+    function pave() { const T = P.camps.filter(c => c.level >= ROADS && !c.goal); if (!T.length && !P.roads.length) return; if (T.map(c => c.id + ':' + c.houses.length).join() !== paved) markFields(); for (let i = 0; i < N; i++) if (P.field[i] === 2) { litter[i] += grass[i] + shrub[i] + w.tree[i]; grass[i] = shrub[i] = w.tree[i] = 0; } }
     // CHOSEN: gardens begin over the last 165 years before farming, so that it does not start overnight.
     // CHOSEN: nobody farms where the year is colder than 4 °C on average or drier than 0.8 mm a day. There they go on hunting and gathering.
     const garden = c => w.climate.temp - w.chill < 4 || w.climate.rain < 0.8 ? 0 : c.level >= FARM ? ageOf(c).field : 24 * Math.max(0, Math.min(1, (c.level - 1.97) / 0.03));
@@ -312,7 +312,8 @@
         if (c.crop === undefined) c.crop = need * YEAR * SPARE * P.harvest * (1 - (w.day % YEAR) / YEAR);
         const n = c.fields.length; if (n) for (const p of able) if (p.job === 'resting') p.job = 'farming';
         for (let k = (w.day + c.id) % 10; k < n; k += 10) {
-          const i = c.fields[k], s = 0.25 * shrub[i]; shrub[i] -= s; litter[i] += s;
+          const i = c.fields[k], s = 0.25 * shrub[i]; shrub[i] -= s; litter[i] += s; if (w.tree[i] > 0) { const t = 0.25 * w.tree[i]; w.tree[i] -= t; litter[i] += t; }        // farmers clear the trees on their fields
+         
           const cut = 0.22 * Math.max(0, grass[i] - 2 * Eco.STUB), food = c.store < keep ? Math.min(c.crop, cut * (A.crop || 0.3)) : 0; if (food > 0) { c.crop -= food; grass[i] -= cut; put(c, food); litter[i] += cut - food; }
         }
       }

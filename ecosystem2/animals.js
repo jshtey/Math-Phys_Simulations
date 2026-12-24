@@ -5,17 +5,17 @@
 (function (root) {
   'use strict';
   const Eco = root.Eco || require('./world.js'), { GENES, NG } = Eco, YEAR = 365;
-  // Moose and giraffes live mostly on leaves and twigs of trees. There are no trees here, only thin shrubs, and an animal that ate only those starves within a year. So these two also graze. CHOSEN
+  // Moose and giraffes live mostly on leaves and twigs of trees. In forests and mixed worlds that feeds them here too. CHOSEN: 0.85 and 0.9 on the scale from grass to leaves
   // Hunters see 11 to 16 squares of 5 m. Real ones see much further, but looking has a price here. With the 6 or 7 squares of an ordinary creature they starved next to their prey.
   // name, group, kg, young in a litter, days between litters, longest life in years, [best temperature °C, ± °C], where the numbers come from, which of the four are chosen, other traits
   const ROWS = [
     ['Rabbit', 'Plant eaters', 1.6, 5, 60, 9.5, [12, 11], 'weight: Wikipedia; life: record of a wild one, Australian Mammalogy 2024', 'litter, gap', { speed: 1.1, leaves: 0.25, herd: 0.4, wary: 0.3, sight: 5, mark: 1 }],
     ['White-tailed deer', 'Plant eaters', 97, 2, 365, 20, [10, 14], 'BioKIDS; Animal Diversity Web', 'gap', { speed: 1.2, leaves: 0.65, herd: 0.4, wary: 0.8, sight: 6, mark: 1 }],
     ['Elk', 'Plant eaters', 275, 1, 365, 20, [4, 14], 'Wikipedia; BioKIDS', 'gap', { speed: 1.1, leaves: 0.4, herd: 0.7, wary: 0.6, sight: 6, fur: 0.5, mark: 2 }],
-    ['Moose', 'Plant eaters', 370, 1, 365, 27, [-1, 14], 'worldspecies.org, from de Magalhães and Costa 2009', '', { speed: 1, leaves: 0.65, wary: 0.4, sight: 5, fur: 0.6, mark: 3 }],
+    ['Moose', 'Plant eaters', 370, 1, 365, 27, [-1, 14], 'worldspecies.org, from de Magalhães and Costa 2009', '', { speed: 1, leaves: 0.85, wary: 0.4, sight: 5, fur: 0.6, mark: 3 }],
     ['Bison', 'Plant eaters', 630, 1, 365, 33.5, [6, 16], 'worldspecies.org, from de Magalhães and Costa 2009', 'gap', { speed: 1, leaves: 0.05, herd: 0.9, wary: 0.3, sight: 5, fur: 0.6, mark: 6 }],
     ['Zebra', 'Plant eaters', 280, 1, 556, 38, [23, 11], 'AnAge, through eol.org', '', { speed: 1.2, leaves: 0.05, herd: 0.8, wary: 0.7, sight: 6, fur: 0.15, mark: 6 }],
-    ['Giraffe', 'Plant eaters', 1555, 1, 750, 38, [24, 11], 'Animal Diversity Web; a 2011 paper on giraffe age', 'gap', { speed: 1, leaves: 0.65, herd: 0.5, wary: 0.5, sight: 9, fur: 0.1, mark: 4 }],
+    ['Giraffe', 'Plant eaters', 1555, 1, 750, 38, [24, 11], 'Animal Diversity Web; a 2011 paper on giraffe age', 'gap', { speed: 1, leaves: 0.9, herd: 0.5, wary: 0.5, sight: 9, fur: 0.1, mark: 4 }],
     ['African elephant', 'Plant eaters', 4800, 1, 1640, 65, [24, 12], 'AnAge, through eol.org and Add-my-Pet; Frontiers in Aging 2021', '', { speed: 1, leaves: 0.5, herd: 0.8, wary: 0.1, sight: 5, fur: 0, mark: 0 }],
     ['Camel', 'Plant eaters', 500, 1, 730, 28.4, [27, 15], 'San Diego Zoo; AnAge, through Add-my-Pet', '', { speed: 1, leaves: 0.7, herd: 0.6, wary: 0.4, sight: 6, saver: 0.8, fat: 0.9, mark: 2 }],
     ['Mountain goat', 'Plant eaters', 100, 1, 365, 21, [-2, 14], 'worldspecies.org, from de Magalhães and Costa 2009', 'gap', { speed: 0.9, leaves: 0.45, herd: 0.5, wary: 0.6, sight: 7, fur: 0.8, mark: 0 }],

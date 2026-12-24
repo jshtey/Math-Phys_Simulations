@@ -16,7 +16,7 @@
   };
 
   function add(w) {
-    const { W, H, N, rnd, a, grass, shrub, litter, flesh, fungi, soil, water, snow, height } = w, out = (x, y) => x < 0 || y < 0 || x >= W || y >= H;
+    const { W, H, N, rnd, a, grass, shrub, tree, litter, flesh, fungi, soil, water, snow, height } = w, out = (x, y) => x < 0 || y < 0 || x >= W || y >= H;
     w.news = []; w.marks = []; w.burning = new Set(); w.lava = new Float64Array(N); w.auto = false; w.sickNow = 0; w.going = []; D.add(w);        // going: disasters that last more than one day
     const tell = w.tell = (text, x, y) => { w.news.push({ day: w.day, text, x, y }); if (w.news.length > 200) w.news.shift(); };
     const strike = (x, y, R, why, chance, houses = 1) => {      // some of the animals, people and houses within R cells
@@ -26,9 +26,10 @@
     };
 
     // CHOSEN: how a fire spreads, how much it eats and whom it catches. Wet ground, water and snow stop it, as they do real fires.
-    const fuel = i => (grass[i] + shrub[i] + litter[i]) / A2, dryness = i => snow[i] > 1 || water[i] > Eco.BUCKET + 5 ? 0 : Math.max(0, 1 - water[i] / (0.85 * Eco.BUCKET));
+    const fell = (i, q, burnt) => { if (tree[i] > 0) { const d = q * tree[i]; tree[i] -= d; (burnt ? soil : litter)[i] += d; } };        // trees that fall become litter, and those that burn become ash in the soil
+    const fuel = i => (grass[i] + shrub[i] + litter[i] + 0.3 * tree[i]) / A2, dryness = i => snow[i] > 1 || water[i] > Eco.BUCKET + 5 ? 0 : Math.max(0, 1 - water[i] / (0.85 * Eco.BUCKET));
     const burn = i => {
-      const g = 0.85 * grass[i], s = 0.5 * shrub[i], l = 0.7 * litter[i], f = 0.3 * flesh[i];
+      const g = 0.85 * grass[i], s = 0.5 * shrub[i], l = 0.7 * litter[i], f = 0.3 * flesh[i]; fell(i, 0.25 + 0.4 * w.blaze.s, true);
       grass[i] -= g; shrub[i] -= s; litter[i] -= l; flesh[i] -= f; soil[i] += g + s + l + f;
     };
     const AROUND = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 0.5], [1, -1, 0.5], [-1, 1, 0.5], [-1, -1, 0.5]];       // the same on all sides, so only wind (from the west) gives a fire a direction. CHOSEN: corners catch half as easily
@@ -81,14 +82,14 @@
       for (let k = 0; k < g.steps; k++) { path.push([x, y]); dir += (g.dir === undefined ? 0.25 : 0.08) * rnd.normal(); x += Math.cos(dir) * 1.5; y += Math.sin(dir) * 1.5; if (out(x, y)) break; }
       const far = R * g.v / 28, near = (u, v) => { let b = 1e18; for (const [p, q] of path) { const d = (p - u) * (p - u) + (q - v) * (q - v); if (d < b) b = d; } return Math.sqrt(b); }, at = (u, v) => { const d = near(u, v); return d > far ? null : { v: d <= R ? g.v : g.v * R / d }; };
       const dead = w.hit('wind', 'tornado', at);
-      for (let i = 0; i < N; i++) { const s = at(i % W + 0.5, ((i / W) | 0) + 0.5); if (!s) continue; const p = D.clamp((s.v - 30) / 60), q = 0.7 * p * shrub[i], h = 0.3 * p * grass[i]; shrub[i] -= q; grass[i] -= h; litter[i] += q + h; if (p > 0.4) w.scorch[i] = Math.max(w.scorch[i], 0.35 * p); }
+      for (let i = 0; i < N; i++) { const s = at(i % W + 0.5, ((i / W) | 0) + 0.5); if (!s) continue; const p = D.clamp((s.v - 30) / 60), q = 0.7 * p * shrub[i], h = 0.3 * p * grass[i]; shrub[i] -= q; grass[i] -= h; litter[i] += q + h; fell(i, 0.9 * p); if (p > 0.4) w.scorch[i] = Math.max(w.scorch[i], 0.35 * p); }
       if (w.people) for (const [p, q] of path.filter((_, k) => k % 4 === 0)) w.people.spoil(p, q, R, 0.1 * D.clamp((g.v - 30) / 40));
       w.marks.push({ kind: 'tornado', path, R, v: g.v, from: w.day, days: 3 }); g.x = rnd() * W; g.y = rnd() * H; return [dead, path[path.length - 1]];
     }
     /* EARTHQUAKE. The whole map shakes alike, for a quake reaches much farther than 800 m. CHOSEN: on steep ground a strong one sets off landslides, which kill up to 1 in 4 animals there. MEASURED: the biggest aftershock is about 1.2 magnitudes weaker (Båth's law, 1965). */
     function shake(g, after) {
       const M = after ? g.M - 1.2 - 1.2 * rnd() : g.M, i0 = D.felt(M), slide = (x, y) => { const i = w.cellOf(x, y), c = i % W, r = (i / W) | 0, s = Math.max(Math.abs(height[r * W + Math.min(W - 1, c + 1)] - height[r * W + Math.max(0, c - 1)]), Math.abs(height[Math.min(H - 1, r + 1) * W + c] - height[Math.max(0, r - 1) * W + c])) * 1000 / (2 * Eco.CELL); return 0.25 * D.clamp((i0 - 8) / 3) * D.clamp((s - 0.15) / 0.35); };
-      for (let i = 0; i < N; i++) { const q = 0.3 * D.clamp((i0 - 6) / 6) + 0.4 * 4 * slide(i % W, (i / W) | 0), s = Math.min(0.8, q) * shrub[i]; shrub[i] -= s; litter[i] += s; }
+      for (let i = 0; i < N; i++) { const q = 0.3 * D.clamp((i0 - 6) / 6) + 0.4 * 4 * slide(i % W, (i / W) | 0), s = Math.min(0.8, q) * shrub[i]; shrub[i] -= s; litter[i] += s; fell(i, Math.min(0.8, q)); }
       const was = lost(), dead = w.hit('quake', 'quake', (x, y) => ({ i: i0, slide: slide(x, y) })); if (after && dead) tell(`An aftershock of magnitude ${M.toFixed(1)} killed ${dead}.${tally2(was)}`); w.marks.push({ kind: 'quake', from: w.day, days: 1, M }); return [dead, i0];
     }
     /* VOLCANO. Within R there is lava and hot gas, and nothing lives. MEASURED: basalt lava comes out at 1,100 to 1,250 °C (US Geological Survey). Ash gets thinner as e^(−distance), as measured around real volcanoes (Pyle 1989). CHOSEN: the sizes, and how many die of falling rock and gas in the open.
@@ -99,7 +100,7 @@
       const dead = w.hit('volcano', 'volcano', at, 1);
       for (let i = 0; i < N; i++) {
         const u = i % W + 0.5, v = ((i / W) | 0) + 0.5, d0 = Math.hypot(u - x, v - y), d = dist(u, v), lava = first && d0 <= R * (0.75 + 0.25 * rnd()); if (!lava && d > ash * 1.6) continue; const t = thick(d); w.ash[i] = Math.min(2, w.ash[i] + t);
-        for (const p of [grass, shrub]) { const q = (lava ? 1 : Math.min(0.95, t / (p === grass ? 0.1 : 0.4))) * p[i]; p[i] -= q; if (lava) soil[i] += q; else litter[i] += q; }
+        fell(i, lava ? 1 : Math.min(0.9, t / 0.8), lava); for (const p of [grass, shrub]) { const q = (lava ? 1 : Math.min(0.95, t / (p === grass ? 0.1 : 0.4))) * p[i]; p[i] -= q; if (lava) soil[i] += q; else litter[i] += q; }
         if (lava) { const q = litter[i] + flesh[i]; litter[i] = flesh[i] = 0; soil[i] += q; w.lava[i] = 120 + 240 * rnd(); height[i] += 0.04 * Math.max(0, 1 - d0 / (R * 1.1)); }
         else if (first && d0 < R * 1.5 && rnd() < 0.3 && fuel(i) > 0.05 && snow[i] < 1 && dryness(i) > 0) w.burning.add(i);
       }
@@ -107,7 +108,7 @@
     }
     function swarm(g) {
       const u = g.s, R = g.R, dir = g.dir === undefined ? rnd() * 2 * Math.PI : g.dir, path = []; let { x, y } = g;
-      for (let k = 0; k < 40 + 60 * u; k++) { path.push([x, y]); if (w.people) w.people.spoil(x, y, R, 0.1 + 0.3 * u); w.cellsNear(x, y, R, i => { const q = (0.06 + 0.16 * u) * Math.max(0, grass[i] - Eco.STUB), s = (0.01 + 0.05 * u) * shrub[i]; grass[i] -= q; shrub[i] -= s; litter[i] += q + s; }); x += 2 * Math.cos(dir); y += 2 * Math.sin(dir); if (out(x, y)) { x = w.foldX(x); y = w.foldY(y); break; } }
+      for (let k = 0; k < 40 + 60 * u; k++) { path.push([x, y]); if (w.people) w.people.spoil(x, y, R, 0.1 + 0.3 * u); w.cellsNear(x, y, R, i => { const q = (0.06 + 0.16 * u) * Math.max(0, grass[i] - Eco.STUB), s = (0.01 + 0.05 * u) * shrub[i]; grass[i] -= q; shrub[i] -= s; litter[i] += q + s; fell(i, 0.02 + 0.06 * u); }); x += 2 * Math.cos(dir); y += 2 * Math.sin(dir); if (out(x, y)) { x = w.foldX(x); y = w.foldY(y); break; } }
       w.marks.push({ kind: 'locusts', path, R, from: w.day, days: 3 }); return [x, y];
     }
 
@@ -149,13 +150,13 @@
         const at = (p, q) => { const r = Math.hypot(p - x, q - y) * Eco.CELL; if (r <= here1) return { hot: 1 }; const pr = D.blast(r, E); return pr < 3000 ? null : { p: pr, q: D.rays(r, E), E }; };
         dead = w.hit('meteor', 'meteor', at);
         w.cellsNear(x, y, R, (i, d) => {       // dug out and mixed into the ground. CHOSEN: a hole up to 12 m deep
-          soil[i] += grass[i] + shrub[i] + litter[i] + flesh[i] + 0.95 * fungi[i]; grass[i] = shrub[i] = litter[i] = flesh[i] = 0; fungi[i] *= 0.05;
+          fell(i, 1, true); soil[i] += grass[i] + shrub[i] + litter[i] + flesh[i] + 0.95 * fungi[i]; grass[i] = shrub[i] = litter[i] = flesh[i] = 0; fungi[i] *= 0.05;
           height[i] = Math.max(0, height[i] - 0.012 * (1 - (d / R) * (d / R))); if (d < R * 0.35) w.lava[i] = 70 + 60 * rnd();        // CHOSEN: melted rock glows at the bottom for some weeks
         });
         w.reliefChanged = true; w.heights(); const grassFire = 3.8e5 * D.less(E), T = w.T; let burnt = 0, broken = 0;
         for (let i = 0; i < N; i++) {
           const r = Math.hypot(i % W + 0.5 - x, ((i / W) | 0) + 0.5 - y) * Eco.CELL; if (r <= C / 2) { w.scorch[i] = 1; continue; } const q = D.rays(r, E), g = D.ground(r, E, T); w.scorch[i] = Math.max(w.scorch[i], D.clamp((g - 100) / 500));
-          const v = D.blastWind(D.blast(r, E)), b = 0.8 * D.clamp((v - 30) / 60), k = b * shrub[i], m = 0.3 * b * grass[i]; shrub[i] -= k; grass[i] -= m; litter[i] += k + m; if (v > 60) broken = Math.max(broken, r);
+          const v = D.blastWind(D.blast(r, E)), b = 0.8 * D.clamp((v - 30) / 60), k = b * shrub[i], m = 0.3 * b * grass[i]; shrub[i] -= k; grass[i] -= m; litter[i] += k + m; fell(i, b); if (v > 60) broken = Math.max(broken, r);
           if (r <= here1) { water[i] > Eco.BUCKET * 0.3 && water[i] <= Eco.BUCKET && (w.waterOut += water[i] - Eco.BUCKET * 0.3, water[i] = Eco.BUCKET * 0.3); if (snow[i] > 0) { w.waterOut += snow[i]; snow[i] = 0; } }
           if (q > grassFire && fuel(i) > 0.05 && snow[i] < 1 && water[i] < Eco.BUCKET + 5) { w.burning.add(i); burnt = Math.max(burnt, r); }
         }
@@ -234,7 +235,7 @@
       if (w.burning.size) spreadFire();
       illness(); hunterComes();
       if (w.marks.length) w.marks = w.marks.filter(m => w.day - m.from <= m.days);
-      for (let i = 0; i < N; i++) if (w.lava[i] > 0) { w.lava[i]--; const v = grass[i] + shrub[i]; if (v > 0 && w.lava[i] > 60) { soil[i] += v; grass[i] = shrub[i] = 0; } }      // nothing grows on hot rock
+      for (let i = 0; i < N; i++) if (w.lava[i] > 0) { w.lava[i]--; if (w.lava[i] > 60) fell(i, 1, true); const v = grass[i] + shrub[i]; if (v > 0 && w.lava[i] > 60) { soil[i] += v; grass[i] = shrub[i] = 0; } }      // nothing grows on hot rock
     });
   }
   /* Species that suit the average weather: name, genes, share of a normal group. The plant eaters suit it only roughly: every gene is moved by chance, so each Restart gives others, and some do badly.

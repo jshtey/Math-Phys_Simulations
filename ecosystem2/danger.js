@@ -88,7 +88,7 @@
       let cold = false;
       for (const e of w.sky3) {        // what each called-up weather is like today, from world.js
         const near = e.R ? (x, y) => Math.hypot(x - e.x, y - e.y) <= e.R : () => true, part = e.age > 1 ? 0.33 : 1, v = e.wind / 3.6; let dead = 0;
-        if (v > 25) { dead += w.hit('wind', 'storm', (x, y) => near(x, y) ? { v } : null, part); if (v > 35) for (let i = 0; i < N; i++) if (near(i % W, (i / W) | 0)) { const s = 0.004 * (v - 35) * part * w.shrub[i]; w.shrub[i] -= s; w.litter[i] += s; } }
+        if (v > 25) { dead += w.hit('wind', 'storm', (x, y) => near(x, y) ? { v } : null, part); if (v > 35) for (let i = 0; i < N; i++) if (near(i % W, (i / W) | 0)) { const s = 0.004 * (v - 35) * part * w.shrub[i]; w.shrub[i] -= s; w.litter[i] += s; if (w.tree[i] > 0) { const t = Math.min(0.5, 0.004 * (v - 35) * part) * w.tree[i]; w.tree[i] -= t; w.litter[i] += t; } } }
         if (e.hail >= 1) { dead += w.hit('hail', 'hail', (x, y) => near(x, y) ? { d: e.hail, kg: 2 + 16 * e.s } : null, part); if (e.hail > 2) { const g = Math.min(0.5, 0.05 * e.hail) * part; for (let i = 0; i < N; i++) if (near(i % W, (i / W) | 0)) { const q = g * Math.max(0, w.grass[i] - Eco.STUB); w.grass[i] -= q; w.litter[i] += q; } if (w.people) w.people.spoil(e.R ? e.x : W / 2, e.R ? e.y : H / 2, e.R || W, g); } }
         if (e.bolts > 0) {
           const area = (e.R ? Math.min(N, Math.PI * e.R * e.R) : N) * Eco.AREA / 1e6, mean = e.bolts * area; let k = Math.floor(mean) + (rnd() < mean % 1 ? 1 : 0);
