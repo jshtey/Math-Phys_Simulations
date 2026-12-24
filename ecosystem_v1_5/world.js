@@ -23,6 +23,7 @@
   const SNOW_FULL = 20;           // CHOSEN: mm of water lying as snow that covers a cell completely
   const SNOW_DIG = 250;           // CHOSEN: mm of water lying as snow that is too deep to dig through for food. No measured cutoff was found; caribou use snow up to about 50 cm deep
   const ALB_LAND = 0.25, ALB_SNOW = 0.8;   // MEASURED: share of sunlight reflected by green grass and by fresh snow (standard tables)
+  const LAKE = 3000;              // CHOSEN: mm of water that a lake you dig can hold
   const POND_MAX = 250;           // CHOSEN: mm of standing water above which it drains out of the world
 
   // ---- Plants and fungi
@@ -209,6 +210,7 @@
     let nextId = 1;
 
     // ---- The land
+    w.dug = new Float64Array(N);
     const ground = noise(W, H, rnd, 3, 4), rich = noise(W, H, rnd, 6, 3), skyMap = noise(W, H, rnd, 3, 4), bush = noise(W, H, rnd, 9, 3);
     for (let i = 0; i < N; i++) {
       height[i] = RELIEF * Math.pow(Math.max(0, ground[i] - 0.22) / 0.78, 1.6);    // the lowest fifth is a flat valley floor
@@ -344,7 +346,7 @@
             let to = -1, low = h;
             for (let k = 0; k < 4; k++) { const j = k === 0 ? right[i] : k === 1 ? left[i] : k === 2 ? down[i] : up[i], v = height[j] * 1e6 + Math.max(BUCKET, water[j]); if (v < low) { low = v; to = j; } }
             if (to >= 0) { const move = Math.min(water[i] - BUCKET, (h - low) / 2); water[i] -= move; water[to] += move; }
-            if (water[i] > BUCKET + POND_MAX) { w.waterOut += water[i] - BUCKET - POND_MAX; water[i] = BUCKET + POND_MAX; }
+            const most = w.dug[i] > 0 ? BUCKET + LAKE : BUCKET + POND_MAX; if (water[i] > most) { w.waterOut += water[i] - most; water[i] = most; }
           }
         }
       }
@@ -586,6 +588,22 @@
     w.near = (x, y, R, f) => { for (let i = 0; i < w.n; i++) if (!A.dead[i]) { const dx = apart(x, A.x[i], W), dy = apart(y, A.y[i], H); if (dx * dx + dy * dy <= R * R) f(i, Math.hypot(dx, dy)); } };
     w.cellsNear = (x, y, R, f) => { for (let a = -Math.ceil(R); a <= R; a++) for (let b = -Math.ceil(R); b <= R; b++) { const d = Math.hypot(a, b); if (d <= R) f(cellOf(((x + b) % W + W) % W, ((y + a) % H + H) % H), d); } };
     w.apart = apart; w.bury = () => { for (let i = w.n - 1; i >= 0; i--) if (A.dead[i]) remove(i); recount(); };
+    /* What you put on the map. It comes from outside, so w.added and w.waterIn record it, and what you clear is taken out again.
+       After that it follows the same rules as everything else. CHOSEN: how much one touch puts down, and that a lake's level bed lies 8 m under the lowest ground there. dug remembers the depth, so that clearing can fill it up again. */
+    w.paint = (kind, x, y, R) => {
+      let bed = Infinity, was = false; if (kind === 'lake') { w.cellsNear(x, y, R, i => { bed = Math.min(bed, height[i]); if (w.dug[i] > 0) was = true; }); if (!was) bed -= 0.008; }        // the bed is level, or the water would run out at the low end
+      w.cellsNear(x, y, R, i => {
+        const pour = to => { const d = Math.max(0, to - water[i]); water[i] += d; w.waterIn += d; }, plant = (pool, to, step) => { const d = Math.max(0, Math.min(step, to - pool[i])); pool[i] += d; w.added += d; };
+        if (kind === 'water') pour(Math.min(Math.max(water[i], BUCKET + POND_MAX), water[i] + 150));
+        else if (kind === 'lake') { const d = height[i] - bed; if (d > 0) { w.dug[i] += d; height[i] -= d; } pour(BUCKET + LAKE); }
+        else if (kind === 'grass') plant(grass, 0.5 * AREA, 0.25 * AREA);
+        else if (kind === 'shrub') plant(shrub, 0.8 * AREA, 0.4 * AREA);
+        else if (kind === 'clear') {
+          w.added -= grass[i] + shrub[i]; grass[i] = shrub[i] = 0; const d = Math.max(0, water[i] - BUCKET); water[i] -= d; w.waterOut += d; height[i] += w.dug[i]; w.dug[i] = 0;
+        }
+      });
+      heights();
+    };
     // For the jump (jump.js). bare: weather, and plants if asked, with no animals but with kg of plants eaten evenly each day. settle: new animals from index i0 on, with their genes moved and any age.
     w.bare = (days, kg, plants) => {
       for (let d = 0; d < days; d++) {

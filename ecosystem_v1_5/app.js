@@ -472,7 +472,7 @@
     const s = w.release(lab, count(), x, y, name); setPlacing(false);
     chosen = s.id; say(w.n > before ? 'Released ' + (w.n - before) + (same ? ' more ' : ' ') + s.name : 'The world is full'); refresh();
   }
-  function setPlacing(on) { placing = on; $('place').textContent = on ? 'Cancel' : 'Place on the map'; cv.style.cursor = on ? 'crosshair' : ''; if (on) { $('hint').textContent = 'Tap the map to release ' + count() + ' animals there'; $('hint').hidden = false; note = 'x'; } else $('hint').hidden = true; }
+  function setPlacing(on) { if (on && brush) setBrush(null); placing = on; $('place').textContent = on ? 'Cancel' : 'Place on the map'; cv.style.cursor = on ? 'crosshair' : ''; if (on) { $('hint').textContent = 'Tap the map to release ' + count() + ' animals there'; $('hint').hidden = false; note = 'x'; } else $('hint').hidden = true; }
   $('place').onclick = () => setPlacing(!placing);
   function rules() {
     $('mutout').textContent = +$('mut').value ? num($('mut').value / 12, 1) + '×' : 'none'; $('groupout').textContent = num(group, 1) + '×';
@@ -510,7 +510,15 @@
   const SAY = { fire: 'Burns dry plants. Wet ground stops it.', flood: 'Water covers low ground. Small animals drown.', tornado: 'Tears a path and flattens homes.', quake: 'Homes fall. Animals outside mostly live.', volcano: 'Lava, ash and a cooler world for years.', meteor: 'A crater, a blast and fires.', winter: 'A huge one lands far away and hides the sun.', plague: 'A sickness that spreads.', locusts: 'They eat a path through the plants.' };
   $('hazards').innerHTML = Object.entries(EcoDisasters.KINDS).map(([k, v]) => `<button class="haz" data-haz="${k}"><b>${v[0]}</b><i>${SAY[k]}</i></button>`).join('');
   function strike(k, x, y) { w.disaster(k, +$('power').value / 100, x, y); setAim(null); say(w.news[w.news.length - 1].text, 7); w.bury(); painted = -1; refresh(); }
-  function setAim(k) { aim = k; for (const b of $('hazards').children) b.setAttribute('aria-pressed', String(b.dataset.haz === k)); cv.style.cursor = k ? 'crosshair' : ''; if (k) { say('Tap the map to choose where', 60); } else { note = ''; $('hint').hidden = true; } }
+  // ---- Brushes: put water and plants on the map by tapping or dragging
+  let brush = null, brushAt = null;
+  function setBrush(k) { brush = k; brushAt = null; if (k && placing) setPlacing(false); if (k && aim) setAim(null); for (const b of $('brushes').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.brush === k)); $('brushbox').hidden = !k; cv.style.cursor = k ? 'crosshair' : ''; if (k) say(wide.matches ? 'Tap or drag on the map. Tap the button again to stop' : 'Tap or drag on the map', 4); }
+  $('brushes').onclick = e => { const b = e.target.closest('button'); if (b && !ahead) setBrush(brush === b.dataset.brush ? null : b.dataset.brush); };
+  function stroke(cx, cy) {
+    const [x, y] = at(cx, cy), R = +$('brush').value; if (x < 0 || y < 0 || x >= w.W || y >= w.H) { brushAt = null; return; } if (brushAt && Math.hypot(brushAt[0] - x, brushAt[1] - y) < Math.max(1, R * 0.4)) return;
+    brushAt = [x, y]; w.paint(brush, x, y, R); if (brush === 'lake' || brush === 'clear') shadeLand(); painted = -1;
+  }
+  function setAim(k) { if (k && brush) setBrush(null); aim = k; for (const b of $('hazards').children) b.setAttribute('aria-pressed', String(b.dataset.haz === k)); cv.style.cursor = k ? 'crosshair' : ''; if (k) { say('Tap the map to choose where', 60); } else { note = ''; $('hint').hidden = true; } }
   $('hazards').onclick = e => { const b = e.target.closest('button'); if (!b) return; const k = b.dataset.haz; if (placing) setPlacing(false); if (aim === k) setAim(null); else if ($('aimed').checked && EcoDisasters.KINDS[k][1]) setAim(k); else strike(k); };
   $('power').oninput = e => { const u = e.target.value / 100; $('powerout').textContent = u < 0.25 ? 'small' : u < 0.6 ? 'medium' : u < 0.9 ? 'big' : 'huge'; };
   $('auto').onchange = e => { w.auto = e.target.checked; };
@@ -612,18 +620,20 @@
   const at = (X, Y) => { const r = cv.getBoundingClientRect(), k = cv.width / r.width; return [((X - r.left) * k - cv.width / 2) / (cam.z * px) + cam.x, ((Y - r.top) * k - cv.height / 2) / (cam.z * px) + cam.y]; };
   function zoom(f, X, Y) { const a = at(X, Y); cam.z = Math.max(1, Math.min(8, cam.z * f)); const b = at(X, Y); cam.x += a[0] - b[0]; cam.y += a[1] - b[1]; clampCam(); }
   const touch = new Map(); let travelled = 0, many = false;
-  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); if (!touch.size) { travelled = 0; many = false; } touch.set(e.pointerId, [e.clientX, e.clientY]); if (touch.size > 1) many = true; });
+  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); if (!touch.size) { travelled = 0; many = false; } touch.set(e.pointerId, [e.clientX, e.clientY]); if (touch.size > 1) many = true; brushAt = null; if (brush && !ahead && !many) { const id = e.pointerId, p = [e.clientX, e.clientY]; setTimeout(() => { if (brush && !many && !brushAt) stroke(...p); }, 70); } });       // a short wait, so that two fingers can still zoom
+
   cv.addEventListener('pointermove', e => {
     hover0 = aim ? at(e.clientX, e.clientY) : null;
     const p = touch.get(e.pointerId); if (!p) return;
     const q = [e.clientX, e.clientY], k = cv.width / cv.getBoundingClientRect().width / (cam.z * px);
-    if (touch.size === 1) { cam.x -= (q[0] - p[0]) * k; cam.y -= (q[1] - p[1]) * k; }
+    if (touch.size === 1 && brush && !ahead) { if (!many) { const n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 6)); for (let j = 1; j <= n; j++) stroke(p[0] + (q[0] - p[0]) * j / n, p[1] + (q[1] - p[1]) * j / n); } }
+    else if (touch.size === 1) { cam.x -= (q[0] - p[0]) * k; cam.y -= (q[1] - p[1]) * k; }
     else if (touch.size === 2) { const o = [...touch].find(([id]) => id !== e.pointerId)[1], before = Math.hypot(p[0] - o[0], p[1] - o[1]), after = Math.hypot(q[0] - o[0], q[1] - o[1]); cam.x -= (q[0] - p[0]) / 2 * k; cam.y -= (q[1] - p[1]) / 2 * k; if (before > 10) zoom(after / before, (q[0] + o[0]) / 2, (q[1] + o[1]) / 2); }
     travelled += Math.hypot(q[0] - p[0], q[1] - p[1]); touch.set(e.pointerId, q); clampCam();
   });
   const lift = e => {
     if (ahead) { touch.clear(); return; }
-    if (!touch.delete(e.pointerId) || e.type === 'pointercancel' || many || travelled > 8) return;
+    if (!touch.delete(e.pointerId) || e.type === 'pointercancel' || many || travelled > 8 || brush) return;
     const [x, y] = at(e.clientX, e.clientY); if (x < 0 || y < 0 || x >= w.W || y >= w.H) return;
     if (aim) return strike(aim, x, y);
     if (placing) return release(x, y);
@@ -645,7 +655,7 @@
   addEventListener('keydown', e => {
     if (/INPUT|BUTTON|SELECT|SUMMARY/.test(e.target.tagName)) return;
     if (ahead) return;
-    if (e.code === 'Space') { e.preventDefault(); $('play').click(); } else if (e.key === 'Escape') { if (placing) setPlacing(false); if (aim) setAim(null); }
+    if (e.code === 'Space') { e.preventDefault(); $('play').click(); } else if (e.key === 'Escape') { if (placing) setPlacing(false); if (aim) setAim(null); if (brush) setBrush(null); }
   });
   // With room, the key stands beside the map. On a phone it is the first tab, right under the map.
   const wide = matchMedia('(min-width:1100px)');

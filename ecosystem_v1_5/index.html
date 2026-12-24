@@ -32,6 +32,7 @@
 </section>
 <div class="tools">
   <div id="mini"></div>
+  <div class="row" id="brushes" role="group" aria-label="Put on the map"><span>Put on the map</span><button class="chip" data-brush="water">Water</button><button class="chip" data-brush="lake">Lake</button><button class="chip" data-brush="grass">Grass</button><button class="chip" data-brush="shrub">Shrubs</button><button class="chip" data-brush="clear">Clear</button><label id="brushbox" hidden>Size <input type="range" id="brush" min="1" max="12" step="1" value="4"></label></div>
   <div class="bar big">
     <div class="ff"><label for="ff">Fast forward</label><input type="range" id="ff" min="0" max="16" step="1" value="4"><output id="ffout"></output><button class="btn pri" id="ffgo">Go</button><label class="ck" id="ffdaily"><input type="checkbox" id="daily"> Work out every day (slow)</label></div>
     <button class="btn" id="restart">Restart ecosystem</button><button class="btn bad" id="killall">Kill all</button>
@@ -139,6 +140,7 @@
 <li>Animals warm themselves as mammals do. There are no cold-blooded animals, no eggs, and the only disease is the plague you start. All animals can bear young and any two of a species can pair, if their genes are close enough. Parents do not care for their young.</li>
 <li>Being too hot costs as much as being equally too cold. Real animals sweat, pant and hide instead.</li>
 <li>All living and dead matter has the same makeup, and the carbon that plants take from the air is not followed.</li>
+<li>What you put on the map comes from outside the world and is counted as added, so the books still balance. After that it follows the same rules as the rest: water runs downhill, soaks in and dries up, and plants grow or die with the soil, water and weather there. “Lake” also digs a flat bed 8 m under the lowest ground there, so water collects in it, up to 3 m deep. In a dry climate it still dries out in time. “Clear” takes away plants and standing water and fills a dug lake.</li>
 <li>Snow reflects sunlight away from the ground, but does not cool the air, since you set the temperature.</li>
 <li>New genes since V1: life span, comfort range, time between litters, fat store, growth, herding, armour, grass or leaves, fur, and energy saving. The lab’s ranges and the price of each are my choices. The idea that a longer life costs upkeep is Kirkwood’s disposable soma theory (1977).</li>
 <li>Fur slows the loss of heat in the cold (the idea is from Scholander and others, 1950). It costs upkeep and makes hot days harder. An animal with energy saving uses less when it is starving, and pays with a smaller daily limit of food. Animals here do not drink, so a drought harms them through the plants, not through thirst. On their own for four years, random plant eaters lived on in the ice age 28 times in 100 with these two genes and 10 in 100 without. In a drought it was 53 and 46.</li>
