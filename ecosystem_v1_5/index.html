@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ecosystem simulator V1.5</title>
-<meta name="claude:search" content="A living world on a grid: soil, water, grass, shrubs, fungi and thousands of animals whose species are random points in a space of sixteen genes, and people who start in caves and may reach the space age. Call up rain, snow and storms, set off disasters, design a species in the lab, and fast forward up to 100 years. Dark page with a map, charts and survival curves. Artificial life, evolution and food web sandbox, in the spirit of Conway's Game of Life.">
+<meta name="claude:search" content="A living world on a grid: soil, water, grass, shrubs, fungi and thousands of animals whose species are random points in a space of sixteen genes, and people who start in caves and learn to farm and melt copper. Call up rain, snow and storms, set off disasters, design a species in the lab, and fast forward up to 100 years. Dark page with a map, charts and survival curves. Artificial life, evolution and food web sandbox, in the spirit of Conway's Game of Life.">
 <meta name="description" content="A living world with a few local rules and no script: plants, fungi and animals whose species are random points in a space of genes. Change the climate, or make a species and release it.">
 <link rel="stylesheet" href="eco.css">
 </head>
@@ -83,6 +83,8 @@
     <div class="sl"><label for="learn">Learning speed</label><input type="range" id="learn" min="-1" max="1" step="0.1" value="0"><output id="learnout"></output></div>
     <div class="sl"><label for="hunting">Hunting</label><input type="range" id="hunting" min="0" max="4" step="0.1" value="1"><output id="huntout"></output></div>
     <div class="sl"><label for="join">Newcomers</label><input type="range" id="join" min="0" max="4" step="0.1" value="1"><output id="joinout"></output></div>
+    <div class="sl"><label for="landshare">Land for farms</label><input type="range" id="landshare" min="4" max="50" step="1" value="10"><output id="landout"></output></div>
+    <p class="hint">This limits how many people there can be. More farms mean more people and less room for animals.</p>
     <label class="tick"><input type="checkbox" id="withpeople" checked>New worlds start with cave people</label>
     <p class="hint">How people learn has no law of nature behind it. The ages and their timing are made up for this sim. Real people took far longer.</p>
   </section>
@@ -141,11 +143,14 @@
 </ul></details>
 <details><summary>People: what is real and what is made up</summary><ul>
 <li>Worked out by the same rules as animals: the energy and matter people eat, burn and carry. The books balance for each person.</li>
-<li>Taken from published numbers: energy used in a day, children per woman for foragers and farmers. The risk of dying is fitted to published lengths of life.</li>
-<li>Made up: the eight ages and when they come, how much people gather, hunt and harvest, how camps split and move, children per woman in the last ages, and how many strangers join. More people learn faster, an idea from Kremer (1993), and a very small group forgets, an idea from Henrich (2004). The speeds are mine.</li>
-<li>Real foragers need far more land than this map. Here they can eat about 1% of the plants in a square each time they pass.</li>
+<li>Taken from published numbers: energy used in a day, children per woman for foragers and farmers. The risk of dying is fitted to how long foragers live.</li>
+<li>Made up: the four ages and when they come, that people stop at first metal, how much land each person needs, how much people gather, hunt and harvest, how camps split and move, and how many strangers join. More people learn faster, an idea from Kremer (1993), and a very small group forgets, an idea from Henrich (2004). The speeds are mine.</li>
+<li>Real foragers need far more land than this map. Here they can eat about 2% of the plants in a square each time they pass.</li>
 <li>Left out: war, trade, religion, money, cities’ waste, tame animals, families and choices. Animals never attack people.</li>
-<li>In the later ages fertilizer comes from outside the map. So do newcomers. Both are counted as added matter.</li>
+<li>Hunters leave a species alone when fewer than 25 are left. That is made up to keep the world mixed. Real people have hunted species to the end.</li>
+<li>If people die out, a new group comes after a year, unless you killed them all or set newcomers to nobody.</li>
+<li>Newcomers come from outside the map and are counted as added matter.</li>
+<li>What keeps people from filling the map is land. Births and newcomers slow down as the land for farming fills up.</li>
 </ul></details>
 <details><summary>Weather and disasters: what is real and what is made up</summary><ul>
 <li>Crater size follows a published law, for an iron meteor 0.5 to 6 m across that hits rock at 12 km a second. The law was made for bigger holes than most here.</li>
@@ -155,7 +160,8 @@
 </ul></details>
 <details><summary>Fast forward, restart and kill all</summary><ul>
 <li>Fast forward works out every single day with the same rules. Nothing is skipped or guessed, so long jumps take a while.</li>
-<li>Restart ecosystem lets go four species whose genes are set from the climate: two that eat grass, one that eats leaves and one hunter. I tried it in 12 worlds, two for each climate, after killing everything. Animals still lived in all 12 after five years, but the hunters only in 7, and in two of those just one was left.</li>
+<li>Restart ecosystem lets go three plant eaters whose genes are set from the climate. A hunter follows once there are 600 animals. I tried it in 12 worlds, two for each climate. Animals still lived in all 12 after five years, but the hunters only in 6, and in one of those just one was left. In 43 more random worlds with people, none was empty after three years, though two had fewer than 100 animals.</li>
+<li>People: in 8 worlds over 47 to 60 years they mostly numbered 20 to 40, and they died out once, in the drought. In the cold climates few animals were left beside them.</li>
 <li>Kill all ends every animal and person. Their matter is not lost: bodies stay as remains, fungi break them down and plants grow from them.</li>
 </ul></details>
 <details><summary>How much can be simulated</summary><ul>

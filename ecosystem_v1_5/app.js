@@ -118,7 +118,6 @@
       for (const [x, y, h] of all) {
         const old = L > 2 && h.kind % 4 === 3 ? L - 1 : L, s = ART.stamp(ART.HOMES[old], 'h' + old, hs); ctx.globalAlpha = h.down > 0 ? 0.3 : 1; ctx.drawImage(s, Math.round(SX(x) - s.width / 2), Math.round(SY(y) - s.height * 0.55)); }
       ctx.globalAlpha = 1;
-      if (c.rocket && w.day - c.rocket < 40) { const k = (w.day - c.rocket + (running ? f : 0)) / 40, s = ART.stamp(ART.ROCKET, 'r', hs * 1.6); ctx.drawImage(s, SX(c.x + 5) - s.width / 2, SY(c.y) - s.height / 2 - k * k * cv.height * 1.4); }
     }
     for (const p of P.list) {
       const near = (u, v, L) => Math.abs(v - u) > L / 2 ? v : u + (v - u) * f, x = SX(near(p.px, p.x, w.W)), y = SY(near(p.py, p.y, w.H)); if (x < -40 || y < -40 || x > cv.width + 40 || y > cv.height + 40) continue;
@@ -128,7 +127,7 @@
     }
     if (w.sickNow) { ctx.fillStyle = '#b6f04a'; for (let i = 0; i < w.n; i++) if (w.a.sick[i] > 0) { ctx.beginPath(); ctx.arc(SX(w.a.x[i]), SY(w.a.y[i]) - sizeOf(w.a.m[i]) * 1.9, Math.max(2, px * 0.35), 0, 6.2832); ctx.fill(); } }
   }
-  const MARK = { flood: '#5fb4ff', tornado: '#e6ecf7', volcano: '#ff7a3a', meteor: '#ffd23a', saved: '#7ef0c0', fire: '#ff9d2e', locusts: '#c6d84a' };
+  const MARK = { flood: '#5fb4ff', tornado: '#e6ecf7', volcano: '#ff7a3a', meteor: '#ffd23a', fire: '#ff9d2e', locusts: '#c6d84a' };
   function drawMarks(z) {
     for (const m of w.marks) {
       const c = MARK[m.kind], k = (w.day - m.from) / (m.days + 1); if (!c) continue; ctx.globalAlpha = 0.9 * (1 - k); ctx.strokeStyle = c; ctx.lineWidth = Math.max(2, px * 0.4); ctx.beginPath();
@@ -236,7 +235,7 @@
   function drawPeopleKey() {
     const L = [...new Set(w.people.camps.map(c => Math.floor(c.level)))].sort();
     return `<h3>What the icons are</h3><ul class="how">${icoRow({}, 'Eats plants')}${icoRow({ shape: 2 }, 'Hunts other animals')}${icoRow({ shape: 4 }, 'Eats the dead')}`
-      + L.map(k => `<li>${ART.svg(ART.PEOPLE[k])}<span>Person: ${AGES[k].name.toLowerCase()}</span></li><li>${ART.svg(ART.HOMES[k])}<span>${['Cave', 'Tent', 'Hut', 'House', 'Castle', 'Factory', 'Tower', 'Dome home'][k]}, where they live</span></li>`).join('')
+      + L.map(k => `<li>${ART.svg(ART.PEOPLE[k])}<span>Person: ${AGES[k].name.toLowerCase()}</span></li><li>${ART.svg(ART.HOMES[k])}<span>${['Cave', 'Tent', 'Hut', 'House'][k]}, where they live</span></li>`).join('')
       + (w.sickNow || w.people.list.some(p => p.sick > 0) ? '<li><em class="ill"></em><span>Green dot: sick</span></li>' : '') + `</ul>`;
   }
   const icoRow = (o, t) => `<li>${icon(lookWith(Object.assign({ shape: 0, band: 2, long: 0, feel: 0, tail: 0, mark: 0 }, o)))}<span>${t}</span></li>`;
@@ -454,10 +453,10 @@
   $('place').onclick = () => setPlacing(!placing);
   function rules() {
     $('mutout').textContent = +$('mut').value ? num($('mut').value / 12, 1) + '×' : 'none'; $('groupout').textContent = num(group, 1) + '×';
-    if (!w.people) return; const P = w.people; P.learn = Math.pow(10, +$('learn').value); P.hunting = +$('hunting').value; P.join = +$('join').value;
+    if (!w.people) return; const P = w.people; P.learn = Math.pow(10, +$('learn').value); P.hunting = +$('hunting').value; P.join = +$('join').value; P.land = $('landshare').value / 100; $('landout').textContent = num(100 * P.land) + '%';
     $('learnout').textContent = num(P.learn, P.learn < 1 ? 1 : 0) + '×'; $('huntout').textContent = P.hunting ? num(P.hunting, 1) + '×' : 'none'; $('joinout').textContent = P.join ? num(P.join, 1) + '×' : 'nobody';
   }
-  for (const id of ['learn', 'hunting', 'join']) $(id).oninput = rules;
+  for (const id of ['learn', 'hunting', 'join', 'landshare']) $(id).oninput = rules;
   $('mut').oninput = e => { w.mutation = e.target.value / 1000; rules(); };
   $('group').oninput = e => { group = +e.target.value; rules(); };
   $('suit').onclick = () => { const p = Eco.suited(w)[0]; lab = p[1].slice(); syncLab(); say('These genes suit the weather now'); };
@@ -500,13 +499,13 @@
     let h = '';
     if (one) { const y = one.age / YEAR; h += `<div class="card"><h2>${ART.svg(ART.PEOPLE[Math.floor(one.camp.level)])}One person</h2><p>${num(y)} years old, ${num(one.m)} kg${one.sick > 0 ? ', sick' : ''}${one.kids ? ', has had ' + one.kids + (one.kids > 1 ? ' children' : ' child') : ''}. They took in ${num(one.got)} MJ in their life and used ${num(one.spent)} MJ.</p></div>`; }
     h += L ? `<p><b>${num(P.list.length)} people</b> in ${P.camps.length} camp${P.camps.length > 1 ? 's' : ''}. ${num(P.births)} were born. ${Object.entries({ hunger: 'starved', illness: 'died of illness or accidents', age: 'died of old age', plague: 'died of plague' }).filter(([q]) => D[q]).map(([q, t]) => num(D[q]) + ' ' + t).join(', ')}${['hunger', 'illness', 'age', 'plague'].some(q => D[q]) ? '.' : ''}</p>` : '<p>There are no people. Bring some, and they start as cave people.</p>';
-    h += `<ol class="ages">${AGES.map((a, i) => `<li class="${i < k ? 'past' : i === k ? 'now' : 'next'}">${ART.svg(ART.PEOPLE[i])}${ART.svg(ART.HOMES[i])}<div><b>${a.name}</b>${i === k ? `<div class="t"><div style="width:${Math.min(100, 100 * (L.level - k))}%"></div></div><i>They ${a.does}.</i>` : ''}</div></li>`).join('')}</ol>`;
+    h += `<ol class="ages">${AGES.map((a, i) => `<li class="${i < k ? 'past' : i === k ? 'now' : 'next'}">${ART.svg(ART.PEOPLE[i])}${ART.svg(ART.HOMES[i])}<div><b>${a.name}</b>${i === k ? (k === AGES.length - 1 ? '' : `<div class="t"><div style="width:${Math.min(100, 100 * (L.level - k))}%"></div></div>`) + `<i>They ${a.does}.</i>` : ''}</div></li>`).join('')}</ol>`;
     if (P.camps.length) h += `<h3>Camps</h3>` + P.camps.map(c => `<p>${AGES[Math.floor(c.level)].name}: ${c.n} people, food for ${num(Math.min(999, c.store / Math.max(1e-9, c.need || 1)))} days${c.fields.length ? ', ' + num(c.fields.length) + ' field squares' : ''}.</p>`).join('');
     if (h !== folkWas) { folkWas = h; $('folk').innerHTML = h; }
     $('bring').textContent = P.list.length ? 'Bring more people' : 'Bring people'; $('skip').disabled = !L || k >= AGES.length - 1;
   }
   $('bring').onclick = () => { if (w.people.list.length + 28 > w.people.cap) return say('There is no room for more people'); w.people.arrive(); say('28 cave people have arrived'); folkWas = ''; refresh(); };
-  $('skip').onclick = () => { for (const c of w.people.camps) c.level = Math.min(AGES.length - 0.5, Math.floor(c.level) + 1); folkWas = ''; say('You skipped to the next age'); refresh(); };
+  $('skip').onclick = () => { for (const c of w.people.camps) c.level = Math.min(AGES.length - 1, Math.floor(c.level) + 1); folkWas = ''; say('You skipped to the next age'); refresh(); };
 
   // ---- Fast forward, restart, kill all
   const SPANS = [7, 30, 91, 182, 365, 730, 1825, 3650, 7300, 18250, 36500], spanName = d => d < 30 ? '1 week' : d < 365 ? Math.round(d / 30.4) + (d < 60 ? ' month' : ' months') : d / 365 + (d < 700 ? ' year' : ' years');
@@ -608,8 +607,9 @@
     ['Sunlight reflected', '80% by fresh snow, 25% by grass', 'standard albedo tables'],
     ['People: energy in a day', '2.02 times resting, the mean of Hadza women (1.78) and men (2.26)', 'Pontzer and others 2012'],
     ['People: years left at age 15', '37.7 for foragers. The steady risk of dying is fitted to this', 'Gurven and Kaplan 2007'],
-    ['People: length of life', '32 years for a newborn in 1900 and 73 in 2023. The factory and modern ages are fitted to this', 'Our World in Data'],
     ['People: children per woman', '5.6 for foragers and 6.6 for farmers', 'Bentley and others 1993'],
+    ['People: room', 'births and newcomers slow down as the land fills', 'the logistic law of Verhulst 1838'],
+    ['People: hunting', 'rare prey is mostly left alone', 'Holling’s type III response, 1959'],
     ['People: shape of the risk of dying', 'dangerous first years, a steady risk, then old age', 'Siler 1979'],
     ['Crater', '1.161 (ρi/ρt)^(1/3) L^0.78 v^0.44 g^−0.22 sin^(1/3)θ × 1.25', 'Collins, Melosh and Marcus 2005'],
     ['Volcano haze', 'cools by about 0.5 °C after an eruption like Pinatubo and fades over about a year', 'Parker and others 1996; Robock 2000'],

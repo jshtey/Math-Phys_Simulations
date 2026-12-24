@@ -16,19 +16,18 @@ if (!only || only === 1) { // Everything at once: people through all the ages, e
   const settle = p => { n++; bad = Math.max(bad, Math.abs(p.got - p.spent - p.given - p.m * E.E_WET) / p.got); };
   w.people.onDeath = settle; w.onDeath = (i, why) => { if (why !== 'eaten') { const a = w.a; worst = Math.max(worst, Math.abs(a.got[i] - a.spent[i] - a.given[i] - a.m[i] * E.E_WET) / a.got[i]); } };
   const skies = Object.keys(E.SKY); let least = 0, fired = 0;
-  for (let y = 0; y < 72; y++) { for (let d = 0; d < 90; d++) { w.step(); books(); } for (const c of w.people.camps) c.level = Math.min(7.9, c.level + 0.15); w.disaster(KINDS[y % KINDS.length], (y % 5) / 4 * 0.6); w.callWeather(skies[y % skies.length], 25); fired++; for (const k of ['soil', 'grass', 'shrub', 'litter', 'flesh', 'fungi', 'water', 'snow']) for (const v of w[k]) if (!(v >= least)) least = v; if (w.n < 50) w.restart(); if (!w.people.list.length) w.people.arrive(); }
+  for (let y = 0; y < 72; y++) { for (let d = 0; d < 90; d++) { w.step(); books(); } for (const c of w.people.camps) c.level = Math.min(3, c.level + 0.15); w.disaster(KINDS[y % KINDS.length], (y % 5) / 4 * 0.6); w.callWeather(skies[y % skies.length], 25); fired++; for (const k of ['soil', 'grass', 'shrub', 'litter', 'flesh', 'fungi', 'water', 'snow']) for (const v of w[k]) if (!(v >= least)) least = v; if (w.n < 50) w.restart(); if (!w.people.list.length) w.people.arrive(); }
   w.people.list.forEach(settle); bodies = w.people.mass();
   const all = w.matter(), dm = Math.abs(all - m0 - w.added) / all, dh = (books(), Math.abs(w.waterHeld() - h0 - hin + hout) / hin);
   check('matter adds up with people and ' + fired + ' disasters over 18 years', dm < 1e-10, dm.toExponential(1) + ' of the total'); check('water adds up too', dh < 1e-10, dh.toExponential(1));
   check('energy adds up for each person', bad < 1e-9 && n > 100, n + ' people, worst ' + bad.toExponential(1)); check('energy adds up for each animal that dies', worst < 1e-9, worst.toExponential(1));
   check('the weight of people is kept right', Math.abs(bodies - w.peopleMass) < 1e-5 * bodies + 1e-6, (bodies - w.peopleMass).toExponential(1) + ' kg'); check('no amount is negative or broken', least > -1e-9, String(least));
-  check('people went through the ages', w.people.best >= 5, 'reached ' + P.AGES[Math.floor(w.people.best)].name);
+  check('people went through the ages', w.people.best === 3, 'reached ' + P.AGES[Math.floor(w.people.best)].name);
   const before = w.matter(), k = w.killAll(); check('kill all: nobody left, and matter stays the same', w.n === 0 && !w.people.list.length && Math.abs(w.matter() - before) / before < 1e-10, k.join(' animals, ') + ' people');
 }
 if (!only || only === 2) { // Numbers from published work.
   const near = (v, t, d) => Math.abs(v - t) <= d, A = P.AGES;
   check('foragers of 15 have 37.7 years left on average', near(P.expect(15, A[0].ill), 37.7, 0.3), P.expect(15, A[0].ill).toFixed(1));
-  check('a newborn can expect 32 years in the factory age, 73 in modern times', near(P.expect(0, A[5].ill), 32, 0.4) && near(P.expect(0, A[6].ill), 73, 0.4), P.expect(0, A[5].ill).toFixed(1) + ', ' + P.expect(0, A[6].ill).toFixed(1));
   // The crater law put in by hand for a 50 m iron meteor.
   const byHand = 1.25 * 1.161 * Math.pow(3.12, 1 / 3) * Math.pow(50, 0.78) * Math.pow(12000, 0.44) * Math.pow(9.81, -0.22) * Math.pow(Math.sin(Math.PI / 4), 1 / 3); check('crater law', near(X.crater(50) / byHand, 1, 1e-3), Math.round(X.crater(50)) + ' m for 50 m of iron');
   const w = make({ seed: 3 }, climate('Mild')); run(w, 30); w.disaster('volcano', 0); const c = w.chill; run(w, 365); check('volcano haze: 63% gone after a year', near(w.chill / c, Math.exp(-1), 0.01) && near(c, 0.5, 0.01), c.toFixed(2) + ' °C, then ' + w.chill.toFixed(2));
@@ -46,7 +45,7 @@ if (!only || only === 3) { // The new genes and rules do what they say.
 }
 if (!only || only === 4 || only === 5) { // Restart after kill all.
   const names = Object.keys(CL).filter((_, k) => !only || (k % 2 === only - 4)); let lasts = 0, hunters = 0, all = 0; const out = [];
-  for (const n of names) for (const seed of [41, 42]) { const w = make({ seed, arrivals: false }, climate(n)); run(w, 300); w.killAll(); w.restart(); run(w, 5 * 365); all++; if (w.n > 20) lasts++; const f = w.species.find(s => s.name === 'Night fox').n; if (f > 1) hunters++; out.push(n + ' ' + w.n + (f ? ' with ' + f + ' hunters' : '')); }
+  for (const n of names) for (const seed of [41, 42]) { const w = make({ seed, arrivals: false }, climate(n)); run(w, 300); w.killAll(); w.restart(); run(w, 5 * 365); all++; if (w.n > 20) lasts++; const fox = w.species.find(s => s.name.startsWith('Night fox')), f = fox ? fox.n : 0; if (f > 1) hunters++; out.push(n + ' ' + w.n + (f ? ' with ' + f + ' hunters' : '')); }
   check('restart: animals still live there after 5 years', lasts >= all - 1, lasts + ' of ' + all + ' worlds, hunters in ' + hunters + ': ' + out.join(', '));
 }
 console.log(failed ? failed + ' failed' : 'All passed'); process.exitCode = failed ? 1 : 0;

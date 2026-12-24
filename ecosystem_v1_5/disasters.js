@@ -106,7 +106,6 @@
         tell(`A volcano has erupted and killed ${dead}. Its haze cools the land by ${cool.toFixed(1)} °C at first.`, x, y); mark(ash, 25);
       } else if (kind === 'meteor') {
         const L = 0.5 * Math.pow(12, u), D = crater(L), R = D / 2 / Eco.CELL, blast = R * 2.5;       // 0.5 to 6 m across
-        if (w.people && w.people.deflect()) { w.marks.push({ kind: 'saved', x, y, R: 3, from: w.day, days: 3 }); tell(`People saw a ${L.toFixed(1)} m meteor coming and pushed it off course.`, x, y); return 0; }
         dead = strike(x, y, R, 'meteor', () => 1) + strike(x, y, blast, 'meteor', d => 0.8 * (1 - d), 0.8);
         w.cellsNear(x, y, R, (i, d) => {       // dug out and mixed into the ground. CHOSEN: a hole up to 12 m deep
           soil[i] += grass[i] + shrub[i] + litter[i] + flesh[i] + 0.95 * fungi[i]; grass[i] = shrub[i] = litter[i] = flesh[i] = 0; fungi[i] *= 0.05;
@@ -141,14 +140,19 @@
     // Weather for some days. Kinds are in Eco.SKY.
     w.callWeather = (kind, days) => { w.events = w.events.filter(e => e.kind !== kind); w.events.push({ kind, days }); };
     // Everything alive that moves dies. Bodies become remains, which fungi turn back into nutrients.
-    w.killAll = () => { let n = 0; for (let i = 0; i < w.n; i++) if (!a.dead[i]) { w.kill(i, 'you'); n++; } w.bury(); const p = w.people ? w.people.killAll() : 0; w.sickNow = 0; return [n, p]; };
+    w.killAll = () => { let n = 0; w.later = null; for (let i = 0; i < w.n; i++) if (!a.dead[i]) { w.kill(i, 'you'); n++; } w.bury(); const p = w.people ? w.people.killAll() : 0; w.sickNow = 0; return [n, p]; };
 
     /* Put life back. The genes come from the climate now, and test.js checks that they last. CHOSEN, by trial. */
+    const let_go = ([name, genes, share, groups], where) => {
+      for (let k = 0; k < groups; k++) { const [x, y] = where(), old = w.species.find(s => s.name === name && !s.genes.every((v, q) => v === genes[q])); w.release(genes, Math.max(4, Math.round(w.groupSize(genes) * share)), x, y, old ? name + ' ' + (w.species.filter(s => s.name.startsWith(name)).length + 1) : name); }
+    };
+    const hunterComes = () => { if (!w.later || w.n < 600 || w.day % 10) return; const i = (rnd() * w.n) | 0; let_go(w.later, () => [a.x[i], a.y[i]]); w.tell(`There is enough prey now, so the ${w.later[0]} has come.`, a.x[i], a.y[i]); w.later = null; };
     w.restart = () => {
       const made = [], n0 = w.n, good = far => { let best = [W / 2, H / 2], bv = -1; for (let k = 0; k < 60; k++) { const x = rnd() * W, y = rnd() * H; if (made.some(p => Math.hypot(w.apart(x, p[0], W), w.apart(y, p[1], H)) < far)) continue; let v = 0; w.cellsNear(x, y, 5, i => { v += Math.max(0, grass[i] - Eco.STUB) + 0.1 * shrub[i] - (water[i] > Eco.BUCKET + 60 ? 5 : 0); }); if (v > bv) { bv = v; best = [x, y]; } } made.push(best); return best; };
-      const kinds = suited(w); let first = null;
-      for (const [name, genes, share, groups] of kinds) for (let k = 0; k < groups; k++) { const [x, y] = genes[3] > 0.35 ? made[k] : good(14); const old = w.species.find(s => s.name === name && !s.genes.every((v, q) => v === genes[q])); const s = w.release(genes, Math.max(4, Math.round(w.groupSize(genes) * share)), x, y, old ? name + ' ' + (w.species.filter(s => s.name.startsWith(name)).length + 1) : name); first = first || s; }
-      const text = w.n === n0 ? 'The world is full.' : `Life is back: ${w.n - n0} animals of ${kinds.length} species that suit the weather now.` + (w.climate.temp < 3 || w.climate.rain < 0.8 ? ' It is so cold or dry that they may not last.' : '');
+      const kinds = suited(w);
+      for (const kind of kinds) if (kind[1][3] <= 0.35) let_go(kind, () => good(14));
+      w.later = kinds.find(k => k[1][3] > 0.35);      // CHOSEN: the hunter waits until there are 600 plant eaters, or it would eat the last of them
+      const text = w.n === n0 ? 'The world is full.' : `Life is back: ${w.n - n0} animals of ${kinds.length - 1} species that suit the weather now. A hunter comes when there is enough prey.` + (w.climate.temp < 3 || w.climate.rain < 0.8 ? ' It is so cold or dry that they may not last.' : '');
       w.tell(text); return { text, n: w.n - n0 };
     };
     // CHOSEN: when disasters come by themselves, each kind has this chance a year. Real rates for so small a patch are far lower.
@@ -156,7 +160,7 @@
     w.extras.push(() => {
       if (w.auto) for (const k in YEARLY) if (rnd() < YEARLY[k] / Eco.YEAR) w.disaster(k, rnd() * rnd());
       if (w.burning.size) spreadFire();
-      illness();
+      illness(); hunterComes();
       if (w.marks.length) w.marks = w.marks.filter(m => w.day - m.from <= m.days);
       for (let i = 0; i < N; i++) if (w.lava[i] > 0) { w.lava[i]--; const v = grass[i] + shrub[i]; if (v > 0 && w.lava[i] > 60) { soil[i] += v; grass[i] = shrub[i] = 0; } }      // nothing grows on hot rock
     });
