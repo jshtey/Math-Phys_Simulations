@@ -84,6 +84,10 @@
     { key: 'fur', name: 'Fur', low: 'bare', high: 'thick', to: g => 1.5 * Math.pow(0.2, g), unit: '× heat lost in the cold' },       // the idea is Scholander's: arctic animals lose heat more slowly. Fur costs upkeep and makes hot days harder
     { key: 'saver', name: 'Energy saving', low: 'none', high: 'strong', to: g => 0.6 * g, unit: 'less used when starved' }           // like camels and hibernating animals, a starved one slows its body down. It pays with a smaller daily limit of food
   ];
+  /* How far the lab may go. Random creatures stay from 0 to 1, as before. These are the ends of the lab's sliders, on the same scales and at the same prices. CHOSEN: all of the ends.
+     The diet, wariness, herding, marker and leaves genes are shares, so they stop at 0 and 1. Best temperature stops at 35 °C, because the cold line ends at body temperature. */
+  const REACH = { size: [-0.6, 1.75], speed: [-0.35, 1.35], sight: [0, 2.2], temp: [-0.6, 1.11], young: [-0.5, 1], life: [-0.4, 1.4], range: [-0.15, 1.75], gap: [-0.85, 1.8], fat: [0, 2.2], growth: [-0.65, 1.8], armour: [0, 1.5], fur: [-0.3, 1.7], saver: [0, 1.4] };
+  for (const g of GENES) g.reach = REACH[g.key] || [0, 1];
   const PLAIN = [0.35, 0.5, 0.5, 0.05, 0.55, 0.4, 0.4, 0.6, 0.5, 0.5, 0.5, 0.5, 0.5, 0, 0, 0.5, 0.252, 0];
   // CHOSEN prices: resting heat goes up 8% for each doubling of life span, 1% for each extra °C of comfort and 5% for full armor. Full armor also takes 30% off speed.
   const upkeep = (life, range, armour) => 1 + 0.08 * Math.log2(life) + 0.01 * (range - COMFORT) + 0.05 * armour;
@@ -108,6 +112,7 @@
   const dayWalk = (m, speed) => WALK * Math.pow(m, 0.25) * speed;
   // Longest life in years, 4.88 M^0.153 with M in grams, from animals kept in zoos and labs (de Magalhães et al. 2007). MEASURED
   const longest = adult => 4.88 * Math.pow(adult * 1000, 0.153) * YEAR;
+  const broodOf = m => BROOD * Math.pow(m, 0.25);
   const uptake = d => [EAT_PLANT * bell(d, 0), EAT_FLESH * bell(d, 0.5), EAT_FLESH * Math.max(bell(d, 1), LEFTOVERS * bell(d, 0.5))];
   // CHOSEN: how likely an attack works. Predators over 21.5 kg take prey near their own mass,
   // smaller ones take prey under about half of it (Carbone et al. 1999); the curve itself is made up.
@@ -184,7 +189,7 @@
   };
   function World(opt) {
     const o = Object.assign({ W: 160, H: 100, seed: 1, cap: 5000, matter: 1.05, mutation: 0.012, neutral: false, arrivals: true }, opt);
-    const { W, H, cap } = o, N = W * H, rnd = Random(o.seed);
+    const { W, H, cap } = o, ROOM = cap + 300, N = W * H, rnd = Random(o.seed);
     const f64 = () => new Float64Array(N);
     const w = {
       W, H, N, cap, rnd, opt: o, day: 90, n: 0, T: 0, sun: 0,
@@ -199,14 +204,14 @@
 
     // Animals: parallel arrays, the living ones first.
     const A = w.a = {
-      x: new Float64Array(cap), y: new Float64Array(cap), px: new Float64Array(cap), py: new Float64Array(cap), dir: new Float64Array(cap),
-      m: new Float64Array(cap), lean: new Float64Array(cap), age: new Float64Array(cap), life: new Float64Array(cap), wait: new Float64Array(cap),
-      got: new Float64Array(cap), spent: new Float64Array(cap), given: new Float64Array(cap),   // each animal's energy account, MJ
-      sp: new Int32Array(cap), id: new Int32Array(cap), gen: new Int32Array(cap), kids: new Int32Array(cap), kills: new Int32Array(cap), dead: new Uint8Array(cap), act: new Uint8Array(cap), tame: new Int32Array(cap), sick: new Int16Array(cap),
-      genes: new Float64Array(cap * 2 * NG),      // two copies of each gene, one from each parent
+      x: new Float64Array(ROOM), y: new Float64Array(ROOM), px: new Float64Array(ROOM), py: new Float64Array(ROOM), dir: new Float64Array(ROOM),
+      m: new Float64Array(ROOM), lean: new Float64Array(ROOM), age: new Float64Array(ROOM), life: new Float64Array(ROOM), wait: new Float64Array(ROOM),
+      got: new Float64Array(ROOM), spent: new Float64Array(ROOM), given: new Float64Array(ROOM),   // each animal's energy account, MJ
+      sp: new Int32Array(ROOM), id: new Int32Array(ROOM), gen: new Int32Array(ROOM), kids: new Int32Array(ROOM), kills: new Int32Array(ROOM), dead: new Uint8Array(ROOM), act: new Uint8Array(ROOM), tame: new Int32Array(ROOM), sick: new Int16Array(ROOM),
+      genes: new Float64Array(ROOM * 2 * NG),      // two copies of each gene, one from each parent
       // traits worked out from the genes
-      adult: new Float64Array(cap), speed: new Float64Array(cap), sight: new Float64Array(cap), best: new Float64Array(cap), young: new Float64Array(cap), wary: new Float64Array(cap), half: new Float64Array(cap), loss: new Float64Array(cap), save: new Float64Array(cap), upkeep: new Float64Array(cap), gap: new Float64Array(cap), fat: new Float64Array(cap), growth: new Float64Array(cap), herd: new Float64Array(cap), armour: new Float64Array(cap), eg: new Float64Array(cap), es: new Float64Array(cap),
-      ep: new Float64Array(cap), em: new Float64Array(cap), ed: new Float64Array(cap)
+      adult: new Float64Array(ROOM), speed: new Float64Array(ROOM), sight: new Float64Array(ROOM), best: new Float64Array(ROOM), young: new Float64Array(ROOM), wary: new Float64Array(ROOM), half: new Float64Array(ROOM), loss: new Float64Array(ROOM), save: new Float64Array(ROOM), upkeep: new Float64Array(ROOM), gap: new Float64Array(ROOM), fat: new Float64Array(ROOM), growth: new Float64Array(ROOM), herd: new Float64Array(ROOM), armour: new Float64Array(ROOM), eg: new Float64Array(ROOM), es: new Float64Array(ROOM),
+      ep: new Float64Array(ROOM), em: new Float64Array(ROOM), ed: new Float64Array(ROOM)
     };
     const scalars = Object.keys(A).filter(k => k !== 'genes');
     let nextId = 1;
@@ -254,13 +259,19 @@
     }
     w.setNeutral = on => { w.neutral = on; for (let i = 0; i < w.n; i++) express(i); };
     w.gene = (i, k) => (A.genes[2 * NG * i + 2 * k] + A.genes[2 * NG * i + 2 * k + 1]) / 2;
-    const reflect = v => v < 0 ? -v : v > 1 ? 2 - v : v;
+    /* Genes change by small steps and turn back at the ends of their range. A gene that starts between 0 and 1 stays there, as before.
+       One from the lab that lies outside may go on to the lab's own ends, and once it has come back inside it stays inside. CHOSEN */
+    const reflect = (v, from = 0.5, k = 0) => {
+      if (from >= 0 && from <= 1) return v < 0 ? -v : v > 1 ? 2 - v : v;
+      const [lo, hi] = GENES[k].reach; return Math.min(hi, Math.max(lo, v < lo ? 2 * lo - v : v > hi ? 2 * hi - v : v));
+    };
+    const within = (v, k) => Math.min(GENES[k].reach[1], Math.max(GENES[k].reach[0], v));
     // Mendel: a child gets one of the two copies of each gene from each parent, at random. Each copy may change a little.
     function inherit(child, mother, father) {
       const c = 2 * NG * child, a = 2 * NG * mother, b = 2 * NG * father;
       for (let k = 0; k < NG; k++) {
         let u = A.genes[a + 2 * k + (rnd() < 0.5 ? 1 : 0)], v = A.genes[b + 2 * k + (rnd() < 0.5 ? 1 : 0)];
-        if (w.mutation > 0) { u = reflect(u + w.mutation * rnd.normal()); v = reflect(v + w.mutation * rnd.normal()); }
+        if (w.mutation > 0) { u = reflect(u + w.mutation * rnd.normal(), u, k); v = reflect(v + w.mutation * rnd.normal(), v, k); }
         A.genes[c + 2 * k] = u; A.genes[c + 2 * k + 1] = v;
       }
     }
@@ -292,9 +303,9 @@
       if (old) s.gone = 0; else w.species.push(s);
       const sd = spread === undefined ? 0.03 : spread, R = 7;
       let count = 0;
-      for (let k = 0; k < n && w.n < cap; k++, count++) {
+      for (let k = 0; k < n && w.n < (w.squeeze ? ROOM : cap); k++, count++) {      // squeeze: animals from the lab still fit into a full world, up to 300. Births wait until there is room again
         const r = R * Math.sqrt(rnd()), t = 2 * Math.PI * rnd(), i = born(wrapX((x + r * Math.cos(t) + W) % W), wrapY((y + r * Math.sin(t) + H) % H), s.id, 1, 0);
-        for (let g = 0; g < 2 * NG; g++) A.genes[2 * NG * i + g] = reflect(Math.min(1, Math.max(0, genes[g >> 1])) + sd * rnd.normal());
+        for (let g = 0; g < 2 * NG; g++) { const v = within(genes[g >> 1], g >> 1); A.genes[2 * NG * i + g] = reflect(v + sd * rnd.normal(), v, g >> 1); }
         express(i);
         A.lean[i] = A.adult[i] * (0.35 + 0.6 * rnd()); A.m[i] = A.lean[i] * Math.min(1.1, A.fat[i]); A.age[i] = 0.25 * A.life[i] * rnd();
         A.wait[i] = BROOD * A.gap[i] * Math.pow(A.adult[i], 0.25) * rnd();
@@ -309,7 +320,7 @@
        CHOSEN: 35% of newcomers are such relatives of a species that lives here. Their genes differ from it by about 0.2 each, always too much to breed with it. */
     w.kin = list => list.length && !w.neutral && rnd() < 0.35 ? list[(rnd() * list.length) | 0] : null;
     w.genesOf = id => { const g = new Float64Array(NG); let n = 0; for (let i = 0; i < w.n; i++) if (A.sp[i] === id) { n++; for (let k = 0; k < NG; k++) g[k] += w.gene(i, k); } return n ? g.map(v => v / n) : w.species[id].genes; };
-    w.cousin = from => { for (;;) { let t = 0; const g = Array.from(from, (v, k) => { const u = reflect(v + 0.2 * rnd.normal()); if (k !== 7) t += (u - v) ** 2; return u; }); if (Math.sqrt(t / (NG - 1)) > KIN) return g; } };
+    w.cousin = from => { for (;;) { let t = 0; const g = Array.from(from, (v, k) => { const u = reflect(v + 0.2 * rnd.normal(), v, k); if (k !== 7) t += (u - v) ** 2; return u; }); if (Math.sqrt(t / (NG - 1)) > KIN) return g; } };
     w.randomGenes = () => Array.from({ length: NG }, () => rnd());
 
     // ---- Weather and water
@@ -411,7 +422,7 @@
     }
 
     // ---- Animals
-    const B = 6, BW = Math.ceil(W / B), BH = Math.ceil(H / B), start = new Int32Array(BW * BH + 1), list = new Int32Array(cap), slot = new Int32Array(cap);
+    const B = 6, BW = Math.ceil(W / B), BH = Math.ceil(H / B), start = new Int32Array(BW * BH + 1), list = new Int32Array(ROOM), slot = new Int32Array(ROOM);
     function sortIntoBins() {
       start.fill(0);
       for (let i = 0; i < w.n; i++) { const b = Math.min(BH - 1, (A.y[i] / B) | 0) * BW + Math.min(BW - 1, (A.x[i] / B) | 0); slot[i] = b; start[b + 1]++; }
@@ -420,7 +431,7 @@
       for (let i = 0; i < w.n; i++) list[at[slot[i]]++] = i;
     }
     let kinStart = new Int32Array(2);
-    const kinList = new Int32Array(cap);
+    const kinList = new Int32Array(ROOM);
     function sortByKind() {
       const S = w.species.length; kinStart = new Int32Array(S + 1);
       for (let i = 0; i < w.n; i++) kinStart[A.sp[i] + 1]++;
@@ -532,6 +543,12 @@
         if (A.ep[i] > 0.05 && left > 0) {
           const see = open(cell), g = Math.min(Math.max(0, grass[cell] - STUB) * Math.min(0.5, GRAZE * bite * A.eg[i]) * see, left / (E_DRY * A.ep[i])); eat(grass, g, A.ep[i]); left -= g * E_DRY * A.ep[i]; if (g > 0) act = 1;
           if (left > 0) eat(shrub, Math.min(Math.min(0.05, BROWSE * bite * A.es[i]) * shrub[cell] * see, left / (E_DRY * A.ep[i])), A.ep[i]);
+          /* One square cannot fill an animal of more than 300 kg, which only the lab can make. It also crops the 8 squares around it, by the same rule, until it is full. CHOSEN */
+          if (A.adult[i] > 300) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+            left = Math.min(room, SCOPE * rest * (1 - 0.25 * A.save[i])) - got; if (left <= 1e-9 || (!dx && !dy)) continue; const c = cellOf(((A.x[i] + dx) % W + W) % W, ((A.y[i] + dy) % H + H) % H), most = left / (E_DRY * A.ep[i]);
+            const a = Math.min(Math.max(0, grass[c] - STUB) * Math.min(0.5, GRAZE * bite * A.eg[i]) * open(c), most), b = Math.min(Math.min(0.05, BROWSE * bite * A.es[i]) * shrub[c] * open(c), most - a);
+            grass[c] -= a; shrub[c] -= b; got += (a + b) * E_DRY * A.ep[i]; litter[c] += (a + b) * (1 - A.ep[i]); if (a + b > 0) act = 1;
+          }
         }
       }
 
@@ -582,6 +599,17 @@
         w.species.push(t); who.forEach((i, k) => { if (side[k] === part) { A.sp[i] = t.id; t.n++; s.n--; } }); t.peak = t.n; w.splits = (w.splits || 0) + 1; w.tell && w.tell(`${s.name} has split in two. ${t.name} is a new species.`, A.x[who[0]], A.y[who[0]]);
       }
     }
+    /* Real animals from the list (animals.js) keep their name as long as they could still breed with the first ones. CHOSEN, after the biological species concept (Mayr 1942):
+       once a year, if the middle of a group's genes has moved further than KIN from the genes it was released with, it gets a new name and those genes become its own. */
+    w.rename = () => {
+      if (w.neutral) return;
+      for (const s of w.species) {
+        if (!s.real || !s.n) continue; const g = w.genesOf(s.id); let t = 0; for (let k = 0; k < NG; k++) if (k !== 7) t += (g[k] - s.genes[k]) ** 2;
+        if (Math.sqrt(t / (NG - 1)) < KIN) continue;
+        const was = s.name; s.was = s.real; s.real = null; s.genes = Float64Array.from(g); s.name = w.newName(s.genes);
+        w.tell && w.tell(`${was}: they have changed so much that they could no longer breed with the first ones. Now they are called ${s.name}.`, W / 2, H / 2);
+      }
+    };
     w.step = () => {
       w.day++;
       weather(); grow();
@@ -590,7 +618,7 @@
       for (let k = 0; k < n; k++) { const i = (first + k) % n; if (!A.dead[i]) live(i); }
       for (const f of w.extras) f();             // disasters and people
       w.bury();
-      if (w.day % YEAR === 0 && !w.neutral) split();
+      if (w.day % YEAR === 0 && !w.neutral) { split(); w.rename(); }
       if (w.arrivals && !w.still && rnd() < 1 / (ARRIVE * YEAR) && w.n < 0.9 * cap) { const from = w.kin(w.species.filter(s => s.n)), g = from ? w.cousin(w.genesOf(from.id)) : w.randomGenes(), s = w.release(g, w.groupSize(g), rnd() * W, rnd() * H); if (from) s.parent = from.id; }
     };
     function remove(i) {
@@ -634,7 +662,7 @@
     };
     w.settle = (i0, shift) => {
       for (let i = i0; i < w.n; i++) {
-        for (let g = 0; g < 2 * NG; g++) A.genes[2 * NG * i + g] = reflect(A.genes[2 * NG * i + g] + shift[g >> 1]);
+        for (let g = 0; g < 2 * NG; g++) { const v = A.genes[2 * NG * i + g]; A.genes[2 * NG * i + g] = reflect(v + shift[g >> 1], v, g >> 1); }
         const part = A.lean[i] / A.adult[i]; express(i); A.lean[i] = part * A.adult[i]; A.m[i] = A.lean[i] * (1 + 0.8 * (A.fat[i] - 1)); A.age[i] = 0.75 * A.life[i] * rnd(); A.got[i] = A.m[i] * E_WET;
       }
     };
@@ -715,6 +743,6 @@
 
   const ACTS = ['resting', 'eating plants', 'hunting', 'caught prey', 'running away', 'looking for food', 'looking for a mate', 'joining its herd', 'eating the dead', 'having young', 'staying with people'];
 
-  root.Eco = { World, ACTS, ARRIVE, BUCKET, POND_MAX, SNOW_DIG, STARVE, PLAIN, resting, longest, SKY, STUB, AREA, GENES, NG, Random, survival, budget, bestClimate, needs, describe, nameSpecies, heatFactor, walkCost, uptake, evaporation, clearSun, cloudDim, catchChance, YEAR, BUCKET, SNOW_FULL, E_WET, E_DRY, DRY, CELL, MATURE };
+  root.Eco = { World, ACTS, ARRIVE, BUCKET, POND_MAX, SNOW_DIG, STARVE, PLAIN, resting, longest, broodOf, KIN, SKY, STUB, AREA, GENES, NG, Random, survival, budget, bestClimate, needs, describe, nameSpecies, heatFactor, walkCost, uptake, evaporation, clearSun, cloudDim, catchChance, YEAR, BUCKET, SNOW_FULL, E_WET, E_DRY, DRY, CELL, MATURE };
   if (typeof module !== 'undefined') module.exports = root.Eco;
 })(typeof window === 'undefined' ? globalThis : window);

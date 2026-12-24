@@ -38,7 +38,7 @@
     const l = {}; for (const [k, i, cuts] of PARTS) l[k] = cuts.filter(c => g[i] >= c).length;
     l.key = PARTS.map(p => l[p[0]]).join(''); l.colour = BANDS[l.band][0]; return l;
   }
-  function lookOf(id) { while (looks.length < w.species.length) looks.push(lookFor(w.species[looks.length].genes)); return looks[id]; }
+  function lookOf(id) { while (looks.length < w.species.length) looks.push(lookFor(w.species[looks.length].genes)); const s = w.species[id]; if (s.was && !looks[id].anew) { looks[id] = lookFor(s.genes); looks[id].anew = true; } return looks[id]; }        // a real animal that got a new name gets the icon of its new genes
   const colourOf = id => lookOf(id).colour;
 
   // ---- The map
@@ -109,7 +109,7 @@
     if (p.mark) { g.fillStyle = INK; g.fill(new Path2D(p.mark)); }
     stamps.set(key, c); return c;
   }
-  const personSize = p => px * Math.pow(cam.z, 0.7) * (small ? 0.78 : 0.72) * (0.55 + 0.45 * Math.min(1, p.m / 45));
+  const personSize = p => px * Math.pow(cam.z, 0.7) * (small ? 0.78 : 0.72) * (p.tr ? Math.cbrt(p.tr.size) * (0.55 + 0.45 * Math.min(1, p.m / (45 * p.tr.size))) : 0.55 + 0.45 * Math.min(1, p.m / 45));
   const wrapped = (x, L, c) => { const d = x - c; return d > L / 2 ? x - L : d < -L / 2 ? x + L : x; };
   /* Every animal is drawn as itself. Three things keep a full map readable, and none of them touches how the animals live:
      the icons get smaller when there are many, animals that stand on one spot are drawn a little apart (at most AWAY pixels), and an icon glides after its animal, because one day can take it far. DESIGN. */
@@ -417,7 +417,8 @@
       const s = w.species[chosen], q = S[chosen];
       html += `<div class="card"><h2>${icon(lookOf(chosen), 24)}${esc(s.name)}</h2><p>${s.n ? num(s.n) + ' alive' : 'Died out'}. Arrived in ${when(s.since)}. ${num(s.deaths.hunger)} starved, ${num(s.deaths.eaten)} were eaten, ${num(s.deaths.age)} died of old age.</p>
         ${care(Array.from(q.m))}
-        <h3>Genes then and now</h3>${GENES.map((g, k) => `<div class="g"><span>${g.name}</span><div class="t"><div class="r" style="left:${100 * Math.max(0, q.m[k] - q.v[k])}%;width:${100 * Math.min(1, 2 * q.v[k])}%"></div><div class="n" style="left:${100 * q.m[k]}%"></div><div class="f" style="left:${100 * s.genes[k]}%"></div></div><output>${trait(k, q.m[k])}</output></div>`).join('')}
+        ${s.real ? `<p>The first ones were set to be like a real ${esc(s.real.toLowerCase())}. They evolve like the rest. If they change too much to breed with the first ones, they get a new name.</p>` : s.was ? `<p>These come from ${esc(s.was.toLowerCase())} that changed too much to breed with the first ones.</p>` : ''}
+        <h3>Genes then and now</h3>${GENES.map((g, k) => { const wide = Math.min(q.m[k], s.genes[k]) < 0 || Math.max(q.m[k], s.genes[k]) > 1, [lo, hi] = wide ? g.reach : [0, 1], at = v => 100 * Math.max(0, Math.min(1, (v - lo) / (hi - lo))); return `<div class="g"><span>${g.name}</span><div class="t"><div class="r" style="left:${at(q.m[k] - q.v[k])}%;width:${at(q.m[k] + q.v[k]) - at(q.m[k] - q.v[k])}%"></div><div class="n" style="left:${at(q.m[k])}%"></div><div class="f" style="left:${at(s.genes[k])}%"></div></div><output>${trait(k, q.m[k])}</output></div>`; }).join('')}
         <p>White outline: the founders. Blue: the average now, and the spread around it.</p>
         <h3>Share still alive at each age</h3><div class="chart" style="height:130px"><canvas id="c-life"></canvas></div>
         <div class="row" style="margin-top:8px"><button class="btn" data-lab="${s.id}">Copy to the lab</button>${s.n ? `<button class="btn" data-wipe="${s.id}">Kill this species</button>` : ''}<button class="btn" data-close="1">Close</button></div></div>`;
@@ -506,12 +507,13 @@
     }
     { // The space of life
       const b = setup('c-space'), g = b.g, i = +$('ax').value, j = +$('ay').value; b.l = 10; b.w = b.W - 16;
+      const ends = k => { let lo = 0, hi = 1; for (let n = 0; n < w.n; n++) { const v = w.gene(n, k); if (v < lo) lo = v; if (v > hi) hi = v; } return [lo, hi]; }, [i0, i1] = ends(i), [j0, j1] = ends(j), ax = n => (w.gene(n, i) - i0) / (i1 - i0), ay = n => (w.gene(n, j) - j0) / (j1 - j0);
       g.strokeStyle = '#36405c'; g.lineWidth = 1; g.strokeRect(b.l + 0.5, b.t + 0.5, b.w - 1, b.h - 1);
-      for (let n = 0; n < w.n; n++) { g.fillStyle = colourOf(w.a.sp[n]); g.globalAlpha = 0.75; g.beginPath(); g.arc(b.l + b.w * w.gene(n, i), b.t + b.h * (1 - w.gene(n, j)), 2.5, 0, 6.2832); g.fill(); } g.globalAlpha = 1;
-      g.fillStyle = '#a4afc8'; g.textAlign = 'left'; g.fillText(trait(i, 0), b.l, b.H - 4); g.textAlign = 'center'; g.fillText(GENES[i].name + ' →', b.l + b.w / 2, b.H - 4); g.textAlign = 'right'; g.fillText(trait(i, 1), b.W - b.r, b.H - 4);
-      g.textAlign = 'left'; g.fillText('↑ ' + GENES[j].name + ': ' + trait(j, 1), b.l + 6, b.t + 15); g.fillText(trait(j, 0), b.l + 6, b.t + b.h - 7);
+      for (let n = 0; n < w.n; n++) { g.fillStyle = colourOf(w.a.sp[n]); g.globalAlpha = 0.75; g.beginPath(); g.arc(b.l + b.w * ax(n), b.t + b.h * (1 - ay(n)), 2.5, 0, 6.2832); g.fill(); } g.globalAlpha = 1;
+      g.fillStyle = '#a4afc8'; g.textAlign = 'left'; g.fillText(trait(i, i0), b.l, b.H - 4); g.textAlign = 'center'; g.fillText(GENES[i].name + ' →', b.l + b.w / 2, b.H - 4); g.textAlign = 'right'; g.fillText(trait(i, i1), b.W - b.r, b.H - 4);
+      g.textAlign = 'left'; g.fillText('↑ ' + GENES[j].name + ': ' + trait(j, j1), b.l + 6, b.t + 15); g.fillText(trait(j, j0), b.l + 6, b.t + b.h - 7);
       const t = tips.get('c-space');
-      if (t) { let best = -1, bd = 200; for (let n = 0; n < w.n; n++) { const d = (b.l + b.w * w.gene(n, i) - t[0]) ** 2 + (b.t + b.h * (1 - w.gene(n, j)) - t[1]) ** 2; if (d < bd) { bd = d; best = n; } } tooltip('c-space', best < 0 ? '' : icon(lookOf(w.a.sp[best]), 14) + esc(w.species[w.a.sp[best]].name) + `<br>${GENES[i].name}: ${trait(i, w.gene(best, i))}<br>${GENES[j].name}: ${trait(j, w.gene(best, j))}`, t[0]); } else tooltip('c-space');
+      if (t) { let best = -1, bd = 200; for (let n = 0; n < w.n; n++) { const d = (b.l + b.w * ax(n) - t[0]) ** 2 + (b.t + b.h * (1 - ay(n)) - t[1]) ** 2; if (d < bd) { bd = d; best = n; } } tooltip('c-space', best < 0 ? '' : icon(lookOf(w.a.sp[best]), 14) + esc(w.species[w.a.sp[best]].name) + `<br>${GENES[i].name}: ${trait(i, w.gene(best, i))}<br>${GENES[j].name}: ${trait(j, w.gene(best, j))}`, t[0]); } else tooltip('c-space');
     }
   }
   function drawLife(s) {
@@ -524,12 +526,24 @@
   // ---- The lab
   const GROUPS = [['Body', [0, 14, 11]], ['Food and movement', [3, 15, 1]], ['Senses and company', [2, 6, 13]], ['Weather', [4, 9, 16]], ['Life and young', [8, 12, 5, 17, 10]], ['Looks', [7]]];
   const WHY = { 8: 'A longer life costs more energy each day.', 9: 'A wide range costs more energy each day.', 14: 'Armor stops hunters, but it is slow and costs energy.', 11: 'Fat animals last longer without food, but must eat more before they can have young.', 13: 'Herds stay close, which makes partners easy to find and food run out sooner.' };
-  $('genes').innerHTML = GROUPS.map(([t, ks]) => `<details class="fold"${t === 'Body' ? ' open' : ''}><summary>${t}</summary>` + ks.map(k => `<div class="sl"><label for="g${k}">${GENES[k].name}</label><input type="range" id="g${k}" min="0" max="1" step="0.01"><output id="o${k}"></output></div>${WHY[k] ? `<p class="hint why">${WHY[k]}</p>` : ''}`).join('') + '</details>').join('');
+  // The bright part of a slider is the range of wild creatures here. Past it only the lab can go.
+  const zone = ([lo, hi]) => `--a:${(-100 * lo / (hi - lo)).toFixed(1)}%;--b:${(100 * (1 - lo) / (hi - lo)).toFixed(1)}%`;
+  $('genes').innerHTML = GROUPS.map(([t, ks]) => `<details class="fold"${t === 'Body' ? ' open' : ''}><summary>${t}</summary>` + ks.map(k => `<div class="sl"><label for="g${k}">${GENES[k].name}</label><input type="range" id="g${k}" min="${GENES[k].reach[0]}" max="${GENES[k].reach[1]}" step="0.01" style="${zone(GENES[k].reach)}"><output id="o${k}"></output></div>${WHY[k] ? `<p class="hint why">${WHY[k]}</p>` : ''}`).join('') + '</details>').join('');
   GENES.forEach((g, k) => { $('g' + k).oninput = e => { lab[k] = +e.target.value; rename(); syncLab(); }; });
+  // Real animals: each button loads the genes of one.
+  const ZOO = EcoAnimals; $('zoolist').innerHTML = ZOO.GROUPS.map(q => `<h3>${q}</h3><div class="chips">${ZOO.LIST.filter(a => a.group === q).map(a => `<button class="chip beast" data-beast="${a.name}" aria-pressed="false">${icon(lookFor(a.genes), 14)}${a.name}</button>`).join('')}</div>`).join('');
+  $('zoolist').onclick = e => { const b = e.target.closest('[data-beast]'); if (!b) return; lab = ZOO.LIST.find(a => a.name === b.dataset.beast).genes.slice(); typed = false; rename(); syncLab(); };
   // The name follows the genes, unless you typed one. Clear the box to get a made-up name again.
-  let typed = false; const rename = () => { if (!typed) $('labname').value = w.newName(lab); };
+  let typed = false; const rename = () => { if (!typed) { const a = EcoAnimals.same(lab); $('labname').value = a ? a.name : w.newName(lab); } };
   $('labname').oninput = () => { typed = !!$('labname').value.trim(); }; $('labname').onblur = rename;
-  function syncLab() { $('labicon').innerHTML = icon(lookFor(lab), 30); lab.forEach((v, k) => { $('g' + k).value = v; $('o' + k).textContent = trait(k, v); }); $('labwhat').textContent = Eco.describe(lab) + '. Speed is compared with a typical mammal of its size, and size at birth with an adult. The marker gene only sets the dark mark.'; drawBudget(); }
+  function syncZoo() {
+    const a = ZOO.same(lab), out = GENES.map((g, k) => k).filter(k => lab[k] < 0 || lab[k] > 1), info = $('zooinfo'), far = $('beyond');
+    for (const b of $('zoolist').querySelectorAll('[data-beast]')) b.setAttribute('aria-pressed', String(!!a && b.dataset.beast === a.name));
+    info.hidden = !a; if (a) info.textContent = `${a.name}: ${kg(a.kg)} kg, ${num(a.litter, a.litter % 1 ? 1 : 0)} young at a time, a litter every ${num(a.gap)} days${a.life ? `, at most ${num(a.life, a.life % 1 ? 1 : 0)} years` : ''}. From: ${a.from}.${a.chosen ? ` No number found, so chosen: ${a.chosen.replace('gap', 'days between litters')}.` : ''} The other traits are chosen from how they live.`;
+    far.hidden = !out.length; if (out.length) far.textContent = `Beyond wild creatures here: ${out.map(k => `${GENES[k].name.toLowerCase()} ${trait(k, lab[k])}`).join(', ')}. The same formulas set the price${lab[0] > 0.965 ? ', but walking costs were measured only on animals up to 260 kg' : ''}. After a jump of 2 years or more, their numbers are less certain.`;
+    out.length !== undefined && GENES.forEach((g, k) => $('o' + k).classList.toggle('far', lab[k] < 0 || lab[k] > 1));
+  }
+  function syncLab() { syncZoo(); $('labicon').innerHTML = icon(lookFor(lab), 30); lab.forEach((v, k) => { $('g' + k).value = v; $('o' + k).textContent = trait(k, v); }); $('labwhat').textContent = Eco.describe(lab) + '. Speed is compared with a typical mammal of its size, and size at birth with an adult. The marker gene only sets the dark mark.'; drawBudget(); }
   function drawBudget() {
     const T = w.T, b = Eco.budget(lab, T), rows = [['Resting', b.rest], ['Heat or cold', b.cold], ['Walking', b.walk], ['Seeing', b.see]], foods = [['plants', b.plants, b.uptake[0], 'dry '], ['meat', b.meat, b.uptake[1], ''], ['carrion', b.dead, b.uptake[2], '']].filter(f => f[2] > 0.08).sort((p, q) => q[2] - p[2]);
     $('budget').innerHTML = rows.map(([n, v]) => `<div class="g"><span>${n}</span><div class="t"><div class="v" style="width:${100 * v / b.total}%"></div></div><output>${num(v, 2)} MJ</output></div>`).join('')
@@ -541,10 +555,28 @@
   function release(x, y) {
     const same = w.species.find(s => s.genes.every((v, k) => v === lab[k])), before = w.n;       // the same genes are the same creature
     let name = $('labname').value.trim() || Eco.nameSpecies(lab); const base = name; for (let k = 2; w.species.some(s => s.name === name); k++) name = base + ' ' + k;      // another creature with this name gets a number
-    const s = w.release(lab, count(), x, y, name); setPlacing(false);
+    w.squeeze = true; const real = typed ? null : ZOO.same(lab), s = real ? ZOO.release(w, real, count(), x, y) : w.release(lab, count(), x, y, name); w.squeeze = false; setPlacing(false);
     chosen = s.id; say(w.n > before ? 'Released ' + (w.n - before) + (same ? ' more ' : ' ') + s.name : 'The world is full'); refresh();
   }
-  function setPlacing(on) { if (on && brush) setBrush(null); placing = on; $('place').textContent = on ? 'Cancel' : 'Place on the map'; cv.style.cursor = on ? 'crosshair' : ''; if (on) { $('hint').textContent = 'Tap the map to release ' + count() + ' animals there'; $('hint').hidden = false; note = 'x'; } else $('hint').hidden = true; }
+  // ---- People from the lab
+  const { TRAITS } = EcoPeople, ordinary = () => Object.fromEntries(TRAITS.map(t => [t.key, t.plain === undefined ? 1 : t.plain]));
+  let folk = ordinary(), kind = 'animals';
+  const folkSays = { size: v => num(EcoPeople.GROWN * v) + ' kg', speed: v => num(v, 1) + '×', life: v => num(v, 1) + '×', kids: v => num(v, 1) + '×', cold: v => (v >= 0.5 ? '+' : '') + num(v) + ' °C', hunt: v => num(v, 1) + '×' };
+  const FOLKWHY = { size: 'Bigger people eat more, and animals attack them less.', speed: 'Fast people gather further away and hunt better. Walking further costs energy.', life: 'A longer life costs more energy each day. It moves old age, not illness or the years for having children.', cold: 'How much more heat and cold they stand. It costs a little energy each day.', hunt: 'It has no price. How good someone is with a spear has no law here.' };
+  $('traits').innerHTML = TRAITS.map(t => `<div class="sl"><label for="t-${t.key}x">${t.name}</label><input type="range" id="t-${t.key}x" min="${t.lo}" max="${t.hi}" step="${t.step}"><output id="o-${t.key}x"></output></div>${FOLKWHY[t.key] ? `<p class="hint why">${FOLKWHY[t.key]}</p>` : ''}`).join('');
+  function syncFolk() {
+    for (const t of TRAITS) { $('t-' + t.key + 'x').value = folk[t.key]; $('o-' + t.key + 'x').textContent = folkSays[t.key](folk[t.key]); }
+    const m = EcoPeople.GROWN * folk.size, now = EcoPeople.spends({ m, tr: folk }, 1, 24, 22), was = EcoPeople.spends({ m: EcoPeople.GROWN, tr: null }, 1, 24, 22);
+    $('folkcost').innerHTML = `<p>A grown one uses ${num(now, 1)} MJ a day in mild weather, against ${num(was, 1)} MJ for an ordinary person, so the land feeds about ${num(100 * was / now)}% as many.</p><p>Children land halfway between their two parents. People who join a camp are like the camp.</p>`;
+  }
+  for (const t of TRAITS) $('t-' + t.key + 'x').oninput = e => { folk[t.key] = +e.target.value; syncFolk(); };
+  $('labkind').onclick = e => { const b = e.target.closest('button'); if (!b) return; kind = b.dataset.k; if (placing) setPlacing(false); for (const q of $('labkind').children) q.setAttribute('aria-pressed', String(q === b)); $('labanimals').hidden = kind !== 'animals'; $('labpeople').hidden = kind !== 'people'; };
+  $('folkreset').onclick = () => { folk = ordinary(); syncFolk(); };
+  $('folkall').onclick = () => { const n = w.people.list.length; if (!n) return say('There are no people to change. Place a camp instead'); w.people.change(folk); say(EcoPeople.isPlain(folk) ? `All ${num(n)} people are ordinary again` : `Changed all ${num(n)} people`); folkWas = ''; refresh(); };
+  $('folkplace').onclick = () => setPlacing(!placing);
+  function releaseFolk(x, y) { setPlacing(false); if (w.people.list.length + 12 > w.people.cap) return say('There is no room for more people'); const c = w.people.release(folk, x, y); say(`A camp of ${c.n} people has started`); folkWas = ''; refresh(); }
+  syncFolk();
+  function setPlacing(on) { if (on && brush) setBrush(null); placing = on; $('place').textContent = on ? 'Cancel' : 'Place on the map'; $('folkplace').textContent = on ? 'Cancel' : 'Place a camp on the map'; cv.style.cursor = on ? 'crosshair' : ''; if (on) { $('hint').textContent = kind === 'people' ? 'Tap the map to start a camp of 12 people there' : 'Tap the map to release ' + count() + ' animals there'; $('hint').hidden = false; note = 'x'; } else $('hint').hidden = true; }
   $('place').onclick = () => setPlacing(!placing);
   function rules() {
     $('mutout').textContent = +$('mut').value ? num($('mut').value / 12, 1) + '×' : 'none'; $('groupout').textContent = num(group, 1) + '×';
@@ -555,7 +587,10 @@
   $('mut').oninput = e => { w.mutation = e.target.value / 1000; rules(); };
   $('group').oninput = e => { group = +e.target.value; rules(); };
   $('suit').onclick = () => { const p = Eco.suited(w)[0]; lab = p[1].slice(); rename(); syncLab(); say('These genes suit the weather now'); };
-  $('drop').onclick = () => release(Math.random() * w.W, Math.random() * w.H);
+  $('drop').onclick = () => {        // a hunter is let go near something it can catch, because it sees only a small part of the map
+    const m = GENES[0].to(lab[0]), food = lab[3] > 0.3 ? Array.from({ length: w.n }, (_, i) => i).filter(i => w.a.m[i] < 0.7 * m && w.a.m[i] > 0.02 * m) : [], i = food[(Math.random() * food.length) | 0];
+    if (i === undefined) release(Math.random() * w.W, Math.random() * w.H); else release(w.a.x[i], w.a.y[i]);
+  };
 
   // ---- Weather
   function syncWeather() {
@@ -600,8 +635,9 @@
   function drawFolk() {
     const P = w.people, D = P.deaths, L = P.camps.length ? P.camps.reduce((a, c) => c.level > a.level ? c : a) : null, k = L ? Math.floor(L.level) : -1, one = P.list.find(p => p.id === pickedPerson);
     let h = '';
-    if (one) { const y = one.age / YEAR; h += `<div class="card"><h2>${ART.svg(ART.PEOPLE[Math.floor(one.camp.level)])}One person</h2><p>${num(y)} years old, ${num(one.m)} kg${one.sick > 0 ? ', sick' : ''}${one.kids ? ', has had ' + one.kids + (one.kids > 1 ? ' children' : ' child') : ''}. They took in ${num(one.got)} MJ in their life and used ${num(one.spent)} MJ.</p></div>`; }
+    if (one) { const y = one.age / YEAR; h += `<div class="card"><h2>${ART.svg(ART.PEOPLE[Math.floor(one.camp.level)])}One person</h2><p>${num(y)} years old, ${num(one.m)} kg${one.sick > 0 ? ', sick' : ''}${one.kids ? ', has had ' + one.kids + (one.kids > 1 ? ' children' : ' child') : ''}. They took in ${num(one.got)} MJ in their life and used ${num(one.spent)} MJ.${one.tr ? ' From the lab, or a child of someone who is: ' + TRAITS.map(t => t.name.toLowerCase() + ' ' + folkSays[t.key](one.tr[t.key])).join(', ') + '.' : ''}</p></div>`; }
     h += L ? `<p><b>${num(P.list.length)} people</b> in ${P.camps.length} camp${P.camps.length > 1 ? 's' : ''}. ${num(P.births)} were born.${L.level >= 2 ? ` This year's harvest is ${Math.round(100 * P.harvest)}% of a normal one.` : ''}</p>` : '<p>There are no people. Bring some to start.</p>';
+    const mid = P.mixed && P.middle(); if (mid) h += `<p>On average they have ${TRAITS.map(t => t.name.toLowerCase() + ' ' + folkSays[t.key](mid[t.key])).join(', ')}.</p>`;
     const lost = Object.entries({ illness: 'Illness and accidents', fever: 'Fevers', hunger: 'Hunger', childbirth: 'Giving birth', age: 'Old age', animals: 'Animals', plague: 'Plague', fire: 'Fire', flood: 'Flood', tornado: 'Tornado', quake: 'Earthquake', volcano: 'Volcano', meteor: 'Meteor', you: 'Kill all' }).filter(([q]) => D[q]).sort((p, q) => D[q[0]] - D[p[0]]);
     if (lost.length) h += `<h3>What people died of</h3><p>${lost.map(([q, t]) => `${t} <b>${num(D[q])}</b>`).join(' · ')}</p>`;
     h += `<ol class="ages">${AGES.map((a, i) => `<li class="${i < k ? 'past' : i === k ? 'now' : 'next'}">${ART.svg(ART.PEOPLE[i])}${ART.svg(ART.HOMES[i])}<div><b>${a.name}</b> <small>from ${a.from < 0 ? -a.from + ' BC' : 'AD ' + a.from}</small>${i === k ? (k === AGES.length - 1 ? '' : `<div class="t"><div style="width:${Math.min(100, 100 * (L.level - k))}%"></div></div>`) + `<i>They ${a.does}.</i>` : ''}</div></li>`).join('')}</ol>`;
@@ -711,7 +747,7 @@
     if (!touch.delete(e.pointerId) || e.type === 'pointercancel' || many || travelled > 8 || brush) return;
     const [x, y] = at(e.clientX, e.clientY); if (x < 0 || y < 0 || x >= w.W || y >= w.H) return;
     if (aim) return strike(aim, x, y);
-    if (placing) return release(x, y);
+    if (placing) return kind === 'people' ? releaseFolk(x, y) : release(x, y);
     let best = -1, bd = (18 * cv.width / cv.getBoundingClientRect().width / (cam.z * px)) ** 2;
     for (let i = 0; i < w.n; i++) { const [u, v] = placeOf(i), d = (u - x) ** 2 + (v - y) ** 2; if (d < bd) { bd = d; best = i; } }
     let who = null; for (const p of w.people.list) { const [u, v] = shown.get('p' + p.id) || [p.x, p.y], d = (u - x) ** 2 + (v - y) ** 2; if (d < bd) { bd = d; who = p; } }

@@ -38,7 +38,25 @@
   const later = (level, years) => { while (years > 0 && level < TOP) { const k = Math.floor(level), left = (k + 1 - level) * span(k); if (years < left) return level + years / span(k); years -= left; level = k + 1; } return Math.min(TOP, level); };
   /* Chance of dying in a year at age y, in three parts (the shape is Siler's, 1979): dangerous first years, a steady risk, and old age that doubles every 8.1 years. MEASURED: the 8.1.
      FITTED: the other numbers, so that 57% live to 15, and foragers have 37.7 years left at 15 and 20.7 at 45 (Gurven and Kaplan 2007, Table 2). As a check, 36% then live to 45, as in the paper. See test2.js. */
-  const risk = (y, ill) => ill * (0.2661 * Math.exp(-y / 1.4) + 0.01231) + 0.00016216 * Math.exp(Math.LN2 / 8.1 * y);
+  const risk = (y, ill, life = 1) => ill * (0.2661 * Math.exp(-y / 1.4) + 0.01231) + 0.00016216 / life * Math.exp(Math.LN2 / 8.1 * y / life);
+  /* People from the lab. Everyone else has no traits (tr is null) and lives by the rules as they were.
+     CHOSEN: which traits there are, how far they go, and what they do. Prices: body size costs food by Kleiber's law, like for every animal. Walking further costs what walking costs (Taylor and others 1982), on top of WALKS km a day.
+     A longer life and a wider comfort range cost upkeep, as they do for the animals. Skill at hunting and more children have no price of their own, except that each child's body comes out of its mother's. */
+  const TRAITS = [
+    { key: 'size', name: 'Body size', lo: 0.3, hi: 4, step: 0.05 },
+    { key: 'speed', name: 'Speed', lo: 0.3, hi: 7, step: 0.1 },
+    { key: 'life', name: 'Life span', lo: 0.4, hi: 5, step: 0.1 },
+    { key: 'kids', name: 'Children', lo: 0, hi: 4, step: 0.1 },
+    { key: 'cold', name: 'Heat and cold', lo: -10, hi: 30, step: 1, plain: 0 },
+    { key: 'hunt', name: 'Hunting skill', lo: 0, hi: 20, step: 0.5 }
+  ], WALKS = 8;
+  const plainOf = t => t.plain === undefined ? 1 : t.plain, isPlain = tr => !tr || TRAITS.every(t => tr[t.key] === plainOf(t));
+  const chase = tr => tr ? tr.hunt * 2 * tr.speed * tr.speed / (1 + tr.speed * tr.speed) : 1;        // CHOSEN: speed helps a hunter by the same curve as it helps an animal
+  // MJ a person spends in a day. cold is the factor for someone without traits.
+  function spends(p, cold, T, half) {
+    const tr = p.tr; if (!tr) return Eco.resting(p.m) * PAL * cold;
+    return Eco.resting(p.m) * PAL * Eco.heatFactor(T, 24, Math.max(2, half + tr.cold)) * (1 + 0.08 * Math.log2(tr.life) + 0.01 * tr.cold) + Eco.walkCost(p.m, (tr.speed - 1) * WALKS * 1000);
+  }
   function expect(from, ill) { let l = 1, t = 0; for (let y = from; y < 115; y += 0.05) { t += l * 0.05; l *= Math.exp(-risk(y, ill) * 0.05); } return t; }
 
   function add(w, opt) {
@@ -48,26 +66,44 @@
     w.people = P; let nextId = 1, nextCamp = 1;
     P.ids = v => { if (v) [nextId, nextCamp] = v; return [nextId, nextCamp]; };
     const ageOf = c => AGES[Math.min(AGES.length - 1, Math.floor(c.level))]; P.ageOf = ageOf;
-    const target = y => BABY + (GROWN - BABY) * Math.min(1, y / 18);
-    function person(c, years, sex) {
-      const m = target(years), t = 2 * Math.PI * rnd(), r = 3 * rnd(), x = wx(c.x + r * Math.cos(t)), y = wy(c.y + r * Math.sin(t));
-      const p = { id: nextId++, x, y, px: x, py: y, tx: x, ty: y, m, age: Math.round(years * YEAR), sex, camp: c, wait: 0, got: m * E_WET, spent: 0, given: 0, sick: 0, kids: 0, dead: false };
+    const target = (y, tr) => (BABY + (GROWN - BABY) * Math.min(1, y / 18)) * (tr ? tr.size : 1);
+    P.mixed = false; P.load = 1;        // load: how much a person eats against an ordinary one, by Kleiber's law
+    const lifeOf = p => p.tr ? p.tr.life : 1, works = p => { const y = p.age / YEAR; return y >= 12 && y < 65 * lifeOf(p) && p.sick <= 0; };
+    // The middle of a group's traits. Sizes and rates are multiplied, so their logarithms are averaged. null when nobody has any.
+    const middle = who => { if (!P.mixed || !who.some(p => p.tr)) return null; const o = {}; for (const t of TRAITS) { let s = 0; for (const p of who) { const v = p.tr ? p.tr[t.key] : plainOf(t); s += t.key === 'cold' ? v : Math.log(Math.max(0.01, v)); } s /= who.length; o[t.key] = t.key === 'cold' ? s : Math.exp(s); } return o; };
+    /* CHOSEN: a child is halfway between its mother and a man of the camp, with a small chance change of about 2%. Real traits like these depend on many genes, and children lie near the middle of their parents, with more spread than here. */
+    const child = (mother, mine) => {
+      if (!P.mixed) return null; const men = mine.filter(p => p.sex === 1 && !p.dead && p.age >= 16 * YEAR), father = men.length ? men[(rnd() * men.length) | 0] : mother, o = middle([mother, father]); if (!o) return null;
+      for (const t of TRAITS) o[t.key] = Math.max(t.lo, Math.min(t.hi, t.key === 'cold' ? o.cold + 0.2 * rnd.normal() : o[t.key] * Math.exp(0.02 * rnd.normal()))); return o;
+    };
+    function person(c, years, sex, tr = null) {
+      const m = target(years, tr), t = 2 * Math.PI * rnd(), r = 3 * rnd(), x = wx(c.x + r * Math.cos(t)), y = wy(c.y + r * Math.sin(t));
+      const p = { id: nextId++, x, y, px: x, py: y, tx: x, ty: y, m, age: Math.round(years * YEAR), sex, camp: c, wait: 0, got: m * E_WET, spent: 0, given: 0, sick: 0, kids: 0, dead: false, tr };
       P.list.push(p); w.peopleMass += DRY * m; return p;
     }
     // Moves matter between a camp's store and the ground.
     const put = (c, kg) => { c.store += kg; w.store += kg; }, spill = (p, kg) => { litter[w.cellOf(p.x, p.y)] += kg; };
 
-    P.found = (x, y, n = BAND, level = 0, from) => {
+    P.found = (x, y, n = BAND, level = 0, from, tr = null) => {
       if (P.list.length + (from ? 0 : n) > P.cap) n = Math.max(0, P.cap - P.list.length);
       const c = { id: nextCamp++, x, y, level, store: 0, n: 0, since: w.day, houses: [], fields: [], fieldAge: -1, told: Math.floor(level), goal: null, hungry: 0 };
       P.camps.push(c);
       if (!from) {
-        for (let k = 0; k < n; k++) { w.added += DRY * target(0); const p = person(c, rnd() < 0.42 ? 15 * rnd() : 15 + 35 * rnd(), k & 1); w.added += DRY * (p.m - BABY); p.wait = 900 * rnd(); }
+        for (let k = 0; k < n; k++) { w.added += DRY * target(0); const p = person(c, rnd() < 0.42 ? 15 * rnd() : 15 + 35 * rnd(), k & 1, tr); w.added += DRY * (p.m - BABY); p.wait = 900 * rnd(); }
         const food = n * 12; w.added += food; put(c, food);
       }
       count(); build(c); return c;
     };
-    const count = () => { for (const c of P.camps) c.n = 0; for (const p of P.list) p.camp.n++; P.peak = Math.max(P.peak, P.list.length); };
+    const count = () => { for (const c of P.camps) c.n = 0; for (const p of P.list) p.camp.n++; P.peak = Math.max(P.peak, P.list.length); if (P.mixed && P.list.length) P.load = P.list.reduce((t, p) => t + (p.tr ? Math.pow(p.tr.size, 0.75) : 1), 0) / P.list.length; };
+    const clean = tr => { if (isPlain(tr)) return null; const o = {}; for (const t of TRAITS) o[t.key] = Math.max(t.lo, Math.min(t.hi, tr[t.key])); return o; };
+    // From the lab: a camp of new people with these traits, or the same traits for everyone alive now. Bodies that grow or shrink are matter from outside, which w.added records.
+    P.release = (tr, x, y, n = 12) => { const t = clean(tr); if (t) P.mixed = true; const c = P.found(x, y, n, P.camps.reduce((m, q) => Math.max(m, q.level), P.best), null, t); P.back = 0; w.tell && w.tell(`${c.n} people from the lab have started a camp.`, x, y); return c; };
+    P.change = tr => {
+      const t = clean(tr); if (t) P.mixed = true;
+      for (const p of P.list) { const y = p.age / YEAR, m = p.m * target(y, t) / target(y, p.tr), d = m - p.m; p.tr = t && { ...t }; p.m = m; p.got += d * E_WET; w.peopleMass += DRY * d; w.added += DRY * d; }
+      count(); return P.list.length;
+    };
+    P.middle = () => middle(P.list);
     function bury(p, why) {
       if (p.dead) return; p.dead = true; if (P.onDeath) P.onDeath(p, why);
       flesh[w.cellOf(p.x, p.y)] += DRY * p.m; w.peopleMass -= DRY * p.m; P.deaths[why] = (P.deaths[why] || 0) + 1; p.camp.n--;
@@ -108,7 +144,7 @@
     // CHOSEN: nobody farms where the year is colder than 4 °C on average or drier than 0.8 mm a day. There they go on hunting and gathering.
     const garden = c => w.climate.temp - w.chill < 4 || w.climate.rain < 0.8 ? 0 : c.level >= 2 ? ageOf(c).field : 24 * Math.max(0, Math.min(1, (c.level - 1.97) / 0.03));
     function sow(c) {
-      const want = Math.min(Math.round(garden(c) * c.n * 1.15), Math.round(P.land * N / P.camps.length));
+      const want = Math.min(Math.round(garden(c) * c.n * 1.15 * P.load), Math.round(P.land * N / P.camps.length));
       if (c.fields.length === want || (Math.abs(c.fields.length - want) < 6 && want)) return;
       if (c.fields.length > want) { c.fields.length = want; markFields(); return; }
       const near = []; const R = Math.min(W / 2 - 1, 5 + Math.sqrt(want / 2));
@@ -121,7 +157,7 @@
     /* Foragers live more thinly where less grows (Tallavaara and others 2018). What grows in a year follows Lieth's Miami model (1975): the lower of a limit by warmth and one by rain.
        CHOSEN: room in proportion to it, against the mild climate, and never under a third or over all of it. */
     const lush = () => { const c = w.climate, f = (T, mm) => Math.min(3000 / (1 + Math.exp(1.315 - 0.119 * T)), 3000 * (1 - Math.exp(-0.000664 * mm))); return Math.max(1 / 3, Math.min(1, f(c.temp - w.chill, c.rain * 365) / f(11, 803))); };
-    P.roomFor = c => Math.max(1, garden(c) > 0 ? P.land * N / (ageOf(c).field || 24) : N / 330 * lush());
+    P.roomFor = c => Math.max(1, (garden(c) > 0 ? P.land * N / (ageOf(c).field || 24) : N / 330 * lush()) / P.load);
     const spare = c => Math.max(0, 1 - P.list.length / P.roomFor(c));
 
     // How much food lies in reach of a place.
@@ -137,13 +173,14 @@
     };
     // Everyone alive then is new. Their ages follow from the risk of dying at each age, for a group that neither grows nor shrinks.
     P.renew = (n, level) => {
+      const kind = middle(P.list), life = kind ? kind.life : 1;          // people from the lab stay as they were on average
       for (const c of P.camps) { litter[w.cellOf(c.x, c.y)] += c.store; w.store -= c.store; } for (const p of P.list) litter[w.cellOf(p.x, p.y)] += DRY * p.m;
       P.list = []; P.camps = []; P.field.fill(0); w.peopleMass = 0; w.store = 0; P.back = 0; if (!n) return;
-      const A = AGES[Math.min(AGES.length - 1, Math.floor(level))], groups = Math.max(1, Math.min(MOST, Math.round(n / (0.7 * A.camp)))), alive = []; let l = 1, all = 0; for (let y = 0; y < 90; y++) { all += l; alive.push(all); l *= Math.exp(-risk(y + 0.5, A.ill)); }
+      const A = AGES[Math.min(AGES.length - 1, Math.floor(level))], groups = Math.max(1, Math.min(MOST, Math.round(n / (0.7 * A.camp)))), alive = []; let l = 1, all = 0; for (let y = 0; y < 90; y++) { all += l; alive.push(all); l *= Math.exp(-risk(y + 0.5, A.ill, life)); }
       for (let g = 0; g < groups; g++) {
-        const s = place(A), c = P.found(s[0], s[1], Math.floor((n + g) / groups), level), mine = P.list.filter(p => p.camp === c);
-        for (const p of mine) { const u = rnd() * all, y = alive.findIndex(v => v >= u) + rnd(), m = target(y); w.peopleMass += DRY * (m - p.m); p.age = Math.round(y * YEAR); p.m = m; p.got = m * E_WET; }
-        const need = mine.reduce((t, p) => t + Eco.resting(p.m) * PAL / (E_DRY * A.cook), 0), keep = need * (garden(c) > 0 ? 220 : 20); put(c, keep - c.store); sow(c);
+        const s = place(A), c = P.found(s[0], s[1], Math.floor((n + g) / groups), level, null, kind), mine = P.list.filter(p => p.camp === c);
+        for (const p of mine) { const u = rnd() * all, y = alive.findIndex(v => v >= u) + rnd(), m = target(y, p.tr); w.peopleMass += DRY * (m - p.m); p.age = Math.round(y * YEAR); p.m = m; p.got = m * E_WET; }
+        const need = mine.reduce((t, p) => t + spends(p, 1, 24, A.half) / (E_DRY * A.cook), 0), keep = need * (garden(c) > 0 ? 220 : 20); put(c, keep - c.store); sow(c);
       }
     };
     P.arrive = (x, y) => { const lv = P.best, A = AGES[Math.floor(lv)], n0 = P.list.length, many = Math.max(12, Math.min(BAND, Math.round(P.roomFor({ level: lv })))), groups = Math.max(2, Math.round(many / 6)); let c; for (let g = 0; g < groups; g++) { const s = x === undefined ? place(A) : [wx(x + 14 * Math.cos(g * 1.6)), wy(y + 14 * Math.sin(g * 1.6))]; c = P.found(s[0], s[1], Math.floor((many + g) / groups), lv); } w.tell && w.tell(`${P.list.length - n0} people have arrived and started ${groups} camps.`, c.x, c.y); return c; };
@@ -151,17 +188,17 @@
     function campDay(c) {
       const A = ageOf(c), g = garden(c), farm = g > 0; let need = 0, workers = 0;
       const mine = P.list.filter(p => p.camp === c && !p.dead);
-      const T = w.tempAt(w.cellOf(c.x, c.y)), bare = c.houses.length ? c.houses.filter(h => h.down).length / c.houses.length : 0, cold = Eco.heatFactor(T, 24, A.half * (1 - 0.4 * bare));       // CHOSEN: without homes, clothes and fires cover 40% less
-      for (const p of mine) { const y = p.age / YEAR; if (y >= 12 && y < 65 && p.sick <= 0) workers++; need += Eco.resting(p.m) * PAL * cold / (E_DRY * A.cook); }
+      const T = w.tempAt(w.cellOf(c.x, c.y)), bare = c.houses.length ? c.houses.filter(h => h.down).length / c.houses.length : 0, half = A.half * (1 - 0.4 * bare), cold = Eco.heatFactor(T, 24, half);       // CHOSEN: without homes, clothes and fires cover 40% less
+      for (const p of mine) { if (works(p)) workers++; need += spends(p, cold, T, half) / (E_DRY * A.cook); }
       // What each one did today, for the map.
-      const able = mine.filter(p => { const y = p.age / YEAR; return y >= 12 && y < 65 && p.sick <= 0; }); for (const p of mine) p.job = p.sick > 0 ? 'sick' : p.age < 6 * YEAR ? 'playing' : p.age < 12 * YEAR ? 'learning' : 'resting';
+      const able = mine.filter(works); for (const p of mine) p.job = p.sick > 0 ? 'sick' : p.age < 6 * YEAR ? 'playing' : p.age < 12 * YEAR ? 'learning' : 'resting';
       c.need = need; const keep = need * (farm ? 300 : c.level >= 1 ? 25 : 8);
       const homeWet = snow[w.cellOf(c.x, c.y)];
 
       // Gather wild plants.
       if (c.store < keep) for (let k = 0; k < workers; k++) {
-        const most = A.gather * (farm ? WILD : 1); let got = 0; for (let q = 0; q < 45 && got < most; q++) {
-          const r = A.range * Math.sqrt(rnd()), t = 2 * Math.PI * rnd(), i = w.cellOf(wx(c.x + r * Math.cos(t)), wy(c.y + r * Math.sin(t))); if (P.field[i]) continue;
+        const most = A.gather * (farm ? WILD : 1), reach = able[k].tr ? Math.min(W / 2, A.range * able[k].tr.speed) : A.range; let got = 0; for (let q = 0; q < 45 && got < most; q++) {
+          const r = reach * Math.sqrt(rnd()), t = 2 * Math.PI * rnd(), i = w.cellOf(wx(c.x + r * Math.cos(t)), wy(c.y + r * Math.sin(t))); if (P.field[i]) continue;
           const open = 1 - Math.min(1, snow[i] / Eco.SNOW_DIG), g = Math.min(most - got, A.share * open * Math.max(0, grass[i] - Eco.STUB)), s = Math.min(most - got - g, A.share * open * shrub[i]);
           grass[i] -= g; shrub[i] -= s; got += g + s;
         }
@@ -171,7 +208,7 @@
       if (c.store < keep * 1.3 && P.hunting > 0 && workers) {
         const prey = []; w.near(c.x, c.y, A.range, i => { if (a.m[i] <= A.big && a.m[i] > 0.3 && !a.tame[i] && w.species[a.sp[i]].n >= P.rare) prey.push(i); });
         const hunters = Math.ceil(workers / 2), chance = Math.min(0.9, A.hunt * P.hunting * prey.length ** 2 / (prey.length ** 2 + 100 ** 2));       // Holling's type III response (1959): rare prey is mostly left alone. CHOSEN: half as good at 100 in reach
-        for (let k = 0; k < hunters && prey.length; k++) { if (able[k].job !== 'brought meat home') able[k].job = 'hunting'; if (rnd() < chance) {
+        for (let k = 0; k < hunters && prey.length; k++) { if (able[k].job !== 'brought meat home') able[k].job = 'hunting'; if (rnd() < Math.min(0.9, chance * chase(able[k].tr))) {
           able[k].job = 'brought meat home';
           const i = prey.splice((rnd() * prey.length) | 0, 1)[0]; w.kill(i, 'people');
           const meat = 0.6 * DRY * a.m[i]; a.m[i] *= 0.4; put(c, meat); c.kills = (c.kills || 0) + 1;       // CHOSEN: 60% of the body is carried home, the rest stays
@@ -182,7 +219,7 @@
       if (A.guard && P.hunting > 0 && workers) {
         const crowd = []; w.near(c.x, c.y, 10 + Math.sqrt(c.fields.length / 4), i => { if (!a.tame[i] && a.m[i] <= A.big && a.m[i] > 0.3 && w.species[a.sp[i]].n >= P.rare) crowd.push(i); });
         for (let k = Math.min(Math.ceil(workers / 2), crowd.length - mine.length); k > 0; k--) {
-          const p = able[able.length - k]; if (p && p.job === 'resting') p.job = 'guarding the camp'; if (rnd() >= Math.min(0.9, A.guard * P.hunting)) continue;
+          const p = able[able.length - k]; if (p && p.job === 'resting') p.job = 'guarding the camp'; if (rnd() >= Math.min(0.9, A.guard * P.hunting * (p ? chase(p.tr) : 1))) continue;
           const i = crowd.splice((rnd() * crowd.length) | 0, 1)[0]; w.kill(i, 'people'); c.cleared = (c.cleared || 0) + 1; P.cleared = (P.cleared || 0) + 1; if (p) p.job = 'driving off animals';
           if (c.store < keep * 1.3) { const meat = 0.6 * DRY * a.m[i]; a.m[i] *= 0.4; put(c, meat); }
         }
@@ -199,22 +236,22 @@
       // Eat, burn, grow. What is burned or not digested goes back to the ground near the camp.
       const part = Math.min(1, c.store / Math.max(1e-9, need));
       for (const p of mine) {
-        const y = p.age / YEAR, rest = Eco.resting(p.m), cost = rest * PAL * cold, aim = target(y) * 1.06, want = Math.max(0, Math.min(cost * 1.25, cost + (aim - p.m) * E_WET * 0.1));
+        const y = p.age / YEAR, cost = spends(p, cold, T, half), aim = target(y, p.tr) * 1.06, want = Math.max(0, Math.min(cost * 1.25, cost + (aim - p.m) * E_WET * 0.1));
         const kg = Math.min(c.store, part * want / (E_DRY * A.cook)), got = kg * E_DRY * A.cook; put(c, -kg);
         const m0 = p.m; p.got += got; p.spent += cost; p.m += (got - cost) / E_WET; w.peopleMass += DRY * (p.m - m0);
         const k = w.cellOf(wx(c.x + 6 * rnd.normal()), wy(c.y + 6 * rnd.normal())); soil[k] += cost / E_DRY; litter[k] += kg * (1 - A.cook);
         p.age++;
-        if (p.m < Eco.STARVE * target(y)) { bury(p, 'hunger'); continue; }
+        if (p.m < Eco.STARVE * target(y, p.tr)) { bury(p, 'hunger'); continue; }
         if (c.fever && rnd() < DEADLY / 30 * (y < 5 || y > 55 ? 2 : 0.7)) { bury(p, 'fever'); continue; }
-        if (rnd() < risk(y, A.ill) * (1 + bare) / YEAR) { bury(p, y > 60 ? 'age' : 'illness'); continue; }
+        if (rnd() < risk(y, A.ill, lifeOf(p)) * (1 + bare) / YEAR) { bury(p, y > 60 * lifeOf(p) ? 'age' : 'illness'); continue; }
         if (p.sick > 0) { if (rnd() < 0.03 * c.n / (c.n + 20)) { const q = mine[(rnd() * mine.length) | 0]; if (!q.dead && q.sick === 0) q.sick = 12; }
           for (let z = 0; z < 2; z++) { const q = mine[(rnd() * mine.length) | 0]; if (!q.dead && q.sick === 0 && rnd() < 0.12) q.sick = 12; }
           if (--p.sick === 0) { if (rnd() < 0.4) { bury(p, 'plague'); continue; } p.sick = -1; } }
         // Children. The time between births is what gives the children per woman of this age.
         if (p.wait > 0) p.wait--;
-        else if (p.sex === 0 && y >= WOMB && y < LAST && c.store > need * (farm ? 120 : 3) && p.m > 0.95 * target(y) + BABY) {
+        else if (p.sex === 0 && y >= WOMB && y < LAST && c.store > need * (farm ? 120 : 3) && p.m > 0.95 * target(y, p.tr) + BABY * (p.tr ? p.tr.size : 1) && (!p.tr || p.tr.kids > 0.05)) {
           if (P.list.length >= P.cap) P.blocked++;
-          else if (rnd() < 0.01 * spare(c)) { const b = person(c, 0, rnd() < 0.5 ? 0 : 1); p.m -= BABY; p.given += BABY * E_WET; w.peopleMass -= DRY * BABY; p.kids++; P.births++; p.wait = Math.max(300, (LAST - WOMB) * YEAR / A.kids - 100) * (0.7 + 0.6 * rnd()); b.x = b.px = p.x; b.y = b.py = p.y; if (rnd() < BIRTH) { bury(p, 'childbirth'); continue; } }
+          else if (rnd() < 0.01 * spare(c)) { const tr = child(p, mine), b = person(c, 0, rnd() < 0.5 ? 0 : 1, tr), kg = b.m; p.m -= kg; p.given += kg * E_WET; w.peopleMass -= DRY * kg; p.kids++; P.births++; p.wait = Math.max(300, (LAST - WOMB) * YEAR / (p.tr ? A.kids * p.tr.kids : A.kids) - 100) * (0.7 + 0.6 * rnd()); b.x = b.px = p.x; b.y = b.py = p.y; if (rnd() < BIRTH) { bury(p, 'childbirth'); continue; } }
         }
       }
       // Old food rots. CHOSEN: 0.2% a day
@@ -240,7 +277,7 @@
       P.best = Math.max(P.best, c.level);
       // Wanderers join a camp that has food. CHOSEN. Their bodies are new matter, which w.added records.
       if (P.join > 0 && c.store > need * (farm ? 200 : 4) && n < A.camp && !c.fever && !(w.day - c.hurt < 2 * YEAR) && (c.level >= 2 || P.list.length < 70) && rnd() < P.join * spare(c) * Math.sqrt(n / BAND) / (P.list.length < 10 ? 60 : farm ? 300 : 350) && P.list.length + 3 <= P.cap)
-        for (let k = 0; k < 3; k++) { const p = person(c, k < 2 ? 18 + 14 * rnd() : 8 * rnd(), k & 1); w.added += DRY * p.m; p.wait = 500 * rnd(); }
+        for (let k = 0; k < 3; k++) { const p = person(c, k < 2 ? 18 + 14 * rnd() : 8 * rnd(), k & 1, P.mixed ? middle(mine) : null); w.added += DRY * p.m; p.wait = 500 * rnd(); }
 
       // Move on, or split.
       c.hungry = part < 1 || c.store < need * 0.5 ? c.hungry + 1 : Math.max(0, c.hungry - 1);
@@ -307,6 +344,6 @@
     P.evolve = () => { if (!P.camps.length) return null; const k = Math.min(AGES.length - 1, Math.floor(Math.max(...P.camps.map(c => c.level))) + 1); for (const c of P.camps) { c.level = Math.max(c.level, k); c.told = Math.max(c.told, k); } P.best = Math.max(P.best, k); w.tell && w.tell(`You brought a new age: ${AGES[k].name}. They ${AGES[k].does}.`); return AGES[k]; };
     P.mass = () => P.list.reduce((t, p) => t + DRY * p.m, 0);
   }
-  root.EcoPeople = { add, AGES, TOP, dateOf, later, risk, expect, GROWN, PAL };
+  root.EcoPeople = { add, TRAITS, WALKS, isPlain, spends, AGES, TOP, dateOf, later, risk, expect, GROWN, PAL };
   if (typeof module !== 'undefined') module.exports = root.EcoPeople;
 })(typeof window !== 'undefined' ? window : globalThis);

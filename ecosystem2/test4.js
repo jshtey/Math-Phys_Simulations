@@ -1,0 +1,40 @@
+/* Checks for the lab's wide ranges, the real animals and people from the lab: node test4.js */
+'use strict';
+const Eco = require('./world.js'), X = require('./disasters.js'), F = require('./people.js'), J = require('./jump.js'), Z = require('./animals.js');
+const { GENES, NG, E_WET } = Eco; let bad = 0;
+const check = (t, ok, more = '') => { if (!ok) bad++; console.log((ok ? 'ok   ' : 'FAIL ') + t + (more ? '  (' + more + ')' : '')); };
+const make = (seed, c, o = {}) => { const w = Eco.World({ seed, W: 112, H: 96, cap: 3500, arrivals: false, ...o }); X.add(w); F.add(w, { cap: 400 }); if (c) w.climate = { temp: c[0], swing: c[1], rain: c[2], cloud: c[3] }; return w; };
+function books(w, m0, h0) {
+  const all = w.matter(), dm = Math.abs(all - m0 - w.added) / all, dh = Math.abs(w.waterHeld() - h0 - w.waterIn + w.waterOut) / w.waterIn; let e = 0;
+  for (let i = 0; i < w.n; i++) { const a = w.a; e = Math.max(e, Math.abs(a.got[i] - a.spent[i] - a.given[i] - a.m[i] * E_WET) / Math.max(1, a.got[i])); }
+  for (const p of w.people.list) e = Math.max(e, Math.abs(p.got - p.spent - p.given - p.m * E_WET) / Math.max(1, p.got)); return [dm, dh, e];
+}
+const fine = b => b[0] < 1e-10 && b[1] < 1e-10 && b[2] < 1e-9, tell = b => 'matter ' + b[0].toExponential(1) + ', water ' + b[1].toExponential(1) + ', energy ' + b[2].toExponential(1);
+{ // Each gene at each end of its slider, all in one world, then a jump
+  for (const side of [0, 1]) {
+    const w = make(40 + side, [16, 6, 2.2, 0.4]), m0 = w.matter(), h0 = w.waterHeld();
+    GENES.forEach((g, k) => { const v = Eco.PLAIN.slice(); v[k] = g.reach[side]; w.release(v, 10, 6 * k, 5 * k); }); w.release(GENES.map(g => g.reach[side]), 8, 50, 50);
+    for (let d = 0; d < 500; d++) w.step(); const b = books(w, m0, h0); let out = 0, odd = 0; for (let i = 0; i < w.n; i++) for (let k = 0; k < NG; k++) { const v = w.gene(i, k); if (!(v >= GENES[k].reach[0] && v <= GENES[k].reach[1])) odd++; if (v < 0 || v > 1) out++; }
+    check((side ? 'highest' : 'lowest') + ' end of every slider: books balance, no gene leaves its range', fine(b) && !odd, tell(b) + ', ' + w.n + ' alive, ' + out + ' genes past the wild range');
+    J.leap(w, 3650); let ok = true; for (let i = 0; i < w.n; i++) if (!(w.a.m[i] > 0)) ok = false; for (let d = 0; d < 30; d++) w.step(); check('  and it can jump 10 years', ok && Number.isFinite(w.matter()), w.n + ' alive');
+  }
+}
+{ // Prices: what the budget says at the ends
+  const T = 15; let ok = true; for (let k = 0; k < NG; k++) for (const v of GENES[k].reach) { const g = Eco.PLAIN.slice(); g[k] = v; const b = Eco.budget(g, T); if (![b.total, b.limit, b.baby, b.brood, b.life].every(q => Number.isFinite(q) && q > 0)) { ok = false; console.log(GENES[k].name, v, b); } } check('the cost of living is a real number at every end', ok);
+}
+{ // Real animals
+  const w = make(50), s = Z.release(w, Z.LIST[0], 10, 20, 20), t = Z.release(w, Z.LIST[0], 10, 40, 40); check('two releases of one real animal are one species', s === t && s.name === 'Rabbit');
+  const names = Z.LIST.map(a => a.name); check('24 real animals, each with its own genes', Z.LIST.length === 24 && new Set(names).size === 24 && Z.LIST.every(a => Z.same(a.genes) === a));
+  let worst = 0; for (const a of Z.LIST) { const b = Eco.budget(a.genes, 15), rel = (p, q) => Math.abs(p / q - 1); worst = Math.max(worst, rel(GENES[0].to(a.genes[0]), a.kg), rel(b.brood, a.gap), a.life ? rel(b.life, a.life) : 0); } check('weight, life and litter gap come out as published', worst < 0.01, 'worst ' + (100 * worst).toFixed(2) + '%');
+  w.rename(); check('unchanged, it keeps its name', s.name === 'Rabbit' && s.real === 'Rabbit'); for (let i = 0; i < w.n; i++) for (let q = 0; q < 2 * NG; q++) if (q >> 1 !== 7) { const j = 2 * NG * i + q; w.a.genes[j] += w.a.genes[j] > 0.5 ? -0.2 : 0.2; }
+  w.rename(); check('changed past the breeding limit, it gets a new name', !s.real && s.was === 'Rabbit' && s.name !== 'Rabbit', s.name); check('a new release is a new rabbit', Z.release(w, Z.LIST[0], 5, 60, 60) !== s && w.species[w.species.length - 1].name === 'Rabbit');
+}
+{ // People from the lab
+  const w = make(60, [11, 9, 2.2, 0.45]); w.start(16); const m0 = w.matter() - w.added, h0 = w.waterHeld(), P = w.people, big = { size: 2, speed: 3, life: 2, kids: 1.5, cold: 10, hunt: 5 }; P.arrive(); P.release(big, 30, 30);
+  const c = P.list.filter(p => p.tr); check('a released camp has the traits, the others stay ordinary', c.length === 12 && P.list.length > 12 && c.filter(p => p.age > 18 * 365).every(p => Math.abs(p.m / (2 * F.GROWN) - 1) < 0.01), c.filter(p => p.age > 18 * 365).map(p => Math.round(p.m)).join(' ') + ' kg, grown ordinary ' + F.GROWN);
+  for (let d = 0; d < 700; d++) w.step(); let b = books(w, m0, h0); check('two years with them: books balance', b[0] < 1e-10 && b[2] < 1e-9, tell(b));
+  P.change({ size: 0.5, speed: 1, life: 1, kids: 1, cold: 0, hunt: 1 }); b = books(w, m0, h0); check('everyone shrunk to half: books balance', b[0] < 1e-10 && b[2] < 1e-9, tell(b)); P.change({ size: 1, speed: 1, life: 1, kids: 1, cold: 0, hunt: 1 }); check('back to ordinary: no traits left', P.list.every(p => !p.tr));
+}
+{ let up = 0, n = 0; for (let s = 0; s < 3; s++) { const w = make(70 + s, [16, 4, 2.5, 0.4]); w.start(16); w.people.best = 3; w.people.release({ size: 1.5, speed: 1, life: 1, kids: 2, cold: 0, hunt: 1 }, 40, 40, 20); const old = new Set(w.people.list.map(p => p.id)); for (let d = 0; d < 1400; d++) w.step(); for (const p of w.people.list) if (!old.has(p.id)) { n++; up += p.tr ? p.tr.size : 1; } if (s === 2) { const w2 = make(1); w2.load(JSON.parse(JSON.stringify(w.save()))); check('saved and loaded, people keep their traits', w2.people.list.every((p, k) => JSON.stringify(p.tr) === JSON.stringify(w.people.list[k].tr))); J.leap(w, 7300); const l = w.people.list; check('after a jump of 20 years people are still like them', !l.length || (w.people.middle() && w.people.middle().size > 1.2), l.length + ' people'); } }
+  check('children take after their parents', n > 5 && Math.abs(up / n - 1.5) < 0.1, n + ' children and joiners, size ' + (up / n).toFixed(2) + '×'); }
+console.log(bad ? bad + ' failed' : 'All passed'); process.exit(bad ? 1 : 0);
