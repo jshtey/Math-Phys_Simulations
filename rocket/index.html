@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rocket lab V1</title>
+<meta name="claude:search" content="Build a rocket from tanks, engines, fins, boosters and a crew capsule, then launch it and try to reach space or orbit and land safely. Fly by hand or let the autopilot do it. Real engine numbers and real physics decide whether it flies, tips over, breaks, burns up or crashes. Dark page with a side view from the pad to orbit. Rocket builder game, spaceflight simulator.">
+<meta name="description" content="Build a rocket and try to reach space, or blow up trying.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="band top" id="nav"><a href="../index.html">&#8592; All simulations</a></nav>
+<header class="band simhead">
+<h1>Rocket lab V1</h1>
+<p>Build a rocket and try to reach space, or blow up trying. Real engines, real physics.</p>
+</header>
+<main class="band app">
+<section class="stage" aria-label="Rocket">
+  <div class="cv" id="cv"><canvas id="view" tabindex="0" role="img" aria-label="Your rocket. While building, tap a part to change it and drag it to move it. In flight, scroll or pinch to zoom."></canvas>
+    <div id="hud" aria-live="off"></div><div id="say" role="status"></div><div id="count" hidden></div>
+    <div id="pads" hidden>
+      <div class="g"><button class="pad" id="left" aria-label="Lean left"><svg viewBox="0 0 24 24"><path d="M15.5 4 7 12l8.500 8z"/></svg></button><button class="pad" id="right" aria-label="Lean right"><svg viewBox="0 0 24 24"><path d="M8.500 4 17 12l-8.500 8z"/></svg></button><label id="thr"><span>Throttle</span><input type="range" id="throttle" min="0" max="100" value="100" aria-label="Throttle"></label></div>
+      <div class="g"><button class="pad" id="fwd" aria-pressed="false">Nose<br>forward</button><button class="pad" id="back" aria-pressed="false">Nose<br>back</button><button class="pad" id="chute">Open<br>parachute</button><button class="pad" id="drop">Drop<br>stage</button></div>
+    </div>
+    <div id="card" role="dialog" aria-label="What happened" hidden></div></div>
+  <div class="bar" id="buildbar"><button id="go">Launch</button><span class="seg" id="pilot" role="group" aria-label="Who flies"><button data-v="1" aria-pressed="true">Autopilot</button><button data-v="0" aria-pressed="false">I fly</button></span><button class="btn" id="surprise">Surprise me</button><button class="btn" id="undo">Undo</button></div>
+  <div class="bar" id="flybar" hidden><span class="seg" id="speed" role="group" aria-label="Time speed"></span><span class="seg" id="zoom" role="group" aria-label="Zoom"><button data-z="-1" aria-label="Zoom out">&minus;</button><button data-z="0" aria-label="Follow the rocket">Follow</button><button data-z="1" aria-label="Zoom in">+</button></span><button class="btn" id="auto" aria-pressed="false">Autopilot</button><button class="btn" id="stop">Back to building</button></div>
+</section>
+<div class="ctl">
+<div id="buildside">
+<section><h2>Ready to launch</h2><div id="ready"></div><p class="hint" id="about"></p></section>
+<section><h2>What it can do</h2><div id="stats"></div><div class="meter"><i id="dvbar"></i><u style="left:62.7%"></u></div><div class="ends"><span id="dvtext"></span><span>Orbit takes about 9,400 m/s</span></div><p class="hint" id="verdict"></p></section>
+<section><h2>Add a part</h2><div id="parts"></div><p class="hint">Tap a part to add it, or drag it onto the rocket. Tap a part on the rocket to change it, or drag it up and down.</p></section>
+<section id="editbox"><h2 id="editname">Change a part</h2><div id="edit"></div></section>
+<section><h2>Whole rocket</h2><div class="chips"><button class="btn" id="bigger">Bigger</button><button class="btn" id="smaller">Smaller</button><button class="btn" id="stagebtn">Add a stage below</button><button class="btn" id="clear">Start empty</button></div></section>
+</div>
+<div id="flyside" hidden>
+<section><h2 id="maptitle">Your path</h2><canvas id="map" role="img" aria-label="Your path so far and where it leads"></canvas></section>
+<section><h2>Gauges</h2><div id="gauges"></div></section>
+</div>
+<section><h2>Goals and records</h2><ul id="goals"></ul><table id="book"></table><div class="chips" style="margin:12px 0 0"><button class="btn" id="units">Show miles</button><button class="btn" id="sound" aria-pressed="true">Sound on</button><button class="btn" id="wipe">Clear records</button></div></section>
+</div>
+</main>
+<section class="band notes" id="notes"></section>
+<script src="rocket-physics.js"></script>
+<script src="parts.js"></script>
+<script src="flight.js"></script>
+<script src="presets.js"></script>
+<script src="sky-table.js"></script>
+<script src="art.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
