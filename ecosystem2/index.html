@@ -80,6 +80,9 @@
 
   <section id="species" role="tabpanel" aria-labelledby="t-species" hidden>
     <div id="detail"></div>
+    <div id="treebox" hidden><div class="treetop"><h2>Family tree</h2><button class="btn" id="treeout" aria-label="Zoom out on the family tree">&#8722;</button><button class="btn" id="treein" aria-label="Zoom in on the family tree">+</button><button class="btn" id="treefit">Show all</button></div>
+      <canvas id="tree" role="img" aria-label="When each species lived and which species it came from"></canvas><div class="ends"><span id="treefrom"></span><span id="treeto">now</span></div>
+      <p class="hint">Each bar is the time a species lived here: blue is alive, grey has died out. Drag to move, and tap a bar to see that species. A dashed line joins it to the species it came from: relatives that changed outside this valley and moved back in. A solid line is a split inside the valley, which is very rare.<span id="treeguess"> After a jump, the lines and dates in between are an estimate.</span></p></div>
     <div id="list"></div>
   </section>
 
@@ -160,7 +163,7 @@
 <li>Hunting animals can attack people. They pick by the same rule as with other animals: nothing over 1.5 times their own weight. How often they attack and how it ends are made up. So are all the numbers for taming: from the first farmers on, people tame plant eaters that live in herds, at most one for each person.</li>
 <li>Real foragers need far more land than this map. Here they can eat about 2% of the plants in a square each time they pass.</li>
 <li>Left out: war, trade, religion, money, cities’ waste, families and choices.</li>
-<li>When 5 or more of a species stand close together, the map shows one of them with a number. The same goes for people at home. Zoom in and they open up. Only the picture changes: each one still lives its own life.</li>
+<li>When 5 or more of a species stand close together, the map draws one of them with a number: ×12 means 12 animals of that species there. The same goes for people at home. Zoom in and they open up. Only the picture changes: each one still lives its own life.</li>
 <li>Zoom in to see a word under each one. For animals it is what they really did that day in the model. For people it is the work they did for their camp. Where each person walks is only for show.</li>
 <li>Names such as “Mega pig” or “Turbo bunny” are nicknames made from the genes: the animal word from the food and size, the first word from what stands out most. The animals are invented, so a “pig” here is just a big plant eater. No two species in a world share a name.</li>
 <li>Hunters leave a species alone when fewer than 25 are left. That is made up to keep the world mixed. Real people have hunted species to the end.</li>
@@ -182,7 +185,7 @@
 <li>Restart ecosystem lets go three plant eaters whose genes are set from the climate. A small hunter follows once there is enough prey for six of them. The size of the group follows a measured rule: 10,000 kg of prey feed about 90 kg of one kind of hunter (Carbone and Gittleman 2002). I tried it in 24 worlds, four for each climate, with people there too. After five years animals lived in all 24, and hunters in 20. The older version kept them in 6 of 12.</li>
 <li>People and animals together: in 6 worlds with people over 25 years, two each for ice age, tundra and drought, the middle number of animals was 71, 97 and 263. Before V2, cold and dry worlds were often nearly empty. What helped most was fewer people where little grows.</li>
 <li>Restart also brings people back if there are none, at the stage they had reached.</li>
-<li>Kill all ends every animal and person. Their matter is not lost: bodies stay as remains, fungi break them down and plants grow from them.</li>
+<li>Kill all ends every animal and person, and nothing comes back by itself, in a jump either. Press Restart ecosystem or New world, release a creature from the lab, or tick new arrivals again under Rules. Their matter is not lost: bodies stay as remains, fungi break them down and plants grow from them.</li>
 </ul></details>
 <details><summary>How much can be simulated</summary><ul>
 <li>People: at most 700 on a laptop and 400 on a phone, also my choice.</li>

@@ -140,7 +140,7 @@
     // Weather for some days. Kinds are in Eco.SKY.
     w.callWeather = (kind, days) => { w.events = w.events.filter(e => e.kind !== kind); w.events.push({ kind, days }); };
     // Everything alive that moves dies. Bodies become remains, which fungi turn back into nutrients.
-    w.killAll = () => { let n = 0; w.later = null; for (let i = 0; i < w.n; i++) if (!a.dead[i]) { w.kill(i, 'you'); n++; } w.bury(); const p = w.people ? w.people.killAll() : 0; w.sickNow = 0; return [n, p]; };
+    w.killAll = () => { let n = 0; w.later = null; w.still = true; for (let i = 0; i < w.n; i++) if (!a.dead[i]) { w.kill(i, 'you'); n++; } w.bury(); const p = w.people ? w.people.killAll() : 0; w.sickNow = 0; return [n, p]; };
 
     /* Put life back. The genes come from the climate now, and test.js checks that they last. CHOSEN, by trial. */
     const let_go = ([name, genes, share, groups], where) => {
@@ -154,6 +154,7 @@
       const i = (rnd() * w.n) | 0; w.release(w.later[1], n, a.x[i], a.y[i], w.later[0]); w.tell(`There is enough prey now, so ${n} of the ${w.later[0]} have come.`, a.x[i], a.y[i]); w.later = null;
     };
     w.restart = () => {
+      w.still = false;
       const made = [], n0 = w.n, good = far => { let best = [W / 2, H / 2], bv = -1; for (let k = 0; k < 60; k++) { const x = rnd() * W, y = rnd() * H; if (made.some(p => Math.hypot(w.apart(x, p[0], W), w.apart(y, p[1], H)) < far)) continue; let v = 0; w.cellsNear(x, y, 5, i => { v += Math.max(0, grass[i] - Eco.STUB) + 0.1 * shrub[i] - (water[i] > Eco.BUCKET + 60 ? 5 : 0); }); if (v > bv) { bv = v; best = [x, y]; } } made.push(best); return best; };
       const kinds = suited(w);
       for (const kind of kinds) if (kind[1][3] <= 0.35) let_go(kind, () => good(14));
