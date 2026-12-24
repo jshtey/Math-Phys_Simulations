@@ -463,7 +463,7 @@
     $('budget').innerHTML = rows.map(([n, v]) => `<div class="g"><span>${n}</span><div class="t"><div class="v" style="width:${100 * v / b.total}%"></div></div><output>${num(v, 2)} MJ</output></div>`).join('')
       + `<p>A grown one uses ${num(b.total, 1)} MJ a day at today's ${num(T)} °C.${b.total > b.limit ? ' That is more than it can take in, so it cannot live in this weather.' : ''} ${foods.length ? 'Each day that takes ' + foods.map(f => `${num(f[1], f[1] < 10 ? 2 : 0)} kg of ${f[3]}${f[0]}`).join(', or ') + '.' : 'Its gut is bad at every food.'}</p><p>It can have ${b.litter === 1 ? 'one young' : 'up to ' + b.litter + ' young'} of ${num(b.baby, 1)} kg about every ${num(b.brood)} days, walks about ${num(b.day, 1)} km a day and can live ${num(b.life)} years at most.</p>`;
   }
-  const roll = () => { lab = GENES.map(() => Math.random()); $('labname').value = Eco.nameSpecies(lab); syncLab(); };
+  const roll = () => { lab = GENES.map(() => Math.random()); $('labname').value = w.newName(lab); syncLab(); };
   $('roll').onclick = roll;
   const count = () => Math.max(2, Math.round(w.groupSize(lab) * group));
   function release(x, y) {

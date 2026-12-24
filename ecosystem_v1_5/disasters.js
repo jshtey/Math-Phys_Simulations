@@ -175,10 +175,10 @@
   function suited(w) {
     const c = w.climate, at = d => Math.max(0, Math.min(1, (c.temp + d + 15) / 45)), make = o => { const g = Eco.PLAIN.slice(); g[16] = c.temp < 4 ? 0.7 : 0.252; g[17] = c.temp < 4 || c.rain < 0.8 ? 0.7 : 0; for (const k in o) g[k] = o[k]; return g; };
     return [
-      ['Meadow hopper', make({ 0: 0.2, 4: at(2), 9: 0.7, 6: 0.6, 7: 0.1 }), 1.5, 2],
-      ['Valley grazer', make({ 0: 0.36, 1: 0.6, 4: at(-2), 9: 0.7, 7: 0.3, 13: 0.4 }), 1.5, 2],
-      ['Bush browser', make({ 0: 0.45, 4: at(1), 9: 0.7, 7: 0.6, 15: 0.75 }), 1.5, 1],
-      ['Night prowler', make({ 0: 0.2, 1: 0.84, 2: 0.69, 3: 0.59, 4: at(0), 5: 0.75, 8: 0.66, 9: 0.7, 7: 0.45, 10: 0.13, 11: 0.38, 12: 0.81 }), 0.35, 1]
+      ['Meadow bunny', make({ 0: 0.2, 4: at(2), 9: 0.7, 6: 0.6, 7: 0.1 }), 1.5, 2],
+      ['Valley goat', make({ 0: 0.36, 1: 0.6, 4: at(-2), 9: 0.7, 7: 0.3, 13: 0.4 }), 1.5, 2],
+      ['Bush deer', make({ 0: 0.45, 4: at(1), 9: 0.7, 7: 0.6, 15: 0.75 }), 1.5, 1],
+      ['Shadow fox', make({ 0: 0.2, 1: 0.84, 2: 0.69, 3: 0.59, 4: at(0), 5: 0.75, 8: 0.66, 9: 0.7, 7: 0.45, 10: 0.13, 11: 0.38, 12: 0.81 }), 0.35, 1]
     ];
   }
   Eco.suited = suited;

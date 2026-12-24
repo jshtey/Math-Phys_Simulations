@@ -280,11 +280,12 @@
     /* Put a species into the world: n animals of mixed ages around one place, each a little different.
        Their bodies are new matter, which w.added records.
        CHOSEN: a species is its founding genes, so a release with the same genes joins the species that has them, even one that had died out. */
+    w.newName = g => nameSpecies(g, w.species.map(s => s.name), w.species.filter(s => s.n).map(s => s.name));
     w.release = (genes, n, x, y, name, spread) => {
       const L = longest(GENES[0].to(genes[0])) * GENES[8].to(genes[8]);
       const old = w.species.find(s => s.genes.every((v, k) => v === genes[k]));
       if (!old && !name) for (let k = 0; k < 4; k++) rnd();           // names used to be drawn by chance. This keeps every seed's world the same
-      const s = old || { id: w.species.length, name: name || nameSpecies(genes, t => w.species.some(s => s.name === t)), genes: Float64Array.from(genes), since: w.day, n: 0, peak: 0, gone: 0, born: 0, deaths: tally(),
+      const s = old || { id: w.species.length, name: name || w.newName(genes), genes: Float64Array.from(genes), since: w.day, n: 0, peak: 0, gone: 0, born: 0, deaths: tally(),
         bin: L / 40, seen: new Float64Array(41), died: new Float64Array(41) };
       if (old) s.gone = 0; else w.species.push(s);
       const sd = spread === undefined ? 0.03 : spread, R = 7;
@@ -558,7 +559,7 @@
         for (let t = 0; t < 6; t++) { side = G.map(g => far(g, c1) <= far(g, c2) ? 0 : 1); const mid = z => { const M = G.filter((_, k) => side[k] === z); return M.length ? Array.from({ length: NG }, (_, k) => M.reduce((a, g) => a + g[k], 0) / M.length) : G[0]; }; c1 = mid(0); c2 = mid(1); }
         const n2 = side.reduce((t, v) => t + v, 0); if (far(c1, c2) < KIN || n2 < 8 || who.length - n2 < 8) continue;
         const part = far(c1, s.genes) > far(c2, s.genes) ? 0 : 1, g = part ? c2 : c1;       // the group that is more like the founders keeps the name
-        const t = { id: w.species.length, name: nameSpecies(g, v => w.species.some(z => z.name === v)), genes: Float64Array.from(g), since: w.day, n: 0, peak: 0, gone: 0, born: 0, deaths: tally(), bin: s.bin, seen: new Float64Array(41), died: new Float64Array(41), parent: q, split: true };
+        const t = { id: w.species.length, name: w.newName(g), genes: Float64Array.from(g), since: w.day, n: 0, peak: 0, gone: 0, born: 0, deaths: tally(), bin: s.bin, seen: new Float64Array(41), died: new Float64Array(41), parent: q, split: true };
         w.species.push(t); who.forEach((i, k) => { if (side[k] === part) { A.sp[i] = t.id; t.n++; s.n--; } }); t.peak = t.n; w.splits = (w.splits || 0) + 1; w.tell && w.tell(`${s.name} has split in two. ${t.name} is a new species.`, A.x[who[0]], A.y[who[0]]);
       }
     }
@@ -666,18 +667,26 @@
     const eats = d < 0.17 ? 'plant eater' : d < 0.35 ? 'eats plants and some meat' : d < 0.65 ? 'hunter' : d < 0.83 ? 'hunter and scavenger' : 'scavenger';
     return `${m < 10 ? m.toFixed(1) : Math.round(m)} kg, ${sp < 0.33 ? 'slow' : sp > 0.67 ? 'fast' : 'medium pace'}, ${eats}`;
   }
-  /* An everyday name from what the genes do, such as "Woolly grazer". These animals are invented, so none has the name of a real one.
-     The noun is the food and the size. The word before it is the gene that is furthest from the middle. If another species in this world already has the name, the next gene adds a word. */
-  const WORDS = [[1, 'Slow', 'Swift'], [2, 'Dim-eyed', 'Sharp-eyed'], [4, 'Frost', 'Sun'], [5, 'Big-litter', 'One-cub'], [6, 'Bold', 'Shy'], [8, 'Short-lived', 'Long-lived'], [9, 'Fussy', 'Hardy'], [10, 'Quick-breeding', 'Slow-breeding'],
-    [11, 'Lean', 'Fat'], [12, 'Slow-growing', 'Fast-growing'], [13, 'Lonely', 'Herding'], [14, 'Soft-skinned', 'Armoured'], [16, 'Bare', 'Woolly'], [17, '', 'Thrifty']];
-  function nameSpecies(genes, taken = () => false) {
-    const g = genes, d = g[3], size = g[0] < 0.33 ? 0 : g[0] < 0.67 ? 1 : 2;
-    const noun = (d < 0.17 ? (g[15] > 0.55 ? ['leaf nibbler', 'browser', 'giant browser'] : ['grass nibbler', 'grazer', 'giant grazer']) : d < 0.35 ? ['little forager', 'forager', 'giant forager'] : d < 0.65 ? ['little hunter', 'hunter', 'giant hunter'] : d < 0.83 ? ['little prowler', 'prowler', 'giant prowler'] : ['little scavenger', 'scavenger', 'giant scavenger'])[size];
-    const words = WORDS.filter(([k, low]) => low || g[k] > 0.5).map(([k, low, high]) => [Math.abs(g[k] - 0.5), g[k] < 0.5 ? low : high]).sort((a, b) => b[0] - a[0]).map(v => v[1]);
-    const low = t => t.charAt(0) + t.slice(1).toLowerCase(), join = l => low(l.join(' ') + ' ' + noun);
-    for (const v of words) if (!taken(join([v]))) return join([v]);
-    for (let a = 0; a < words.length; a++) for (let b = a + 1; b < words.length; b++) if (!taken(join([words[a], words[b]]))) return join([words[a], words[b]]);
-    for (let k = 2; ; k++) if (!taken(join([words[0]]) + ' ' + k)) return join([words[0]]) + ' ' + k;
+  /* A nickname from what the genes do, such as "Mega pig" or "Turbo bunny". These animals are invented: a "pig" here is only a big plant eater.
+     The animal word is picked by food and size, the word before it by the genes that are furthest from the middle, and size counts double. The marker gene decides between words that fit equally well.
+     No two species in a world share a name. Words that a living species has are left for last, so that names look different. */
+  const BEASTS = [
+    [['bunny', 'hamster', 'gopher', 'beaver', 'guinea pig', 'marmot', 'squirrel', 'wombat'], ['goat', 'sheep', 'deer', 'llama', 'kangaroo', 'capybara', 'donkey', 'antelope'], ['pig', 'cow', 'moose', 'horse', 'buffalo', 'camel', 'yak', 'hippo', 'rhino', 'elk']],
+    [['raccoon', 'hedgehog', 'possum', 'chipmunk', 'mouse', 'skunk'], ['boar', 'monkey', 'badger', 'baboon', 'sloth', 'anteater'], ['bear', 'hog', 'panda', 'gorilla', 'warthog', 'tusker']],
+    [['fox', 'weasel', 'ferret', 'wildcat', 'mongoose', 'stoat'], ['wolf', 'lynx', 'dingo', 'cheetah', 'bobcat', 'coyote'], ['tiger', 'lion', 'jaguar', 'panther', 'leopard', 'puma']],
+    [['jackal', 'mink', 'polecat', 'marten'], ['hyena', 'wolverine', 'wild dog', 'devil'], ['sabertooth', 'grizzly', 'dire wolf', 'fang beast']],
+    [['rat', 'shrew', 'mole', 'bone mouse'], ['ghoul dog', 'bone badger', 'grave hog', 'crypt cat'], ['bone bear', 'ghoul ox', 'grave beast', 'crypt lion']]
+  ];
+  const WORDS = [[0, ['Mini', 'Pocket', 'Tiny', 'Micro'], ['Mega', 'Jumbo', 'Giant', 'Titan', 'Colossal']], [1, ['Sleepy', 'Lazy', 'Slowpoke'], ['Turbo', 'Rocket', 'Zoom', 'Lightning']], [2, ['Blinky', 'Squinty'], ['Hawk-eye', 'Lookout', 'Laser-eye']], [4, ['Frost', 'Snow', 'Ice', 'Blizzard'], ['Lava', 'Sun', 'Desert', 'Blaze']],
+    [5, ['Party', 'Crowded'], ['Only-child', 'Big-baby']], [6, ['Fearless', 'Brave', 'Bold'], ['Sneaky', 'Jumpy', 'Ninja']], [8, ['Blink', 'Hasty'], ['Grandpa', 'Ancient', 'Elder']], [9, ['Picky', 'Fussy'], ['Tough', 'Rugged']], [10, ['Busy', 'Boom'], ['Patient', 'Calm']],
+    [11, ['Skinny', 'Noodle'], ['Chonky', 'Chubby', 'Tubby']], [12, ['Late', 'Bonsai'], ['Sprout', 'Beanstalk']], [13, ['Lone', 'Hermit'], ['Gang', 'Squad', 'Buddy']], [14, ['Squishy', 'Jelly'], ['Tank', 'Iron', 'Armour']], [16, ['Bald', 'Smooth'], ['Fluffy', 'Shaggy', 'Woolly']], [17, [], ['Thrifty', 'Camel-belly']]];
+  function nameSpecies(genes, all = [], living = []) {
+    const g = genes, d = g[3], size = g[0] < 0.33 ? 0 : g[0] < 0.67 ? 1 : 2, pick = Math.floor(g[7] * 997), turn = l => l.map((_, k) => l[(k + pick) % l.length]), used = new Set(all), busy = living.map(t => t.toLowerCase());
+    const beasts = turn(BEASTS[d < 0.17 ? 0 : d < 0.35 ? 1 : d < 0.65 ? 2 : d < 0.83 ? 3 : 4][size]);
+    const words = WORDS.map(([k, low, high]) => [Math.abs(g[k] - 0.5) * (k ? 1 : 2), turn(g[k] < 0.5 ? low : high)]).sort((a, b) => b[0] - a[0]);
+    const freeB = b => !busy.some(t => t.endsWith(' ' + b)), freeW = v => !busy.some(t => t.startsWith(v.toLowerCase() + ' '));
+    for (const strict of [2, 1, 0]) for (const [, list] of words.slice(0, 5)) for (const v of list) for (const b of beasts) if ((strict < 1 || freeB(b)) && (strict < 2 || freeW(v)) && !used.has(v + ' ' + b)) return v + ' ' + b;
+    for (let k = 2; ; k++) { const t = words[0][1][0] + ' ' + beasts[0] + ' ' + k; if (!used.has(t)) return t; }
   }
 
   const ACTS = ['resting', 'eating plants', 'hunting', 'caught prey', 'running away', 'looking for food', 'looking for a mate', 'joining its herd', 'eating the dead', 'having young', 'staying with people'];

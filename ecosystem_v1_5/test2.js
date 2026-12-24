@@ -45,7 +45,7 @@ if (!only || only === 3) { // The new genes and rules do what they say.
 }
 if (!only || only === 4 || only === 5) { // Restart after kill all.
   const names = Object.keys(CL).filter((_, k) => !only || (k % 2 === only - 4)); let lasts = 0, hunters = 0, all = 0; const out = [];
-  for (const n of names) for (const seed of [41, 42]) { const w = make({ seed, arrivals: false }, climate(n)); run(w, 300); w.killAll(); w.restart(); run(w, 5 * 365); all++; if (w.n > 20) lasts++; const fox = w.species.find(s => s.name.startsWith('Night prowler')), f = fox ? fox.n : 0; if (f > 1) hunters++; out.push(n + ' ' + w.n + (f ? ' with ' + f + ' hunters' : '')); }
+  for (const n of names) for (const seed of [41, 42]) { const w = make({ seed, arrivals: false }, climate(n)); run(w, 300); w.killAll(); w.restart(); run(w, 5 * 365); all++; if (w.n > 20) lasts++; const fox = w.species.find(s => s.name.startsWith('Shadow fox')), f = fox ? fox.n : 0; if (f > 1) hunters++; out.push(n + ' ' + w.n + (f ? ' with ' + f + ' hunters' : '')); }
   check('restart: animals still live there after 5 years', lasts >= all - 1, lasts + ' of ' + all + ' worlds, hunters in ' + hunters + ': ' + out.join(', '));
 }
 if (!only || only === 6) { // V2: dates, camps, tame animals, attacks, splits, relatives, fur and energy saving.
@@ -60,6 +60,7 @@ if (!only || only === 6) { // V2: dates, camps, tame animals, attacks, splits, r
   const two = off => { const s = make({ seed: 14, arrivals: false }, climate('Mild')); s.release(E.PLAIN, 60, 50, 50); for (let i = 0; i < 30; i++) for (let k = 0; k < 2 * E.NG; k++) if ((k >> 1) !== 7 && s.a.genes[2 * E.NG * i + k] !== undefined) s.a.genes[2 * E.NG * i + k] = E.PLAIN[k >> 1] + (E.PLAIN[k >> 1] > 0.5 ? -off : off); s.day = 364; s.step(); return s; };
   const far = two(0.3), near = two(0.05); check('a species splits when two groups cannot breed any more', far.species.length === 2 && far.species[1].parent === 0 && far.species[1].n > 20, far.species.map(s => s.name + ' ' + s.n).join(', ')); check('and stays one when they can', near.species.length === 1);
   const c = far.cousin(E.PLAIN); let t = 0; c.forEach((x, k) => { if (k !== 7) t += (x - E.PLAIN[k]) ** 2; }); check('a relative from outside cannot breed with its parent species', Math.sqrt(t / (E.NG - 1)) > 0.15);
+  const nm = make({ seed: 21 }, climate('Mild')); nm.start(16); for (let k = 0; k < 400; k++) { nm.release(nm.randomGenes(), 1, 50, 50); if (k % 40 === 39) run(nm, 30); } const names = nm.species.map(s => s.name); check('every species has a name of its own', new Set(names).size === names.length && names.every(t => t.length <= 28), names.length + ' species, ' + names.filter(t => /\d/.test(t)).length + ' with a number');
   // Things put on the map.
   const b = make({ seed: 15 }, climate('Mild')); b.start(8); run(b, 200); const J = require('./jump.js'), m1 = b.matter() - b.added, h1 = b.waterHeld() - b.waterIn + b.waterOut, wet = () => { let q = 0, n = 0; b.cellsNear(40, 40, 5, i => { q += b.water[i]; n++; }); return q / n; }, was = wet();
   for (const k of ['water', 'grass', 'shrub', 'lake', 'clear', 'grass']) b.paint(k, 80, 60, 6); b.paint('lake', 40, 40, 7); const books = [Math.abs(b.matter() - b.added - m1) / m1, Math.abs(b.waterHeld() - b.waterIn + b.waterOut - h1) / h1]; run(b, 730);
