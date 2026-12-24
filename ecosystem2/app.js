@@ -20,7 +20,7 @@
   function newWorld(s) {
     const climate = w && w.climate, arrivals = w && w.still ? w.arrivals : $('arrivals').checked, neutral = !$('selection').checked;
     seed = s; w = Eco.World({ W: small ? 112 : 160, H: small ? 96 : 100, seed, cap: small ? 3500 : 6000, arrivals, neutral, lands: $('mixedland').checked, thirst: $('thirst').checked });
-    EcoPlants.add(w); EcoDisasters.add(w); EcoPeople.add(w, { cap: small ? 400 : 700 }); EcoBeast.add(w); EcoBook.add(w); w.auto = $('auto').checked; w.mutation = +$('mut').value / 1000; rules();
+    EcoPlants.add(w); EcoDisasters.add(w); EcoStuff.add(w); EcoPeople.add(w, { cap: small ? 400 : 700 }); EcoBeast.add(w); EcoBook.add(w); w.auto = $('auto').checked; w.mutation = +$('mut').value / 1000; rules();
     if (climate) w.climate = climate;
     looks = []; pickedPlant = null; plantsWas = null; if (brush && brush.startsWith('plant:')) setBrush(null); hist = []; every = 5; picked = chosen = lit = null; allKinds = false; lastBlocked = 0; $('arrivals').checked = arrivals; tree.z = tree.x = tree.y = 0; shown.clear(); cam = { x: w.W / 2, y: w.H / 2, z: 1 };
     w.start(16); pickedPerson = ahead = aim = null; $('ffsum').hidden = true; if ($('withpeople').checked) w.people.arrive(); shadeLand(); paint(); record(); fit(); refresh();
@@ -75,7 +75,8 @@
         const shore = pond > 0.12 ? Math.max(0, 1 - Math.abs(pond - 0.3) / 0.2) * 0.75 : 0, deep = Math.min(1, Math.max(0, w.water[i] - Eco.BUCKET - 60) / 500); r = mix(r, 34 - 16 * deep, pond); g = mix(g, 104 - 46 * deep, pond); b = mix(b, 150 - 44 * deep, pond); r = mix(r, 196, shore); g = mix(g, 182, shore); b = mix(b, 138, shore);        // a sandy edge where the water gets shallow
         r = mix(r, 205 * Math.min(1.15, l), sn); g = mix(g, 214 * Math.min(1.15, l), sn); b = mix(b, 228 * Math.min(1.1, l), sn);
         if (w.scorch[i] > 0) { const q = 0.82 * w.scorch[i] * (1 - 0.6 * gr); r = mix(r, 30, q); g = mix(g, 24, q); b = mix(b, 22, q); } if (w.ash[i] > 0) { const q = Math.min(0.88, w.ash[i] * 9); r = mix(r, 126 * l, q); g = mix(g, 122 * l, q); b = mix(b, 124 * l, q); }
-        if (lava[i] > 0) { const h = Math.max(0, (lava[i] - 60) / 300); r = mix(38, 255, h); g = mix(32, 96, h * h); b = 34; }
+        if (w.mud[i] > 0) { const q = 0.35 + 0.5 * w.mud[i]; r = mix(r, 84 * l, q); g = mix(g, 58 * l, q); b = mix(b, 36 * l, q); } if (w.salt[i] > 0.05) { const q = Math.min(0.85, 0.2 + 0.6 * w.salt[i]) * (1 - 0.5 * gr); r = mix(r, 236 * l, q); g = mix(g, 238 * l, q); b = mix(b, 244 * l, q); }
+        if (w.glow[i]) { const h = w.glow[i] / 12 * (0.75 + 0.25 * chance(i + w.day)); r = 255; g = mix(70, 215, h * h); b = mix(20, 90, h * h * h); } else if (lava[i] > 0) { const h = Math.max(0, (lava[i] - 60) / 300); r = mix(38, 255, h); g = mix(32, 96, h * h); b = 34; }
         if (w.burning.has(i)) { r = 255; g = 120 + 90 * ((i * 7) % 5) / 5; b = 30; }
       } else {
         const v = show === 'water' ? (w.water[i] + w.snow[i]) / 300 : show === 'soil' ? w.soil[i] / A / 1.1 : show === 'fungi' ? w.fungi[i] / A / 0.4 : show === 'dead' ? (w.litter[i] + w.flesh[i]) / A / 0.4 : (w.tempAt(i) + 20) / 60;
@@ -147,7 +148,7 @@
     const ox = ((SX(0) % 256) + 256) % 256, oy = ((SY(0) % 256) + 256) % 256; for (let x = ox - 256; x < cover.width; x += 256) for (let y = oy - 256; y < cover.height; y += 256) cctx.drawImage(grain, x, y);
     const z = cam.z * px, A = Eco.CELL * Eco.CELL, field = w.people.field, big = Math.pow(cam.z, -0.25) * z;
     for (const [x, y, u] of spots) {
-      const X = SX(x), Y = SY(y); if (X < -20 || Y < -20 || X > cover.width + 20 || Y > cover.height + 20) continue; const i = w.cellOf(x, y); if (w.lava[i] > 0 || field[i] === 2 || w.ash[i] > 0.12 || w.scorch[i] > 0.6 && !w.burning.has(i)) continue;
+      const X = SX(x), Y = SY(y); if (X < -20 || Y < -20 || X > cover.width + 20 || Y > cover.height + 20) continue; const i = w.cellOf(x, y); if (w.lava[i] > 0 || w.mud[i] > 0.3 && chance(i) < 0.7 || field[i] === 2 || w.ash[i] > 0.12 || w.scorch[i] > 0.6 && !w.burning.has(i)) continue;
       const deep = w.water[i] - Eco.BUCKET, snow = Math.min(1, w.snow[i] / Eco.SNOW_FULL), sh = w.shrub[i] / A, gr = w.grass[i] / A, dry = w.water[i] < 0.3 * Eco.BUCKET; let k = '', r = 0;
       const kind = w.ground[i], can = w.canopy[i], G3 = w.sorts[w.kindG[i]], S3 = w.sorts[w.kindS[i]], T3 = w.sorts[w.kindT[i]];
       if (w.burning.has(i)) { k = 'flame'; r = 1.3; } else if (field[i]) { if (gr > 0.05 || u < 0.6) { k = 'crop'; r = 0.95; } } else if (deep > 60) { if (u < 0.35) { k = 'ripple'; r = 1.1; } }
@@ -173,7 +174,7 @@
   }
   const cloudAt = (x, y) => thick((y | 0) * w.W + (((x - skyAt) % w.W + w.W) % w.W | 0));
   const SX = x => (x - cam.x) * cam.z * px + cv.width / 2, SY = y => (y - cam.y) * cam.z * px + cv.height / 2;
-  const HURT = { storm: 'storm wind', lightning: 'lightning', hail: 'hail', cold: 'cold', heat: 'heat', thirst: 'thirst', poison: 'poisonous plants', trap: 'deadly plants', fire: 'fire', flood: 'flood', tornado: 'tornado', quake: 'earthquake', volcano: 'volcano', meteor: 'meteor', plague: 'plague' };
+  const HURT = { storm: 'storm wind', lightning: 'lightning', hail: 'hail', cold: 'cold', heat: 'heat', thirst: 'thirst', poison: 'poisonous plants', trap: 'deadly plants', fire: 'fire', flood: 'flood', tornado: 'tornado', quake: 'earthquake', volcano: 'volcano', lava: 'lava', meteor: 'meteor', plague: 'plague' };
   const sizeOf = m => (1.4 + 0.75 * Math.cbrt(m)) * px * Math.pow(cam.z, 0.62) * 0.29;       // half the height on the map is 1.25 of these, so that weight shows
   const icon = EcoFauna.icon, stamp = (l, r, left) => EcoFauna.stamp(l, r * 3.1, left);
   // People of a ready-made kind wear its color.
@@ -876,6 +877,15 @@
   $('wind').oninput = e => setClimate({ wind: +e.target.value });
   const CALLS = { rain: 'Rain', storm: 'Thunderstorm', snow: 'Snow', blizzard: 'Blizzard', clear: 'Clear sky', heat: 'Heat wave', cold: 'Cold snap', drought: 'Drought' };
   $('lands').insertAdjacentHTML('beforeend', Object.entries(Eco.LANDS).map(([k, t]) => `<button class="chip" data-brush="${k}">${t}</button>`).join(''));
+  $('stuff').innerHTML = Object.entries(EcoStuff.KINDS).map(([k, t]) => `<button data-brush="${k}" class="s-${k}">${t[0]}</button>`).join('');
+  $('wipe').insertAdjacentHTML('afterbegin', ART.glyph('b-clear')); $('wipe').classList.add('pic');
+  let brush = null, toolNow = 'land'; const TOOLS = { land: 'forest', plants: 'tree', stuff: 'lava', beings: 'beastly', world: 'globe' };
+  for (const b of $('toolgroups').children) b.insertAdjacentHTML('afterbegin', ART.glyph('b-' + TOOLS[b.dataset.g]));
+  function openGroup(g) { for (const b of $('toolgroups').children) { const on = b.dataset.g === g; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; $('g-' + b.dataset.g).hidden = !on; } toolNow = g; boxes(); }
+  function boxes() { $('brushbox').hidden = !brush && (toolNow === 'beings' || toolNow === 'world'); $('strongbox').hidden = !(EcoStuff.KINDS[brush] || (!brush && toolNow === 'stuff')); $('brushoff').hidden = !brush; }
+  $('toolgroups').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (brush && !brush.startsWith('plant:')) setBrush(null); openGroup(b.dataset.g); };
+  $('toolgroups').onkeydown = e => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!d) return; const L = [...$('toolgroups').children], n = L[(L.findIndex(b => b.getAttribute('aria-selected') === 'true') + d + L.length) % L.length]; n.click(); n.focus(); };
+  $('toflora').onclick = () => open('flora'); $('brushoff').onclick = () => setBrush(null); $('wipe').onclick = () => setBrush(brush === 'clear' ? null : 'clear'); openGroup('land');
   for (const b of document.querySelectorAll('.brushes button')) { b.classList.add('pic'); b.insertAdjacentHTML('afterbegin', ART.glyph('b-' + b.dataset.brush)); }
   $('calls').innerHTML = Object.entries(CALLS).map(([k, t]) => `<button class="chip pic" data-call="${k}" aria-pressed="false">${ART.glyph(k)}<span>${t}</span></button>`).join('');
   /* Sliders under More. Each has one step more at its left end, which means automatic: then the strength decides. name, from, to, step, what it says, what it means for the world. */
@@ -908,12 +918,12 @@
     for (let n = +$('howmany').value; n > 0; n--) { const first = n === +$('howmany').value; w.disaster(k, +$('power').value / 100, first ? x : undefined, first ? y : undefined, o); } setAim(null); say(w.news[w.news.length - 1].text, 7); w.bury(); painted = -1; refresh();
   }
   // ---- Brushes: put water and plants on the map by tapping or dragging
-  let brush = null, brushAt = null;
-  function setBrush(k) { brush = k; brushAt = null; if (k && placing) setPlacing(false); if (k && aim) setAim(null); for (const b of document.querySelectorAll('.brushes button')) b.setAttribute('aria-pressed', String(b.dataset.brush === k)); $('brushbox').hidden = !k; const id = k && k.startsWith('plant:') ? +k.slice(6) : -1; for (const b of $('realplants').children) b.setAttribute('aria-pressed', String(id >= 0 && w.sorts[id].name === PL.REAL[+b.dataset.real].name)); $('plantput').textContent = id >= 0 ? 'Stop planting' : 'Plant it on the map'; if (id >= 0) cv.scrollIntoView({ block: 'nearest' }); cv.style.cursor = k ? 'crosshair' : ''; if (id >= 0) say(`Tap or drag on the map to plant ${w.sorts[id].name.toLowerCase()}`, 6); else if (k) say(wide.matches ? 'Tap or drag on the map. Tap the button again to stop' : 'Tap or drag on the map', 4); }
-  $('lands').onclick = $('brushes').onclick = e => { const b = e.target.closest('button'); if (b && !ahead) setBrush(brush === b.dataset.brush ? null : b.dataset.brush); };
+  let brushAt = null;
+  function setBrush(k) { brush = k; brushAt = null; if (k && placing) setPlacing(false); if (k && aim) setAim(null); for (const b of document.querySelectorAll('.brushes button')) b.setAttribute('aria-pressed', String(b.dataset.brush === k)); boxes(); $('wipe').setAttribute('aria-pressed', String(k === 'clear')); $('stuffsays').textContent = EcoStuff.KINDS[k] ? EcoStuff.KINDS[k][1] : 'Pick one, then tap or drag on the map.'; const id = k && k.startsWith('plant:') ? +k.slice(6) : -1; for (const b of $('realplants').children) b.setAttribute('aria-pressed', String(id >= 0 && w.sorts[id].name === PL.REAL[+b.dataset.real].name)); $('plantput').textContent = id >= 0 ? 'Stop planting' : 'Plant it on the map'; if (id >= 0) cv.scrollIntoView({ block: 'nearest' }); cv.style.cursor = k ? 'crosshair' : ''; if (id >= 0) say(`Tap or drag on the map to plant ${w.sorts[id].name.toLowerCase()}`, 6); else if (k) say(wide.matches ? 'Tap or drag on the map. Tap the button again to stop' : 'Tap or drag on the map', 4); }
+  $('lands').onclick = $('stuff').onclick = $('brushes').onclick = e => { const b = e.target.closest('button'); if (b && !ahead) setBrush(brush === b.dataset.brush ? null : b.dataset.brush); };
   function stroke(cx, cy) {
     const [x, y] = at(cx, cy), R = +$('brush').value; if (x < 0 || y < 0 || x >= w.W || y >= w.H) { brushAt = null; return; } if (brushAt && Math.hypot(brushAt[0] - x, brushAt[1] - y) < Math.max(1, R * 0.4)) return;
-    brushAt = [x, y]; w.paint(brush, x, y, R); if (brush in Eco.LANDS || brush === 'clear') shadeLand(); coverWas = ''; painted = -1;
+    brushAt = [x, y]; const caught = w.paint(brush, x, y, R, $('strong').value / 100); if (brush === 'fire' && !caught) say('It is too wet or bare here for a fire to catch', 4); if (brush in Eco.LANDS || brush === 'clear' || brush === 'rock') shadeLand(); coverWas = ''; painted = -1;
   }
   function setAim(k) { if (k && brush) setBrush(null); aim = k; for (const b of $('hazards').children) b.setAttribute('aria-pressed', String(b.dataset.haz === k)); for (const b of $('calls').children) b.classList.toggle('aiming', 'w:' + b.dataset.call === k); if (k) cv.scrollIntoView({ block: 'nearest' }); cv.style.cursor = k ? 'crosshair' : ''; if (k) { say('Tap the map to choose where', 60); } else { note = ''; $('hint').hidden = true; } }
   $('hazards').onclick = e => { const b = e.target.closest('button'); if (!b) return; const k = b.dataset.haz; if (placing) setPlacing(false); if (aim === k) setAim(null); else if ($('aimed').checked && EcoDisasters.KINDS[k][1]) setAim(k); else strike(k); };
@@ -934,7 +944,7 @@
       const u = P.used(), e = P.era, wild = w.n - P.camps.reduce((t, c) => t + (c.herd || 0), 0), row = (t, a, b) => `<tr><th>${t}</th><td>${a}</td><td>${b}</td></tr>`, pc = v => num(100 * v) + '%';
       h += `<h3>Since this age began</h3><table class="era"><tr><th></th><td>then</td><td>now</td></tr>${row('People', num(e.people), num(P.list.length))}${row('Wild animals', num(e.wild), num(wild))}${row('Land they use', pc(e.used), pc(u[0] + u[1]))}${row('Animals killed', '', num(P.killed() - e.killed))}</table><p>A newborn of this age can expect to live ${num(EcoPeople.expect(0, AGES[k].ill, AGES[k].old))} years.${AGES[k].brought ? ` ${pc(AGES[k].brought)} of the food comes from outside the valley.` : ''}</p>`;
     }
-    const lost = Object.entries({ illness: 'Illness and accidents', fever: 'Fevers', hunger: 'Hunger', childbirth: 'Giving birth', age: 'Old age', animals: 'Animals', vorrgash: EcoBeast.NAME, trap: 'Deadly plants', thirst: 'Thirst', plague: 'Plague', fire: 'Fire', flood: 'Flood', tornado: 'Tornado', quake: 'Earthquake', volcano: 'Volcano', meteor: 'Meteor', storm: 'Storm wind', lightning: 'Lightning', hail: 'Hail', cold: 'Cold', heat: 'Heat', you: 'Kill all' }).filter(([q]) => D[q]).sort((p, q) => D[q[0]] - D[p[0]]);
+    const lost = Object.entries({ illness: 'Illness and accidents', fever: 'Fevers', hunger: 'Hunger', childbirth: 'Giving birth', age: 'Old age', animals: 'Animals', vorrgash: EcoBeast.NAME, trap: 'Deadly plants', thirst: 'Thirst', plague: 'Plague', fire: 'Fire', flood: 'Flood', tornado: 'Tornado', quake: 'Earthquake', volcano: 'Volcano', lava: 'Lava', meteor: 'Meteor', storm: 'Storm wind', lightning: 'Lightning', hail: 'Hail', cold: 'Cold', heat: 'Heat', you: 'Kill all' }).filter(([q]) => D[q]).sort((p, q) => D[q[0]] - D[p[0]]);
     if (lost.length) h += `<h3>What people died of</h3><p>${lost.map(([q, t]) => `${t} <b>${num(D[q])}</b>`).join(' · ')}</p>`;
     h += `<h3>The ages</h3><ol class="ages">${AGES.map((a, i) => !allAges && (i < k - 1 || i > Math.max(k, 0) + 2) ? '' : `<li class="${i < k ? 'past' : i === k ? 'now' : 'next'}">${ART.svg(ART.PEOPLE[i])}${ART.svg(ART.HOMES[i])}<div><b>${a.name}</b> <small>from ${a.from < 0 ? -a.from + ' BC' : 'AD ' + a.from}</small>${i === k ? (k === AGES.length - 1 ? '' : `<div class="t"><div style="width:${Math.min(100, 100 * (L.level - k))}%"></div></div>`) + `<i>They ${a.does}.</i>` : ''}</div></li>`).join('')}</ol><button class="link" data-ages>${allAges ? 'Show fewer' : 'Show all ' + AGES.length}</button>`;
     if (P.camps.length) h += `<h3>${k >= EcoPeople.ROADS ? 'Towns and villages' : 'Camps'}</h3>` + P.camps.map(c => `<p>${AGES[Math.floor(c.level)].name}: ${c.n} people, food for ${num(Math.min(999, c.store / Math.max(1e-9, c.need || 1)))} days${c.fields.length ? ', ' + num(c.fields.length) + ' field squares' : ''}${c.herd ? ', ' + c.herd + (c.herd > 1 ? ' tame animals' : ' tame animal') : ''}${c.fever ? ', a fever is going round' : ''}${c.houses.some(h => h.down) ? ', ' + c.houses.filter(h => h.down).length + ' of ' + c.houses.length + ' homes wrecked' : ''}.</p>`).join('');

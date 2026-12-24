@@ -187,7 +187,7 @@
   const FINE = 1024, EXP = Float64Array.from({ length: 16 * FINE + 2 }, (_, k) => Math.exp(-k / FINE));
   const fade = x => { if (x >= 16) return 0; const q = x * FINE, k = q | 0, a = EXP[k]; return a + (EXP[k + 1] - a) * (q - k); };
 
-  const tally = () => ({ hunger: 0, eaten: 0, age: 0, fire: 0, flood: 0, quake: 0, volcano: 0, meteor: 0, tornado: 0, plague: 0, poison: 0, trap: 0, storm: 0, lightning: 0, hail: 0, cold: 0, heat: 0, thirst: 0, people: 0, you: 0 });
+  const tally = () => ({ hunger: 0, eaten: 0, age: 0, fire: 0, flood: 0, quake: 0, volcano: 0, lava: 0, meteor: 0, tornado: 0, plague: 0, poison: 0, trap: 0, storm: 0, lightning: 0, hail: 0, cold: 0, heat: 0, thirst: 0, people: 0, you: 0 });
   /* Weather you can call up. Each one changes today's weather c and returns today's temperature. s is how strong it is, from 0 to 1. CHOSEN amounts: the first number is at a strength of a quarter, the second at full strength.
      The full strengths are near the worst that is known: about 70 m/s of wind as in the strongest hurricanes, and 300 mm of rain in a day. */
   const upTo = (now, top, s) => s <= 0.25 ? now * s * 4 : now * Math.pow(top / now, (s - 0.25) / 0.75);
@@ -213,7 +213,7 @@
       homes: new Map(), events: [], sky3: [], dT: null, dR: null, haze: 0, dust: 0, chill: 0, now: null, extras: [], peopleMass: 0, store: 0,
       mutation: o.mutation, neutral: o.neutral, arrivals: o.arrivals, still: false,       // still: after Kill all nothing comes by itself, until Restart
      
-      height: f64(), soil: f64(), grass: f64(), shrub: f64(), litter: f64(), flesh: f64(), fungi: f64(), water: f64(), snow: f64(), sky: f64(),
+      height: f64(), soil: f64(), grass: f64(), shrub: f64(), litter: f64(), flesh: f64(), fungi: f64(), water: f64(), snow: f64(), sky: f64(), salt: f64(), mud: f64(), salted: false, muddy: false,
       species: [], added: 0, waterIn: 0, waterOut: 0, blocked: 0, births: 0, deaths: tally(), onBirth: null, onDeath: null
     };
     const { height, soil, grass, shrub, litter, flesh, fungi, water, snow } = w;
@@ -454,6 +454,7 @@
           let gs = best * shade * SHRUB_RUE, gg = best * (over - shade) * sunG, gt = over < 1 ? best * (1 - over) * TREE_RUE * wet : 0;
           if (w.sown) { const S_ = w.sorts, a = S_[kindG[i]], b = S_[kindS[i]], c = S_[kindT[i]]; if (!(a.plain && b.plain && c.plain)) { const nut = soil[i] / (soil[i] + N_HALF), deep = water[i] - BUCKET - (ground_[i] === BOG ? 60 : 0), all = light * (1 - white) / (1 + dayW * coolW[i] * (off ? Math.exp(-0.119 * off) : 1)); if (!a.plain) gg = all * suits(a, T, wet, nut, deep) * (over - shade) * sunG; if (!b.plain) gs = all * suits(b, T, wet, nut, deep) * shade * SHRUB_RUE; if (!c.plain && over < 1) gt = all * suits(c, T, wet, nut, deep) * (1 - over) * TREE_RUE * Math.min(1, wet / (1 - 0.85 * c.hardy));
             if (a.fix > 0) { const d = FIX * AREA * a.fix * sunG * wet * Math.max(0, 1 - soil[i] / (0.3 * AREA)); soil[i] += d; w.added += d; } } }        // trees stand above the rest and need more water: wet counts twice. CHOSEN
+          if (w.salted && w.salt[i] > 0.1) { const q = Math.max(0, 1 - (w.salt[i] - 0.1) / 0.9); gs *= q; gg *= q; gt *= q; }       // salt: see stuff.js
           const want = gs + gg + gt;
           if (want > 0.5 * soil[i]) { const k = 0.5 * soil[i] / want; gs *= k; gg *= k; gt *= k; }
           soil[i] -= gs + gg + gt; tree[i] += gt; kgs[6 * kindG[i]] += gg; kgs[6 * kindS[i]] += gs; if (gt) kgs[6 * kindT[i]] += gt; shrub[i] += gs; grass[i] += gg;
@@ -576,6 +577,7 @@
       }
       let act = 0;                          // what it did today, for the map: the numbers are in Eco.ACTS
       let reach = dayWalk(m, A.speed[i]) / WINDING, moved = 0.3 * reach;    // CHOSEN: even an animal that stays put walks a third of its day
+      if (w.muddy && w.mud[cell0] > 0) reach *= 1 - w.mud[cell0] * Math.min(0.85, 0.35 + 0.12 * Math.log(1 + m / 5));       // mud holds the heavy ones back most. CHOSEN
       if (threatD < 1e9) { const d = Math.hypot(fx, fy) || 1; tx = fx / d * reach; ty = fy / d * reach; go = 1; prey = -1; act = 4; }
       else if (hungry) {
         const here = Math.min(room, mealAt(i, cell0, bite));
