@@ -34,7 +34,7 @@
   <div class="ff"><h3><label for="ff">Fast forward</label></h3><input type="range" id="ff" min="0" max="16" step="1" value="4"><output id="ffout"></output><button class="btn pri" id="ffgo">Go</button><label class="ck" id="ffdaily"><input type="checkbox" id="daily"> Work out every day (slow)</label></div>
   <div class="row" id="brushes" role="group" aria-label="Put on the map"><h3>Put on the map</h3><button class="chip" data-brush="water">Water</button><button class="chip" data-brush="lake">Lake</button><button class="chip" data-brush="grass">Grass</button><button class="chip" data-brush="shrub">Shrubs</button><button class="chip" data-brush="clear">Clear</button><label id="brushbox" hidden>Size <input type="range" id="brush" min="1" max="12" step="1" value="4"></label></div>
   <div class="row" id="life" role="group" aria-label="World"><h3>World</h3><button class="btn" id="fresh" aria-label="New world">New world</button><button class="btn" id="restart">Restart ecosystem</button><button class="btn bad" id="killall">Kill all</button></div>
-  <div class="row" id="stepin" role="group" aria-label="Step in"><h3>Step in</h3><button class="btn" id="evolve">Evolve people</button><button class="btn" id="predator">Release perfect predator</button></div>
+  <div class="row" id="stepin" role="group" aria-label="Step in"><h3>Step in</h3><button class="btn" id="evolve">Evolve people</button><button class="btn beastly" id="unleash">Release Vorrgash</button><button class="btn beastly" id="slay" hidden>Kill Vorrgash</button><p id="beastinfo" role="status" hidden></p></div>
 </div>
 <div class="newsbox"><h3>What just happened</h3><ul id="news"></ul></div>
 <div id="under"></div>
@@ -102,6 +102,7 @@
     </div>
     <div id="labpeople" hidden>
       <p class="hint">1× is an ordinary person of this world. Change what you like, then release a new camp or change everyone.</p>
+      <h3>Ready-made people</h3><div class="chips" id="folkkinds"></div><p id="folkinfo" class="hint"></p>
       <div id="traits"></div>
       <div class="row"><button class="btn pri" id="folkplace">Place a camp on the map</button><button class="btn" id="folkall">Change everyone</button><button class="btn" id="folkreset">Back to ordinary</button></div>
       <div id="folkcost"></div>
@@ -191,6 +192,7 @@
 <li>Zoom in to see a word under each one. For animals it is what they really did that day in the model. For people it is the work they did for their camp. Where each person walks is only for show.</li>
 <li>Names such as “Lone donkey” or “Snoozy badger” are nicknames made from the genes: the animal word from the food and size, the first word from how it lives and looks. In the lab the name changes as you change the genes, unless you type your own. The animals are invented, so a “pig” here is just a big plant eater. No two species in a world share a name.</li>
 <li>People clear animals that crowd their camp, from Stone Age hunters on. When more wild animals than people stand near, up to half the workers go after the extra ones, and each later age is better at it. No published rate was found, so these numbers are made up. The Hunting slider under Rules makes it stronger or stops it. For food, people hunt less in later ages, because they farm.</li>
+<li>The ready-made people in the lab are made up: which traits each kind has, and how strong. Hunters, gatherers, farmers, herders and builders are ways of life, and giants, tiny people and the rest are fantasy. None stands for a real people. Several kinds can live here at once. A child is the kind its mother is.</li>
 <li>People from the lab: a bigger body costs more food by the same measured rule as for animals. Walking further costs what the measured walking formula says, on top of 8 km a day, which is made up. Longer life and standing more heat and cold cost upkeep, at the made-up prices of the animals. Hunting skill has no price, because I know no law for it. More children have none either, but each child’s body comes out of its mother’s.</li>
 <li>Children of lab people are halfway between their mother and a man of the camp, give or take about 2%. Real children vary more. People who join a camp are like the people in it. A jump keeps the average traits, but how many people there are afterwards comes from the formulas for ordinary people.</li>
 <li>“Evolve people” moves them to the next age at once, and no time passes.</li>
@@ -215,7 +217,7 @@
 <li>How good is the jump? It was fitted to 150 worlds and tried on 14 others. For a single world that is ten years old, the number of animals is typically off by 2.2 times after 10 years and 2.3 times after 50. Two day-by-day runs of the same world with different luck already differ by 2.6 and 1.6 times. After 50 years the jumps had about half as many animals as the day-by-day runs on average, so they land too low. A world that is only a year old is still changing fast, and there a jump of ten years is typically off by 2.8 times, also with about half the animals. The number of people is typically off by 1.1 times, or 1.2 in young worlds. Working out two years exactly before landing, after it, or both, did not make an earlier version of the jump better. Past about 45 years the formulas run on beyond the worlds they were fitted to, and the climate and land are held as they are. Random disasters are left out. No creature beyond the blue part of the lab’s sliders was in the fit, so for those a jump is only a rough guess.</li>
 <li>Restart ecosystem lets go small groups of three plant eaters. Their genes suit the weather only roughly, and chance moves them, so each Restart is different and some kinds may die out. Most are big, because the land can feed fewer big animals than small ones. A hunter follows once there is enough prey for six of them. The size of its group follows a measured rule: 10,000 kg of prey feed about 90 kg of one kind of hunter (Carbone and Gittleman 2002). I tried it in 24 new worlds, four for each climate, with people there too. After five years animals lived in all 24, hunters in 16 and all three plant eaters in 16. The middle number of animals was 559.</li>
 <li>People and animals together: in 6 worlds with people over 25 years, two each for ice age, tundra and drought, the middle number of animals was 71, 97 and 263. Before V2, cold and dry worlds were often nearly empty. What helped most was fewer people where little grows.</li>
-<li>“Release perfect predator” tries many sizes and speeds and keeps the hunter that gets the most meat for the energy it uses, from the animals and weather here now. It pays the same costs as every other animal, so it can still starve.</li>
+<li>Vorrgash is made up, and no real animal is like it. It weighs 20 tonnes, sees the whole map, never rests, hunts even when it is full and catches up to 5 a day, people too. Heat, cold and spears do nothing to it. What its body costs is not made up: that is the same law as for every animal here, about 500 MJ a day before it runs. When there is too little meat, it starves by the same rule as the others. In 14 test worlds it lived from 5 months to 3 years. In 10 of them it left no animal alive, and in almost all of them it killed everybody. Very small, fast-breeding animals can outlast it, because 5 of those a day do not feed it. A jump works out its days one by one until it is dead.</li>
 <li>Restart also brings people back if there are none, at the stage they had reached.</li>
 <li>Kill all ends every animal and person, and nothing comes back by itself, in a jump either. Press Restart ecosystem or New world, release a creature from the lab, or tick new arrivals again under Rules. Their matter is not lost: bodies stay as remains, fungi break them down and plants grow from them.</li>
 </ul></details>
@@ -234,6 +236,7 @@
 <script src="disasters.js"></script>
 <script src="people.js"></script>
 <script src="animals.js"></script>
+<script src="beast.js"></script>
 <script src="jump.js"></script>
 <script src="art.js"></script>
 <script src="app.js"></script>

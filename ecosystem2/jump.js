@@ -59,6 +59,8 @@
   const reflect = (v, from = 0.5, k = 0) => { if (from < 0 || from > 1) return clamp(v, ...Eco.GENES[k].reach); v = Math.abs(v) % 2; return v > 1 ? 2 - v : v; }, known01 = v => clamp(v, 0, 1);
 
   function leap(w, days, BED = 12) {
+    // While Vorrgash lives, nothing here is usual, so those days are worked out one by one. It starves in the end. Should it still live after 4 years, the jump leaves it out.
+    for (let k = 0; w.beasts && w.beasts.length && days > YEAR && k < 4 * YEAR; k++) { w.step(); days--; } if (w.beasts && w.beasts.length) w.slay('hunger');
     const years = days / YEAR, { W, H, N, rnd, a: A } = w, P = w.people, total = w.matter(), added = w.added, end = w.day + days;
     const from = { day: w.day, n: w.n }, pool = w.pools(), arrivals = w.arrivals, open = arrivals && !w.still;
     // Who is there now.

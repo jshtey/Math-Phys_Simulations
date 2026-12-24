@@ -239,14 +239,14 @@
       let t = 0;
       for (let i = 0; i < N; i++) t += soil[i] + grass[i] + shrub[i] + litter[i] + flesh[i] + fungi[i];
       for (let i = 0; i < w.n; i++) t += DRY * A.m[i];
-      return t + w.peopleMass + w.store;
+      return t + w.peopleMass + w.store + (w.beastMass || 0);
     };
     w.waterHeld = () => { let t = 0; for (let i = 0; i < N; i++) t += water[i] + snow[i]; return t; };
     w.pools = () => {
       const p = { soil: 0, grass: 0, shrub: 0, litter: 0, fungi: 0, animals: 0, people: w.peopleMass + w.store };
       for (let i = 0; i < N; i++) { p.soil += soil[i]; p.grass += grass[i]; p.shrub += shrub[i]; p.litter += litter[i] + flesh[i]; p.fungi += fungi[i]; }
       for (let i = 0; i < w.n; i++) p.animals += DRY * A.m[i];
-      return p;
+      p.animals += w.beastMass || 0; return p;
     };
 
     // ---- Genes

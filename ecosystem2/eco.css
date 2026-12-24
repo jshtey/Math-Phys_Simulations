@@ -177,3 +177,5 @@ progress{width:100%;height:10px;accent-color:var(--acc)}
 #genes input[type=range]::-moz-range-track{background:linear-gradient(90deg,#8a5a1e var(--a),#4f679c var(--a),#4f679c var(--b),#8a5a1e var(--b))}
 #genes output.far{color:#ffb84d}
 .beast{display:inline-flex;align-items:center;gap:6px;padding:0 12px 0 8px}#zoolist h3{margin:8px 0 6px}
+.beastly{border-color:#ff3d74;color:#ffb3c8}#beastinfo{flex-basis:100%;display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;font-size:14px;color:var(--mute);margin:4px 0 0}#beastinfo[hidden]{display:none}#beastinfo b{color:var(--ink)}#beastinfo .t{width:90px;height:8px;border-radius:4px;background:var(--rule);overflow:hidden;flex:none}#beastinfo .t i{display:block;height:100%;background:#ff3d74}
+.kinfolk{list-style:none;padding:0;margin:0 0 10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:2px 12px}.kinfolk li{display:flex;align-items:center;gap:8px;min-height:32px}.kinfolk b{margin-left:auto}

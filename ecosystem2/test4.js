@@ -1,9 +1,9 @@
 /* Checks for the lab's wide ranges, the real animals and people from the lab: node test4.js */
 'use strict';
-const Eco = require('./world.js'), X = require('./disasters.js'), F = require('./people.js'), J = require('./jump.js'), Z = require('./animals.js');
+const Eco = require('./world.js'), X = require('./disasters.js'), F = require('./people.js'), J = require('./jump.js'), B = require('./beast.js'), Z = require('./animals.js');
 const { GENES, NG, E_WET } = Eco; let bad = 0;
 const check = (t, ok, more = '') => { if (!ok) bad++; console.log((ok ? 'ok   ' : 'FAIL ') + t + (more ? '  (' + more + ')' : '')); };
-const make = (seed, c, o = {}) => { const w = Eco.World({ seed, W: 112, H: 96, cap: 3500, arrivals: false, ...o }); X.add(w); F.add(w, { cap: 400 }); if (c) w.climate = { temp: c[0], swing: c[1], rain: c[2], cloud: c[3] }; return w; };
+const make = (seed, c, o = {}) => { const w = Eco.World({ seed, W: 112, H: 96, cap: 3500, arrivals: false, ...o }); X.add(w); F.add(w, { cap: 400 }); B.add(w); if (c) w.climate = { temp: c[0], swing: c[1], rain: c[2], cloud: c[3] }; return w; };
 function books(w, m0, h0) {
   const all = w.matter(), dm = Math.abs(all - m0 - w.added) / all, dh = Math.abs(w.waterHeld() - h0 - w.waterIn + w.waterOut) / w.waterIn; let e = 0;
   for (let i = 0; i < w.n; i++) { const a = w.a; e = Math.max(e, Math.abs(a.got[i] - a.spent[i] - a.given[i] - a.m[i] * E_WET) / Math.max(1, a.got[i])); }
@@ -37,4 +37,14 @@ const fine = b => b[0] < 1e-10 && b[1] < 1e-10 && b[2] < 1e-9, tell = b => 'matt
 }
 { let up = 0, n = 0; for (let s = 0; s < 3; s++) { const w = make(70 + s, [16, 4, 2.5, 0.4]); w.start(16); w.people.best = 3; w.people.release({ size: 1.5, speed: 1, life: 1, kids: 2, cold: 0, hunt: 1 }, 40, 40, 20); const old = new Set(w.people.list.map(p => p.id)); for (let d = 0; d < 1400; d++) w.step(); for (const p of w.people.list) if (!old.has(p.id)) { n++; up += p.tr ? p.tr.size : 1; } if (s === 2) { const w2 = make(1); w2.load(JSON.parse(JSON.stringify(w.save()))); check('saved and loaded, people keep their traits', w2.people.list.every((p, k) => JSON.stringify(p.tr) === JSON.stringify(w.people.list[k].tr))); J.leap(w, 7300); const l = w.people.list; check('after a jump of 20 years people are still like them', !l.length || (w.people.middle() && w.people.middle().size > 1.2), l.length + ' people'); } }
   check('children take after their parents', n > 5 && Math.abs(up / n - 1.5) < 0.1, n + ' children and joiners, size ' + (up / n).toFixed(2) + '×'); }
+{ // Vorrgash
+  const w = make(80, [11, 9, 2.2, 0.45]); w.start(16); w.people.arrive(); for (let d = 0; d < 400; d++) w.step(); const m0 = w.matter() - w.added, b = w.unleash(); check('only one at a time', b && !w.unleash()); for (let d = 0; d < 60; d++) w.step();
+  check('Vorrgash kills animals and people, books balance', b.kills + b.people > 25 && b.people > 5 && Math.abs(w.matter() - w.added - m0) / w.matter() < 1e-10 && Math.abs(b.got - b.spent - b.m * E_WET) / b.got < 1e-9, b.kills + ' animals, ' + b.people + ' people, matter ' + (Math.abs(w.matter() - w.added - m0) / w.matter()).toExponential(1) + ', energy ' + (Math.abs(b.got - b.spent - b.m * E_WET) / b.got).toExponential(1));
+  const v = make(80); v.load(structuredClone(w.save())); check('saved and loaded, it is still there', v.beasts.length === 1 && v.beasts[0].kills === b.kills); v.slay('you'); check('killed by the button, its body stays', !v.beasts.length && Math.abs(v.matter() - v.added - m0) / v.matter() < 1e-10);
+  J.leap(w, 3650); check('a jump works out its days until it is dead', !w.beasts.length && w.beastEnd && Math.abs(w.matter() - w.added - m0) / w.matter() < 1e-4, w.beastEnd && w.beastEnd.days + ' days, ' + w.beastEnd.why);
+}
+{ // Ready-made people
+  const w = make(81, [16, 4, 2.5, 0.4]); w.start(16); const P = w.people, K = F.KINDS; P.release({ ...K[5].tr, kind: K[5].name }, 30, 30, 12, K[5].level); P.release({ ...K[2].tr, kind: K[2].name }, 80, 60, 12, K[2].level);
+  check('two kinds of people side by side', P.kinds().length === 2 && P.camps.some(c => c.level >= 2)); for (let d = 0; d < 1100; d++) w.step(); const k = P.kinds(); check('after three years everyone still has a kind', k.length && k.every(q => q[0]), k.map(q => q.join(' ')).join(', '));
+}
 console.log(bad ? bad + ' failed' : 'All passed'); process.exit(bad ? 1 : 0);

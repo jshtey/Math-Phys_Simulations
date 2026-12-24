@@ -20,7 +20,7 @@
   function newWorld(s) {
     const climate = w && w.climate, arrivals = w && w.still ? w.arrivals : $('arrivals').checked, neutral = !$('selection').checked;
     seed = s; w = Eco.World({ W: small ? 112 : 160, H: small ? 96 : 100, seed, cap: small ? 3500 : 6000, arrivals, neutral });
-    EcoDisasters.add(w); EcoPeople.add(w, { cap: small ? 400 : 700 }); w.auto = $('auto').checked; w.mutation = +$('mut').value / 1000; rules();
+    EcoDisasters.add(w); EcoPeople.add(w, { cap: small ? 400 : 700 }); EcoBeast.add(w); w.auto = $('auto').checked; w.mutation = +$('mut').value / 1000; rules();
     if (climate) w.climate = climate;
     looks = []; hist = []; every = 5; picked = chosen = lit = null; allKinds = false; lastBlocked = 0; $('arrivals').checked = arrivals; tree.z = tree.x = tree.y = 0; shown.clear(); cam = { x: w.W / 2, y: w.H / 2, z: 1 };
     w.start(16); pickedPerson = ahead = aim = null; $('ffsum').hidden = true; if ($('withpeople').checked) w.people.arrive(); shadeLand(); paint(); record(); fit(); refresh();
@@ -109,6 +109,9 @@
     if (p.mark) { g.fillStyle = INK; g.fill(new Path2D(p.mark)); }
     stamps.set(key, c); return c;
   }
+  // People of a ready-made kind wear its color.
+  const KIND = Object.fromEntries(EcoPeople.KINDS.map(k => [k.name, k])), coat = p => p.tr && KIND[p.tr.kind] ? KIND[p.tr.kind].color : '', dressed = new Map();
+  const clothes = (L, c) => { if (!c) return ART.PEOPLE[L]; const k = L + c; if (!dressed.has(k)) dressed.set(k, ART.PEOPLE[L].map((q, i) => i === (L === 6 ? 0 : 1) ? [q[0], c] : q)); return dressed.get(k); };
   const personSize = p => px * Math.pow(cam.z, 0.7) * (small ? 0.78 : 0.72) * (p.tr ? Math.cbrt(p.tr.size) * (0.55 + 0.45 * Math.min(1, p.m / (45 * p.tr.size))) : 0.55 + 0.45 * Math.min(1, p.m / 45));
   const wrapped = (x, L, c) => { const d = x - c; return d > L / 2 ? x - L : d < -L / 2 ? x + L : x; };
   /* Every animal is drawn as itself. Three things keep a full map readable, and none of them touches how the animals live:
@@ -152,7 +155,7 @@
     for (const p of P.list) {
       const g = home.get(p.camp); if (g && g.length > 2 && g.includes(p) && p !== g[0] && pickedPerson !== p.id) continue;
       const [sx, sy] = shown.get('p' + p.id) || [p.x, p.y], x = SX(sx), y = SY(sy); if (x < -40 || y < -40 || x > cv.width + 40 || y > cv.height + 40) continue;
-      const L = Math.floor(p.camp.level), s = ART.stamp(ART.PEOPLE[L], 'p' + L, personSize(p)); if (p.sick > 0) { ctx.fillStyle = '#b6f04a'; ctx.beginPath(); ctx.arc(x, y - s.height * 0.62, Math.max(2, s.width * 0.1), 0, 6.2832); ctx.fill(); }
+      const L = Math.floor(p.camp.level), dress = coat(p), s = ART.stamp(clothes(L, dress), 'p' + L + dress, personSize(p)); if (p.sick > 0) { ctx.fillStyle = '#b6f04a'; ctx.beginPath(); ctx.arc(x, y - s.height * 0.62, Math.max(2, s.width * 0.1), 0, 6.2832); ctx.fill(); }
       ctx.drawImage(s, Math.round(x - s.width / 2), Math.round(y - s.height * 0.55));
       if (pickedPerson === p.id) { ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(2, px * 0.3); ctx.beginPath(); ctx.arc(x, y, s.height * 0.6, 0, 6.2832); ctx.stroke(); }
     }
@@ -173,6 +176,19 @@
     if (aim && hover0) { const k = EcoDisasters.KINDS[aim]; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(SX(hover0[0]), SY(hover0[1]), 3 * z, 0, 6.2832); ctx.stroke(); }
   }
   let hover0 = null;
+  // Vorrgash: always large, whatever the zoom, with a glow that beats. Its last run is a fading trail.
+  const beastAt = new Map();
+  function drawMonster() {
+    for (const b of beastAt.keys()) if (!w.beasts.includes(b)) beastAt.delete(b);
+    const k = cv.width / cv.getBoundingClientRect().width;
+    for (const b of w.beasts) {
+      const s = beastAt.get(b) || [b.x, b.y, 1], dx = wrapped(b.x, w.W, s[0]) - s[0], dy = wrapped(b.y, w.H, s[1]) - s[1], q = calm ? 1 : 0.16; s[0] = (s[0] + dx * q + w.W) % w.W; s[1] = (s[1] + dy * q + w.H) % w.H; if (Math.abs(dx) > 0.3) s[2] = dx < 0 ? -1 : 1; beastAt.set(b, s);
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = 'rgba(255,40,90,.5)'; ctx.lineWidth = 4 * k; ctx.lineCap = ctx.lineJoin = 'round'; ctx.beginPath(); let was = null; for (const [x, y] of b.trail) { if (was && Math.hypot(x - was[0], y - was[1]) < w.H / 2) ctx.lineTo(SX(x), SY(y)); else ctx.moveTo(SX(x), SY(y)); was = [x, y]; } ctx.stroke(); ctx.restore();
+      const h = (small ? 40 : 46) * k * Math.pow(cam.z, 0.35), beat = calm ? 1 : 1 + 0.12 * Math.sin(performance.now() / 260), x = Math.max(h * 1.1, Math.min(cv.width - h * 1.1, SX(s[0]))), y = Math.max(h * 0.75 + 34 * k, Math.min(cv.height - h * 0.75, SY(s[1]))); if (Math.abs(x - SX(s[0])) > h * 2 || Math.abs(y - SY(s[1])) > h * 2) continue;
+      const g = ctx.createRadialGradient(x, y, h * 0.2, x, y, h * 1.35 * beat); g.addColorStop(0, 'rgba(255,60,110,.95)'); g.addColorStop(0.45, 'rgba(230,20,90,.6)'); g.addColorStop(1, 'rgba(200,0,90,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, h * 1.35 * beat, 0, 6.2832); ctx.fill();
+      ctx.save(); ctx.translate(x, y); ctx.scale(s[2] * h / 11, h / 11); ctx.lineJoin = 'round'; for (const [p, c, line] of ART.MONSTER) { const P2 = new Path2D(p); if (line) { ctx.strokeStyle = line; ctx.lineWidth = 0.5; ctx.stroke(P2); } ctx.fillStyle = c; ctx.fill(P2); } ctx.restore();
+    }
+  }
   // Zoomed in, a word says what each one did today. Words that would lie on each other are left out.
   function drawActs(f) {
     if (cam.z < 3.2 || show !== 'land') return;
@@ -202,7 +218,7 @@
       }
     }
     ctx.globalAlpha = 1;
-    drawPeople(f); drawActs(f); drawMarks(z);
+    drawPeople(f); drawActs(f); drawMarks(z); drawMonster();
     if (show === 'land') {
       const wet = w.now.rain;
       if (wet > 0.05 && !calm) {            // rain or snow, where it is falling
@@ -265,7 +281,7 @@
     const L = w.people.camps.map(c => Math.floor(c.level)), top = Math.max(...L), n = L.filter(l => l === top).length, el = $('age'); el.hidden = !L.length; if (!L.length) return;
     const t = ART.svg(ART.PEOPLE[top], 22) + `<b>${AGES[top].name}</b><span>like ${yearOf(w.people.camps.reduce((m, c) => Math.max(m, c.level), 0))}</span>` + (n < L.length ? `<span>${n} of ${L.length} camps</span>` : ''); if (t !== el.was) el.innerHTML = el.was = t;
   }
-  function refresh() {
+  function refresh() { drawBeast();
     ageSign();
     if (!placing && note && performance.now() > noteEnd) { note = ''; $('hint').hidden = true; }
     const live = w.species.filter(s => s.n).length;
@@ -566,15 +582,18 @@
   $('traits').innerHTML = TRAITS.map(t => `<div class="sl"><label for="t-${t.key}x">${t.name}</label><input type="range" id="t-${t.key}x" min="${t.lo}" max="${t.hi}" step="${t.step}"><output id="o-${t.key}x"></output></div>${FOLKWHY[t.key] ? `<p class="hint why">${FOLKWHY[t.key]}</p>` : ''}`).join('');
   function syncFolk() {
     for (const t of TRAITS) { $('t-' + t.key + 'x').value = folk[t.key]; $('o-' + t.key + 'x').textContent = folkSays[t.key](folk[t.key]); }
+    for (const b of $('folkkinds').children) b.setAttribute('aria-pressed', String(b.dataset.kind === folk.kind)); $('folkinfo').textContent = folk.kind ? KIND[folk.kind].does : 'Pick one, or move the sliders.';
     const m = EcoPeople.GROWN * folk.size, now = EcoPeople.spends({ m, tr: folk }, 1, 24, 22), was = EcoPeople.spends({ m: EcoPeople.GROWN, tr: null }, 1, 24, 22);
     $('folkcost').innerHTML = `<p>A grown one uses ${num(now, 1)} MJ a day in mild weather, against ${num(was, 1)} MJ for an ordinary person, so the land feeds about ${num(100 * was / now)}% as many.</p><p>Children land halfway between their two parents. People who join a camp are like the camp.</p>`;
   }
-  for (const t of TRAITS) $('t-' + t.key + 'x').oninput = e => { folk[t.key] = +e.target.value; syncFolk(); };
+  for (const t of TRAITS) $('t-' + t.key + 'x').oninput = e => { folk[t.key] = +e.target.value; delete folk.kind; syncFolk(); };
   $('labkind').onclick = e => { const b = e.target.closest('button'); if (!b) return; kind = b.dataset.k; if (placing) setPlacing(false); for (const q of $('labkind').children) q.setAttribute('aria-pressed', String(q === b)); $('labanimals').hidden = kind !== 'animals'; $('labpeople').hidden = kind !== 'people'; };
+  $('folkkinds').innerHTML = EcoPeople.KINDS.map(k => `<button class="chip beast" data-kind="${k.name}" aria-pressed="false">${ART.svg(clothes(k.level > 6 ? 6 : k.level, k.color), 24)}${k.name}</button>`).join('');
+  $('folkkinds').onclick = e => { const b = e.target.closest('[data-kind]'); if (!b) return; const k = KIND[b.dataset.kind]; folk = { ...k.tr, kind: k.name }; syncFolk(); };
   $('folkreset').onclick = () => { folk = ordinary(); syncFolk(); };
   $('folkall').onclick = () => { const n = w.people.list.length; if (!n) return say('There are no people to change. Place a camp instead'); w.people.change(folk); say(EcoPeople.isPlain(folk) ? `All ${num(n)} people are ordinary again` : `Changed all ${num(n)} people`); folkWas = ''; refresh(); };
   $('folkplace').onclick = () => setPlacing(!placing);
-  function releaseFolk(x, y) { setPlacing(false); if (w.people.list.length + 12 > w.people.cap) return say('There is no room for more people'); const c = w.people.release(folk, x, y); say(`A camp of ${c.n} people has started`); folkWas = ''; refresh(); }
+  function releaseFolk(x, y) { setPlacing(false); if (w.people.list.length + 12 > w.people.cap) return say('There is no room for more people'); const c = w.people.release(folk, x, y, 12, folk.kind ? KIND[folk.kind].level : 0); say(`A camp of ${c.n} ${folk.kind ? folk.kind.toLowerCase() : 'people'} has started`); folkWas = ''; refresh(); }
   syncFolk();
   function setPlacing(on) { if (on && brush) setBrush(null); placing = on; $('place').textContent = on ? 'Cancel' : 'Place on the map'; $('folkplace').textContent = on ? 'Cancel' : 'Place a camp on the map'; cv.style.cursor = on ? 'crosshair' : ''; if (on) { $('hint').textContent = kind === 'people' ? 'Tap the map to start a camp of 12 people there' : 'Tap the map to release ' + count() + ' animals there'; $('hint').hidden = false; note = 'x'; } else $('hint').hidden = true; }
   $('place').onclick = () => setPlacing(!placing);
@@ -635,10 +654,11 @@
   function drawFolk() {
     const P = w.people, D = P.deaths, L = P.camps.length ? P.camps.reduce((a, c) => c.level > a.level ? c : a) : null, k = L ? Math.floor(L.level) : -1, one = P.list.find(p => p.id === pickedPerson);
     let h = '';
-    if (one) { const y = one.age / YEAR; h += `<div class="card"><h2>${ART.svg(ART.PEOPLE[Math.floor(one.camp.level)])}One person</h2><p>${num(y)} years old, ${num(one.m)} kg${one.sick > 0 ? ', sick' : ''}${one.kids ? ', has had ' + one.kids + (one.kids > 1 ? ' children' : ' child') : ''}. They took in ${num(one.got)} MJ in their life and used ${num(one.spent)} MJ.${one.tr ? ' From the lab, or a child of someone who is: ' + TRAITS.map(t => t.name.toLowerCase() + ' ' + folkSays[t.key](one.tr[t.key])).join(', ') + '.' : ''}</p></div>`; }
+    if (one) { const y = one.age / YEAR; h += `<div class="card"><h2>${ART.svg(clothes(Math.floor(one.camp.level), coat(one)))}${one.tr && one.tr.kind ? 'One of the ' + one.tr.kind.toLowerCase() : 'One person'}</h2><p>${num(y)} years old, ${num(one.m)} kg${one.sick > 0 ? ', sick' : ''}${one.kids ? ', has had ' + one.kids + (one.kids > 1 ? ' children' : ' child') : ''}. They took in ${num(one.got)} MJ in their life and used ${num(one.spent)} MJ.${one.tr ? ' From the lab, or a child of someone who is: ' + TRAITS.map(t => t.name.toLowerCase() + ' ' + folkSays[t.key](one.tr[t.key])).join(', ') + '.' : ''}</p></div>`; }
     h += L ? `<p><b>${num(P.list.length)} people</b> in ${P.camps.length} camp${P.camps.length > 1 ? 's' : ''}. ${num(P.births)} were born.${L.level >= 2 ? ` This year's harvest is ${Math.round(100 * P.harvest)}% of a normal one.` : ''}</p>` : '<p>There are no people. Bring some to start.</p>';
+    const ks = P.mixed ? P.kinds() : []; if (ks.length && ks.some(q => q[0])) h += `<h3>Kinds of people</h3><ul class="kinfolk">${ks.map(([q, n]) => `<li>${ART.svg(clothes(k < 0 ? 0 : k, q ? KIND[q].color : ''), 24)}<span>${q || 'Others'}</span><b>${num(n)}</b></li>`).join('')}</ul>`;
     const mid = P.mixed && P.middle(); if (mid) h += `<p>On average they have ${TRAITS.map(t => t.name.toLowerCase() + ' ' + folkSays[t.key](mid[t.key])).join(', ')}.</p>`;
-    const lost = Object.entries({ illness: 'Illness and accidents', fever: 'Fevers', hunger: 'Hunger', childbirth: 'Giving birth', age: 'Old age', animals: 'Animals', plague: 'Plague', fire: 'Fire', flood: 'Flood', tornado: 'Tornado', quake: 'Earthquake', volcano: 'Volcano', meteor: 'Meteor', you: 'Kill all' }).filter(([q]) => D[q]).sort((p, q) => D[q[0]] - D[p[0]]);
+    const lost = Object.entries({ illness: 'Illness and accidents', fever: 'Fevers', hunger: 'Hunger', childbirth: 'Giving birth', age: 'Old age', animals: 'Animals', vorrgash: EcoBeast.NAME, plague: 'Plague', fire: 'Fire', flood: 'Flood', tornado: 'Tornado', quake: 'Earthquake', volcano: 'Volcano', meteor: 'Meteor', you: 'Kill all' }).filter(([q]) => D[q]).sort((p, q) => D[q[0]] - D[p[0]]);
     if (lost.length) h += `<h3>What people died of</h3><p>${lost.map(([q, t]) => `${t} <b>${num(D[q])}</b>`).join(' · ')}</p>`;
     h += `<ol class="ages">${AGES.map((a, i) => `<li class="${i < k ? 'past' : i === k ? 'now' : 'next'}">${ART.svg(ART.PEOPLE[i])}${ART.svg(ART.HOMES[i])}<div><b>${a.name}</b> <small>from ${a.from < 0 ? -a.from + ' BC' : 'AD ' + a.from}</small>${i === k ? (k === AGES.length - 1 ? '' : `<div class="t"><div style="width:${Math.min(100, 100 * (L.level - k))}%"></div></div>`) + `<i>They ${a.does}.</i>` : ''}</div></li>`).join('')}</ol>`;
     if (P.camps.length) h += `<h3>Camps</h3>` + P.camps.map(c => `<p>${AGES[Math.floor(c.level)].name}: ${c.n} people, food for ${num(Math.min(999, c.store / Math.max(1e-9, c.need || 1)))} days${c.fields.length ? ', ' + num(c.fields.length) + ' field squares' : ''}${c.herd ? ', ' + c.herd + (c.herd > 1 ? ' tame animals' : ' tame animal') : ''}${c.fever ? ', a fever is going round' : ''}${c.houses.some(h => h.down) ? ', ' + c.houses.filter(h => h.down).length + ' of ' + c.houses.length + ' homes wrecked' : ''}.</p>`).join('');
@@ -647,7 +667,14 @@
   }
   $('bring').onclick = () => { if (w.people.list.length + 30 > w.people.cap) return say('There is no room for more people'); const was = w.people.list.length; w.people.arrive(); say(w.people.list.length - was + ' people have arrived'); folkWas = ''; refresh(); };
   $('skip').onclick = $('evolve').onclick = () => { const L = w.people.camps, top = AGES.length - 1; if (!L.length) return say('There are no people. Bring some on the People tab.'); if (Math.max(...L.map(c => c.level)) >= top) return say('They are medieval already. That is as far as they go.'); const A = w.people.evolve(); folkWas = ''; say(`People are now: ${A.name}. They clear animals that crowd their camps${A === AGES[1] ? '.' : ' better than before.'}`, 7); refresh(); };
-  $('predator').onclick = () => { const r = w.predator(); chosen = r.s.id; picked = null; say(r.text, 9); refresh(); };
+  $('unleash').textContent = 'Release ' + EcoBeast.NAME; $('slay').textContent = 'Kill ' + EcoBeast.NAME;
+  $('unleash').onclick = () => { let x = Math.random() * w.W, y = Math.random() * w.H; if (w.n) { const i = (Math.random() * w.n) | 0; x = w.a.x[i]; y = w.a.y[i]; } const b = w.unleash(x, y); if (!b) return; if (rate > 6) document.querySelector('#speed [data-v="6"]').click(); if (cam.z > 1) { cam.x = b.x; cam.y = b.y; } say(`${EcoBeast.NAME} is here. The speed is now Slow, so you can watch`, 6); drawBeast(); refresh(); };
+  $('slay').onclick = () => { w.slay('you'); say(EcoBeast.NAME + ' is dead'); drawBeast(); refresh(); };
+  // How it is doing, under the buttons.
+  function drawBeast() {
+    const b = w.beasts[0]; $('unleash').hidden = !!b; $('slay').hidden = !b; $('beastinfo').hidden = !b; if (!b) return;
+    const h = w.hunger(b), t = `<span class="t"><i style="width:${num(100 * h)}%"></i></span><span>${h < 0.35 ? 'Hungry, as always' : h < 0.75 ? 'Very hungry' : 'Starving'}</span><span><b>${num(b.kills)}</b> animals and <b>${num(b.people)}</b> people killed</span><span>${num(w.day - b.since)} days alive</span>`; if ($('beastinfo').innerHTML !== t) $('beastinfo').innerHTML = t;
+  }
 
   // ---- Fast forward, restart, kill all
   const SPANS = [7, 30, 91, 182, 365, ...[2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000].map(y => y * 365)], spanName = d => d < 30 ? '1 week' : d < 365 ? Math.round(d / 30.4) + (d < 60 ? ' month' : ' months') : num(d / 365) + (d < 700 ? ' year' : ' years');

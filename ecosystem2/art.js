@@ -36,5 +36,15 @@
     cache.set(id, c); return c;
   }
   const svg = (layers, h = 30) => `<svg class="mark" width="${h}" height="${h}" viewBox="-3.6 -4.9 7.2 7.4" aria-hidden="true"><g stroke="#0b0e18" stroke-width=".35" stroke-linejoin="round" paint-order="stroke">${layers.map(([p, f]) => `<path d="${p}" fill="${f}"/>`).join('')}</g></svg>`;
-  window.EcoArt = { PEOPLE, HOMES, RUINS, stamp, svg };
+  // Vorrgash, facing right, about 11 high: [path, fill, outline]
+  const MONSTER = [
+    ['M-6 -1Q-10 -1.5 -11.5 -5Q-11 .6 -6 2.4z', '#2a0716', '#ff5c8a'],
+    ['M-5.2 1.5L-6 5.4H-3.6L-3 2.2zM-1.6 2L-1.8 5.4H.6L.9 2zM3 1.6L3.2 5.4H5.4L5.2 1zM-3.2 2L-3.4 5H-1.4L-1 2z', '#1d0510', '#ff5c8a'],
+    ['M-7 .6Q-6.6 -3.4 -2 -3.8Q2 -4.4 4 -4.6Q8.4 -5.4 10.4 -2.6L10 -1.4L6.4 -1.2L9.4 .1Q8 2 5 2.2Q0 4 -5 2.8Q-7 2.4 -7 .6z', '#3a0a1f', '#ff5c8a'],
+    ['M-5.6 -2.6L-5.2 -5L-3.8 -3.4L-3 -6L-1.6 -3.8L-.4 -6.6L.9 -4.2L2.2 -6.4L3.3 -4.6z', '#ff2f6d', '#2a0716'],
+    ['M4.4 -4.6Q4.2 -7 6.6 -7.8Q5.8 -6 6.4 -4.9z', '#f5e6c8', '#2a0716'],
+    ['M6.6 -1.3L7 -.2L7.5 -1.3zM7.8 -1.3L8.2 -.1L8.7 -1.35zM9 -1.35L9.3 -.3L9.7 -1.4z', '#ffffff'],
+    ['M6 -3.6L8 -3L6.4 -2.5z', '#fff04a', '#ff9d2e']
+  ];
+  window.EcoArt = { MONSTER, PEOPLE, HOMES, RUINS, stamp, svg };
 })();

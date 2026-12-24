@@ -146,7 +146,7 @@
     // Weather for some days. Kinds are in Eco.SKY.
     w.callWeather = (kind, days) => { w.events = w.events.filter(e => e.kind !== kind); w.events.push({ kind, days }); };
     // Everything alive that moves dies. Bodies become remains, which fungi turn back into nutrients.
-    w.killAll = () => { let n = 0; w.later = null; w.still = true; for (let i = 0; i < w.n; i++) if (!a.dead[i]) { w.kill(i, 'you'); n++; } w.bury(); const p = w.people ? w.people.killAll() : 0; w.sickNow = 0; return [n, p]; };
+    w.killAll = () => { let n = 0; w.later = null; w.still = true; for (let i = 0; i < w.n; i++) if (!a.dead[i]) { w.kill(i, 'you'); n++; } w.bury(); const p = w.people ? w.people.killAll() : 0; if (w.slay) w.slay(); w.sickNow = 0; return [n, p]; };
 
     /* Put life back. The genes come from the climate now, and test.js checks that they last. CHOSEN, by trial. */
     /* MEASURED: 10,000 kg of prey feed about 90 kg of one kind of hunter (Carbone and Gittleman 2002). The hunter comes when that is enough for a group of at least FEW,

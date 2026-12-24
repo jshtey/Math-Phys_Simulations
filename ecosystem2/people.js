@@ -50,6 +50,21 @@
     { key: 'cold', name: 'Heat and cold', lo: -10, hi: 30, step: 1, plain: 0 },
     { key: 'hunt', name: 'Hunting skill', lo: 0, hi: 20, step: 0.5 }
   ], WALKS = 8;
+  /* Ready-made kinds of people. The first five are ways of life, the others are fantasy. CHOSEN: every number, and which age a kind starts in. None stands for a real people or nation.
+     name, the age they start in at least, what differs from an ordinary person, the color of their clothes, what they are like. */
+  const KINDS = [
+    ['Hunters', 1, { hunt: 3, speed: 1.3 }, '#d2553f', 'Good with bow and spear, and they walk far.'],
+    ['Gatherers', 0, { speed: 1.6 }, '#7fae3c', 'They look for food further from camp.'],
+    ['Farmers', 2, { kids: 1.3 }, '#e0b23c', 'They have fields and more children.'],
+    ['Herders', 2, { cold: 6, speed: 1.4 }, '#c98be0', 'Used to all weather. They can tame animals.'],
+    ['Builders', 5, { cold: 8, size: 1.1 }, '#4f9bd9', 'They start with iron tools and good homes.'],
+    ['Giants', 0, { size: 3.5, hunt: 4 }, '#ff7a3a', 'Made up. Almost 200 kg, and always hungry.'],
+    ['Tiny people', 0, { size: 0.3, kids: 1.5 }, '#5fe0c0', 'Made up. They need little food, but many hunters can catch them.'],
+    ['Speed runners', 0, { speed: 6, hunt: 2 }, '#ffe14a', 'Made up. They run everywhere and burn a lot of energy.'],
+    ['Ice people', 0, { cold: 25, size: 1.2 }, '#bfe6ff', 'Made up. The cold hardly touches them.'],
+    ['Long-lived', 0, { life: 4, kids: 0.7 }, '#f2f2f2', 'Made up. They grow old four times as slowly.'],
+    ['Monster hunters', 1, { hunt: 15, speed: 2, size: 1.4 }, '#b04aff', 'Made up. No animal near them is safe.']
+  ].map(([name, level, t, color, does]) => ({ name, level, color, does, tr: Object.assign(Object.fromEntries(TRAITS.map(q => [q.key, q.plain === undefined ? 1 : q.plain])), t) }));
   const plainOf = t => t.plain === undefined ? 1 : t.plain, isPlain = tr => !tr || TRAITS.every(t => tr[t.key] === plainOf(t));
   const chase = tr => tr ? tr.hunt * 2 * tr.speed * tr.speed / (1 + tr.speed * tr.speed) : 1;        // CHOSEN: speed helps a hunter by the same curve as it helps an animal
   // MJ a person spends in a day. cold is the factor for someone without traits.
@@ -74,7 +89,7 @@
     /* CHOSEN: a child is halfway between its mother and a man of the camp, with a small chance change of about 2%. Real traits like these depend on many genes, and children lie near the middle of their parents, with more spread than here. */
     const child = (mother, mine) => {
       if (!P.mixed) return null; const men = mine.filter(p => p.sex === 1 && !p.dead && p.age >= 16 * YEAR), father = men.length ? men[(rnd() * men.length) | 0] : mother, o = middle([mother, father]); if (!o) return null;
-      for (const t of TRAITS) o[t.key] = Math.max(t.lo, Math.min(t.hi, t.key === 'cold' ? o.cold + 0.2 * rnd.normal() : o[t.key] * Math.exp(0.02 * rnd.normal()))); return o;
+      for (const t of TRAITS) o[t.key] = Math.max(t.lo, Math.min(t.hi, t.key === 'cold' ? o.cold + 0.2 * rnd.normal() : o[t.key] * Math.exp(0.02 * rnd.normal()))); if (mother.tr && mother.tr.kind) o.kind = mother.tr.kind; return o;
     };
     function person(c, years, sex, tr = null) {
       const m = target(years, tr), t = 2 * Math.PI * rnd(), r = 3 * rnd(), x = wx(c.x + r * Math.cos(t)), y = wy(c.y + r * Math.sin(t));
@@ -95,19 +110,23 @@
       count(); build(c); return c;
     };
     const count = () => { for (const c of P.camps) c.n = 0; for (const p of P.list) p.camp.n++; P.peak = Math.max(P.peak, P.list.length); if (P.mixed && P.list.length) P.load = P.list.reduce((t, p) => t + (p.tr ? Math.pow(p.tr.size, 0.75) : 1), 0) / P.list.length; };
-    const clean = tr => { if (isPlain(tr)) return null; const o = {}; for (const t of TRAITS) o[t.key] = Math.max(t.lo, Math.min(t.hi, tr[t.key])); return o; };
+    const clean = tr => { if (isPlain(tr)) return null; const o = {}; for (const t of TRAITS) o[t.key] = Math.max(t.lo, Math.min(t.hi, tr[t.key])); if (tr.kind) o.kind = tr.kind; return o; };
     // From the lab: a camp of new people with these traits, or the same traits for everyone alive now. Bodies that grow or shrink are matter from outside, which w.added records.
-    P.release = (tr, x, y, n = 12) => { const t = clean(tr); if (t) P.mixed = true; const c = P.found(x, y, n, P.camps.reduce((m, q) => Math.max(m, q.level), P.best), null, t); P.back = 0; w.tell && w.tell(`${c.n} people from the lab have started a camp.`, x, y); return c; };
+    P.release = (tr, x, y, n = 12, from = 0) => { const t = clean(tr); if (t) P.mixed = true; const c = P.found(x, y, n, Math.max(from, P.camps.reduce((m, q) => Math.max(m, q.level), P.best)), null, t); P.back = 0; w.tell && w.tell(`${c.n} ${t && t.kind ? t.kind.toLowerCase() : 'people from the lab'} have started a camp.`, x, y); return c; };
     P.change = tr => {
       const t = clean(tr); if (t) P.mixed = true;
       for (const p of P.list) { const y = p.age / YEAR, m = p.m * target(y, t) / target(y, p.tr), d = m - p.m; p.tr = t && { ...t }; p.m = m; p.got += d * E_WET; w.peopleMass += DRY * d; w.added += DRY * d; }
       count(); return P.list.length;
     };
     P.middle = () => middle(P.list);
+    const kindOf = p => p.tr && p.tr.kind || '';
+    P.kinds = () => { const m = new Map(); for (const p of P.list) { const k = kindOf(p); m.set(k, (m.get(k) || 0) + 1); } return [...m].sort((a, b) => b[1] - a[1]); };
+    const joiner = mine => { const o = middle(mine); if (o) { const k = kindOf(mine[0]); if (k) o.kind = k; } return o; };
     function bury(p, why) {
       if (p.dead) return; p.dead = true; if (P.onDeath) P.onDeath(p, why);
       flesh[w.cellOf(p.x, p.y)] += DRY * p.m; w.peopleMass -= DRY * p.m; P.deaths[why] = (P.deaths[why] || 0) + 1; p.camp.n--;
     }
+    P.slay = (p, why) => bury(p, why); P.sweep = () => { sweep(); count(); };       // for what kills people from outside
     const sweep = () => { if (P.list.some(p => p.dead)) P.list = P.list.filter(p => !p.dead); if (!P.list.length) w.peopleMass = 0; };
     function abandon(c) { litter[w.cellOf(c.x, c.y)] += c.store; w.store -= c.store; c.store = 0; if (c.houses.some(h => h.down)) ruin(c); P.camps.splice(P.camps.indexOf(c), 1); if (!P.camps.length) w.store = 0; markFields(); w.tell && w.tell('A camp stands empty. Its people are gone.', c.x, c.y); }
 
@@ -173,12 +192,13 @@
     };
     // Everyone alive then is new. Their ages follow from the risk of dying at each age, for a group that neither grows nor shrinks.
     P.renew = (n, level) => {
-      const kind = middle(P.list), life = kind ? kind.life : 1;          // people from the lab stay as they were on average
+      const kind = middle(P.list), life = kind ? kind.life : 1, was = P.list;          // people from the lab stay as they were: each new camp is like the average of one kind, drawn by how many there were
+      const like = () => { if (!kind) return null; const k = kindOf(was[(rnd() * was.length) | 0]), who = was.filter(p => kindOf(p) === k), o = middle(who); if (o && k) o.kind = k; return o; };
       for (const c of P.camps) { litter[w.cellOf(c.x, c.y)] += c.store; w.store -= c.store; } for (const p of P.list) litter[w.cellOf(p.x, p.y)] += DRY * p.m;
       P.list = []; P.camps = []; P.field.fill(0); w.peopleMass = 0; w.store = 0; P.back = 0; if (!n) return;
       const A = AGES[Math.min(AGES.length - 1, Math.floor(level))], groups = Math.max(1, Math.min(MOST, Math.round(n / (0.7 * A.camp)))), alive = []; let l = 1, all = 0; for (let y = 0; y < 90; y++) { all += l; alive.push(all); l *= Math.exp(-risk(y + 0.5, A.ill, life)); }
       for (let g = 0; g < groups; g++) {
-        const s = place(A), c = P.found(s[0], s[1], Math.floor((n + g) / groups), level, null, kind), mine = P.list.filter(p => p.camp === c);
+        const s = place(A), c = P.found(s[0], s[1], Math.floor((n + g) / groups), level, null, like()), mine = P.list.filter(p => p.camp === c);
         for (const p of mine) { const u = rnd() * all, y = alive.findIndex(v => v >= u) + rnd(), m = target(y, p.tr); w.peopleMass += DRY * (m - p.m); p.age = Math.round(y * YEAR); p.m = m; p.got = m * E_WET; }
         const need = mine.reduce((t, p) => t + spends(p, 1, 24, A.half) / (E_DRY * A.cook), 0), keep = need * (garden(c) > 0 ? 220 : 20); put(c, keep - c.store); sow(c);
       }
@@ -277,7 +297,7 @@
       P.best = Math.max(P.best, c.level);
       // Wanderers join a camp that has food. CHOSEN. Their bodies are new matter, which w.added records.
       if (P.join > 0 && c.store > need * (farm ? 200 : 4) && n < A.camp && !c.fever && !(w.day - c.hurt < 2 * YEAR) && (c.level >= 2 || P.list.length < 70) && rnd() < P.join * spare(c) * Math.sqrt(n / BAND) / (P.list.length < 10 ? 60 : farm ? 300 : 350) && P.list.length + 3 <= P.cap)
-        for (let k = 0; k < 3; k++) { const p = person(c, k < 2 ? 18 + 14 * rnd() : 8 * rnd(), k & 1, P.mixed ? middle(mine) : null); w.added += DRY * p.m; p.wait = 500 * rnd(); }
+        for (let k = 0; k < 3; k++) { const p = person(c, k < 2 ? 18 + 14 * rnd() : 8 * rnd(), k & 1, P.mixed ? joiner(mine) : null); w.added += DRY * p.m; p.wait = 500 * rnd(); }
 
       // Move on, or split.
       c.hungry = part < 1 || c.store < need * 0.5 ? c.hungry + 1 : Math.max(0, c.hungry - 1);
@@ -344,6 +364,6 @@
     P.evolve = () => { if (!P.camps.length) return null; const k = Math.min(AGES.length - 1, Math.floor(Math.max(...P.camps.map(c => c.level))) + 1); for (const c of P.camps) { c.level = Math.max(c.level, k); c.told = Math.max(c.told, k); } P.best = Math.max(P.best, k); w.tell && w.tell(`You brought a new age: ${AGES[k].name}. They ${AGES[k].does}.`); return AGES[k]; };
     P.mass = () => P.list.reduce((t, p) => t + DRY * p.m, 0);
   }
-  root.EcoPeople = { add, TRAITS, WALKS, isPlain, spends, AGES, TOP, dateOf, later, risk, expect, GROWN, PAL };
+  root.EcoPeople = { add, TRAITS, KINDS, WALKS, isPlain, spends, AGES, TOP, dateOf, later, risk, expect, GROWN, PAL };
   if (typeof module !== 'undefined') module.exports = root.EcoPeople;
 })(typeof window !== 'undefined' ? window : globalThis);
