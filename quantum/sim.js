@@ -614,7 +614,7 @@ function scDraw(c, o) {
   const { l, r, y0, mid, top, bot, W, wide, X, Y, line } = o, d = S.sc, p0 = r + (wide ? 40 : 28), p1 = W - (wide ? 22 : 12), U = (v) => p0 + (p1 - p0) * v;
   // the numbers, beside the wave
   const all = scRows(), rows = (mid - y0) / all.length < 50 ? all.slice(0, 2) : all, ph = Math.min(wide ? 62 : 64, (mid - y0) / rows.length), big = clamp(ph * 0.42, 14, wide ? 26 : 20), x = r + (wide ? 24 : 12);
-  rows.forEach(([n, p, e], i) => { const y = y0 + 6 + i * ph; txt(c, n, x, y + 6, FU(13), T.mute); txt(c, i < 2 ? pct(p) : now(p), x, y + 8 + big * 0.95, `600 ${big}px Inter, system-ui, sans-serif`, T.ink); const after = c.measureText(pct(p)).width + 10; if (i < 2) txt(c, "exact " + pct(e), wide ? x + Math.max(92, after) : x, wide ? y + 9 + big * 0.95 : y + 14 + big * 1.65, FU(wide ? 14 : 12), T.mute); });
+  rows.forEach(([n, p, e], i) => { const y = y0 + 6 + i * ph; txt(c, n, x, y + 6, FU(13), T.mute); txt(c, i < 2 ? pct(p) : now(p), x, y + 8 + big * 0.95, `600 ${i < 2 && pct(p).length > 6 ? big * 0.72 : big}px Inter, system-ui, sans-serif`, T.ink); const after = c.measureText(pct(p)).width + 10; if (i < 2) txt(c, "exact " + pct(e), wide ? x + Math.max(92, after) : x, wide ? y + 9 + big * 0.95 : y + 14 + big * 1.65, FU(wide ? 14 : 12), T.mute); });
   // the target
   c.save(); c.beginPath(); c.rect(l, top - 2, r - l, bot - top + 2); c.clip(); c.beginPath(); c.moveTo(l, bot + 9); c.lineTo(l, Y(SC.V(scTarget(d.id), d.p, xv[0], g.h)));
   const i0 = clamp(Math.floor((xv[0] + g.L / 2) / g.h) - 1, 0, g.n - 1), i1 = clamp(Math.ceil((xv[1] + g.L / 2) / g.h), 0, g.n - 1); for (let i = i0; i <= i1; i++) c.lineTo(X(g.x[i]), Y(V0[i]));
