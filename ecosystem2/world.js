@@ -666,6 +666,8 @@
         const part = A.lean[i] / A.adult[i]; express(i); A.lean[i] = part * A.adult[i]; A.m[i] = A.lean[i] * (1 + 0.8 * (A.fat[i] - 1)); A.age[i] = 0.75 * A.life[i] * rnd(); A.got[i] = A.m[i] * E_WET;
       }
     };
+    // Back to the founders of a species: every living one gets their genes at once. Made up. Their bodies change with it, and w.added records that matter.
+    w.devolve = id => { const s = w.species[id]; let n = 0; for (let i = 0; i < w.n; i++) if (A.sp[i] === id && !A.dead[i]) { const was = A.adult[i]; for (let g = 0; g < 2 * NG; g++) A.genes[2 * NG * i + g] = s.genes[g >> 1]; const lean = A.lean[i], m = A.m[i]; express(i); const f = A.adult[i] / was; A.lean[i] = lean * f; A.m[i] = m * f; A.got[i] += (A.m[i] - m) * E_WET; w.added += DRY * (A.m[i] - m); n++; } return n; };
     w.start = kinds => { for (let k = 0; k < kinds; k++) { const g = w.randomGenes(); w.release(g, w.groupSize(g), rnd() * W, rnd() * H); } };
     weather(); w.waterIn = w.waterOut = 0;
 

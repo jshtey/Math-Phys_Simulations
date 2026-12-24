@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ecosystem simulator V2</title>
-<meta name="claude:search" content="A living world on a grid: soil, water, grass, shrubs, fungi and thousands of animals whose species are random points in a space of eighteen genes, and people who start in caves and reach medieval villages. Call up rain, snow and storms, set off disasters, design a species in the lab, and jump ahead up to 10,000 years. Dark page with a map, charts and survival curves. Artificial life, evolution and food web sandbox, in the spirit of Conway's Game of Life.">
+<meta name="claude:search" content="A living world on a grid: soil, water, grass, shrubs, fungi and thousands of animals whose species are random points in a space of eighteen genes, and people who start in caves and reach the internet. Call up rain, snow and storms, set off disasters, design a species in the lab, and jump ahead up to 15,000 years. Dark page with a map, charts and survival curves. Artificial life, evolution and food web sandbox, in the spirit of Conway's Game of Life.">
 <meta name="description" content="A living world with a few local rules and no script: plants, fungi and animals whose species are random points in a space of genes. Change the climate, or make a species and release it.">
 <link rel="stylesheet" href="eco.css">
 </head>
@@ -31,10 +31,10 @@
 </section>
 <div class="tools">
   <div id="mini"></div>
-  <div class="ff"><h3><label for="ff">Fast forward</label></h3><input type="range" id="ff" min="0" max="16" step="1" value="4"><output id="ffout"></output><button class="btn pri" id="ffgo">Go</button><label class="ck" id="ffdaily"><input type="checkbox" id="daily"> Work out every day (slow)</label></div>
+  <div class="ff"><h3><label for="ff">Fast forward</label></h3><input type="range" id="ff" min="0" max="17" step="1" value="4"><output id="ffout"></output><button class="btn pri" id="ffgo">Go</button><label class="ck" id="ffdaily"><input type="checkbox" id="daily"> Work out every day (slow)</label><p class="hint" id="ffrough">Jumps of more than a year are rougher than usual for now. New rules are still coming, and I work the jump out again at the end.</p></div>
   <div class="row" id="brushes" role="group" aria-label="Put on the map"><h3>Put on the map</h3><button class="chip" data-brush="water">Water</button><button class="chip" data-brush="lake">Lake</button><button class="chip" data-brush="grass">Grass</button><button class="chip" data-brush="shrub">Shrubs</button><button class="chip" data-brush="clear">Clear</button><label id="brushbox" hidden>Size <input type="range" id="brush" min="1" max="12" step="1" value="4"></label></div>
   <div class="row" id="life" role="group" aria-label="World"><h3>World</h3><button class="btn" id="fresh" aria-label="New world">New world</button><button class="btn" id="restart">Restart ecosystem</button><button class="btn bad" id="killall">Kill all</button></div>
-  <div class="row" id="stepin" role="group" aria-label="Step in"><h3>Step in</h3><button class="btn" id="evolve">Evolve people</button><button class="btn beastly" id="unleash">Release Vorrgash</button><button class="btn beastly" id="slay" hidden>Kill Vorrgash</button><p id="beastinfo" role="status" hidden></p></div>
+  <div class="row" id="stepin" role="group" aria-label="Step in"><h3>Step in</h3><button class="btn" id="evolve">Evolve people</button><button class="btn" id="devolve">Devolve people</button><button class="btn beastly" id="unleash">Release Vorrgash</button><button class="btn beastly" id="slay" hidden>Kill Vorrgash</button><p id="beastinfo" role="status" hidden></p></div>
 </div>
 <div class="newsbox"><h3>What just happened</h3><ul id="news"></ul></div>
 <div id="under"></div>
@@ -75,7 +75,7 @@
   </section>
 
   <section id="people" role="tabpanel" aria-labelledby="t-people" hidden>
-    <div class="row"><button class="btn pri" id="bring">Bring people</button><button class="btn" id="skip">Evolve to the next age</button></div>
+    <div class="row"><button class="btn pri" id="bring">Bring people</button><button class="btn" id="skip">Next age</button><button class="btn" id="back">Age before</button></div>
     <div id="folk"></div>
   </section>
 
@@ -121,9 +121,10 @@
     <label class="tick"><input type="checkbox" id="withpeople" checked>New worlds start with people</label>
     <div class="sl"><label for="learn">Learning speed</label><input type="range" id="learn" min="-1" max="3" step="0.1" value="0"><output id="learnout"></output></div>
     <div class="sl"><label for="hunting">Hunting</label><input type="range" id="hunting" min="0" max="4" step="0.1" value="1"><output id="huntout"></output></div>
+    <div class="sl"><label for="fierce">Danger from animals</label><input type="range" id="fierce" min="0" max="30" step="0.5" value="1"><output id="fierceout"></output></div>
     <div class="sl"><label for="join">Newcomers</label><input type="range" id="join" min="0" max="4" step="0.1" value="1"><output id="joinout"></output></div>
-    <div class="sl"><label for="landshare">Land for farms</label><input type="range" id="landshare" min="4" max="50" step="1" value="10"><output id="landout"></output></div>
-    <p class="hint">This limits how many people there can be. More farms mean more people and less room for animals.</p>
+    <div class="sl"><label for="landshare">Land for farms</label><input type="range" id="landshare" min="4" max="30" step="1" value="10"><output id="landout"></output></div>
+    <p class="hint">This is for the first farmers, and it grows to about four times as much in the latest ages, at most 60%. More farms mean more people and less room for animals.</p>
     <p class="hint">At 1× each age lasts as long as it did in Britain, so you need the big jumps to see them all. Turn it up to 1,000× to watch it happen. The year beside the map says what year in Britain they are like.</p>
     </details>
   </section>
@@ -180,12 +181,18 @@
 <details><summary>People: what is real and what is made up</summary><ul>
 <li>Worked out by the same rules as animals: the energy and matter people eat, burn and carry. The books balance for each person.</li>
 <li>Taken from published numbers: energy used in a day, children per woman for foragers and farmers. The risk of dying is fitted to how long foragers live.</li>
-<li>The ages have the real dates of Britain, because dates differ from land to land. Hunters after the ice from 9500 BC, Middle Stone Age from 8500 BC and farming from 4000 BC (Wessex Archaeology), first copper from about 2450 BC and bronze from about 2200 BC (studies of the British Copper Age), Iron Age from 800 BC (English Heritage), and medieval from AD 410, when Roman rule ended. The Roman years count as Iron Age here. Year 1 is 9500 BC, so a jump of 10,000 years ends in AD 501. At AD 1500 it stops.</li>
+<li>The ages have real dates, mostly from Britain, because dates differ from land to land. Cave people: back in Gough’s Cave about 14,700 years ago. Stone Age hunters 9500 BC and farming 4000 BC (Wessex Archaeology). Stone villages: Skara Brae, about 3180 BC. Copper about 2450 BC, bronze about 2200 BC, iron 800 BC. Romans AD 43 to about 410 (English Heritage). Castles 1066, Renaissance 1485. Age of Sail: Drake sets out around the world in 1577. First factories: Cromford Mill, 1771. Steam: Liverpool and Manchester Railway, 1830. Electric: the public supply of Godalming, 1881. Cars: Ford at Trafford Park, 1911. Jets: the Comet, 1952. Computers: the BBC Micro, 1981. Internet: the first website, 1991. Year 1 is 12,700 BC, so a jump of 15,000 years gets all the way to today, and there it stops.</li>
+<li>How long people live is fitted to published numbers: 35 to 40 years for a newborn in 1600 to 1800 (Cambridge Group), about 40 in 1841, 50 around 1905, 69 around 1951 and 81 today (Office for National Statistics, Hansard). Children per woman are published for 1964, 2001 and today (Office for National Statistics). The years in between are filled in by me.</li>
+<li>From the first factories on, some food comes from outside the valley: 38% today and 22% in 1984 are published for the UK, the rest I chose. As much waste leaves the valley again. From the railways on, all food comes from outside while the store is low, so a bad harvest no longer means hunger.</li>
+<li>In the test runs (4 worlds for each age, 8 years each) people grew from about 42 to 590, land in use from none to 51%, and wild animals fell from about 1,000 to 115. In the real UK 52% is farmland and 7% is built on. Everything is far smaller than real: a town here has about 50 people.</li>
+<li>Later ages also hunt when they are not hungry, leave rare animals alone less, and go after large hunters. Wolves, bears and lynx really were wiped out in Britain. How fast it goes here is made up. The last two ages protect rare animals.</li>
+<li>Roads, rails and built ground are bare, so animals find no food there. Cars, trains, planes and smoke are only in the picture. Smoke does not change the climate here.</li>
+<li>“Devolve people” takes them back one age. The land then feeds fewer people, so many go hungry, and “Back to the founders’ genes” does the same to a species. Both are made-up powers.</li>
 <li>“Cave people” is a friendly name. Many people of that time lived in tents and huts, not caves.</li>
 <li>Made up: how much land each person needs, how much people gather, hunt and harvest in each age, that a field gives more in later ages, how camps split and move, and how many strangers join.</li>
 <li>Fewer foragers live where little grows. That link is measured (Tallavaara and others 2018). That their number follows plant growth in a straight line is my choice.</li>
-<li>Camps are small, about 6 to 15 people, so that there can be many. Real groups were often larger.</li>
-<li>Hunting animals can attack people. They pick by the same rule as with other animals: nothing over 1.5 times their own weight. How often they attack and how it ends are made up. So are all the numbers for taming: from the first farmers on, people tame plant eaters that live in herds, at most one for each person.</li>
+<li>Camps are small, about 6 to 15 people in the first ages, so that there can be many. Real groups were often larger.</li>
+<li>Hunting animals can attack people. They pick by the same rule as with other animals: nothing over 1.5 times their own weight. How often they attack and how it ends are made up. The slider Danger from animals under Rules changes it. So are all the numbers for taming: from the first farmers on, people tame plant eaters that live in herds, at most one for each person.</li>
 <li>Real foragers need far more land than this map. Here they can eat about 2% of the plants in a square each time they pass.</li>
 <li>Left out: war, trade, religion, money, cities’ waste, families and choices.</li>
 <li>Every animal has its own icon. When there are many, the icons get smaller, and animals standing on one spot are drawn a little apart so you can see them. The icons glide after the animals, which can walk far in a day. Only the picture does this. A number at a camp, such as ×5, says how many people are at home; zoom in to see them.</li>
@@ -197,7 +204,7 @@
 <li>Children of lab people are halfway between their mother and a man of the camp, give or take about 2%. Real children vary more. People who join a camp are like the people in it. A jump keeps the average traits, but how many people there are afterwards comes from the formulas for ordinary people.</li>
 <li>“Evolve people” moves them to the next age at once, and no time passes.</li>
 <li>Bad years: harvests go up and down from year to year, and farmers have little time to gather wild food, so two bad harvests in a row can bring famine. That back-to-back failures brought the worst famines in England is published (Campbell and Ó Gráda, 2011). How much harvests vary here is made up.</li>
-<li>Fevers break out more often in later ages, because more people live close together. How often, and that one kills about a fifth of a camp, is made up. About 1.2 in 100 births kill the mother, as in England before 1800 (Cambridge Group for the History of Population).</li>
+<li>Fevers break out more often up to the first factories, because more people live close together, and seldom after 1911. How often, and that one kills about a fifth of a camp, is made up. About 1.2 in 100 births kill the mother, as in England before 1800 (Cambridge Group for the History of Population), and 0.45 in 100 from the Steam Age to 1952 (Loudon 1986). After that the numbers are my choice.</li>
 <li>Hunters leave a species alone when fewer than 25 are left. That is made up to keep the world mixed. Real people have hunted species to the end.</li>
 <li>If people die out, a new group comes after a year, unless you killed them all or set newcomers to nobody.</li>
 <li>Newcomers come from outside the map and are counted as added matter.</li>

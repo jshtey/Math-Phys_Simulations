@@ -81,7 +81,8 @@
       const g = Array.from(o.genes, (v, k) => reflect(v + FIT.trend[k] * Math.min(years, 60) / 10 + FIT.drift[k] * Math.sqrt(years / 10) * rnd.normal(), v, k)), k = Math.exp(-years / FIT.size.tau), diet = g[3] > 0.2 ? FIT.size.meat : FIT.size.plant;
       e1 += o.e; o.gone = Infinity; now.push({ s: o.s, since: o.s.since, gone: Infinity, genes: g, z: diet + (Math.log(o.e) - diet) * k + FIT.size.sd * Math.sqrt(1 - k * k) * rnd.normal() });
     }
-    const crowd = Math.exp(dot(FIT.kinds, X)), come = open && P !== null ? poisson(crowd * (1 - FIT.fresh[0] * Math.exp(-years / FIT.fresh[1])), rnd) : 0;
+    // Later ages leave the animals less room, see people.js. Not in the formulas yet, so it is put on top of them.
+    const wild = folk && folk.n ? P.ageOf(folk).wild : 1, crowd = Math.sqrt(wild) * Math.exp(dot(FIT.kinds, X)), come = open && P !== null ? poisson(crowd * (1 - FIT.fresh[0] * Math.exp(-years / FIT.fresh[1])), rnd) : 0;
     // When each newcomer came, and from whom. CHOSEN: as in the daily steps, 35% are relatives of a species that lived here at that time. The ones in between are not known.
     const dates = Array.from({ length: come }, () => Math.round(end - Math.min(days, -60 * YEAR * Math.log(1 - rnd()) + 200))).sort((a, b) => a - b), before = old.filter(o => o.gone < Infinity);
     for (const since of dates) {
@@ -92,7 +93,7 @@
 
     // How much the animals eat in all, counted as mass to the power 3/4. LAW: Kleiber 1961, Damuth 1981. It remembers more when the main species is still the same. Then numbers follow from size.
     const mE = usual(FIT.e, X), after = e0 ? fromBell(step(toBell(Math.log(e0) - mE), keeps(e1 > 0.5 * e0 ? FIT.e.lives : FIT.e.lost, years), rnd.normal())) : fromBell(rnd.normal()), eats = Math.exp(mE + after);
-    const sum = now.reduce((t, o) => t + Math.exp(o.z), 0); let many = 0; for (const o of now) many += o.n = Math.max(1, Math.round(eats * Math.exp(o.z) / sum / Math.pow(FIT.grown * Eco.GENES[0].to(o.genes[0]), 0.75)));
+    const sum = now.reduce((t, o) => t + Math.exp(o.z), 0); let many = 0; for (const o of now) many += o.n = Math.max(wild < 0.5 ? 12 : 1 /* CHOSEN: people spare the last ones, as in the daily steps */, Math.round(wild * eats * Math.exp(o.z) / sum / Math.pow(FIT.grown * Eco.GENES[0].to(o.genes[0]), 0.75)));
     if (many > 0.95 * w.cap) for (const o of now) o.n = Math.max(1, Math.floor(o.n * 0.95 * w.cap / many));
 
     // Clear the land: everyone who lived then is long gone, and their matter is in the ground.
