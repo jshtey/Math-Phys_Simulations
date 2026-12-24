@@ -47,6 +47,7 @@ const MIXES = [["Ground state", { 0: 1 }], ["0 + 1", { 0: 1, 1: 1 }], ["0 + 2", 
 /* ---------- state ----------
  * S is plain JSON: everything needed to rebuild the scene.
  * wave: {mix: {n: [probability, phase]}} or {x0, k, s} */
+let dim = 2, cam = [0, 0], turned = W3.HOME.slice(); // 2D or 3D, the angle on show, and the angle it eases to. View only, so Undo leaves them alone.
 let S = { v: 3, pot: null, wave: null, drive: { type: "off", A: 0.3, w: 1 }, speed: 1, keep: "reset", view: "prob", packet: { x0: -4, k: 2.5, s: 0.8 }, n: 6 };
 const BLANK = JSON.stringify(S);
 let tool = "look", playing = true, sel = 0, wtab = "mix";
@@ -160,9 +161,9 @@ function currentC() {
 }
 
 /* ---------- drawing ---------- */
-const canvas = $("#stage"), T = {};
+const canvas = $("#stage"), turn = $("#turn"), T = {};
 const HUE = Array.from({ length: 360 }, (_, i) => { const u = 0.5 - i / 360; return "rgb(" + [0, 1, 2].map((c) => Math.round(255 * Math.sin(Math.PI * (u + c / 3)) ** 2)).join() + ")"; }); // same wheel as the ring explorer
-const hue = (a, b) => HUE[Math.floor(((Math.atan2(b, a) / TAU + 1) % 1) * 360) % 360];
+const wheel = (a, b) => Math.floor(((Math.atan2(b, a) / TAU + 1) % 1) * 360) % 360, hue = (a, b) => HUE[wheel(a, b)];
 const FM = (s) => `italic ${s}px "STIX Two Text", Georgia, serif`, FU = (s) => `${s}px Inter, system-ui, sans-serif`;
 let dirty = true, G = null, view = null, goal = null, peak = 0, held = null;
 
@@ -187,13 +188,20 @@ function target(p) {
 function txt(c, s, x, y, font, col, al = "left") { c.font = font; c.textAlign = al; c.textBaseline = "middle"; c.fillStyle = col; c.fillText(s, x, y); }
 function nice(span, n) { const r = span / n, p = 10 ** Math.floor(Math.log10(r)), q = r / p; return (q < 1.5 ? 1 : q < 3.5 ? 2 : q < 7.5 ? 5 : 10) * p; }
 
+const psiAt = (x) => { const q = (x + g.L / 2) / g.h - 1, i = Math.floor(q), w = q - i, A = re[i] || 0, B = im[i] || 0; return [A + ((re[i + 1] || 0) - A) * w, B + ((im[i + 1] || 0) - B) * w]; }; // between grid points as the 2D curve does it
+let TINT = HUE; const tint = (a, b) => TINT[wheel(a, b)]; // the same wheel, paler, for the PDF behind the curve
+function phaseBar(c, u, W, px) {
+  for (let j = Math.ceil(u / px); j * px < u + 72; j++) { c.fillStyle = HUE[Math.floor((j * px - u) * 5) % 360]; c.fillRect(j * px, 6, px, 9); }
+  txt(c, W < 460 ? "phase" : "phase 0 to 2π", u + 79, 10, FU(13), T.mute);
+}
 function draw() {
   const box = canvas.getBoundingClientRect(), D = Math.min(2, window.devicePixelRatio || 1), W = box.width, H = box.height;
   if (W < 40 || H < 40) return;
   if (canvas.width !== Math.round(W * D) || canvas.height !== Math.round(H * D)) { canvas.width = Math.round(W * D); canvas.height = Math.round(H * D); }
   const c = canvas.getContext("2d"); c.setTransform(D, 0, 0, D, 0, 0); c.clearRect(0, 0, W, H);
-  const l = W < 520 ? 34 : 44, wide = W >= 640, r = W - (wide ? 104 : 50), y0 = 24, mid = Math.round(H * (wide ? 0.44 : 0.38)), top = mid + 24, bot = H - 24;
-  const sized = G && G.H === H && G.W === W; G = { l, r, y0, mid, top, bot, W, H, pills: [] };
+  const three = dim === 3, l = W < 520 ? 34 : 44, wide = W >= 640, r = W - (wide ? 104 : 50), y0 = 24, mid = Math.round(H * (three ? (wide ? 0.56 : 0.5) : wide ? 0.44 : 0.38)), top = mid + 24, bot = H - 24;
+  const sized = G && G.H === H && G.W === W && G.dim === dim; G = { l, r, y0, mid, top, bot, W, H, dim, pills: [] };
+  if (!sized) turn.style.height = mid + 4 + "px";
   if (!sized) { syncCount(); if (shown.length !== count() && !barDrag) { currentC(); chooseShown(chances({ cr, ci })); target(); } } // the plot changed size, so another number of states may fit
   const X = (x) => l + (r - l) * (x - xv[0]) / (xv[1] - xv[0]), xAt = (u) => xv[0] + (u - l) / (r - l) * (xv[1] - xv[0]), Y = (e) => bot - (bot - top) * (e - view[0]) / (view[1] - view[0]);
   const at = (x) => (x + g.L / 2) / g.h - 1, xl = X(-g.L / 2), xr = X(g.L / 2);
@@ -201,7 +209,7 @@ function draw() {
 
   // shared x axis
   c.lineWidth = 1; c.strokeStyle = T.rule;
-  const xq = nice(xv[1] - xv[0], 4.4); for (let x = Math.ceil(xv[0] / xq - 1e-6) * xq; x <= xv[1] + 1e-6; x += xq) { const u = Math.round(X(x)) + 0.5; line(u, y0, u, mid); line(u, top, u, bot); txt(c, minus(+x.toFixed(3)), u, H - 10, FU(13), T.mute, "center"); }
+  const xq = nice(xv[1] - xv[0], 4.4); for (let x = Math.ceil(xv[0] / xq - 1e-6) * xq; x <= xv[1] + 1e-6; x += xq) { const u = Math.round(X(x)) + 0.5; if (!three) line(u, y0, u, mid); line(u, top, u, bot); txt(c, minus(+x.toFixed(3)), u, H - 10, FU(13), T.mute, "center"); }
   txt(c, "x", r + 12, H - 10, FM(16), T.mute);
 
   /* wave */
@@ -209,6 +217,10 @@ function draw() {
   for (let i = 0; i < g.n; i++) pk = Math.max(pk, re[i] * re[i] + im[i] * im[i]);
   peak = peak ? Math.max(pk, peak + (pk - peak) * 0.03) : pk;
   const h = mid - y0, base = parts ? y0 + h / 2 : mid, big = (peak || 1) * 1.05, sP = (h - 6) / big, sA = (h / 2 - 4) / Math.sqrt(big);
+  if (three) {
+    W3.draw(c, { box: { l: 46, r: W - (wide ? 46 : 24), t: y0 + 2, b: mid - 14 }, yaw: cam[0], pitch: cam[1], xv, ends: [-g.L / 2, g.L / 2], psi: psiAt, big, parts, empty, T, hue, tint, ReCol: HUE[0], ImCol: T.acc, txt, FM, FU, tick: xq, num: (x) => minus(+x.toFixed(3)) });
+    txt(c, "ψ", l + 2, 10, FM(17), T.ink); phaseBar(c, l + 20, W, 1 / D);
+  } else {
   c.strokeStyle = T.mute; line(l, Math.round(base) + 0.5, r, Math.round(base) + 0.5);
   c.save(); c.beginPath(); c.rect(l, y0 - 4, r - l, mid - y0 + 6); c.clip();
   const a0 = Math.max(Math.ceil(xl), Math.floor(l) - 1), a1 = Math.min(Math.floor(xr), Math.ceil(r) + 1), curve = (f) => { c.beginPath(); c.moveTo(xl, f(0, 0)); for (let u = a0; u <= a1; u++) { const q = at(xAt(u)), i = Math.floor(q), w = q - i, A = re[i] || 0, B = im[i] || 0; c.lineTo(u, f(A + ((re[i + 1] || 0) - A) * w, B + ((im[i + 1] || 0) - B) * w)); } c.lineTo(xr, f(0, 0)); };
@@ -217,17 +229,17 @@ function draw() {
     for (let j = Math.floor(a0 / px); j * px < a1; j++) { const u = j * px, i = clamp(Math.round(at(xAt(u + px / 2))), 0, g.n - 1), p = re[i] * re[i] + im[i] * im[i]; if (p * sP < 0.4) continue; c.fillStyle = hue(re[i], im[i]); c.fillRect(u, base - p * sP, px, p * sP); }
     c.strokeStyle = T.ink; c.lineWidth = 1.5; curve((a, b) => base - (a * a + b * b) * sP); c.stroke(); c.restore();
     txt(c, "|ψ|²", l + 2, 10, FM(17), T.ink);
-    let u = l + 46; for (let j = Math.ceil(u / px); j * px < u + 72; j++) { c.fillStyle = HUE[Math.floor((j * px - u) * 5) % 360]; c.fillRect(j * px, 6, px, 9); }
-    txt(c, W < 460 ? "phase" : "phase 0 to 2π", u + 79, 10, FU(13), T.mute);
+    phaseBar(c, l + 46, W, px);
   } else {
     c.strokeStyle = T.mute; c.lineWidth = 1; for (const s of [1, -1]) { curve((a, b) => base - s * Math.hypot(a, b) * sA); c.stroke(); }
     c.strokeStyle = HUE[0]; c.lineWidth = 1.8; curve((a) => base - a * sA); c.stroke();
     c.strokeStyle = T.acc; curve((a, b) => base - b * sA); c.stroke(); c.restore();
     txt(c, "Re ψ", l + 2, 10, FM(17), HUE[0]); txt(c, "Im ψ", l + 50, 10, FM(17), T.acc); txt(c, "±|ψ|", l + 100, 10, FM(17), T.mute);
   }
+  }
   txt(c, `t = ${t < 1000 ? t.toFixed(1) : t.toFixed(0)}`, r, 10, FM(17), T.ink, "right");
-  if (empty) ["No states in the wave.", "Tap a number to add one."].forEach((q, i) => txt(c, q, (l + r) / 2, y0 + h / 2 - 11 + 22 * i, FU(14), T.mute, "center"));
-  else if (obs.x >= xv[0] && obs.x <= xv[1]) { const u = X(obs.x), side = u > r - 30; c.fillStyle = T.ink; c.beginPath(); c.moveTo(u, mid + 2); c.lineTo(u - 5, mid + 10); c.lineTo(u + 5, mid + 10); c.fill(); txt(c, "⟨x⟩", u + (side ? -10 : 10), mid + 9, FM(14), T.mute, side ? "right" : "left"); }
+  if (empty) ["No states in the wave.", "Tap a number to add one."].forEach((q, i) => txt(c, q, (l + r) / 2, y0 + h * (three ? 0.2 : 0.5) - 11 + 22 * i, FU(14), T.mute, "center"));
+  else if (obs.x >= xv[0] && obs.x <= xv[1]) { const u = X(obs.x), side = u > r - 30; c.fillStyle = T.ink; const [tip, foot] = three ? [top - 3, top - 11] : [mid + 2, mid + 10]; c.beginPath(); c.moveTo(u, tip); c.lineTo(u - 5, foot); c.lineTo(u + 5, foot); c.fill(); txt(c, "⟨x⟩", u + (side ? -10 : 10), three ? top - 9 : mid + 9, FM(14), T.mute, side ? "right" : "left"); }
 
   /* potential */
   c.save(); c.beginPath(); c.rect(l, top - 2, r - l, bot - top + 2); c.clip();
@@ -272,7 +284,7 @@ function draw() {
   const q = nice(view[1] - view[0], (bot - top) / 42); for (let e = Math.ceil(view[0] / q) * q; e <= view[1]; e += q) { const y = Y(e); if (y < top + 6 || y > bot - 2) continue; c.strokeStyle = T.mute; line(l - 4, y, l, y); txt(c, minus(+e.toFixed(6)), l - 7, y, FU(13), T.mute, "right"); }
 
   if (held && held.kind === "throw") {
-    const u = X(held.x0), v = clamp(u + held.k * (r - l) / (2 * XMAX), l, r), y = y0 + h * 0.55;
+    const u = X(held.x0), v = clamp(u + held.k * (r - l) / (2 * XMAX), l, r), y = three ? top + 44 : y0 + h * 0.55;
     c.strokeStyle = c.fillStyle = T.acc; c.lineWidth = 2.5; c.beginPath(); c.arc(u, y, 6, 0, TAU); c.fill();
     if (Math.abs(v - u) > 8) { const s = Math.sign(v - u); line(u, y, v, y); c.beginPath(); c.moveTo(v + 6 * s, y); c.lineTo(v - 5 * s, y - 7); c.lineTo(v - 5 * s, y + 7); c.fill(); }
     txt(c, `k = ${fx(held.k, 1)}`, u, y - 20, FM(17), T.ink, u > W / 2 ? "right" : "left");
@@ -286,6 +298,7 @@ function frame(now) {
   const sec = Math.min(0.05, (now - prev) / 1000); prev = now;
   if (playing && !(held && held.kind === "throw")) { advance(sec); dirty = true; }
   if (view && goal && !held) for (const [a, b] of [[view, goal], [xv, xgoal]]) for (let i = 0; i < 2; i++) { const d = b[i] - a[i]; if (d) { a[i] = Math.abs(d) < 1e-3 * (b[1] - b[0]) ? b[i] : a[i] + d * 0.18; dirty = true; } }
+  if (dim === 3 && !spin) for (let i = 0; i < 2; i++) { const d = turned[i] - cam[i]; if (d) { cam[i] = Math.abs(d) < 2e-3 ? turned[i] : cam[i] + d * 0.12; dirty = true; } }
   if (!dirty) return; dirty = false;
   currentC(); look(driven() ? Vt : V0); if (engine === "step" && tick % 20 === 0) tuneStep();
   if (engine === "step" && driven() && !held && !barDrag && tick % 20 === 10) followDrive();
@@ -340,7 +353,8 @@ function syncMix() {
   dirty = true;
 }
 let sayT; const HELP = { look: "Tap a level or its number to add or drop it.", draw: "Drag across the lower plot to draw a potential.", throw: "Press where the packet starts, drag for its momentum, let go." };
-function say(s) { $("#say").textContent = s; clearTimeout(sayT); sayT = setTimeout(() => ($("#say").textContent = HELP[tool]), 5000); }
+function say(s) { $("#say").textContent = s; clearTimeout(sayT); sayT = setTimeout(() => ($("#say").textContent = help()), 5000); }
+const help = () => (dim === 2 ? HELP[tool] : { look: "Drag the wave to turn it. Tap a level to add or drop it.", draw: HELP.draw, throw: "In the lower plot, press where the packet starts, drag for its momentum, let go." }[tool]);
 const press = (id, v) => document.querySelectorAll(id + " button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === v));
 
 $("#presets").innerHTML = PRESETS.map((p) => {
@@ -370,7 +384,13 @@ const isEven = () => { for (let i = 0; i < g.n / 2; i += 7) if (Math.abs(V0[i] -
 function matchLabel() { const [a, b, w] = gap(); $("#match").textContent = `Match the ${a} → ${b} gap, ω = ${fx(w, 3)}`; }
 function syncPacket() { const p = S.packet; $("#px0").value = p.x0; $("#pk").value = p.k; $("#ps").value = p.s; $("#px0out").textContent = fx(p.x0, 1); $("#pkout").textContent = fx(p.k, 1); $("#psout").textContent = fx(p.s); }
 function setTab(v) { wtab = v; press("#wtab", v); $("#mixpane").hidden = v !== "mix"; $("#packpane").hidden = v !== "packet"; dirty = true; }
-function setTool(v) { tool = v; press("#tool", v); canvas.style.touchAction = v === "look" ? "pan-y" : "none"; canvas.style.cursor = v === "look" ? "pointer" : "crosshair"; $("#say").textContent = HELP[v]; target(); }
+function setTool(v) { tool = v; press("#tool", v); canvas.style.touchAction = v === "look" ? "pan-y" : "none"; canvas.style.cursor = v === "look" ? "pointer" : "crosshair"; $("#say").textContent = help(); target(); }
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+function setDim(v) { // 3D starts from the front, where Re psi is up as in 2D, and swings round to its angle
+  if (v === 3 && dim !== 3) { turned = W3.HOME.slice(); cam = still.matches ? turned.slice() : [0, 0]; }
+  dim = v; spin = null; press("#dim", String(v)); $(".stage").classList.toggle("three", v === 3); turn.hidden = v !== 3; clearTimeout(sayT); $("#say").textContent = help(); dirty = true;
+}
+function straighten() { turned = W3.HOME.slice(); cam[0] = Math.atan2(Math.sin(cam[0]), Math.cos(cam[0])); if (still.matches) cam = turned.slice(); dirty = true; }
 function setPlaying(v) { playing = v; $("#pico").setAttribute("d", v ? "M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" : "M8 5v14l11-7z"); $("#play").setAttribute("aria-label", v ? "Pause" : "Play"); }
 function syncAll() {
   currentC(); syncPot(); syncDrive(); syncPacket(); syncMix(); setTab(S.wave.mix ? "mix" : "packet");
@@ -403,6 +423,7 @@ $("#examples").addEventListener("click", (e) => { const b = e.target.closest(".c
 seg("#keep", (v) => { S.keep = v; press("#keep", v); });
 seg("#wtab", setTab); seg("#tool", setTool);
 seg("#view", (v) => { S.view = v; press("#view", v); dirty = true; });
+seg("#dim", (v) => setDim(+v));
 seg("#drive", (v) => { pushUndo(); const was = S.drive.type; S.drive.type = v; if (v !== "off" && was !== v) { currentC(); S.drive.A = v === "shake" ? 0.2 : 0.25; S.drive.w = clamp(+gap()[2].toFixed(2), 0.02, 15); } adopt(); syncDrive(); });
 $("#amp").addEventListener("input", (e) => { pushUndo("amp"); S.drive.A = +e.target.value; $("#ampout").textContent = fx(S.drive.A); });
 $("#om").addEventListener("input", (e) => { pushUndo("om"); S.drive.w = +e.target.value; $("#omout").textContent = fx(S.drive.w); adopt(); });
@@ -428,8 +449,8 @@ $("#play").addEventListener("click", () => setPlaying(!playing));
 $("#restart").addEventListener("click", () => { startWave(); currentC(); syncMix(); });
 function resetAll() { // the whole sim back to how it first opens; Undo brings the old setup back
   pushUndo(); held = null; S = JSON.parse(BLANK); pick("double"); view = goal.slice();
-  setTool("look"); setPlaying(true); showTab("pot"); xv = xgoal.slice(); syncCount(); $("#formula").value = ""; $("#strip").scrollLeft = 0; $("#mout").textContent = MOUT; view = goal.slice();
-  say("Everything is back to how it opened. Undo brings your setup back.");
+  setTool("look"); setPlaying(true); showTab("pot"); straighten(); xv = xgoal.slice(); syncCount(); $("#formula").value = ""; $("#strip").scrollLeft = 0; $("#mout").textContent = MOUT; view = goal.slice();
+  say((dim === 3 ? "Everything is back to how it opened, still in 3D." : "Everything is back to how it opened.") + " Undo brings your setup back.");
 }
 $("#reset").addEventListener("click", resetAll);
 $("#undo").addEventListener("click", () => { const s = hist.pop(); hist.key = null; if (s) restore(s); else say("Nothing to undo."); });
@@ -487,6 +508,15 @@ function letGo(e, cancel) {
   }
 }
 canvas.addEventListener("pointerup", (e) => letGo(e)); canvas.addEventListener("pointercancel", (e) => letGo(e, true));
+/* turning the 3D wave: this layer covers only the wave, so the lower plot keeps its own taps and drags */
+let spin = null, lastTap = 0, told = false;
+const turnBy = (a, b) => { turned = [cam[0] + a, clamp(cam[1] + b, 0, Math.PI / 2)]; cam = turned.slice(); dirty = true; };
+turn.addEventListener("pointerdown", (e) => { if (spin || e.button) return; spin = { id: e.pointerId, x: e.clientX, y: e.clientY, far: 0 }; try { turn.setPointerCapture(e.pointerId); } catch (_) {} });
+turn.addEventListener("pointermove", (e) => { if (!spin || e.pointerId !== spin.id) return; const a = e.clientX - spin.x, b = e.clientY - spin.y; spin.x = e.clientX; spin.y = e.clientY; spin.far += Math.hypot(a, b); if (spin.far > 4) turnBy(a * 0.008, b * 0.008); });
+turn.addEventListener("pointerup", (e) => { if (!spin || e.pointerId !== spin.id) return; const tap = spin.far <= 4; spin = null; dirty = true; if (!tap) { if (!told) { told = true; say("Double-tap the wave to put the angle back."); } return; } if (e.timeStamp - lastTap < 400) { lastTap = 0; straighten(); } else lastTap = e.timeStamp; });
+for (const n of ["pointercancel", "lostpointercapture"]) turn.addEventListener(n, (e) => { if (spin && e.pointerId === spin.id) spin = null; });
+turn.addEventListener("keydown", (e) => { const d = { ArrowLeft: [-0.1, 0], ArrowRight: [0.1, 0], ArrowUp: [0, -0.1], ArrowDown: [0, 0.1] }[e.key]; if (d) { e.preventDefault(); turnBy(...d); } if (e.key === "Home") { e.preventDefault(); straighten(); } });
+
 document.addEventListener("keydown", (e) => {
   if (e.target.matches("input[type=text]")) return;
   if ((e.ctrlKey || e.metaKey) && e.key === "z") { e.preventDefault(); $("#undo").click(); }
@@ -494,17 +524,17 @@ document.addEventListener("keydown", (e) => {
 });
 
 /* ---------- theme, start ---------- */
-function theme() { document.querySelectorAll("#probe i").forEach((e) => (T[e.dataset.t] = getComputedStyle(e).color)); dirty = true; }
+function theme() { document.querySelectorAll("#probe i").forEach((e) => (T[e.dataset.t] = getComputedStyle(e).color)); const n = (s) => (s.match(/[\d.]+/g) || [128, 128, 128]).slice(0, 3).map(Number), b = n(T.panel); TINT = HUE.map((s) => `rgb(${n(s).map((v, i) => Math.round(v * 0.55 + b[i] * 0.45)).join()})`); dirty = true; }
 const themeWatch = new MutationObserver(theme); themeWatch.observe(document.documentElement, { attributes: true });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", theme);
 const sizeWatch = new ResizeObserver(() => (dirty = true)); sizeWatch.observe(canvas);
 if (document.fonts) document.fonts.ready.then(() => (dirty = true));
 function start(data) { // always opens on the double well; data is only there when a new version of the page replaces an open one
-  theme(); const old = data && data.pot && data.wave && data.v === 3;
+  theme(); if (data) { if (data.dim === 3) setDim(3); delete data.dim; } const old = data && data.pot && data.wave && data.v === 3;
   try { if (!old) throw 0; restore(JSON.stringify({ ...S, ...data })); } catch (_) { S = JSON.parse(BLANK); pick("double"); }
-  setTool("look"); setPlaying(!matchMedia("(prefers-reduced-motion: reduce)").matches); requestAnimationFrame(frame);
+  setTool("look"); setPlaying(!still.matches); requestAnimationFrame(frame);
 }
 const hot = window.claude && window.claude.hot;
-if (hot && hot.snapshot) hot.snapshot(() => S);
+if (hot && hot.snapshot) hot.snapshot(() => ({ ...S, dim }));
 if (hot && hot.ready) hot.ready(start); else start(hot && hot.data);
 }
