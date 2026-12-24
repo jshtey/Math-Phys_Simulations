@@ -1,0 +1,131 @@
+# Land and water engine, V1
+
+One set of files for every terrain sim: land over millions of years, water over seconds. They run in a page, in a worker and in Node, with nothing to install.
+
+| File | What it does |
+|---|---|
+| `../mountain/mountain.js` | The land. It belongs to the mountain simulator and is used as it is. V2 also needs its `plates.js`, loaded first. |
+| `water.js` | The water: shallow water over any ground, any cell size. Also mud and gravel moved by a flood. |
+| `water-gpu.js` | The same steps on the graphics card (WebGPU), or `water.js` when there is none. |
+| `rivers.js` | An add-on for mountain.js: rivers that also drop what they carry, over years to millions of years. |
+| `flood.js` | Opens a saved mountain and floods it, whole or a finer piece. |
+| `tests/` | `node engine/tests/all.js` runs everything. |
+| `test-page/` | The test page. |
+
+## Use it in a sim
+
+Lengths are in meters. Maps go row by row from the north-west corner; x runs east, y runs south.
+
+```html
+<script src="mountain.js"></script> <!-- V2: plates.js before it -->
+<script src="water.js"></script> <script src="water-gpu.js"></script> <script src="flood.js"></script>
+```
+```js
+// 1. Water over your own ground
+const w = new Water({ nx: 200, ny: 100, cell: 5, z: heights, manning: 0.035, edges: 'open' });
+w.setRain(30);                      // mm per hour, one number or one per cell
+w.addSpring(20, 50, 100);           // cubic meters a second
+w.advance(600);                     // seconds of water time
+w.heightAt(x, y);                   // ground; w.h depth, w.z ground, w.speed(c) speed in cell c
+w.budget().gap;                     // water unaccounted for, over all water
+
+// 2. A saved mountain, flooded
+const f = Flood.open(json, { x: 20000, y: 16000, size: 8000, cell: 40, storm: 30, season: 'summer' });
+f.water.advance(3600); f.storm(0);  // the rain stops, ice melt goes on
+
+// 3. On the graphics card if there is one, with the same answers
+const run = await WaterGPU.start(f.water, 'auto');   // or 'webgpu', 'plain'
+await run.advance(60, 12);          // up to 60 s of water time, or about 12 ms of work
+const now = await run.read();       // a Water with the state of this moment
+await run.edit(w => w.setRain(0));  // change anything this way while it runs
+
+// 4. Rivers that drop sediment
+const m = new Mountain({ n: 128 }), r = Rivers.attach(m, { G: 1 }); m.step(10000);
+```
+
+Edges, all alike or per side: `'wall'`, `'open'` (water leaves), `'through'` (what leaves one side enters the other), `'sea'` (held at `seaLevel`). Add `sediment: { mud: 1, gravel: 1 }` (meters of loose ground) to let the flood move them. Move the ground with `w.moveGround(meters, cell)`. In Node: `require` the files, then `Flood.use(Mountain, Water)`. The top of each file lists the rest.
+
+## What is solved, what is a fit, what is simplified
+
+**Solved from laws.** Conservation of water and momentum in two dimensions (the shallow water equations), second order in space and time. Conservation of rock in the rivers and in the flood.
+
+**Fits to measurements.**
+- Friction of the bed: Manning's formula.
+- Mud lifting off: Partheniades (1965). Settling speed: Ferguson & Church (2004).
+- Gravel rolling along the bed: Meyer-Peter & Müller, as refitted by Wong & Parker (2006).
+- Rivers cutting and dropping rock: the law of Davy & Lague (2009), solved in the implicit way of Yuan et al. (2019). G sets how readily they drop it.
+- Ice melt per warm day, rain and snow: the numbers of mountain.js.
+
+**Simplified.** One water speed from top to bottom, so no splashes, plunging or short waves. Nothing soaks into the ground. Muddy water weighs the same as clear. One size of mud and one of gravel. Mountain rivers have no width.
+
+**Chosen, not measured.** Manning 0.035 if you give none; grain sizes, how fast mud lifts off and at what pull; 40% pores; the storm has the pattern of the yearly rain; rivers enter a piece at once with all rain from upstream; sea at height 0 stays level.
+
+**Limits that are not physics.** There is no speed cap. These stay:
+
+| Limit | Value | Why |
+|---|---|---|
+| `dry` | 0.01 mm | thinner water does not flow |
+| `cfl` | 0.42 | part of a cell a wave may cross in one step |
+| `slowest` | 1 m/s | keeps a step finite where almost nothing moves |
+| `still` | 0.001 mm/s | blocks of cells calmer than this rest until something reaches them |
+
+## Sources, and what was read
+
+| Used for | Source | Read for this work? |
+|---|---|---|
+| Water scheme | Delestre et al., FullSWOF, arXiv 1204.3210 | Yes, the equations were compared |
+| Bed steps | Audusse et al. (2004); Chen & Noelle (2017) | No |
+| Friction step | Xia & Liang (2018); Chertock et al. (2015). The formula for Manning friction was worked out here | No |
+| Rivers with sediment | Yuan et al. (2019); Davy & Lague (2009) | No. The authors' FastScape code and Landlab were compared |
+| Mud and gravel | Partheniades (1965); Ferguson & Church (2004); Wong & Parker (2006) | No |
+| Exact answers | Ritter (1892), Stoker (1957), Thacker (1981) | No. Each formula is checked by the solver closing in on it as cells shrink |
+
+"No" means the rule was written from general knowledge of it. Check the paper before calling it verified.
+
+No code was taken from others. Celeris-WebGPU was looked at (MIT license) and not used.
+
+## Test numbers
+
+Land tests run against both V1 and V2 of mountain.js (`MOUNTAIN=/path/to/mountain.js`).
+
+| Water, plain engine | Result |
+|---|---|
+| Lake at rest over rough ground with islands | fastest water 2e-10 m/s |
+| Dam break, dry bed and wet bed, cells of 20, 10, 5 m | depth error 1.0, 0.5, 0.25% |
+| Round dam break | 0.4% from round at the old rim; up to 8% at the moving front |
+| Steady flow at Manning's speed, 24 directions, slopes 0.002 to 1 | 5e-12 |
+| Free slide to 196 m/s | 2e-15 |
+| Rain on a plane | 0.11% |
+| Thacker's bowl, circling, cells of 60, 30, 15 m | 2.5, 0.9, 0.3% |
+| Thacker's bowl, breathing | 5.5, 2.0, 0.65% |
+| Order in time, measured | 1.93 |
+| Water unaccounted for | 8e-13 of all water |
+| Map turned and mirrored 7 ways, with erosion | 1e-13 m |
+| Mud settling; gravel against Wong & Parker | 6e-14; 4e-5 |
+| Sediment unaccounted for | 1e-15 |
+
+| Graphics card against plain (a software card) | Result |
+|---|---|
+| Mean depth difference, six scenes | 7e-8 to 1e-5 |
+| Water and sediment unaccounted for | at most 3e-6 and 7e-8 |
+
+| Land | V1 | V2 |
+|---|---|---|
+| Settled river slopes against U(1+G)/(K√Q), middle cell, G 0.5, 1, 2 | 4e-6, 2e-5, 6e-4 | 4e-6, 1e-5, 7e-4 |
+| Mean height against Landlab 2.12.0 | within 0.14% | within 0.17% |
+| Cell by cell against Landlab after 6 million years | 2.1 to 3.2% | up to 4.0% |
+| Rock unaccounted for | 6e-8 | 8e-8 |
+| Map turned 7 ways, mean and worst cell, of 595 m | 0.03 and 7.6 m | 0.41 and 180 m |
+| G = 0 against mountain.js alone, mean | 0.0002 m | runs V2's own code |
+| Opened lakes, 20 minutes without rain, worst change | 0.00002 m | 0.31 m (the file rounds to 0.3 m) |
+
+## Still wrong or missing
+
+- **Speed on a real graphics card is not measured.** Only a software card was available. The plain engine takes about 0.5 millionths of a second per cell and step.
+- **V2 and sediment.** V2 settles rock in lakes itself, so with G above 0 it gets the rivers' load one step late. V2 is also sensitive: a nudge of 1 mm grows to meters in a million years in the colliding and hotspot ranges. Compare V2 maps as a whole, not cell by cell.
+- **V2 files do not say which sides are closed.** `flood.js` finds them the way V2 does, from the seed. If V2 changes that rule, saved files should carry `wall`.
+- **A piece cut through a lake drains** where the land falls away at the cut. Choose a piece that holds the whole lake.
+- Lake sediment on V1 fills the first lake cell instead of spreading out.
+- Flood sediment is first order in time, and the gravel rule is used on slopes steeper than it was measured on.
+- Nothing soaks in, and snow on the ground does not melt: the terrain format does not hold it.
+- A finer piece has no finer detail than the saved map, only smooth ground between its points.
