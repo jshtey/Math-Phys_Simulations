@@ -1,0 +1,753 @@
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id), { GENES, NG, YEAR } = Eco, { AGES } = EcoPeople, ART = EcoArt;
+  const small = Math.min(innerWidth, innerHeight) < 600, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // An icon follows from genes alone: the same genes give the same icon in the lab, on the map and in every world. Living species play no part.
+  // FROM THE GENES: which class each gene falls in. DESIGN: which picture stands for which class, and where the classes are split.
+  const BANDS = [['#3f86ff', 'cold'], ['#86ccff', 'cool'], ['#fff4d6', 'mild'], ['#ffb52e', 'warm'], ['#ff4a3d', 'hot']], INK = '#0b0e18', DASH = [[], [2, 3], [8, 4], [14, 4], [8, 3, 2, 3], [4, 4], [12, 3, 3, 3]];
+  const VIEWS = { water: ['Water and snow', '0', '300 mm'], temp: ['Temperature', '−20 °C', '40 °C'], soil: ['Nutrients in the soil', '0', '1.1 kg per m²'], fungi: ['Fungi', '0', '0.4 kg per m²'], dead: ['Dead matter', '0', '0.4 kg per m²'] };
+  const MIX = [['Animals', '#338ced', p => p.animals], ['Plants', '#0aac23', p => p.grass + p.shrub], ['Fungi', '#e24d8b', p => p.fungi], ['Dead matter', '#d28e05', p => p.litter], ['People and food', '#9b7bea', p => p.people]];
+  const POOLS = [['animals', 'Animals', '#338ced'], ['soil', 'Soil', '#e76624'], ['grass', 'Grass', '#00a888'], ['litter', 'Dead matter', '#d28e05'], ['fungi', 'Fungi', '#e24d8b'], ['shrub', 'Shrubs', '#0aac23'], ['people', 'People and food', '#9b7bea']];
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const CLIMATES = { Mild: [11, 9, 2.2, 45], Rainforest: [25, 2, 7, 70], Savanna: [24, 4, 1.2, 25], Drought: [22, 8, 0.6, 10], Tundra: [1, 13, 0.5, 50], 'Ice age': [-2, 11, 0.5, 60] };
+
+  let w, seed, looks, hist, every, running = true, rate = 30, show = 'land', picked = null, chosen = null, lit = null, allKinds = false, placing = false, note = '', noteEnd = 0, tab = 'key', lastBlocked = 0, fullUntil = 0;
+  let lab = Eco.PLAIN.slice(), group = 1, ahead = null, aim = null, pickedPerson = null;
+  const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+  const num = (v, d = 0) => v.toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d }).replace(/^-(?=[0.]*$)/, '');
+  const kg = v => v < 10 ? num(v, 1) : num(v);
+
+  function newWorld(s) {
+    const climate = w && w.climate, arrivals = $('arrivals').checked, neutral = !$('selection').checked;
+    seed = s; w = Eco.World({ W: small ? 112 : 160, H: small ? 96 : 100, seed, cap: small ? 3500 : 6000, arrivals, neutral });
+    EcoDisasters.add(w); EcoPeople.add(w, { cap: small ? 400 : 700 }); w.auto = $('auto').checked; w.mutation = +$('mut').value / 1000; rules();
+    if (climate) w.climate = climate;
+    looks = []; hist = []; every = 5; picked = chosen = lit = null; allKinds = false; lastBlocked = 0; cam = { x: w.W / 2, y: w.H / 2, z: 1 };
+    w.start(16); pickedPerson = ahead = aim = null; $('ffsum').hidden = true; if ($('withpeople').checked) w.people.arrive(); shadeLand(); paint(); record(); fit(); refresh();
+  }
+  const PARTS = [       // name, gene, where its classes split, what each class is called
+    ['shape', 3, [0.17, 0.35, 0.65, 0.83], ['eats plants', 'eats plants, some meat', 'hunts', 'hunts, eats remains', 'eats remains']],
+    ['band', 4, [0.2, 0.4, 0.6, 0.8], BANDS.map(b => b[1])],
+    ['long', 1, [0.33, 0.67], ['slow', 'medium pace', 'fast']],
+    ['feel', 2, [1 / 3, 2 / 3], ['sees near', 'sees some way', 'sees far']],
+    ['tail', 6, [0.5], ['bold', 'shy']],
+    ['mark', 7, [1, 2, 3, 4, 5, 6].map(k => k / 7), ['plain', 'dot', 'band', 'line', 'two dots', 'cross', 'two bands']]
+  ];
+  const ICONS = PARTS.reduce((n, p) => n * p[3].length, 1), LONG = [1, 1.35, 1.75];
+  function lookFor(g) {
+    const l = {}; for (const [k, i, cuts] of PARTS) l[k] = cuts.filter(c => g[i] >= c).length;
+    l.key = PARTS.map(p => l[p[0]]).join(''); l.colour = BANDS[l.band][0]; return l;
+  }
+  function lookOf(id) { while (looks.length < w.species.length) looks.push(lookFor(w.species[looks.length].genes)); return looks[id]; }
+  const colourOf = id => lookOf(id).colour;
+
+  // ---- The map
+  const cv = $('view'), ctx = cv.getContext('2d'), land = document.createElement('canvas'), lctx = land.getContext('2d'), air = document.createElement('canvas'), actx = air.getContext('2d');
+  let img, airImg, relief, cam, px = 1;
+  function shadeLand() {      // light from the upper left, for the shape of the hills
+    const { W, H } = w; relief = new Float32Array(w.N); land.width = air.width = W; land.height = air.height = H; img = lctx.createImageData(W, H); airImg = actx.createImageData(W, H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, a = w.height[((y + H - 1) % H) * W + (x + W - 1) % W]; relief[i] = Math.max(0.6, Math.min(1.45, 1 + 9 * (w.height[i] - a))); }
+  }
+  function fit() {
+    const box = $('cv').clientWidth, tall = innerWidth <= 960 ? innerHeight * 0.42 : innerHeight - 380, width = Math.max(200, Math.min(box, Math.max(260, tall) * w.W / w.H)), dpr = Math.min(2, devicePixelRatio || 1);
+    cv.style.aspectRatio = w.W + '/' + w.H; cv.style.width = width + 'px'; cv.style.marginInline = 'auto'; cv.width = Math.round(width * dpr); cv.height = Math.round(width * dpr * w.H / w.W); px = cv.width / w.W;
+    document.documentElement.style.setProperty('--stage', innerWidth <= 960 && innerHeight > 560 ? document.querySelector('.stage').offsetHeight + 8 + 'px' : '8px');
+  }
+  const mix = (a, b, t) => a + (b - a) * t;
+  const ramp = (t, stops) => { t = Math.max(0, Math.min(0.9999, t)) * (stops.length - 1); const k = t | 0, a = stops[k], b = stops[k + 1]; return [mix(a[0], b[0], t - k), mix(a[1], b[1], t - k), mix(a[2], b[2], t - k)]; };
+  const RAMPS = { water: [[34, 32, 40], [28, 66, 112], [51, 140, 237], [190, 222, 255]], soil: [[24, 24, 34], [120, 82, 12], [240, 190, 80]], fungi: [[24, 24, 34], [130, 40, 82], [250, 150, 195]], dead: [[24, 24, 34], [120, 82, 12], [240, 190, 80]], temp: [[60, 120, 225], [150, 180, 215], [128, 128, 136], [215, 150, 110], [225, 85, 50]] };
+  function paint() {
+    if (w.reliefChanged) { w.reliefChanged = false; shadeLand(); }
+    const field = w.people.field, lava = w.lava, d = img.data, c = airImg.data, N = w.N, A = Eco.CELL * Eco.CELL;
+    for (let i = 0, j = 0; i < N; i++, j += 4) {
+      let r, g, b;
+      if (show === 'land') {
+        const wet = Math.min(1, w.water[i] / Eco.BUCKET), gr = 1 - Math.exp(-w.grass[i] / A * 3.2), sh = Math.min(0.8, 1 - Math.exp(-w.shrub[i] / A * 5)), pond = Math.min(1, Math.max(0, w.water[i] - Eco.BUCKET) / 80), sn = Math.min(1, w.snow[i] / Eco.SNOW_FULL), dry = Math.max(0, 1 - wet * 2);
+        r = mix(82 - 26 * wet, 66 + 70 * dry, gr); g = mix(66 - 20 * wet, 124 - 10 * dry, gr); b = mix(48 - 12 * wet, 46, gr);
+        r = mix(r, 18, sh); g = mix(g, 66, sh); b = mix(b, 44, sh);
+        const l = relief[i]; r *= l; g *= l; b *= l;
+        if (field[i]) { const k = ((i / w.W | 0) & 1 ? 0.62 : 0.4) * (0.4 + 0.6 * gr); r = mix(r, 214, k); g = mix(g, 176, k); b = mix(b, 74, k); }
+        r = mix(r, 30, pond); g = mix(g, 70, pond); b = mix(b, 118, pond);
+        r = mix(r, 205 * Math.min(1.15, l), sn); g = mix(g, 214 * Math.min(1.15, l), sn); b = mix(b, 228 * Math.min(1.1, l), sn);
+        if (lava[i] > 0) { const h = Math.max(0, (lava[i] - 60) / 300); r = mix(38, 255, h); g = mix(32, 96, h * h); b = 34; }
+        if (w.burning.has(i)) { r = 255; g = 120 + 90 * ((i * 7) % 5) / 5; b = 30; }
+      } else {
+        const v = show === 'water' ? (w.water[i] + w.snow[i]) / 300 : show === 'soil' ? w.soil[i] / A / 1.1 : show === 'fungi' ? w.fungi[i] / A / 0.4 : show === 'dead' ? (w.litter[i] + w.flesh[i]) / A / 0.4 : (w.tempAt(i) + 20) / 60;
+        [r, g, b] = ramp(v, RAMPS[show]); const l = mix(1, relief[i], 0.5); r *= l; g *= l; b *= l;
+      }
+      d[j] = r; d[j + 1] = g; d[j + 2] = b; d[j + 3] = 255;
+      c[j] = c[j + 1] = c[j + 2] = 235; c[j + 3] = w.sky[i] * 62;
+    }
+    lctx.putImageData(img, 0, 0); actx.putImageData(airImg, 0, 0);
+  }
+  const SX = x => (x - cam.x) * cam.z * px + cv.width / 2, SY = y => (y - cam.y) * cam.z * px + cv.height / 2;
+  // Every icon is three paths, in units where a round body is 2.5 high. The map, the key and the lab all draw these same paths, never turned.
+  const paths = new Map();
+  function pathsOf(l) {
+    let p = paths.get(l.key); if (p) return p;
+    const L = 1.25 * LONG[l.long], f = v => +v.toFixed(2), dot = (x, y, q) => `M${f(x - q)} ${f(y)}a${f(q)} ${f(q)} 0 1 0 ${f(2 * q)} 0a${f(q)} ${f(q)} 0 1 0 ${f(-2 * q)} 0z`, bar = (x, y, a, b) => `M${f(x - a)} ${f(y - b)}h${f(2 * a)}v${f(2 * b)}h${f(-2 * a)}z`;
+    const body = [`M${f(-L)} 0A${f(L)} 1.25 0 1 0 ${f(L)} 0A${f(L)} 1.25 0 1 0 ${f(-L)} 0z`, `M${f(-L)} 1A${f(L)} 2.2 0 0 1 ${f(L)} 1z`, `M${f(1.1 * L)} 0L${f(-0.9 * L)} -1.3V1.3z`, `M${f(1.1 * L)} 0L${f(-L)} -1.35L${f(-0.45 * L)} 0L${f(-L)} 1.35z`, `M${f(1.1 * L)} 0L0 -1.4L${f(-1.1 * L)} 0L0 1.4z`][l.shape];
+    const [x, y, k] = [[0, 0, 1], [0, 0.15, 0.85], [-0.35 * L, 0, 0.75], [0.02 * L, 0, 0.62], [0, 0, 0.8]][l.shape], a = 0.42 * L * k;
+    const mark = ['', dot(x, y, 0.48 * k), bar(x, y, 0.22 * k, 0.85 * k), bar(x, y, 0.62 * L * k, 0.22 * k), dot(x - a, y, 0.34 * k) + dot(x + a, y, 0.34 * k), bar(x, y, 0.2 * k, 0.8 * k) + bar(x, y, 0.6 * L * k, 0.2 * k), bar(x - a * 0.8, y, 0.18 * k, 0.7 * k) + bar(x + a * 0.8, y, 0.18 * k, 0.7 * k)][l.mark];
+    const e = [0, 0.45, 1][l.feel], limbs = (e ? `M${f(0.7 * L)} -0.3L${f(L + e)} ${f(-0.6 - 0.5 * e)}M${f(0.7 * L)} 0.3L${f(L + e)} ${f(0.6 + 0.5 * e)}` : '') + (l.tail ? `M${f(-0.4 * L)} 0H${f(-L - 0.9)}` : '');
+    paths.set(l.key, p = { body, mark, limbs }); return p;
+  }
+  const sizeOf = m => (1.4 + 0.75 * Math.cbrt(m)) * px * Math.pow(cam.z, 0.62) * 0.29;       // half the height on the map is 1.25 of these, so that weight shows
+  function icon(l, h = 20) {
+    const p = pathsOf(l);
+    return `<svg class="mark" width="${h * 1.9}" height="${h}" viewBox="-19 -10 38 20" aria-hidden="true"><g transform="scale(5.8)" stroke-linejoin="round" stroke-linecap="round">${p.limbs ? `<path d="${p.limbs}" fill="none" stroke="${INK}" stroke-width=".7"/><path d="${p.limbs}" fill="none" stroke="${l.colour}" stroke-width=".36"/>` : ''}<path d="${p.body}" fill="${l.colour}" stroke="${INK}" stroke-width=".2"/>${p.mark ? `<path d="${p.mark}" fill="${INK}"/>` : ''}</g></svg>`;
+  }
+  // One small picture for each icon and size, drawn once and then stamped for every animal.
+  let stamps = new Map();
+  function stamp(l, r) {
+    const q = Math.max(2, Math.round(r * 2)), key = l.key + '/' + q; let c = stamps.get(key); if (c) return c;
+    if (stamps.size > 1500) stamps = new Map();
+    const p = pathsOf(l), s = q / 2, W = Math.ceil(s * 6.8) + 2, H = Math.ceil(s * 3.2) + 2, g = (c = document.createElement('canvas')).getContext('2d');
+    c.width = W; c.height = H; g.translate(W / 2, H / 2); g.scale(s, s); g.lineJoin = g.lineCap = 'round';
+    if (p.limbs) { const t = new Path2D(p.limbs); g.strokeStyle = INK; g.lineWidth = 0.7; g.stroke(t); g.strokeStyle = l.colour; g.lineWidth = 0.36; g.stroke(t); }
+    const b = new Path2D(p.body); g.strokeStyle = INK; g.lineWidth = Math.max(0.3, 1.6 / s); g.stroke(b); g.fillStyle = l.colour; g.fill(b);
+    if (p.mark) { g.fillStyle = INK; g.fill(new Path2D(p.mark)); }
+    stamps.set(key, c); return c;
+  }
+  const personSize = p => px * Math.pow(cam.z, 0.7) * (small ? 0.78 : 0.72) * (0.55 + 0.45 * Math.min(1, p.m / 45));
+  const wrapped = (x, L, c) => { const d = x - c; return d > L / 2 ? x - L : d < -L / 2 ? x + L : x; };
+  /* A crowd is drawn as one animal with a number, or nothing could be told apart. DESIGN: when 5 or more of one species stand within about 36 pixels of the screen, or 12 when zoomed in far. Zoom in and it opens up.
+     Only the picture changes: every animal still lives its own life. */
+  const CROWD = 5, OPEN = 3.2;
+  let bunched = new Set();
+  // Sorts animals into groups: the fullest square first, then everyone within reach of its middle.
+  function herdsOf(who, X, Y, R, least) {
+    const cells = new Map(), P = []; for (const i of who) { const x = X(i), y = Y(i); if (x < -R || y < -R || x > cv.width + R || y > cv.height + R) continue; const p = { i, x, y, in: false }, key = Math.floor(x / R) * 4096 + Math.floor(y / R); P.push(p); if (!cells.has(key)) cells.set(key, []); cells.get(key).push(p); }
+    const out = [];
+    for (const [key, c] of [...cells].sort((p, q) => q[1].length - p[1].length || p[0] - q[0])) {
+      const left = c.filter(p => !p.in); if (!left.length) continue; let x = 0, y = 0; for (const p of left) { x += p.x / left.length; y += p.y / left.length; }
+      const near = []; for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) for (const p of cells.get(key + a * 4096 + b) || []) if (!p.in && Math.hypot(p.x - x, p.y - y) < R * 1.1) near.push(p);
+      if (near.length < least) continue; x = y = 0; for (const p of near) { p.in = true; x += p.x / near.length; y += p.y / near.length; } out.push({ x, y, who: near.map(p => p.i) });
+    }
+    return out;
+  }
+  function badge(x, y, n, k) {
+    ctx.font = `600 ${11.5 * k}px "Segoe UI",system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const h = 15 * k, wd = ctx.measureText(n).width + 8 * k;
+    ctx.fillStyle = 'rgba(11,14,24,.88)'; ctx.beginPath(); ctx.roundRect(x - wd / 2, y - h / 2, wd, h, h / 2); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillText(n, x, y + 0.5 * k);
+  }
+  function drawPeople(f) {
+    const P = w.people, hs = px * Math.pow(cam.z, 0.75) * (small ? 0.95 : 0.85);
+    for (const c of P.camps) {
+      const L = Math.floor(c.level), all = c.houses.map(h => [((c.x + h.x) % w.W + w.W) % w.W, ((c.y + h.y) % w.H + w.H) % w.H, h]).sort((a, b) => a[1] - b[1]);
+      for (const [x, y, h] of all) {
+        const old = L > 2 && h.kind % 4 === 3 ? L - 1 : L, s = ART.stamp(ART.HOMES[old], 'h' + old, hs); ctx.globalAlpha = h.down > 0 ? 0.3 : 1; ctx.drawImage(s, Math.round(SX(x) - s.width / 2), Math.round(SY(y) - s.height * 0.55)); }
+      ctx.globalAlpha = 1;
+    }
+    // Zoomed out, the people at home are one figure with a number. Those who are out are drawn one by one.
+    const home = new Map(), shut = cam.z < 2.4;
+    if (shut) for (const p of P.list) { const c = p.camp; if (Math.hypot(w.apart(p.x, c.x, w.W), w.apart(p.y, c.y, w.H)) < 5) { if (!home.has(c)) home.set(c, []); home.get(c).push(p); } }
+    for (const p of P.list) {
+      const g = home.get(p.camp); if (g && g.length > 2 && g.includes(p) && p !== g[0] && pickedPerson !== p.id) continue;
+      const near = (u, v, L) => Math.abs(v - u) > L / 2 ? v : u + (v - u) * f, x = SX(near(p.px, p.x, w.W)), y = SY(near(p.py, p.y, w.H)); if (x < -40 || y < -40 || x > cv.width + 40 || y > cv.height + 40) continue;
+      const L = Math.floor(p.camp.level), s = ART.stamp(ART.PEOPLE[L], 'p' + L, personSize(p)); if (p.sick > 0) { ctx.fillStyle = '#b6f04a'; ctx.beginPath(); ctx.arc(x, y - s.height * 0.62, Math.max(2, s.width * 0.1), 0, 6.2832); ctx.fill(); }
+      ctx.drawImage(s, Math.round(x - s.width / 2), Math.round(y - s.height * 0.55));
+      if (pickedPerson === p.id) { ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(2, px * 0.3); ctx.beginPath(); ctx.arc(x, y, s.height * 0.6, 0, 6.2832); ctx.stroke(); }
+    }
+    const kk = cv.width / cv.getBoundingClientRect().width; for (const [c, g] of home) if (g.length > 2) badge(SX(c.x), SY(c.y) + hs * 3.2, g.length, kk);
+    if (!shut && P.camps.some(c => c.herd)) { ctx.strokeStyle = '#ffb3e0'; ctx.lineWidth = Math.max(1.5, px * 0.2); for (let i = 0; i < w.n; i++) if (w.a.tame[i] && !bunched.has(i)) { const near = (u, v, L) => Math.abs(v - u) > L / 2 ? v : u + (v - u) * f; ctx.beginPath(); ctx.arc(SX(near(w.a.px[i], w.a.x[i], w.W)), SY(near(w.a.py[i], w.a.y[i], w.H)), sizeOf(w.a.m[i]) * 1.7, 0, 6.2832); ctx.stroke(); } }
+    if (w.sickNow) { ctx.fillStyle = '#b6f04a'; for (let i = 0; i < w.n; i++) if (w.a.sick[i] > 0) { ctx.beginPath(); ctx.arc(SX(w.a.x[i]), SY(w.a.y[i]) - sizeOf(w.a.m[i]) * 1.9, Math.max(2, px * 0.35), 0, 6.2832); ctx.fill(); } }
+  }
+  const MARK = { flood: '#5fb4ff', tornado: '#e6ecf7', volcano: '#ff7a3a', meteor: '#ffd23a', fire: '#ff9d2e', locusts: '#c6d84a' };
+  function drawMarks(z) {
+    for (const m of w.marks) {
+      const c = MARK[m.kind], k = (w.day - m.from) / (m.days + 1); if (!c) continue; ctx.globalAlpha = 0.9 * (1 - k); ctx.strokeStyle = c; ctx.lineWidth = Math.max(2, px * 0.4); ctx.beginPath();
+      if (m.path) { let was = null; for (const [x, y] of m.path) { if (was && Math.hypot(x - was[0], y - was[1]) < 9) ctx.lineTo(SX(x), SY(y)); else ctx.moveTo(SX(x), SY(y)); was = [x, y]; } ctx.lineWidth = Math.max(3, m.R * z * 0.5); ctx.globalAlpha *= 0.5; ctx.lineCap = ctx.lineJoin = 'round'; ctx.stroke(); }
+      else { ctx.arc(SX(m.x), SY(m.y), m.R * z, 0, 6.2832); ctx.stroke(); }
+    }
+    ctx.globalAlpha = 1;
+    if (w.dust > 0.03) { ctx.fillStyle = `rgba(12,10,16,${Math.min(0.55, w.dust * 0.6)})`; ctx.fillRect(0, 0, cv.width, cv.height); }
+    if (show === 'land' && !calm && running && w.now.wind > 60 && w.now.rain > 15 && Math.random() < 0.012) { ctx.fillStyle = 'rgba(235,240,255,.35)'; ctx.fillRect(0, 0, cv.width, cv.height); }
+    if (aim && hover0) { const k = EcoDisasters.KINDS[aim]; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(SX(hover0[0]), SY(hover0[1]), 3 * z, 0, 6.2832); ctx.stroke(); }
+  }
+  let hover0 = null;
+  // Zoomed in, a word says what each one did today. Words that would lie on each other are left out.
+  function drawActs(f) {
+    if (cam.z < 3.2 || show !== 'land') return;
+    const a = w.a, k = cv.width / cv.getBoundingClientRect().width, size = 11.5 * k, taken = [], at = (u, v, L) => Math.abs(v - u) > L / 2 ? v : u + (v - u) * f; let left = 45;
+    ctx.font = `${size}px "Segoe UI",system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.lineJoin = 'round'; ctx.lineWidth = 3 * k; ctx.strokeStyle = 'rgba(11,14,24,.85)';
+    const word = (x, y, t, c) => { if (left <= 0 || x < 0 || y < 0 || x > cv.width || y > cv.height) return; const h = ctx.measureText(t).width / 2 + 3 * k; if (taken.some(q => Math.abs(q[0] - x) < q[2] + h && Math.abs(q[1] - y) < size * 1.25)) return; taken.push([x, y, h]); left--; ctx.strokeText(t, x, y); ctx.fillStyle = c; ctx.fillText(t, x, y); };
+    for (const p of w.people.list) if (p.job) word(SX(at(p.px, p.x, w.W)), SY(at(p.py, p.y, w.H)) + personSize(p) * 2.3, p.job, '#ffe2b0');
+    const order = [4, 3, 2, 9, 8, 6, 7, 1, 5, 0]; for (const q of order) for (let i = 0; i < w.n && left > 0; i++) if (a.act[i] === q && !bunched.has(i)) word(SX(at(a.px[i], a.x[i], w.W)), SY(at(a.py[i], a.y[i], w.H)) + sizeOf(a.m[i]) * 1.5, Eco.ACTS[q], q === 4 ? '#ffb3a6' : q === 2 || q === 3 ? '#ffd27a' : '#ebeef7');
+  }
+  const drops = Array.from({ length: 260 }, () => [Math.random(), Math.random(), Math.random()]);
+  function draw(f) {
+    const z = cam.z * px, W = w.W, H = w.H, a = w.a;
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(land, SX(0), SY(0), W * z, H * z);
+    if (show === 'land') ctx.drawImage(air, SX(0), SY(0), W * z, H * z);        // clouds lie under the animals, so that colours stay true
+    const lists = w.species.map(() => null);
+    for (let i = 0; i < w.n; i++) (lists[a.sp[i]] = lists[a.sp[i]] || []).push(i);
+    const at = (i, p, q, L) => { const dx = q[i] - p[i]; return Math.abs(dx) > L / 2 ? q[i] : p[i] + dx * f; };
+    if (lit !== null && !w.species[lit].n) lit = null;
+    const kpx = cv.width / cv.getBoundingClientRect().width, packs = [], many = new Set(); bunched = many;
+    const order = lists.map((l, id) => id).filter(id => lists[id]).sort((p, q) => (p === lit) - (q === lit) || lists[q].length - lists[p].length);
+    for (const id of order) {
+      const l = lookOf(id); ctx.globalAlpha = lit === null || lit === id ? 1 : 0.18;
+      if (cam.z < 6.5) for (const g of herdsOf(lists[id], i => SX(at(i, a.px, a.x, W)), i => SY(at(i, a.py, a.y, H)), 36 * kpx, cam.z < OPEN ? CROWD : 12)) {
+        let m = 0; for (const i of g.who) { many.add(i); m = Math.max(m, a.m[i]); } packs.push({ x: g.x, y: g.y, n: g.who.length, l, r: Math.max(sizeOf(m) * 1.1, 4.4 * kpx), al: ctx.globalAlpha });
+      }
+      for (const i of lists[id]) {
+        if (many.has(i)) continue;
+        const x = SX(at(i, a.px, a.x, W)), y = SY(at(i, a.py, a.y, H)), r = sizeOf(a.m[i]), e = 4 * r;
+        if (x < -e || y < -e || x > cv.width + e || y > cv.height + e) continue;
+        const c = stamp(l, r); ctx.drawImage(c, Math.round(x - c.width / 2), Math.round(y - c.height / 2));
+      }
+    }
+    // Groups that would lie on each other are moved apart, the small ones around the big ones.
+    packs.sort((p, q) => q.n - p.n); for (const p of packs) { p.w = p.r * 2.2 + 8 * kpx; p.h = p.r * 1.3 + 13 * kpx; }
+    for (let t = 0; t < 12; t++) for (let i = 1; i < packs.length; i++) for (let j = 0; j < i; j++) { const p = packs[i], q = packs[j], dx = p.x - q.x, dy = p.y - q.y, ox = (p.w + q.w) / 2 - Math.abs(dx), oy = (p.h + q.h) / 2 - Math.abs(dy); if (ox > 0 && oy > 0) { if (ox < oy) p.x += (dx < 0 ? -1 : 1) * ox; else p.y += (dy < 0 ? -1 : 1) * oy; } }
+    for (const p of packs.reverse()) { ctx.globalAlpha = p.al; const c = stamp(p.l, p.r); ctx.drawImage(c, Math.round(p.x - c.width / 2), Math.round(p.y - c.height / 2)); badge(p.x, p.y + p.r * 1.3 + 6 * kpx, p.n, kpx); }
+    ctx.globalAlpha = 1;
+    drawPeople(f); drawActs(f); drawMarks(z);
+    if (show === 'land') {
+      const wet = w.now.rain;
+      if (wet > 0.05 && !calm) {            // rain or snow, where it is falling
+        const n = Math.min(260, 30 + wet * 12) | 0; ctx.lineWidth = Math.max(1, px * 0.18);
+        ctx.strokeStyle = 'rgba(150,195,255,.6)'; ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.beginPath(); const flakes = [];
+        for (let k = 0; k < n; k++) {
+          const p = drops[k]; if (running) { p[1] += 0.02 + 0.01 * p[2]; if (p[1] > 1) { p[1] = 0; p[0] = Math.random(); } }
+          const X = p[0] * cv.width, Y = p[1] * cv.height, cx = (X - cv.width / 2) / z + cam.x, cy = (Y - cv.height / 2) / z + cam.y;
+          if (cx < 0 || cy < 0 || cx >= W || cy >= H) continue;
+          const c = w.cellOf(cx, cy); if (!w.sky[c]) continue;
+          if (w.tempAt(c) > 0) { ctx.moveTo(X, Y); ctx.lineTo(X - px * 0.5, Y + px * 2); } else flakes.push([X, Y]);
+        }
+        ctx.stroke(); ctx.beginPath(); for (const [X, Y] of flakes) { ctx.moveTo(X + px * 0.4, Y); ctx.arc(X, Y, px * 0.4, 0, 6.2832); } ctx.fill();
+      }
+    }
+    if (picked !== null) {
+      const i = find(picked);
+      if (i >= 0) {
+        const x = SX(at(i, a.px, a.x, W)), y = SY(at(i, a.py, a.y, H)); ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(2, px * 0.3);
+        ctx.beginPath(); ctx.arc(x, y, sizeOf(a.m[i]) * 2.2 + 3 * px * 0.3, 0, 6.2832); ctx.stroke();
+        ctx.setLineDash([6, 6]); ctx.lineWidth = Math.max(1, px * 0.2); ctx.beginPath(); ctx.arc(x, y, z * a.sight[i], 0, 6.2832); ctx.stroke(); ctx.setLineDash([]);
+      }
+    }
+  }
+  const find = id => { for (let i = 0; i < w.n; i++) if (w.a.id[i] === id) return i; return -1; };
+
+  // ---- Time
+  let last = 0, owed = 0, stepMs = 4, drawn = 0, painted = -1;
+  function tick() { w.step(); if (w.day % every === 0) record(); if (w.blocked > lastBlocked) { lastBlocked = w.blocked; fullUntil = w.day + 60; } }
+  function frame(now) {
+    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    if (ahead) { requestAnimationFrame(frame); return; }          // the skip screen is up, and the map rests
+    if (running) {
+      owed = Math.min(owed + dt * rate, 40);
+      const t0 = performance.now(); let n = 0;
+      while (owed >= 1 && (n === 0 || performance.now() - t0 + stepMs < 24)) { const s = performance.now(); tick(); stepMs = mix(stepMs, performance.now() - s, 0.1); owed--; n++; }
+      if (owed > 1) owed = 1;            // behind: go on at the speed this device can manage
+    }
+    if (w.day !== painted) { paint(); label(); painted = w.day; }
+    draw(running && rate < 1000 ? Math.min(1, owed) : 1);
+    if (now - drawn > 400) { drawn = now; refresh(); }
+    requestAnimationFrame(frame);
+  }
+  function record() {
+    const p = w.pools(), n = {}; for (const s of w.species) if (s.n) n[s.id] = s.n;
+    hist.push({ day: w.day, n, p });
+    if (hist.length > 500) { hist = hist.filter((_, i) => i % 2 === 0); every *= 2; }
+  }
+  const when = d => { const y = Math.floor(d / YEAR) + 1; return MONTHS[Math.floor((d % YEAR) / YEAR * 12)] + ', year ' + y; };
+
+  // ---- Panels
+  function say(t, s = 4) { note = t; noteEnd = performance.now() + s * 1000; $('hint').textContent = t; $('hint').hidden = false; }
+  function label() {             // with every new picture, so that date and map agree even at full speed
+    const c = w.now, T = w.T, high = T - 3.25;
+    const fall = c.rain < 0.05 ? (c.cloud < 0.2 ? 'clear' : 'dry') : T <= 0 ? 'snow' : high <= 0 ? 'rain, snow on the hills' : 'rain';
+    $('sky').textContent = when(w.day) + ' · ' + num(T) + ' °C · ' + (w.burning.size ? 'wildfire' : w.dust > 0.2 ? 'dark sky' : c.wind > 60 && c.rain > 5 ? (T <= 0 ? 'blizzard' : 'thunderstorm') : fall);
+  }
+  const yearOf = level => { const y = EcoPeople.dateOf(level), r = Math.abs(y) > 1000 ? Math.round(y / 10) * 10 : y; return r < 0 ? -r + ' BC' : 'AD ' + r; };
+  function ageSign() {             // the stage people have reached, always beside the map
+    const L = w.people.camps.map(c => Math.floor(c.level)), top = Math.max(...L), n = L.filter(l => l === top).length, el = $('age'); el.hidden = !L.length; if (!L.length) return;
+    const t = ART.svg(ART.PEOPLE[top], 22) + `<b>${AGES[top].name}</b><span>like ${yearOf(w.people.camps.reduce((m, c) => Math.max(m, c.level), 0))}</span>` + (n < L.length ? `<span>${n} of ${L.length} camps</span>` : ''); if (t !== el.was) el.innerHTML = el.was = t;
+  }
+  function refresh() {
+    ageSign();
+    if (!placing && note && performance.now() > noteEnd) { note = ''; $('hint').hidden = true; }
+    const live = w.species.filter(s => s.n).length;
+    $('count').textContent = num(w.n) + ' animals · ' + live + ' species · ' + num(w.people.list.length) + ' people' + (w.day < fullUntil ? ' · full, so some births fail' : '');
+    if (!pressing) { drawKey(); drawAtlas(); } drawMix();
+    $('speedlimit').textContent = `One day now takes this device about ${num(stepMs, 1)} thousandths of a second to work out, so at most about ${num(Math.min(1000, 1000 / stepMs * 0.6))} days a second.`;
+    if (tab === 'species' && !pressing && ++beat % 3 === 0) drawSpecies(); if (tab === 'people') drawFolk(); if (tab === 'weather') drawCalled(); drawNews(); if (tab === 'charts') drawCharts(); if (tab === 'lab') drawBudget();
+  }
+  const LIKES = d => PARTS[0][3][lookFor([0, 0, 0, d, 0, 0, 0, 0]).shape];
+  let keyWas = '', newsWas = '';
+  function drawPeopleKey() {
+    const L = [...new Set(w.people.camps.map(c => Math.floor(c.level)))].sort();
+    return `<h3>What the icons are</h3><ul class="how">${icoRow({}, 'Eats plants')}${icoRow({ shape: 2 }, 'Hunts other animals')}${icoRow({ shape: 4 }, 'Eats the dead')}`
+      + L.map(k => `<li>${ART.svg(ART.PEOPLE[k])}<span>Person: ${AGES[k].name.toLowerCase()}</span></li><li>${ART.svg(ART.HOMES[k])}<span>${['Cave', 'Tent', 'Hut', 'Long hut', 'Round house', 'Large round house', 'Timber house'][k]}, where they live</span></li>`).join('')
+      + '<li><em class="many">12</em><span>Number: that many together</span></li>' + (w.people.camps.some(c => c.herd) ? '<li><em class="tame"></em><span>Ring, when you zoom in: tame animal</span></li>' : '') + (w.sickNow || w.people.list.some(p => p.sick > 0) ? '<li><em class="ill"></em><span>Green dot: sick</span></li>' : '') + `</ul>`;
+  }
+  const icoRow = (o, t) => `<li>${icon(lookWith(Object.assign({ shape: 0, band: 2, long: 0, feel: 0, tail: 0, mark: 0 }, o)))}<span>${t}</span></li>`;
+  function drawNews() {
+    const html = w.news.slice(-(wide.matches ? 5 : 3)).reverse().map(n => `<li><b>${when(n.day)}</b> ${esc(n.text)}</li>`).join('') || '<li>Nothing big yet.</li>';
+    if (html !== newsWas) { newsWas = html; $('news').innerHTML = html; }
+  }
+  function drawKey() {
+    const living = w.species.filter(s => s.n).sort((a, b) => b.n - a.n), few = allKinds ? living : living.slice(0, 8), v = VIEWS[show];
+    const sw = (c, t) => `<li><em style="background:${c}"></em>${t}</li>`;
+    const land = v ? `<h3>${v[0]}</h3><div class="ramp" style="background:linear-gradient(90deg,${RAMPS[show].map(c => 'rgb(' + c + ')').join()})"></div><div class="ends"><span>${v[1]}</span><span>${v[2]}</span></div><button class="link" data-show="land">Back to the land</button>`
+      : `<h3>Land</h3><ul class="sw">${sw('#467e30', 'Grass')}${sw('#174a30', 'Shrubs')}${sw('#887032', 'Dry grass')}${sw('#453a2a', 'Bare soil')}${sw('#1e4676', 'Flooded')}${sw('#d3dcec', 'Snow')}${sw('#8b948d', 'Cloud')}${sw('#c4a24a', 'Farm field')}${sw('#ff9a1e', 'Fire')}${sw('#b04a2a', 'Lava')}</ul>
+        <p>Fungi and dead matter lie under the plants.</p><button class="link" data-show="fungi">Show fungi</button> <button class="link" data-show="dead">Show dead matter</button>`;
+    const kinds = `<h3>Creatures alive now</h3>` + (living.length ? '' : '<p>None. Release some from the lab.</p>') + `<div class="kinds">` + few.map(s => `<button class="kind" data-kind="${s.id}" aria-pressed="${lit === s.id}">${icon(lookOf(s.id))}<b>${esc(s.name)}</b><span>${num(s.n)}</span><i>${LIKES(s.genes[3])}, likes ${num(GENES[4].to(s.genes[4]))} °C${living.some(o => o !== s && lookOf(o.id).key === lookOf(s.id).key) ? '. Not the only one with this icon' : ''}</i></button>`).join('') + '</div>'
+      + (living.length > 8 ? `<button class="link" data-all="1">${allKinds ? 'Show fewer' : 'Show all ' + living.length}</button>` : '') + (living.length ? `<p>Tap one to pick it out on the map. Its best climate is then under Animals.</p>` : '');
+    const html = drawPeopleKey() + kinds + land; if (html === keyWas) return; keyWas = html;
+    const f = document.activeElement, at = f && $('keylist').contains(f) ? Object.entries(f.dataset)[0] : null;
+    $('keylist').innerHTML = html;
+    if (at) { const n = $('keylist').querySelector(`[data-${at[0]}="${at[1]}"]`); if (n) n.focus({ preventScroll: true }); }
+  }
+  function howTo() {
+    const l = (o, t) => `<li>${icon(lookWith(Object.assign({ shape: 0, band: 2, long: 0, feel: 0, tail: 0, mark: 0 }, o)))}<span>${t}</span></li>`, C = k => num(-15 + 9 * k);
+    $('howto').innerHTML = `<h3>Reading an animal</h3><ul class="how">${l({}, 'Round: eats plants')}${l({ shape: 1 }, 'Dome: eats plants and some meat')}${l({ shape: 2 }, 'Triangle: hunts')}${l({ shape: 3 }, 'Arrow: hunts and eats remains')}${l({ shape: 4 }, 'Diamond: eats remains')}${l({ long: 2 }, 'Longer body: faster')}${l({ feel: 2 }, 'Longer feelers: sees further')}${l({ tail: 1 }, 'Tail: shy')}${l({ mark: 1 }, 'Dark mark: the marker gene')}</ul>
+      <p>Colour is the temperature it likes, in °C:</p><div class="bands">${BANDS.map((b, k) => `<div><em style="background:${b[0]}"></em>${b[1]}<br>${C(k)} to ${C(k + 1)}</div>`).join('')}</div>
+      <p>Bigger on the map means heavier, so the young are smaller. The icon comes only from the genes a species arrived with. The same genes always give the same icon.</p><button class="link" data-atlas="1">See the map of all ${num(ICONS)} icons</button>`;
+  }
+  // ---- The map of icons
+  const lookWith = o => { const g = Array(NG).fill(0.5); for (const [k, i, cuts] of PARTS) { const e = [0, ...cuts, 1]; g[i] = (e[o[k]] + e[o[k] + 1]) / 2; } return Object.assign(lookFor(g), { genes: g }); };
+  const spot = { shape: 0, band: 2, long: 1, feel: 0, tail: 0, mark: 0 };
+  let atlasWas = '';
+  function drawAtlas() {
+    const alive = new Map(); for (const s of w.species) if (s.n) { const k = lookOf(s.id).key; alive.set(k, (alive.get(k) || []).concat(s.name)); }
+    const was = JSON.stringify(spot) + [...alive]; if (was === atlasWas) return; atlasWas = was;
+    const now = lookWith(spot), f = document.activeElement, hold = f && $('atlas').contains(f) && f.dataset.pick;
+    const cell = o => { const l = lookWith(Object.assign({}, spot, o)), who = alive.get(l.key); return `<button data-pick="${l.key}" aria-pressed="${l.key === now.key}" aria-label="${PARTS.map(p => p[3][l[p[0]]]).join(', ')}"${who ? ' class="here"' : ''}>${icon(l)}</button>`; };
+    $('picks').innerHTML = [['mark', 'Mark: marker gene'], ['feel', 'Feelers: sight'], ['tail', 'Tail: wariness']].map(([k, t]) => `<div><h3>${t}</h3><div class="pk">${PARTS.find(p => p[0] === k)[3].map((n, v) => cell({ [k]: v })).join('')}</div></div>`).join('');
+    $('grid').innerHTML = `<div class="gh"><span></span>${BANDS.map((b, k) => `<span>${b[1]}<br>${num(-15 + 9 * k)} to ${num(-6 + 9 * k)} °C</span>`).join('')}</div>` + PARTS[0][3].map((n, v) => `<div class="gr"><b>${n}</b>${BANDS.map((b, k) => `<div>${LONG.map((q, m) => cell({ shape: v, band: k, long: m })).join('')}</div>`).join('')}</div>`).join('');
+    const who = alive.get(now.key), range = ([k, i, cuts]) => { const e = [0, ...cuts, 1], v = spot[k], t = GENES[i]; return `<li>${t.name}: ${trait(i, e[v])}${trait(i, e[v]) === trait(i, e[v + 1]) ? '' : ' to ' + trait(i, e[v + 1])}</li>`; };
+    $('spot').innerHTML = `${icon(now, 44)}<div><p><b>${PARTS.map(p => p[3][now[p[0]]]).join(', ')}</b></p><ul>${PARTS.filter(p => p[0] !== 'shape').map(range).join('')}</ul><p>${who ? 'Alive now with this icon: ' + who.map(esc).join(', ') + '.' : 'Nobody alive has this icon.'}</p><button class="btn pri" data-make="1">Make it in the lab</button></div>`;
+    if (hold) { const n = $('atlas').querySelector(`[data-pick="${now.key}"]`); if (n && !$('atlas').contains(document.activeElement)) n.focus({ preventScroll: true }); }
+  }
+  $('atlas').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.pick) { PARTS.forEach((p, k) => { spot[p[0]] = +b.dataset.pick[k]; }); const low = $('grid').contains(b); drawAtlas(); if (low && !wide.matches) $('spot').scrollIntoView({ block: 'nearest' }); }
+    else if (b.dataset.make) { const g = lookWith(spot).genes; PARTS.forEach(p => { lab[p[1]] = Math.round(g[p[1]] * 100) / 100; }); $('labname').value = Eco.nameSpecies(lab); syncLab(); open('lab'); $('panels').scrollIntoView({ block: 'start' }); }
+  });
+  function drawMix() {
+    const p = w.pools(), v = MIX.map(m => m[2](p)), all = v.reduce((a, b) => a + b), t = x => { x /= 1000; return num(x, x < 10 ? 1 : 0) + ' t'; }, by = [0, 0, 0];
+    for (const s of w.species) if (s.n) by[[0, 0, 1, 2, 2][lookOf(s.id).shape]] += s.n;
+    $('mixbar').innerHTML = MIX.map((m, k) => `<div style="flex:${v[k] / all} 0 0;background:${m[1]}"></div>`).join('');
+    $('mixlist').innerHTML = MIX.map((m, k) => `<li><em style="background:${m[1]}"></em>${m[0]}<b>${num(100 * v[k] / all, v[k] / all < 0.1 ? 1 : 0)}%</b><span>${t(v[k])}</span></li>`).join('');
+    $('mixnote').textContent = `By dry weight, in tonnes. The soil holds another ${t(p.soil)} of nutrients. By head: ${num(by[0])} plant eaters, ${num(by[1])} hunters, ${num(by[2])} that eat remains. So far ${num(w.births)} animals were born, ${num(w.deaths.hunger)} starved, ${num(w.deaths.eaten)} were eaten and ${num(w.deaths.people)} were hunted by people.`;
+  }
+  function stats() {        // mean and spread of each gene in each species, now
+    const S = w.species.map(() => ({ m: new Float64Array(NG), v: new Float64Array(NG) }));
+    for (let i = 0; i < w.n; i++) { const s = S[w.a.sp[i]]; for (let k = 0; k < NG; k++) { const g = w.gene(i, k); s.m[k] += g; s.v[k] += g * g; } }
+    S.forEach((s, id) => { const n = w.species[id].n; for (let k = 0; k < NG; k++) { s.m[k] = n ? s.m[k] / n : w.species[id].genes[k]; s.v[k] = n ? Math.sqrt(Math.max(0, s.v[k] / n - s.m[k] ** 2)) : 0; } });
+    return S;
+  }
+  const DIETS = d => d < 0.17 ? 'plants' : d < 0.35 ? 'plants, meat' : d < 0.65 ? 'meat' : d < 0.83 ? 'meat, carrion' : 'carrion';
+  const trait = (k, g) => { const v = GENES[k].to(g); return k === 0 ? kg(v) + ' kg' : k === 1 ? num(v, 1) + '×' : k === 2 ? num(v, 1) + ' cells' : k === 3 ? DIETS(v) : k === 4 ? num(v) + ' °C' : k === 5 ? num(v * 100) + '%' : k === 6 ? num(v * 100) + '%' : k === 7 ? num(v, 2) : k === 8 || k === 10 || k === 12 ? num(v, 1) + '×' : k === 9 ? '± ' + num(v) + ' °C' : k === 11 ? '+' + num(100 * (v - 1)) + '%' : k === 16 ? num(100 * v) + '%' : k === 15 ? (v < 0.35 ? 'grass' : v > 0.65 ? 'leaves' : 'both') : num(100 * v) + '%'; };
+  // The list is redrawn about once a second, but never under a finger, or the tap would be lost.
+  let pressing = false, beat = 0;
+  for (const id of ['species', 'key', 'atlas', 'people', 'weather']) $(id).addEventListener('pointerdown', () => { pressing = true; });
+  for (const e of ['pointerup', 'pointercancel']) addEventListener(e, () => setTimeout(() => { pressing = false; }, 80));
+  function care(g) {
+    const c = Eco.bestClimate(g), b = Eco.needs(g, c.temp), e = b.uptake, food = g[3] < 0.35 ? `about ${num(b.plants, b.plants < 10 ? 1 : 0)} kg of dry plants a day` : g[3] < 0.65 ? `about ${num(b.meat, b.meat < 10 ? 1 : 0)} kg of meat a day. It mostly catches animals of up to about ${kg(b.prey)} kg, so keep plant eaters of that size alive` : `about ${num(b.dead, b.dead < 10 ? 1 : 0)} kg of dead animals a day, so it needs many others living and dying around it`;
+    const now = w.climate, on = now.temp === c.temp && now.swing === 0 && now.rain === c.rain && Math.abs(now.cloud - c.cloud) < 1e-9;
+    return `<h3>Best climate</h3><p>${num(c.temp)} °C without seasons, ${num(c.rain, 1)} mm of rain a day, ${num(c.cloud * 100)}% clouds.</p>
+      <button class="btn pri" data-best="1"${on ? ' disabled' : ''}>${on ? 'This is the climate now' : 'Set this climate'}</button>
+      <h3>How to keep it going</h3><ul><li>Food: a grown one needs ${food}.</li><li>Warmth: it is comfortable from ${num(c.low)} to ${num(c.high)} °C. Outside that it burns more food.</li><li>Hunger: a fat one lasts about ${num(b.fast)} days without food.</li><li>Young: ${b.litter === 1 ? 'one' : 'up to ' + b.litter} about every ${num(b.brood)} days, and it takes two.${b.total > b.limit ? ' But it uses more energy than it can take in, so it will not last.' : ''}</li></ul>`;
+  }
+  // The family tree: when each species lived here, and which one it came from.
+  function familyTree() {
+    const all = w.species, keep = new Set(), up = s => { for (let q = s, k = 0; q && k < 6; q = all[q.parent], k++) keep.add(q.id); };
+    all.filter(s => s.n).sort((a, b) => b.n - a.n).slice(0, 10).forEach(up); all.filter(s => !s.n && s.gone && (s.parent !== undefined || all.some(o => o.parent === s.id))).sort((a, b) => b.gone - a.gone).slice(0, 6).forEach(s => keep.size < 14 && up(s));
+    const show = [...keep].map(id => all[id]).sort((a, b) => a.since - b.since); if (show.length < 2) return '';
+    const rows = [], put = (s, deep) => { rows.push([s, deep]); show.filter(o => o.parent === s.id).forEach(o => put(o, deep + 1)); }; show.filter(s => s.parent === undefined || !keep.has(s.parent)).forEach(s => put(s, 0));
+    const t0 = Math.min(...show.map(s => s.since)), long = Math.max(1, w.day - t0), WD = 320, RH = 30, X = d => 6 + (WD - 12) * (d - t0) / long, at = new Map(rows.map(([s], i) => [s.id, i * RH + 22]));
+    const svg = rows.map(([s]) => { const y = at.get(s.id), a = X(s.since), b = Math.max(a + 3, X(s.n ? w.day : s.gone || w.day)), p = at.get(s.parent), left = a < WD * 0.55;
+      return (p !== undefined ? `<path d="M${a} ${p}V${y}" class="up"${s.guess || !s.split ? ' stroke-dasharray="3 3"' : ''}/>` : '') + `<path d="M${a} ${y}H${b}" class="${s.n ? 'on' : 'off'}"/><text x="${left ? a : b}" y="${y - 6}" text-anchor="${left ? 'start' : 'end'}">${esc(s.name)}${s.n ? '' : ' †'}</text>`; }).join('');
+    return `<h2>Family tree</h2><svg class="tree" viewBox="0 0 ${WD} ${rows.length * RH + 6}" role="img" aria-label="When each species lived and which species it came from">${svg}</svg><div class="ends"><span>${when(t0)}</span><span>now</span></div><p class="hint">Each bar is the time a species lived here. A dashed line joins it to the species it came from: relatives that changed outside this valley and moved back in. A solid line is a split inside the valley, which is very rare.${show.some(s => s.guess) ? ' After a jump, the lines and dates in between are an estimate.' : ''}</p>`;
+  }
+  function drawSpecies() {
+    const f = document.activeElement, focus = f && f.dataset && $('species').contains(f) ? ['id', 'lab', 'close', 'best'].filter(k => f.dataset[k]).map(k => `[data-${k}="${f.dataset[k]}"]`)[0] : null;
+    const S = stats(), living = w.species.filter(s => s.n).sort((a, b) => b.n - a.n), gone = w.species.filter(s => !s.n).sort((a, b) => b.gone - a.gone);
+    $('list').innerHTML = familyTree() + (living.length ? '' : '<p class="hint">Nobody is alive. A new species may arrive, or you can release one from the lab.</p>')
+      + living.map(s => `<button class="sp" data-id="${s.id}">${icon(lookOf(s.id))}<b>${esc(s.name)}</b><span>${num(s.n)}</span><i>${Eco.describe(Array.from(S[s.id].m))}</i></button>`).join('')
+      + (gone.length ? `<h2>Died out</h2>` + gone.slice(0, 12).map(s => `<button class="sp gone" data-id="${s.id}"><span></span><b>${esc(s.name)}</b><span>${num((s.gone - s.since) / YEAR, 1)} years</span><i>${Eco.describe(Array.from(s.genes))}, at most ${num(s.peak)}</i></button>`).join('') : '');
+    const box = $('detail');
+    let html = '';
+    const i = picked !== null ? find(picked) : -1;
+    if (picked !== null && i < 0) { picked = null; say('That animal has died.'); }
+    if (i >= 0) {
+      const a = w.a, fat = a.m[i] / a.lean[i];
+      html += `<div class="card"><h2>One animal</h2><p>${esc(w.species[a.sp[i]].name)}, ${num(a.age[i] / YEAR, 1)} years old, ${kg(a.m[i])} kg of ${kg(a.adult[i])} kg full grown. It is ${fat > 1.2 ? 'fat' : fat > 0.95 ? 'well fed' : fat > 0.75 ? 'thin' : 'starving'}, has ${a.kids[i]} young${a.kills[i] ? ' and has made ' + a.kills[i] + ' kills' : ''}. Generation ${a.gen[i]}.</p><p>In its life it took in ${num(a.got[i])} MJ, used ${num(a.spent[i])} MJ and gave ${num(a.given[i])} MJ to its young. The other ${num(a.m[i] * Eco.E_WET)} MJ is its body.</p></div>`;
+    }
+    if (chosen !== null && w.species[chosen]) {
+      const s = w.species[chosen], q = S[chosen];
+      html += `<div class="card"><h2>${icon(lookOf(chosen), 24)}${esc(s.name)}</h2><p>${s.n ? num(s.n) + ' alive' : 'Died out'}. Arrived in ${when(s.since)}. ${num(s.deaths.hunger)} starved, ${num(s.deaths.eaten)} were eaten, ${num(s.deaths.age)} died of old age.</p>
+        ${care(Array.from(q.m))}
+        <h3>Genes then and now</h3>${GENES.map((g, k) => `<div class="g"><span>${g.name}</span><div class="t"><div class="r" style="left:${100 * Math.max(0, q.m[k] - q.v[k])}%;width:${100 * Math.min(1, 2 * q.v[k])}%"></div><div class="n" style="left:${100 * q.m[k]}%"></div><div class="f" style="left:${100 * s.genes[k]}%"></div></div><output>${trait(k, q.m[k])}</output></div>`).join('')}
+        <p>White outline: the founders. Blue: the average now, and the spread around it.</p>
+        <h3>Share still alive at each age</h3><div class="chart" style="height:130px"><canvas id="c-life"></canvas></div>
+        <div class="row" style="margin-top:8px"><button class="btn" data-lab="${s.id}">Copy to the lab</button>${s.n ? `<button class="btn" data-wipe="${s.id}">Kill this species</button>` : ''}<button class="btn" data-close="1">Close</button></div></div>`;
+    }
+    const tip = tips.get('c-life'); box.innerHTML = html;
+    if (focus) { const n = $('species').querySelector(focus); if (n) n.focus({ preventScroll: true }); }
+    if ($('c-life')) { hover($('c-life'), tip); drawLife(w.species[chosen]); }
+  }
+  $('species').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.lab) { lab = Array.from(w.species[b.dataset.lab].genes);        // as it arrived, so that the copy has the same icon
+      syncLab(); $('labname').value = w.species[b.dataset.lab].name; open('lab'); }
+    else if (b.dataset.wipe) { const id = +b.dataset.wipe; let n = 0; for (let i = 0; i < w.n; i++) if (w.a.sp[i] === id) { w.kill(i, 'you'); n++; } w.bury(); say(num(n) + ' died. Their bodies are now remains.'); drawSpecies(); }
+    else if (b.dataset.best) { const s = w.species[chosen], c = Eco.bestClimate(Array.from(s.n ? stats()[chosen].m : s.genes)); setClimate({ temp: c.temp, swing: 0, rain: c.rain, cloud: c.cloud }); say('The weather now suits ' + s.name); drawSpecies(); }
+    else if (b.dataset.close) { chosen = lit = null; drawSpecies(); }
+    else { chosen = lit = +b.dataset.id; if (picked !== null) { const i = find(picked); if (i < 0 || w.a.sp[i] !== chosen) picked = null; } drawSpecies(); $('detail').scrollIntoView({ block: 'start' }); }
+  });
+
+  $('key').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+    if (d.show) { show = $('show').value = d.show; paint(); }
+    else if (d.atlas) { $('atlas').querySelector('details').open = true; $('atlas').scrollIntoView({ block: 'start' }); return; }
+    else if (d.all) allKinds = !allKinds;
+    else if (d.kind) { const id = +d.kind; if (lit === id) lit = null; else { lit = chosen = id; picked = null; if (wide.matches) open('species'); } }
+    drawKey();
+  });
+
+  // ---- Charts
+  const tips = new Map();
+  function hover(c, keep) {
+    if (keep) tips.set(c.id, keep);
+    c.addEventListener('pointermove', e => { const r = c.getBoundingClientRect(); tips.set(c.id, [e.clientX - r.left, e.clientY - r.top]); redraw(c.id); });
+    c.addEventListener('pointerleave', () => { tips.delete(c.id); redraw(c.id); });
+  }
+  const redraw = id => id === 'c-life' ? w.species[chosen] && drawLife(w.species[chosen]) : drawCharts();
+  function setup(id) {
+    const c = $(id), r = Math.min(2, devicePixelRatio || 1), W = c.clientWidth, H = c.clientHeight, g = c.getContext('2d');
+    if (c.width !== Math.round(W * r) || c.height !== Math.round(H * r)) { c.width = Math.round(W * r); c.height = Math.round(H * r); }
+    g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, W, H); g.font = '12px "Segoe UI",system-ui,sans-serif'; g.lineJoin = 'round';
+    const box = { g, W, H, l: 40, r: 6, t: 8, b: 20 }; box.w = W - box.l - box.r; box.h = H - box.t - box.b; return box;
+  }
+  function axes(b, top, fmt, x0, x1) {
+    const { g } = b; g.strokeStyle = '#36405c'; g.fillStyle = '#a4afc8'; g.lineWidth = 1; g.textBaseline = 'middle'; g.textAlign = 'right';
+    for (const f of [0, 0.5, 1]) { const y = Math.round(b.t + b.h * (1 - f)) + 0.5; g.globalAlpha = f ? 0.6 : 1; g.beginPath(); g.moveTo(b.l, y); g.lineTo(b.W - b.r, y); g.stroke(); g.globalAlpha = 1; g.fillText(fmt(top * f), b.l - 6, y); }
+    g.textBaseline = 'alphabetic'; g.textAlign = 'left'; g.fillText(x0, b.l, b.H - 4); g.textAlign = 'right'; g.fillText(x1, b.W - b.r, b.H - 4);
+  }
+  function tooltip(id, html, x) {
+    const p = $(id).parentNode; let t = p.querySelector('.tip'); if (!html) { if (t) t.remove(); return; }
+    if (!t) { t = document.createElement('div'); t.className = 'tip'; p.append(t); }
+    t.innerHTML = html; t.style.top = '4px'; t.style.left = Math.max(0, Math.min(p.clientWidth - t.offsetWidth, x < p.clientWidth / 2 ? x + 12 : x - 12 - t.offsetWidth)) + 'px';
+  }
+  const nice = v => { const p = Math.pow(10, Math.floor(Math.log10(Math.max(1, v)))); for (const k of [1, 2, 4, 6, 8, 10]) if (k * p >= v) return k * p; return 10 * p; };
+  const dot = c => `<em style="background:${c};display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px"></em>`;
+  function drawCharts() {
+    if (hist.length < 2) return;
+    const d0 = hist[0].day, d1 = hist[hist.length - 1].day, year = d => 'Year ' + (d1 - d0 < 3 * YEAR ? num(d / YEAR + 1, 1) : Math.floor(d / YEAR) + 1);
+    const xOf = (b, d) => b.l + b.w * (d - d0) / (d1 - d0), pick = (id, b) => { const t = tips.get(id); if (!t) return -1; const d = d0 + (t[0] - b.l) / b.w * (d1 - d0); let k = 0; hist.forEach((h, i) => { if (Math.abs(h.day - d) < Math.abs(hist[k].day - d)) k = i; }); return k; };
+    const cross = (b, k) => { const x = xOf(b, hist[k].day); b.g.strokeStyle = '#ebeef7'; b.g.globalAlpha = 0.5; b.g.lineWidth = 1; b.g.beginPath(); b.g.moveTo(x, b.t); b.g.lineTo(x, b.t + b.h); b.g.stroke(); b.g.globalAlpha = 1; return x; };
+
+    { // Populations
+      const b = setup('c-pop'), g = b.g; let top = 1; for (const h of hist) for (const id in h.n) top = Math.max(top, h.n[id]); top = nice(top);
+      axes(b, top, v => num(v), year(d0), year(d1));
+      for (const s of w.species) {
+        g.strokeStyle = colourOf(s.id); g.setLineDash(DASH[lookOf(s.id).mark]); g.globalAlpha = lit === null || lit === s.id ? 1 : 0.25; g.lineWidth = lit === s.id ? 3 : 2; g.beginPath(); let on = false;
+        for (const h of hist) { const n = h.n[s.id]; if (n === undefined) { if (on && h.day > s.since) { g.lineTo(xOf(b, h.day), b.t + b.h); on = false; } continue; } const x = xOf(b, h.day), y = b.t + b.h * (1 - n / top); if (on) g.lineTo(x, y); else g.moveTo(x, y); on = true; }
+        g.stroke();
+      }
+      g.setLineDash([]); g.globalAlpha = 1;
+      const k = pick('c-pop', b);
+      if (k >= 0) { const h = hist[k], x = cross(b, k); tooltip('c-pop', year(h.day) + Object.entries(h.n).sort((p, q) => q[1] - p[1]).slice(0, 6).map(([id, n]) => '<br>' + icon(lookOf(+id), 14) + esc(w.species[id].name) + ' ' + num(n)).join(''), x); } else tooltip('c-pop');
+      $('l-pop').innerHTML = w.species.filter(s => s.n).sort((p, q) => q.n - p.n).slice(0, 8).map(s => `<span>${icon(lookOf(s.id), 16)}${esc(s.name)}</span>`).join('');
+    }
+    { // Matter, as shares
+      const b = setup('c-pool'), g = b.g, tot = h => POOLS.reduce((t, [k]) => t + h.p[k], 0); axes(b, 100, v => num(v) + '%', year(d0), year(d1));
+      const base = new Float64Array(hist.length);
+      for (const [key, , c] of POOLS) {
+        g.fillStyle = c; g.beginPath(); hist.forEach((h, i) => g[i ? 'lineTo' : 'moveTo'](xOf(b, h.day), b.t + b.h * (1 - base[i])));
+        for (let i = hist.length - 1; i >= 0; i--) { base[i] += hist[i].p[key] / tot(hist[i]); g.lineTo(xOf(b, hist[i].day), b.t + b.h * (1 - base[i])); }
+        g.closePath(); g.fill();
+        g.strokeStyle = '#0b0e18'; g.lineWidth = 1.5; g.beginPath(); hist.forEach((h, i) => g[i ? 'lineTo' : 'moveTo'](xOf(b, h.day), b.t + b.h * (1 - base[i]))); g.stroke();
+      }
+      const k = pick('c-pool', b);
+      if (k >= 0) { const h = hist[k], x = cross(b, k); tooltip('c-pool', year(h.day) + POOLS.slice().reverse().map(([key, name, c]) => '<br>' + dot(c) + name + ' ' + num(100 * h.p[key] / tot(h), 1) + '%').join(''), x); } else tooltip('c-pool');
+      const h = hist[hist.length - 1]; $('l-pool').innerHTML = POOLS.map(([key, name, c]) => `<span><em style="background:${c}"></em>${name} ${num(100 * h.p[key] / tot(h), 1)}%</span>`).join('');
+    }
+    { // The space of life
+      const b = setup('c-space'), g = b.g, i = +$('ax').value, j = +$('ay').value; b.l = 10; b.w = b.W - 16;
+      g.strokeStyle = '#36405c'; g.lineWidth = 1; g.strokeRect(b.l + 0.5, b.t + 0.5, b.w - 1, b.h - 1);
+      for (let n = 0; n < w.n; n++) { g.fillStyle = colourOf(w.a.sp[n]); g.globalAlpha = 0.75; g.beginPath(); g.arc(b.l + b.w * w.gene(n, i), b.t + b.h * (1 - w.gene(n, j)), 2.5, 0, 6.2832); g.fill(); } g.globalAlpha = 1;
+      g.fillStyle = '#a4afc8'; g.textAlign = 'left'; g.fillText(trait(i, 0), b.l, b.H - 4); g.textAlign = 'center'; g.fillText(GENES[i].name + ' →', b.l + b.w / 2, b.H - 4); g.textAlign = 'right'; g.fillText(trait(i, 1), b.W - b.r, b.H - 4);
+      g.textAlign = 'left'; g.fillText('↑ ' + GENES[j].name + ': ' + trait(j, 1), b.l + 6, b.t + 15); g.fillText(trait(j, 0), b.l + 6, b.t + b.h - 7);
+      const t = tips.get('c-space');
+      if (t) { let best = -1, bd = 200; for (let n = 0; n < w.n; n++) { const d = (b.l + b.w * w.gene(n, i) - t[0]) ** 2 + (b.t + b.h * (1 - w.gene(n, j)) - t[1]) ** 2; if (d < bd) { bd = d; best = n; } } tooltip('c-space', best < 0 ? '' : icon(lookOf(w.a.sp[best]), 14) + esc(w.species[w.a.sp[best]].name) + `<br>${GENES[i].name}: ${trait(i, w.gene(best, i))}<br>${GENES[j].name}: ${trait(j, w.gene(best, j))}`, t[0]); } else tooltip('c-space');
+    }
+  }
+  function drawLife(s) {
+    const b = setup('c-life'), l = Eco.survival(s), g = b.g; let end = l.length - 1; while (end > 2 && l[end - 1] < 0.002) end--;
+    const span = end * s.bin / YEAR; axes(b, 100, v => num(v) + '%', 'Birth', num(span, 1) + ' years');
+    g.strokeStyle = '#5fa5ff'; g.lineWidth = 2; g.beginPath(); for (let i = 0; i <= end; i++) g[i ? 'lineTo' : 'moveTo'](b.l + b.w * i / end, b.t + b.h * (1 - l[i])); g.stroke();
+    const t = tips.get('c-life'); if (t && t[0] >= b.l) { const i = Math.max(0, Math.min(end, Math.round((t[0] - b.l) / b.w * end))), x = b.l + b.w * i / end; g.fillStyle = '#5fa5ff'; g.beginPath(); g.arc(x, b.t + b.h * (1 - l[i]), 4, 0, 6.2832); g.fill(); tooltip('c-life', `${num(i * s.bin / YEAR, 1)} years: ${num(100 * l[i], 1)}% alive`, x); } else tooltip('c-life');
+  }
+
+  // ---- The lab
+  const GROUPS = [['Body', [0, 14, 11]], ['Food and movement', [3, 15, 1]], ['Senses and company', [2, 6, 13]], ['Weather', [4, 9, 16]], ['Life and young', [8, 12, 5, 17, 10]], ['Looks', [7]]];
+  const WHY = { 8: 'A longer life costs more energy each day.', 9: 'A wide range costs more energy each day.', 14: 'Armour stops hunters, but it is slow and costs energy.', 11: 'Fat animals last longer without food, but must eat more before they can have young.', 13: 'Herds stay close, which makes partners easy to find and food run out sooner.' };
+  $('genes').innerHTML = GROUPS.map(([t, ks]) => `<details class="fold"${t === 'Body' ? ' open' : ''}><summary>${t}</summary>` + ks.map(k => `<div class="sl"><label for="g${k}">${GENES[k].name}</label><input type="range" id="g${k}" min="0" max="1" step="0.01"><output id="o${k}"></output></div>${WHY[k] ? `<p class="hint why">${WHY[k]}</p>` : ''}`).join('') + '</details>').join('');
+  GENES.forEach((g, k) => { $('g' + k).oninput = e => { lab[k] = +e.target.value; syncLab(); }; });
+  function syncLab() { $('labicon').innerHTML = icon(lookFor(lab), 30); lab.forEach((v, k) => { $('g' + k).value = v; $('o' + k).textContent = trait(k, v); }); $('labwhat').textContent = Eco.describe(lab) + '. Speed is compared with a typical mammal of its size, and size at birth with an adult. The marker gene only sets the dark mark.'; drawBudget(); }
+  function drawBudget() {
+    const T = w.T, b = Eco.budget(lab, T), rows = [['Resting', b.rest], ['Heat or cold', b.cold], ['Walking', b.walk], ['Seeing', b.see]], foods = [['plants', b.plants, b.uptake[0], 'dry '], ['meat', b.meat, b.uptake[1], ''], ['carrion', b.dead, b.uptake[2], '']].filter(f => f[2] > 0.08).sort((p, q) => q[2] - p[2]);
+    $('budget').innerHTML = rows.map(([n, v]) => `<div class="g"><span>${n}</span><div class="t"><div class="v" style="width:${100 * v / b.total}%"></div></div><output>${num(v, 2)} MJ</output></div>`).join('')
+      + `<p>A grown one uses ${num(b.total, 1)} MJ a day at today's ${num(T)} °C.${b.total > b.limit ? ' That is more than it can take in, so it cannot live in this weather.' : ''} ${foods.length ? 'Each day that takes ' + foods.map(f => `${num(f[1], f[1] < 10 ? 2 : 0)} kg of ${f[3]}${f[0]}`).join(', or ') + '.' : 'Its gut is bad at every food.'}</p><p>It can have ${b.litter === 1 ? 'one young' : 'up to ' + b.litter + ' young'} of ${num(b.baby, 1)} kg about every ${num(b.brood)} days, walks about ${num(b.day, 1)} km a day and can live ${num(b.life)} years at most.</p>`;
+  }
+  const roll = () => { lab = GENES.map(() => Math.random()); $('labname').value = w.newName(lab); syncLab(); };
+  $('roll').onclick = roll;
+  const count = () => Math.max(2, Math.round(w.groupSize(lab) * group));
+  function release(x, y) {
+    const same = w.species.find(s => s.genes.every((v, k) => v === lab[k])), before = w.n;       // the same genes are the same creature
+    let name = $('labname').value.trim() || Eco.nameSpecies(lab); const base = name; for (let k = 2; w.species.some(s => s.name === name); k++) name = base + ' ' + k;      // another creature with this name gets a number
+    const s = w.release(lab, count(), x, y, name); setPlacing(false);
+    chosen = s.id; say(w.n > before ? 'Released ' + (w.n - before) + (same ? ' more ' : ' ') + s.name : 'The world is full'); refresh();
+  }
+  function setPlacing(on) { if (on && brush) setBrush(null); placing = on; $('place').textContent = on ? 'Cancel' : 'Place on the map'; cv.style.cursor = on ? 'crosshair' : ''; if (on) { $('hint').textContent = 'Tap the map to release ' + count() + ' animals there'; $('hint').hidden = false; note = 'x'; } else $('hint').hidden = true; }
+  $('place').onclick = () => setPlacing(!placing);
+  function rules() {
+    $('mutout').textContent = +$('mut').value ? num($('mut').value / 12, 1) + '×' : 'none'; $('groupout').textContent = num(group, 1) + '×';
+    if (!w.people) return; const P = w.people; P.learn = Math.pow(10, +$('learn').value); P.hunting = +$('hunting').value; P.join = +$('join').value; P.land = $('landshare').value / 100; $('landout').textContent = num(100 * P.land) + '%';
+    $('learnout').textContent = num(P.learn, P.learn < 1 ? 1 : 0) + '×' + (P.learn === 1 ? ' (real)' : ''); $('huntout').textContent = P.hunting ? num(P.hunting, 1) + '×' : 'none'; $('joinout').textContent = P.join ? num(P.join, 1) + '×' : 'nobody';
+  }
+  for (const id of ['learn', 'hunting', 'join', 'landshare']) $(id).oninput = rules;
+  $('mut').oninput = e => { w.mutation = e.target.value / 1000; rules(); };
+  $('group').oninput = e => { group = +e.target.value; rules(); };
+  $('suit').onclick = () => { const p = Eco.suited(w)[0]; lab = p[1].slice(); syncLab(); say('These genes suit the weather now'); };
+  $('drop').onclick = () => release(Math.random() * w.W, Math.random() * w.H);
+
+  // ---- Weather
+  function syncWeather() {
+    const c = w.climate; $('temp').value = c.temp; $('swing').value = c.swing; $('rain').value = c.rain; $('cloud').value = c.cloud * 100; $('sun').value = c.sun === undefined ? 100 : c.sun * 100; $('wind').value = c.wind === undefined ? 15 : c.wind; $('sunout').textContent = num($('sun').value) + '%'; $('windout').textContent = num($('wind').value) + ' km/h';
+    $('tempout').textContent = num(c.temp, c.temp % 1 ? 1 : 0) + ' °C'; $('swingout').textContent = c.swing ? '± ' + num(c.swing, c.swing % 1 ? 1 : 0) + ' °C' : 'none'; $('rainout').textContent = c.rain ? num(c.rain, 1) + ' mm/day' : 'none'; $('cloudout').textContent = num(c.cloud * 100) + '%';
+    document.querySelectorAll('#presets button').forEach(b => { const p = CLIMATES[b.textContent]; b.setAttribute('aria-pressed', String(p[0] === c.temp && p[1] === c.swing && p[2] === c.rain && Math.abs(p[3] / 100 - c.cloud) < 1e-9)); });
+  }
+  const setClimate = o => { w.climate = Object.assign({}, w.climate, o); syncWeather(); };
+  $('presets').innerHTML = Object.keys(CLIMATES).map(n => `<button class="chip">${n}</button>`).join('');
+  $('presets').onclick = e => { const p = CLIMATES[e.target.textContent]; if (p && e.target.className === 'chip') setClimate({ temp: p[0], swing: p[1], rain: p[2], cloud: p[3] / 100 }); };
+  $('temp').oninput = e => setClimate({ temp: +e.target.value });
+  $('swing').oninput = e => setClimate({ swing: +e.target.value });
+  $('rain').oninput = e => setClimate({ rain: +e.target.value, cloud: +e.target.value ? Math.max(0.1, w.climate.cloud) : w.climate.cloud });
+  $('cloud').oninput = e => setClimate({ cloud: e.target.value / 100, rain: +e.target.value ? w.climate.rain : 0 });
+  $('sun').oninput = e => setClimate({ sun: e.target.value / 100 });
+  $('wind').oninput = e => setClimate({ wind: +e.target.value });
+  const CALLS = { rain: 'Rain', storm: 'Thunderstorm', snow: 'Snow', blizzard: 'Blizzard', clear: 'Clear sky', heat: 'Heat wave', cold: 'Cold snap', drought: 'Drought' };
+  $('calls').innerHTML = Object.entries(CALLS).map(([k, t]) => `<button class="chip" data-call="${k}" aria-pressed="false">${t}</button>`).join('');
+  $('calls').onclick = e => { const k = e.target.dataset.call; if (!k) return; const on = w.events.some(v => v.kind === k); if (on) w.events = w.events.filter(v => v.kind !== k); else { w.callWeather(k, +$('calldays').value); say(`${CALLS[k]} for ${$('calldays').value} days`); } drawCalled(); if (!running) sync(); };
+  $('calldays').oninput = e => { $('calldaysout').textContent = e.target.value + (e.target.value === '1' ? ' day' : ' days'); };
+  function drawCalled() { for (const b of $('calls').children) { const v = w.events.find(v => v.kind === b.dataset.call), t = CALLS[b.dataset.call] + (v ? ` · ${v.days} days left` : ''); b.setAttribute('aria-pressed', String(!!v)); if (b.textContent !== t) b.textContent = t; } }
+
+  // ---- Disasters
+  const SAY = { fire: 'Burns dry plants. Wet ground stops it.', flood: 'Water covers low ground. Small animals drown.', tornado: 'Tears a path and flattens homes.', quake: 'Homes fall. Animals outside mostly live.', volcano: 'Lava, ash and a cooler world for years.', meteor: 'A crater, a blast and fires.', winter: 'A huge one lands far away and hides the sun.', plague: 'A sickness that spreads.', locusts: 'They eat a path through the plants.' };
+  $('hazards').innerHTML = Object.entries(EcoDisasters.KINDS).map(([k, v]) => `<button class="haz" data-haz="${k}"><b>${v[0]}</b><i>${SAY[k]}</i></button>`).join('');
+  function strike(k, x, y) { w.disaster(k, +$('power').value / 100, x, y); setAim(null); say(w.news[w.news.length - 1].text, 7); w.bury(); painted = -1; refresh(); }
+  // ---- Brushes: put water and plants on the map by tapping or dragging
+  let brush = null, brushAt = null;
+  function setBrush(k) { brush = k; brushAt = null; if (k && placing) setPlacing(false); if (k && aim) setAim(null); for (const b of $('brushes').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.brush === k)); $('brushbox').hidden = !k; cv.style.cursor = k ? 'crosshair' : ''; if (k) say(wide.matches ? 'Tap or drag on the map. Tap the button again to stop' : 'Tap or drag on the map', 4); }
+  $('brushes').onclick = e => { const b = e.target.closest('button'); if (b && !ahead) setBrush(brush === b.dataset.brush ? null : b.dataset.brush); };
+  function stroke(cx, cy) {
+    const [x, y] = at(cx, cy), R = +$('brush').value; if (x < 0 || y < 0 || x >= w.W || y >= w.H) { brushAt = null; return; } if (brushAt && Math.hypot(brushAt[0] - x, brushAt[1] - y) < Math.max(1, R * 0.4)) return;
+    brushAt = [x, y]; w.paint(brush, x, y, R); if (brush === 'lake' || brush === 'clear') shadeLand(); painted = -1;
+  }
+  function setAim(k) { if (k && brush) setBrush(null); aim = k; for (const b of $('hazards').children) b.setAttribute('aria-pressed', String(b.dataset.haz === k)); cv.style.cursor = k ? 'crosshair' : ''; if (k) { say('Tap the map to choose where', 60); } else { note = ''; $('hint').hidden = true; } }
+  $('hazards').onclick = e => { const b = e.target.closest('button'); if (!b) return; const k = b.dataset.haz; if (placing) setPlacing(false); if (aim === k) setAim(null); else if ($('aimed').checked && EcoDisasters.KINDS[k][1]) setAim(k); else strike(k); };
+  $('power').oninput = e => { const u = e.target.value / 100; $('powerout').textContent = u < 0.25 ? 'small' : u < 0.6 ? 'medium' : u < 0.9 ? 'big' : 'huge'; };
+  $('auto').onchange = e => { w.auto = e.target.checked; };
+
+  // ---- People
+  let folkWas = '';
+  function drawFolk() {
+    const P = w.people, D = P.deaths, L = P.camps.length ? P.camps.reduce((a, c) => c.level > a.level ? c : a) : null, k = L ? Math.floor(L.level) : -1, one = P.list.find(p => p.id === pickedPerson);
+    let h = '';
+    if (one) { const y = one.age / YEAR; h += `<div class="card"><h2>${ART.svg(ART.PEOPLE[Math.floor(one.camp.level)])}One person</h2><p>${num(y)} years old, ${num(one.m)} kg${one.sick > 0 ? ', sick' : ''}${one.kids ? ', has had ' + one.kids + (one.kids > 1 ? ' children' : ' child') : ''}. They took in ${num(one.got)} MJ in their life and used ${num(one.spent)} MJ.</p></div>`; }
+    h += L ? `<p><b>${num(P.list.length)} people</b> in ${P.camps.length} camp${P.camps.length > 1 ? 's' : ''}. ${num(P.births)} were born. ${Object.entries({ hunger: 'starved', illness: 'died of illness or accidents', animals: 'were killed by animals', age: 'died of old age', plague: 'died of plague' }).filter(([q]) => D[q]).map(([q, t]) => num(D[q]) + ' ' + t).join(', ')}${['hunger', 'illness', 'animals', 'age', 'plague'].some(q => D[q]) ? '.' : ''}</p>` : '<p>There are no people. Bring some to start.</p>';
+    h += `<ol class="ages">${AGES.map((a, i) => `<li class="${i < k ? 'past' : i === k ? 'now' : 'next'}">${ART.svg(ART.PEOPLE[i])}${ART.svg(ART.HOMES[i])}<div><b>${a.name}</b> <small>from ${a.from < 0 ? -a.from + ' BC' : 'AD ' + a.from}</small>${i === k ? (k === AGES.length - 1 ? '' : `<div class="t"><div style="width:${Math.min(100, 100 * (L.level - k))}%"></div></div>`) + `<i>They ${a.does}.</i>` : ''}</div></li>`).join('')}</ol>`;
+    if (P.camps.length) h += `<h3>Camps</h3>` + P.camps.map(c => `<p>${AGES[Math.floor(c.level)].name}: ${c.n} people, food for ${num(Math.min(999, c.store / Math.max(1e-9, c.need || 1)))} days${c.fields.length ? ', ' + num(c.fields.length) + ' field squares' : ''}${c.herd ? ', ' + c.herd + (c.herd > 1 ? ' tame animals' : ' tame animal') : ''}.</p>`).join('');
+    if (h !== folkWas) { folkWas = h; $('folk').innerHTML = h; }
+    $('bring').textContent = P.list.length ? 'Bring more people' : 'Bring people'; $('skip').disabled = !L || k >= AGES.length - 1;
+  }
+  $('bring').onclick = () => { if (w.people.list.length + 30 > w.people.cap) return say('There is no room for more people'); const was = w.people.list.length; w.people.arrive(); say(w.people.list.length - was + ' people have arrived'); folkWas = ''; refresh(); };
+  $('skip').onclick = () => { for (const c of w.people.camps) c.level = Math.min(AGES.length - 1, Math.floor(c.level) + 1); folkWas = ''; say('You skipped to the next age'); refresh(); };
+
+  // ---- Fast forward, restart, kill all
+  const SPANS = [7, 30, 91, 182, 365, ...[2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000].map(y => y * 365)], spanName = d => d < 30 ? '1 week' : d < 365 ? Math.round(d / 30.4) + (d < 60 ? ' month' : ' months') : num(d / 365) + (d < 700 ? ' year' : ' years');
+  $('ff').oninput = () => { const d = SPANS[$('ff').value]; $('ffout').textContent = spanName(d); };
+  /* Beyond one year, fast forward is a jump in one step (jump.js), unless you ask for every day. Shorter spans always run day by day. Both work in a background thread (ahead.js). If the browser allows no such thread, it runs here in short slices. */
+  let warm = null; const heat = () => { try { warm = new Worker('ahead.js'); warm.onerror = e => { e.preventDefault(); warm = null; }; } catch (e) { warm = null; } }; setTimeout(heat, 1500);       // a thread that has already loaded its files
+  const census = () => ({ day: w.day, n: w.n, people: w.people.list.length, kinds: new Set(w.species.filter(s => s.n).map(s => s.id)), level: w.people.camps.reduce((m, c) => Math.max(m, Math.floor(c.level)), -1), news: w.news.length ? w.news[w.news.length - 1] : null });
+  function lock(on) { for (const q of ['.bar', '.tools', '#panels', '#side', '#atlas', '#under']) document.querySelectorAll(q).forEach(e => { e.inert = on; }); $('cv').classList.toggle('skip', on); $('ffbox').hidden = !on; }
+  $('ffgo').onclick = () => {
+    if (ahead) return; const days = SPANS[$('ff').value], jump = days > YEAR && !$('daily').checked, gap = Math.max(1, Math.round(days / 240));
+    if (placing) setPlacing(false); if (aim) setAim(null); note = ''; $('hint').hidden = $('ffsum').hidden = true;
+    const job = ahead = { all: days, left: days, from: performance.now(), marks: [[performance.now(), days]], was: census(), line: [[w.day, w.n, w.people.list.length]], stop: false, worker: null, jump };
+    $('ffbox').classList.toggle('jump', jump);
+    lock(true); progress(job, { left: days, day: w.day, n: w.n, people: w.people.list.length, recs: [] }); $('ffstop').focus({ preventScroll: true });
+    const here = () => {          // no background thread
+      if (ahead !== job) return; if (job.worker) { job.worker.terminate(); job.worker = null; } job.slices = true; if (jump) { EcoJump.leap(w, days); job.left = 0; arrived(job); return; } const recs = [];
+      const t0 = performance.now(); while (job.left > 0 && !job.stop && performance.now() - t0 < 12) { w.step(); job.left--; if (w.day % gap === 0) { const n = {}; for (const s of w.species) if (s.n) n[s.id] = s.n; recs.push({ day: w.day, n, p: w.pools(), people: w.people.list.length }); } }
+      progress(job, { left: job.left, day: w.day, n: w.n, people: w.people.list.length, recs }); if (job.left <= 0 || job.stop) arrived(job); else setTimeout(here, 4);
+    };
+    try {
+      const k = job.worker = warm || new Worker('ahead.js'); warm = null; let ready = false; const slow = setTimeout(() => { if (!ready) here(); }, 6000);
+      k.onerror = e => { e.preventDefault(); clearTimeout(slow); if (!job.slices) here(); };      // the page's own world is untouched until the finished one comes back
+      k.onmessage = e => { if (ahead !== job || job.slices) return; const m = e.data; if (m.ready) { ready = true; clearTimeout(slow); return; } job.left = m.left; progress(job, m); if (m.world) { k.terminate(); w.load(m.world); arrived(job); heat(); } };
+      k.postMessage({ opt: w.opt, people: w.people.cap, world: w.save(), days, gap, jump });
+    } catch (e) { setTimeout(here, 60); }
+  };
+  $('ffstop').onclick = () => { if (!ahead) return; ahead.stop = true; $('ffstop').disabled = true; if (ahead.worker) ahead.worker.postMessage({ stop: true }); };
+  function progress(job, m) {
+    for (const r of m.recs) { job.line.push([r.day, r.n ? Object.values(r.n).reduce((a, b) => a + b, 0) : 0, r.people]); hist.push({ day: r.day, n: r.n, p: r.p }); }
+    if (job.jump) { $('ffyear').textContent = `Jumping ${spanName(job.all)} ahead`; return; }
+    const now = performance.now(), done = 1 - m.left / job.all, q = job.marks; q.push([now, m.left]); while (q.length > 2 && now - q[0][0] > 6000) q.shift();
+    const pace = (q[0][1] - m.left) / Math.max(1, now - q[0][0]), rest = m.left / pace / 1000;
+    $('ffyear').textContent = when(m.day); $('ffbar').value = done;
+    $('fftext').textContent = num(100 * done) + '%' + (now - job.from > 1200 && pace > 0 && rest >= 1 ? rest < 90 ? ` · about ${num(rest)} seconds left` : ` · about ${num(rest / 60)} minutes left` : '');
+    $('ffnow').innerHTML = `<span><em style="background:#338ced"></em>${num(m.n)} animals</span><span><em style="background:#b79cf5"></em>${num(m.people)} people</span>`;
+    drawSkip(job);
+  }
+  function drawSkip(job) {        // animals and people over the jump, filling from left to right
+    const c = $('ffline'), r = Math.min(2, devicePixelRatio || 1), W = c.clientWidth, H = c.clientHeight, g = c.getContext('2d'); if (!W) return; c.width = W * r; c.height = H * r; g.setTransform(r, 0, 0, r, 0, 0);
+    const L = job.line, top = nice(Math.max(50, ...L.map(p => Math.max(p[1], p[2])))), d0 = job.was.day, X = d => 34 + (W - 40) * (d - d0) / job.all, Y = v => H - 6 - (H - 14) * v / top;
+    g.strokeStyle = '#36405c'; g.fillStyle = '#a4afc8'; g.font = '12px "Segoe UI",system-ui,sans-serif'; g.textAlign = 'right'; g.textBaseline = 'middle'; g.lineWidth = 1;
+    for (const v of [0, top]) { g.beginPath(); g.moveTo(34, Y(v)); g.lineTo(W - 6, Y(v)); g.stroke(); g.fillText(num(v), 29, Y(v)); }
+    g.lineWidth = 2; g.lineJoin = 'round'; for (const [k, col] of [[1, '#338ced'], [2, '#b79cf5']]) { g.strokeStyle = col; g.beginPath(); L.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](X(p[0]), Y(p[k]))); g.stroke(); }
+  }
+  function arrived(job) {
+    ahead = null; lock(false); $('ffstop').disabled = false; owed = 0; lastBlocked = w.blocked; fullUntil = 0;
+    if (job.jump) { hist = []; every = 5; record(); }          // nothing is known of the years between, so the charts start again
+    while (hist.length > 500) { hist = hist.filter((_, i) => i % 2 === 0); every *= 2; }
+    const a = job.was, b = census(), gone = [...a.kinds].filter(id => !b.kinds.has(id)), come = [...b.kinds].filter(id => !a.kinds.has(id)), names = l => l.slice(0, 3).map(id => esc(w.species[id].name)).join(', ') + (l.length > 3 ? ` and ${l.length - 3} more` : ''), change = (x, y) => `${num(x)} → <b>${num(y)}</b>`;
+    const from = a.news ? w.news.lastIndexOf(a.news) + 1 : 0, big = w.news.slice(from).filter(n => !/arrived|set off|stands empty|new age|jumped ahead/i.test(n.text)), years = (b.day - a.day) / YEAR;
+    $('ffsum').innerHTML = `<b>${job.stop ? 'You stopped after' : job.jump ? 'You jumped' : 'You skipped'} ${years < 1 ? num(b.day - a.day) + ' days' : num(years, years % 1 > 0.05 ? 1 : 0) + (Math.abs(years - 1) < 0.05 ? ' year' : ' years')}</b><ul><li>Animals: ${change(a.n, b.n)}</li><li>People: ${change(a.people, b.people)}${b.level > a.level && b.level >= 0 ? ', now ' + AGES[b.level].name.toLowerCase() : ''}</li>${come.length ? `<li>New here: ${names(come)}</li>` : ''}${gone.length ? `<li>Died out: ${names(gone)}</li>` : ''}${big.length ? `<li>${esc(big[big.length - 1].text)}</li>` : ''}</ul>${job.jump ? '<p>This is an estimate, one way it could have gone.</p>' : ''}<button class="btn" id="ffok">OK</button>`;
+    $('ffsum').hidden = false; $('ffok').onclick = () => { $('ffsum').hidden = true; }; $('ffok').focus({ preventScroll: true });
+    w.reliefChanged = true; painted = -1; refresh();
+  }
+  $('restart').onclick = () => { const r = w.restart(); say(r.text, 9); chosen = lit = picked = null; refresh(); };
+  let sure = 0;
+  $('killall').onclick = () => {
+    if (!sure) { $('killall').textContent = 'Tap again to kill all'; sure = setTimeout(() => { sure = 0; $('killall').textContent = 'Kill all'; }, 3500); return; }
+    clearTimeout(sure); sure = 0; $('killall').textContent = 'Kill all'; const [n, p] = w.killAll(); picked = chosen = lit = pickedPerson = null; w.tell(`You killed all ${num(n)} animals and ${num(p)} people.`);
+    say(`${num(n)} animals and ${num(p)} people died. Their bodies stay on the ground, and fungi turn them into soil.`, 9); painted = -1; refresh();
+  };
+  $('arrivals').onchange = e => { w.arrivals = e.target.checked; };
+  $('selection').onchange = e => w.setNeutral(!e.target.checked);
+
+  // ---- Buttons, tabs and touch
+  function open(t) { tab = t; for (const b of $('tabs').children) { const on = b.id === 't-' + t; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; $(b.id.slice(2)).hidden = !on && !(b.id === 't-key' && wide.matches); } if (w) { beat = 2; refresh(); } }
+  $('tabs').onclick = e => { if (e.target.id) open(e.target.id.slice(2)); };
+  $('tabs').onkeydown = e => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { const b = [...$('tabs').children].filter(x => !x.hidden), n = b[(b.findIndex(x => x.id === 't-' + tab) + d + b.length) % b.length]; open(n.id.slice(2)); n.focus(); } };
+  function sync() {
+    $('pico').setAttribute('d', running ? 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z' : 'M8 5v14l11-7z'); $('play').setAttribute('aria-label', running ? 'Pause' : 'Play');
+    document.querySelectorAll('#speed button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === rate)));
+  }
+  $('play').onclick = () => { running = !running; sync(); };
+  $('speed').onclick = e => { if (e.target.dataset.v) { rate = +e.target.dataset.v; running = true; sync(); } };
+  $('show').onchange = e => { show = e.target.value; paint(); drawKey(); };
+  $('fresh').onclick = () => { newWorld((Math.random() * 1e9) | 0); say('A new world with 16 random species'); };
+  GENES.forEach((g, k) => { for (const s of ['ax', 'ay']) $(s).add(new Option(g.name, k)); }); $('ax').value = 0; $('ay').value = 3; $('ax').onchange = $('ay').onchange = () => drawCharts();
+  ['c-pop', 'c-pool', 'c-space'].forEach(id => hover($(id)));
+
+  const clampCam = () => { cam.z = Math.max(1, Math.min(8, cam.z)); const hw = w.W / 2 / cam.z, hh = w.H / 2 / cam.z; cam.x = Math.max(hw, Math.min(w.W - hw, cam.x)); cam.y = Math.max(hh, Math.min(w.H - hh, cam.y)); };
+  const at = (X, Y) => { const r = cv.getBoundingClientRect(), k = cv.width / r.width; return [((X - r.left) * k - cv.width / 2) / (cam.z * px) + cam.x, ((Y - r.top) * k - cv.height / 2) / (cam.z * px) + cam.y]; };
+  function zoom(f, X, Y) { const a = at(X, Y); cam.z = Math.max(1, Math.min(8, cam.z * f)); const b = at(X, Y); cam.x += a[0] - b[0]; cam.y += a[1] - b[1]; clampCam(); }
+  const touch = new Map(); let travelled = 0, many = false;
+  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); if (!touch.size) { travelled = 0; many = false; } touch.set(e.pointerId, [e.clientX, e.clientY]); if (touch.size > 1) many = true; brushAt = null; if (brush && !ahead && !many) { const id = e.pointerId, p = [e.clientX, e.clientY]; setTimeout(() => { if (brush && !many && !brushAt) stroke(...p); }, 70); } });       // a short wait, so that two fingers can still zoom
+
+  cv.addEventListener('pointermove', e => {
+    hover0 = aim ? at(e.clientX, e.clientY) : null;
+    const p = touch.get(e.pointerId); if (!p) return;
+    const q = [e.clientX, e.clientY], k = cv.width / cv.getBoundingClientRect().width / (cam.z * px);
+    if (touch.size === 1 && brush && !ahead) { if (!many) { const n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 6)); for (let j = 1; j <= n; j++) stroke(p[0] + (q[0] - p[0]) * j / n, p[1] + (q[1] - p[1]) * j / n); } }
+    else if (touch.size === 1) { cam.x -= (q[0] - p[0]) * k; cam.y -= (q[1] - p[1]) * k; }
+    else if (touch.size === 2) { const o = [...touch].find(([id]) => id !== e.pointerId)[1], before = Math.hypot(p[0] - o[0], p[1] - o[1]), after = Math.hypot(q[0] - o[0], q[1] - o[1]); cam.x -= (q[0] - p[0]) / 2 * k; cam.y -= (q[1] - p[1]) / 2 * k; if (before > 10) zoom(after / before, (q[0] + o[0]) / 2, (q[1] + o[1]) / 2); }
+    travelled += Math.hypot(q[0] - p[0], q[1] - p[1]); touch.set(e.pointerId, q); clampCam();
+  });
+  const lift = e => {
+    if (ahead) { touch.clear(); return; }
+    if (!touch.delete(e.pointerId) || e.type === 'pointercancel' || many || travelled > 8 || brush) return;
+    const [x, y] = at(e.clientX, e.clientY); if (x < 0 || y < 0 || x >= w.W || y >= w.H) return;
+    if (aim) return strike(aim, x, y);
+    if (placing) return release(x, y);
+    let best = -1, bd = (18 * cv.width / cv.getBoundingClientRect().width / (cam.z * px)) ** 2;
+    for (let i = 0; i < w.n; i++) { const d = (w.a.x[i] - x) ** 2 + (w.a.y[i] - y) ** 2; if (d < bd) { bd = d; best = i; } }
+    let who = null; for (const p of w.people.list) { const d = (p.x - x) ** 2 + (p.y - y) ** 2; if (d < bd) { bd = d; who = p; } }
+    if (who) { pickedPerson = who.id; picked = lit = null; folkWas = ''; open('people'); return; }
+    pickedPerson = null;
+    if (best >= 0) { picked = w.a.id[best]; chosen = lit = w.a.sp[best]; open('species'); }
+    else { picked = lit = null; const c = w.cellOf(x, y), A = Eco.CELL * Eco.CELL; say(`${num(w.tempAt(c))} °C, ${num(w.height[c] * 1000)} m up. ${num(w.water[c])} mm of water${w.snow[c] > 1 ? ', ' + num(w.snow[c]) + ' mm as snow' : ''}. Per m²: ${num(w.grass[c] / A, 2)} kg grass, ${num(w.shrub[c] / A, 2)} kg shrubs, ${num(w.fungi[c] / A, 2)} kg fungi.`, 6); }
+  };
+  cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', lift);
+  cv.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0025)), e.clientX, e.clientY); }, { passive: false });
+  $('zoom').onclick = e => { const b = e.target.closest('button'); if (!b || ahead) return; let near0 = null; if (+b.dataset.z > 1) {          // go in where someone is: the nearest person or animal to the middle
+      let near = null, bd = 1e9; const try_ = (x, y, m) => { const d = Math.hypot(x - cam.x, y - cam.y) * m; if (d < bd) { bd = d; near = [x, y]; } }; for (const p of w.people.list) try_(p.x, p.y, 0.5); for (let i = 0; i < w.n; i++) try_(w.a.x[i], w.a.y[i], 1);
+      if (near && bd > 0.12 * w.W / cam.z) { near0 = near; }
+    }
+    const r = cv.getBoundingClientRect(); zoom(+b.dataset.z, r.left + r.width / 2, r.top + r.height / 2); if (near0) { cam.x = near0[0]; cam.y = near0[1]; clampCam(); } if (cam.z >= 3.2) say('The words say what each one did today'); };
+  addEventListener('keydown', e => {
+    if (/INPUT|BUTTON|SELECT|SUMMARY/.test(e.target.tagName)) return;
+    if (ahead) return;
+    if (e.code === 'Space') { e.preventDefault(); $('play').click(); } else if (e.key === 'Escape') { if (placing) setPlacing(false); if (aim) setAim(null); if (brush) setBrush(null); }
+  });
+  // With room, the key stands beside the map. On a phone it is the first tab, right under the map.
+  const wide = matchMedia('(min-width:1100px)');
+  function place() {
+    const on = wide.matches; $('t-key').hidden = on; (on ? $('side') : $('panels')).append($('key')); (on ? $('under') : $('mixslot')).append($('mix')); $('mini').hidden = on;
+    for (const [k, v] of [['role', 'tabpanel'], ['aria-labelledby', 't-key']]) if (on) $('key').removeAttribute(k); else $('key').setAttribute(k, v);
+    open(on && tab === 'key' ? 'weather' : tab); if (w) fit();
+  }
+  wide.addEventListener('change', place);
+  addEventListener('resize', () => { fit(); if (tab === 'charts') drawCharts(); });
+
+  // ---- Where the numbers come from
+  $('laws').tBodies[0].innerHTML = [
+    ['Resting heat', '3.4 M^0.75 watts', 'Kleiber, The Fire of Life, 1961'],
+    ['Walking', '10.7 M^−0.316 joules per kg and metre', 'Taylor, Heglund and Maloiy 1982'],
+    ['Distance walked in a day', 'grows as M^0.25', 'Garland 1983; Carbone and others 2005'],
+    ['Seeing', '5 to 15% of resting energy, measured in fish', 'Moran, Softley and Warrant 2015'],
+    ['Hunters after a restart', '10,000 kg of prey feed about 90 kg of one kind of hunter', 'Carbone and Gittleman 2002'],
+    ['People: fewer where little grows', 'in step with yearly plant growth', 'Tallavaara and others 2018; growth from Lieth 1975'],
+    ['Keeping warm', 'heat use rises in a straight line below the comfortable range', 'Scholander and others 1950'],
+    ['Food taken up', '45% of plants, 85% of flesh', 'Yodzis and Innes 1992'],
+    ['Most energy taken in, day after day', '5 times resting heat; most animals fall between 1.5 and 5', 'Peterson, Nagy and Diamond 1990'],
+    ['Energy in a body', 'about 7 MJ per kg alive, 20 MJ per kg dry', 'Cummins and Wuychek 1967'],
+    ['Growth', 'dm/dt = a m^0.75 (1 − (m/M)^0.25), with a about 0.25 g^0.25 a day', 'West, Brown and Enquist 2001'],
+    ['Longest life', '4.88 M^0.153 years, with M in grams', 'de Magalhães and others 2007'],
+    ['Size of prey', 'hunters over 21.5 kg take prey near their own mass, smaller ones take prey under half of it', 'Carbone and others 1999'],
+    ['Fewer large animals in a group', 'as M^−0.75', 'Damuth 1981'],
+    ['Plant growth', '1.4 g of dry matter per MJ of sunlight caught', 'Monteith 1977'],
+    ['Shade under leaves', 'Beer–Lambert law, 0.5 for grassland', 'Zhang and others 2014'],
+    ['Growth and warmth', '1 / (1 + exp(1.315 − 0.119 T))', 'Lieth’s Miami model, 1975'],
+    ['Shortages', 'the scarcest need sets the pace', 'Liebig’s law of the minimum'],
+    ['Decay and warmth', '1.72 times faster for every 10 °C', 'Raich’s soil respiration model'],
+    ['What microbes keep', '27% of what they eat', 'Sinsabaugh and others 2016'],
+    ['Sunlight', 'by day of the year at 45° north', 'FAO-56, Allen and others 1998'],
+    ['Clouds', 'sunlight × (1 − 0.75 N^3.4)', 'Kasten and Czeplak 1980'],
+    ['Evaporation', '0.65 s/(s + γ) × sunlight', 'Makkink 1957, as used by KNMI'],
+    ['Water in the soil', '150 mm; evaporation slows below 75% of that', 'Manabe 1969'],
+    ['Snowmelt', '2.7 mm a day for each °C, middle of 1.8 to 3.7', 'US Army Corps of Engineers, EM 1110-2-1406'],
+    ['Sunlight reflected', '80% by fresh snow, 25% by grass', 'standard albedo tables'],
+    ['People: energy in a day', '2.02 times resting, the mean of Hadza women (1.78) and men (2.26)', 'Pontzer and others 2012'],
+    ['People: years left at age 15', '37.7 for foragers. The steady risk of dying is fitted to this', 'Gurven and Kaplan 2007'],
+    ['People: children per woman', '5.6 for foragers and 6.6 for farmers', 'Bentley and others 1993'],
+    ['People: room', 'births and newcomers slow down as the land fills', 'the logistic law of Verhulst 1838'],
+    ['People: hunting', 'rare prey is mostly left alone', 'Holling’s type III response, 1959'],
+    ['People: shape of the risk of dying', 'dangerous first years, a steady risk, then old age', 'Siler 1979'],
+    ['Crater', '1.161 (ρi/ρt)^(1/3) L^0.78 v^0.44 g^−0.22 sin^(1/3)θ × 1.25', 'Collins, Melosh and Marcus 2005'],
+    ['Volcano haze', 'cools by about 0.5 °C after an eruption like Pinatubo and fades over about a year', 'Parker and others 1996; Robock 2000'],
+    ['Asteroid winter', 'land up to 28 °C colder, and over a year too dark for plants', 'Bardeen and others 2017'],
+    ['Plague', 'can catch it, has it, had it', 'the scheme of Kermack and McKendrick 1927'],
+    ['Inheritance', 'one copy of each gene from each parent, at random', 'Mendel']
+  ].map(r => '<tr>' + r.map(c => '<td>' + esc(c).replace(/\^(−?[\d.]+)/g, '<sup>$1</sup>') + '</td>').join('') + '</tr>').join('');
+
+  function begin(d) {
+    newWorld(1);
+    if (d && d.climate) w.climate = d.climate; if (d && d.lab && d.lab.length === NG) lab = d.lab;
+    $('labname').value = (d && d.name) || Eco.nameSpecies(lab); syncWeather(); syncLab(); howTo(); rules(); $('ff').oninput(); $('power').oninput({ target: $('power') });
+    $('mini').innerHTML = `<ul>${icoRow({}, 'eats plants')}${icoRow({ shape: 2 }, 'hunts')}${icoRow({ shape: 4 }, 'eats the dead')}<li>${ART.svg(ART.PEOPLE[0], 24)}<span>person</span></li></ul><div>Colour: likes <i style="background:${BANDS[0][0]}"></i>cold <i style="background:${BANDS[2][0]}"></i>mild <i style="background:${BANDS[4][0]}"></i>hot</div>`; tab = (d && d.tab) || 'key'; place(); sync(); requestAnimationFrame(t => { last = t; frame(t); });
+  }
+  const hot = window.claude && window.claude.hot;       // on claude.ai, keep your settings when a new version loads
+  if (hot && hot.snapshot) hot.snapshot(() => ({ climate: w.climate, lab, name: $('labname').value, tab }));
+  if (hot && hot.ready) hot.ready(begin); else begin(hot && hot.data);
+})();
