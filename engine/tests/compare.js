@@ -1,0 +1,22 @@
+/* The same water on the plain engine and on the graphics card. Runs in a page or a worker (tests/gpu.js opens one).
+   compareWater(Water, WaterGPU, report) calls report({ name, value, limit, unit, ok, note }) for every check. */
+(function (root) { 'use strict';
+const G = 9.81, grid = (nx, ny, f) => Float64Array.from({ length: nx * ny }, (_, c) => f(c % nx, c / nx | 0));
+const rough = (i, j) => 8 * Math.sin(i * 0.9) * Math.cos(j * 1.3) + 5 * Math.sin(i * 0.21 + j * 0.17) + 3 * Math.sin(i * 2.1 - j * 1.7);
+function scenes(W) { const land = grid(64, 48, (i, j) => 2200 - 2.1 * i + 1.3 * j + 1.7 * rough(i, j)); return [
+  { name: 'dam break on a dry bed', t: 40, make: () => new W({ nx: 200, ny: 8, cell: 10, z: 0, h: grid(200, 8, i => i < 100 ? 10 : 0), manning: 0, edges: 'wall' }) },
+  { name: 'Thacker bowl, one breath', t: Math.PI / (Math.sqrt(2 * G * 10) / 1000), make: () => { const n = 80, r = (i, j) => (((i + .5) / n - .5) ** 2 + ((j + .5) / n - .5) ** 2) * 9, A = (1.2 ** 4 - 1) / (1.2 ** 4 + 1); return new W({ nx: n, ny: n, cell: 3000 / n, z: grid(n, n, (i, j) => 10 * (r(i, j) - 1)), h: grid(n, n, (i, j) => Math.max(0, 10 * (Math.sqrt(1 - A * A) / (1 - A) - r(i, j) * (1 - A * A) / (1 - A) ** 2))), manning: 0, edges: 'wall' }); } },
+  { name: 'steep slope at an odd angle', t: 60, make: () => new W({ nx: 40, ny: 40, cell: 20, z: grid(40, 40, (i, j) => 4000 - 6 * i - 8 * j), h: 0.3, edges: 'through' }) },
+  { name: 'lake at rest at 2,200 m', t: 300, still: true, make: () => new W({ nx: 64, ny: 48, cell: 20, z: land, h: land.map(z => Math.max(0, 2190 - z)), edges: 'wall' }) },
+  { name: 'storm on rough ground with a spring, a lake and a sea', t: 600, make: () => { const w = new W({ nx: 64, ny: 48, cell: 25, z: land, rain: grid(64, 48, (i, j) => 60 + 30 * Math.sin(i / 7) + j / 3), edges: { west: 'open', north: 'wall', east: 'open', south: 'sea' }, seaLevel: 2235 }); w.addSpring(9, 13, 40); w.fillTo(land[20 * 64 + 30] + 12, 30, 20); w.setSea(2060); return w; } },
+  { name: 'the same storm moving mud and gravel', t: 600, make: () => { const w = new W({ nx: 64, ny: 48, cell: 25, z: land, rain: 80, edges: 'open', sediment: { mud: 1, gravel: 1 } }); w.addSpring(9, 13, 40); w.fillTo(land[20 * 64 + 30] + 12, 30, 20); return w; } }]; }
+async function compareWater(W, WG, report, only) { let card = '', all = true; const say = r => { r.ok = Math.abs(r.value) <= r.limit; all = all && r.ok; report(r); };
+  for (const s of scenes(W)) { if (only && !s.name.includes(only)) continue; const a = s.make(), b = s.make(), run = await WG.start(b, 'webgpu'); card = run.name; a.advance(s.t); await run.advance(s.t); await run.read(); let dh = 0, sum = 0, big = 0, v = 0, z = 0, zs = 0, fast = 0;
+    for (let c = 0; c < a.n; c++) { const d = Math.abs(a.h[c] - b.h[c]); dh += d; sum += a.h[c]; big = Math.max(big, d); if (a.h[c] > 0.01) v = Math.max(v, Math.abs(a.speed(c) - b.speed(c))); fast = Math.max(fast, b.speed(c)); if (a.sed) { z += Math.abs(a.z[c] - b.z[c]); zs += Math.abs(a.z[c] - a.rock[c] - 2); } }
+    if (s.still) say({ name: s.name + ': fastest water on the card', value: fast, limit: 1e-3, unit: 'm/s' }); say({ name: s.name + ': mean depth difference', value: dh / sum, limit: a.sed ? 1e-2 : 1e-3, unit: '', note: 'worst cell ' + big.toExponential(1) + ' m and ' + v.toExponential(1) + ' m/s; steps ' + a.steps + ' and ' + b.steps });
+    if (a.sed) { say({ name: 'ground moved, mean difference over the mean change', value: z / zs, limit: 0.02, unit: '' }); say({ name: 'sediment unaccounted for on the card', value: b.budget().sedGap, limit: 1e-5, unit: '' }); }
+    say({ name: 'water unaccounted for on the card', value: b.budget().gap, limit: 2e-5, unit: '' }); run.stop(); }
+  return { ok: all, card }; }
+root.compareWater = compareWater; compareWater.scenes = scenes; compareWater.speed = async function (W, WG, n, seconds) {   // milliseconds per step on n x n cells of wet ground, both ways
+  const make = () => new W({ nx: n, ny: n, cell: 30, z: grid(n, n, (i, j) => 500 - i + 5 * Math.sin(i / 9) * Math.cos(j / 7)), h: 0.5, rain: 50 }), out = {}; for (const kind of ['plain', 'webgpu']) { const w = make(), run = await WG.start(w, kind); await run.advance(2); const k = w.steps, t = performance.now(); while (performance.now() - t < seconds * 1000) await run.advance(kind === 'plain' ? 1 : 60, 200); out[kind] = (performance.now() - t) / Math.max(1, w.steps - k); run.stop(); } return out; };
+})(typeof self !== 'undefined' ? self : globalThis);
