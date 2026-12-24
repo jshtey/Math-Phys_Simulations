@@ -11,7 +11,7 @@
   const MATCH = 293, SWAT = 12, HEAL = 0.01, BAND = 30, NEAR = 12, MARCH = 60, HERO = 8;
   const RAGE = 15, REST = 60, FURY = 60, BURN = 6;            // CHOSEN: days a rampage lasts, days before the next, most kills in a day of it, and how much faster it burns its body
   function add(w) {
-    const { W, H, rnd, a } = w, wrap = (v, L) => ((v % L) + L) % L, far = (b, o) => Math.hypot(w.apart(b.x, o.x, W), w.apart(b.y, o.y, H));
+    const { W, H, rnd, a } = w, far = (b, o) => Math.hypot(w.apart(b.x, o.x, W), w.apart(b.y, o.y, H));
     w.beasts = []; w.beastMass = 0;
     const weigh = () => { w.beastMass = w.beasts.reduce((t, b) => t + DRY * b.m, 0); };
     // target: null for everything, or { type: 'species' | 'animal' | 'people' | 'kind' | 'camp', id }.
@@ -20,8 +20,8 @@
       w.beasts.push(b); w.added += DRY * b.m; weigh(); w.tell && w.tell(waits ? `${NAME} is here, and waits for you to choose what it hunts.` : `${NAME} is here. It hunts ${target ? 'only ' + w.targetName(target) : 'everything, people too'}.`, x, y); return b;
     };
     w.targetName = t => !t ? 'everything' : t.type === 'people' ? 'people' : t.type === 'kind' ? 'the ' + t.id.toLowerCase() : t.type === 'species' ? 'the ' + (w.species[t.id] ? w.species[t.id].name : 'species') : t.type === 'camp' ? 'one settlement' : 'one animal';
-    const wants = (b, i) => { const t = b.rage > 0 ? null : b.target; return !t || (t.type === 'species' ? a.sp[i] === t.id : t.type === 'animal' && a.id[i] === t.id); };
-    const wantsP = (b, p) => { const t = b.rage > 0 ? null : b.target; return !t || t.type === 'people' || (t.type === 'kind' ? !!p.tr && p.tr.kind === t.id : t.type === 'camp' && p.camp.id === t.id); };
+    const wants = (b, i) => { const t = b.target; return !t || (t.type === 'species' ? a.sp[i] === t.id : t.type === 'animal' && a.id[i] === t.id); };
+    const wantsP = (b, p) => { const t = b.target; return !t || t.type === 'people' || (t.type === 'kind' ? !!p.tr && p.tr.kind === t.id : t.type === 'camp' && p.camp.id === t.id); };
     const lives = b => { for (let i = 0; i < w.n; i++) if (!a.dead[i] && wants(b, i)) return true; return !!w.people && w.people.list.some(p => !p.dead && wantsP(b, p)); };
     const HOW = { hunger: 'has starved', you: 'is dead. You killed it', done: 'found every one it was sent for, and vanished', beaten: 'has been beaten' };
     function end(b, why, more = '') {
@@ -41,7 +41,7 @@
       const P = w.people; b.fight = false; b.army = 0; if (!P || !P.list.length) return false;
       // Monster hunters from all camps come together and go for it, if there are enough of them.
       const army = P.mixed ? P.list.filter(p => hero(p) && grown(p)) : [];
-      if (army.length >= BAND || (b.brave && army.length)) { b.brave = true; for (const p of army) { const dx = w.apart(p.x, b.x, W), dy = w.apart(p.y, b.y, H), d = Math.hypot(dx, dy), go = Math.max(0, Math.min(MARCH, d - 3 - 6 * rnd())) / (d || 1); p.x = wrap(p.x + dx * go, W); p.y = wrap(p.y + dy * go, H); p.tx = p.x; p.ty = p.y; p.job = 'fighting ' + NAME; } }
+      if (army.length >= BAND || (b.brave && army.length)) { b.brave = true; for (const p of army) { const dx = w.apart(p.x, b.x, W), dy = w.apart(p.y, b.y, H), d = Math.hypot(dx, dy), go = Math.max(0, Math.min(MARCH, d - 3 - 6 * rnd())) / (d || 1); p.x = w.foldX(p.x + dx * go); p.y = w.foldY(p.y + dy * go); p.tx = p.x; p.ty = p.y; p.job = 'fighting ' + NAME; } }
       const close = P.list.filter(p => grown(p) && far(b, p) < NEAR), heroes = close.filter(hero).length;
       if (!close.length) return false;
       b.health -= close.reduce((t, p) => t + worth(p), 0) * 2 * SWAT / (MATCH * MATCH) * (0.7 + 0.6 * rnd());
@@ -49,16 +49,16 @@
       if (heroes < Math.min(20, 0.6 * army.length) || !heroes) return false;
       // It turns on them.
       b.fight = true; let k = Math.round(SWAT * (0.7 + 0.6 * rnd()) * (b.rage > 0 ? 3 : 1)); b.px = b.x; b.py = b.y; b.trail = [[b.x, b.y]];
-      while (k-- > 0 && close.length) { const p = close.splice((rnd() * close.length) | 0, 1)[0], c = w.cellOf(p.x, p.y), m = p.m; killP(b, p); if (!(b.rage > 0)) eat(b, c, m); }
+      const foes = b.target ? close.filter(p => hero(p) || wantsP(b, p)) : close; while (k-- > 0 && foes.length) { const p = foes.splice((rnd() * foes.length) | 0, 1)[0], c = w.cellOf(p.x, p.y), m = p.m; killP(b, p); if (!(b.rage > 0)) eat(b, c, m); }
       P.sweep(); return true;
     }
     // One stretch of the walk. The marks along it are what the map draws.
-    function go(b, ux, uy, d) { for (let left = d; left > 0; left -= 4) { const s = Math.min(4, left); b.x = wrap(b.x + ux * s, W); b.y = wrap(b.y + uy * s, H); b.trail.push([b.x, b.y]); } }
+    function go(b, ux, uy, d) { for (let left = d; left > 0; left -= 4) { const s = Math.min(4, left); const x = b.x + ux * s, y = b.y + uy * s; b.x = w.foldX(x); b.y = w.foldY(y); if (x !== b.x) { ux = -ux; b.way = Math.PI - b.way; } if (y !== b.y) { uy = -uy; b.way = -b.way; } b.trail.push([b.x, b.y]); } }
     function hunt(b) {
       const P = w.people, mad = b.rage > 0, most = mad ? FURY : KILLS, roam = mad ? 4 * ROAM : ROAM; let run = 0, tries = 0, today = 0; b.px = b.x; b.py = b.y; b.trail = [[b.x, b.y]];
       while (today < most && tries++ < most + 6 && run < roam) {
         // It goes for the most meat for the way there, among all it can see. It can smell what it was sent for from anywhere.
-        const sees = b.target && !mad ? 1e9 : mad ? 3 * SIGHT : SIGHT;
+        const sees = b.target ? 1e9 : mad ? 3 * SIGHT : SIGHT;
         let best = 0, prey = -1, person = null, D = 0;
         for (let i = 0; i < w.n; i++) if (!a.dead[i] && wants(b, i)) { const d = Math.hypot(w.apart(b.x, a.x[i], W), w.apart(b.y, a.y[i], H)), v = Math.min(a.m[i], 400) / (4 + d); if (d < sees && v > best) { best = v; prey = i; D = d; } }
         if (P) for (const p of P.list) if (!p.dead && wantsP(b, p)) { const d = far(b, p), v = p.m / (4 + d); if (d < sees && v > best) { best = v; person = p; D = d; } }
@@ -66,9 +66,9 @@
         if (!best) { b.way += 0.8 * (rnd() - 0.5); go(b, Math.cos(b.way), Math.sin(b.way), roam - run); run = roam; break; }
         // Every step of the way is walked, and the day ends where its legs give out.
         const q = person || { x: a.x[prey], y: a.y[prey] }, dx = w.apart(b.x, q.x, W), dy = w.apart(b.y, q.y, H), far1 = Math.min(D, roam - run);
-        if (D > 0) { go(b, dx / D, dy / D, far1); b.way = Math.atan2(dy, dx); } run += far1 + 1; if (mad) smash(b); if (far1 < D - 0.5) break; if (person && person.dead) continue;
+        if (D > 0) { go(b, dx / D, dy / D, far1); b.way = Math.atan2(dy, dx); } run += far1 + 1; if (mad && !b.target) smash(b); if (far1 < D - 0.5) break; if (person && person.dead) continue;
         // Fast prey gets away more often, by the same curve as for the other hunters.
-        const v = person ? (person.tr ? person.tr.speed : 1) : a.speed[prey]; if (rnd() > (mad ? 0.9 : 2 * SURE / (1 + v * v))) { const u = 6.2832 * rnd(), o = person || null, nx = wrap(b.x + FLEE * Math.cos(u), W), ny = wrap(b.y + FLEE * Math.sin(u), H); if (o) { o.x = nx; o.y = ny; } else { a.x[prey] = nx; a.y[prey] = ny; } continue; }
+        const v = person ? (person.tr ? person.tr.speed : 1) : a.speed[prey]; if (rnd() > (mad ? 0.9 : 2 * SURE / (1 + v * v))) { const u = 6.2832 * rnd(), o = person || null, nx = w.foldX(b.x + FLEE * Math.cos(u)), ny = w.foldY(b.y + FLEE * Math.sin(u)); if (o) { o.x = nx; o.y = ny; } else { a.x[prey] = nx; a.y[prey] = ny; } continue; }
         const c = w.cellOf(b.x, b.y), m = person ? person.m : a.m[prey]; today++; b.last = w.day;
         if (person) killP(b, person); else { w.flesh[c] += DRY * m; a.m[prey] = 0; w.kill(prey, 'eaten'); b.kills++; const k = a.sp[prey]; b.kinds[k] = (b.kinds[k] || 0) + 1; }
         if (!mad) eat(b, c, m);
@@ -84,7 +84,7 @@
         const f = battle(b); if (f === 'over') continue; if (!f) b.health = Math.min(1, b.health + HEAL);
         const run = f ? ROAM : b.waits ? 0 : hunt(b), cost = (Eco.resting(b.m) + Eco.walkCost(b.m, run * Eco.CELL)) * (b.rage > 0 ? BURN : 1), lost = Math.min(b.m, cost / E_WET); b.m -= lost; b.spent += lost * E_WET; w.soil[w.cellOf(b.x, b.y)] += DRY * lost; weigh();
         if (b.rage > 0 && --b.rage === 0) { b.ready = w.day + REST; const n = b.kills + b.people - b.before; w.tell && w.tell(`The rampage is over. ${NAME} killed ${n} in ${RAGE} days.`, b.x, b.y); }
-        if (b.m < Eco.STARVE * LEAN) end(b, 'hunger'); else if (b.target && !(b.rage > 0) && !lives(b)) end(b, 'done');
+        if (b.m < Eco.STARVE * LEAN) end(b, 'hunger'); else if (b.target && !lives(b)) end(b, 'done');
       }
     });
     w.hunger = b => Math.max(0, Math.min(1, (LEAN * FAT - b.m) / (LEAN * (FAT - Eco.STARVE))));       // 0 full, 1 dead

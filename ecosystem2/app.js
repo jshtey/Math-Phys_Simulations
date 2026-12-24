@@ -45,7 +45,7 @@
   const cv = $('view'), ctx = cv.getContext('2d'), land = document.createElement('canvas'), lctx = land.getContext('2d'), air = document.createElement('canvas'), actx = air.getContext('2d');
   let img, airImg, relief, cam, px = 1;
   function shadeLand() {      // light from the upper left, for the shape of the hills
-    const { W, H } = w; relief = new Float32Array(w.N); land.width = air.width = W; land.height = air.height = H; img = lctx.createImageData(W, H); airImg = actx.createImageData(W, H);
+    const { W, H } = w; relief = new Float32Array(w.N); land.width = W; air.width = W + 2; land.height = air.height = H; veil = -1; img = lctx.createImageData(W, H); airImg = actx.createImageData(W + 2, H);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, a = w.height[((y + H - 1) % H) * W + (x + W - 1) % W]; relief[i] = Math.max(0.6, Math.min(1.45, 1 + 9 * (w.height[i] - a))); }
   }
   function fit() {
@@ -77,10 +77,21 @@
         [r, g, b] = ramp(v, RAMPS[show]); const l = mix(1, relief[i], 0.5); r *= l; g *= l; b *= l;
       }
       d[j] = r; d[j + 1] = g; d[j + 2] = b; d[j + 3] = 255;
-      c[j] = c[j + 1] = c[j + 2] = 235; c[j + 3] = w.sky[i] * 62;
     }
-    lctx.putImageData(img, 0, 0); actx.putImageData(airImg, 0, 0);
+    lctx.putImageData(img, 0, 0);
   }
+  /* Clouds. The rules move them once a day, in whole squares. In the picture they glide with the screen instead, at most DRIFT squares a second, so on Fast they are not exactly above the ground that gets the rain.
+     The pattern is drawn once and only moved. It is drawn again while the cover changes, a little at a time, so that a change of weather fades in. */
+  const DRIFT = 14; let skyAt = 0, veil = -1, sky = null, airAt = 0;
+  const thick = q => veil > 0 && sky[q] < veil ? Math.min(1, 0.15 + (veil - sky[q]) * 5) : 0;
+  function moveClouds() {
+    const now = performance.now(), dt = Math.min(0.1, (now - airAt) / 1000), cover = w.now.cloud; airAt = now;
+    if (sky !== w.skyMap || veil < 0) { sky = w.skyMap; veil = cover; } else if (veil === cover) { if (running && !calm) skyAt = (skyAt + dt * Math.min(DRIFT, 0.153 * w.now.wind * Math.min(rate, 6))) % w.W; return; }
+    else { const d = cover - veil; veil = Math.abs(d) < 0.01 ? cover : veil + d * Math.min(1, dt * 4); if (running && !calm) skyAt = (skyAt + dt * Math.min(DRIFT, 0.153 * w.now.wind * Math.min(rate, 6))) % w.W; }
+    const c = airImg.data, W = w.W, W2 = W + 2; for (let y = 0; y < w.H; y++) for (let x = 0; x < W2; x++) { const j = (y * W2 + x) * 4; c[j] = c[j + 1] = c[j + 2] = 235; c[j + 3] = thick(y * W + (x + W - 1) % W) * 62; }
+    actx.putImageData(airImg, 0, 0);
+  }
+  const cloudAt = (x, y) => thick((y | 0) * w.W + (((x - skyAt) % w.W + w.W) % w.W | 0));
   const SX = x => (x - cam.x) * cam.z * px + cv.width / 2, SY = y => (y - cam.y) * cam.z * px + cv.height / 2;
   // Every icon is three paths, in units where a round body is 2.5 high. The map, the key and the lab all draw these same paths, never turned.
   const paths = new Map();
@@ -114,24 +125,24 @@
   const KIND = Object.fromEntries(EcoPeople.KINDS.map(k => [k.name, k])), coat = p => p.tr && KIND[p.tr.kind] ? KIND[p.tr.kind].color : '', dressed = new Map();
   const clothes = (L, c) => { if (!c) return ART.PEOPLE[L]; const k = L + c; if (!dressed.has(k)) dressed.set(k, ART.PEOPLE[L].map((q, i) => i === ART.COAT[L] ? [q[0], c] : q)); return dressed.get(k); };
   const personSize = p => px * Math.pow(cam.z, 0.7) * (small ? 0.78 : 0.72) * (p.tr ? Math.cbrt(p.tr.size) * (0.55 + 0.45 * Math.min(1, p.m / (45 * p.tr.size))) : 0.55 + 0.45 * Math.min(1, p.m / 45));
-  const wrapped = (x, L, c) => { const d = x - c; return d > L / 2 ? x - L : d < -L / 2 ? x + L : x; };
+  const inX = x => Math.max(0.4, Math.min(w.W - 0.4, x)), inY = y => Math.max(0.4, Math.min(w.H - 0.4, y));       // icons stay on the map too
   /* Every animal is drawn as itself. Three things keep a full map readable, and none of them touches how the animals live:
      the icons get smaller when there are many, animals that stand on one spot are drawn a little apart (at most AWAY pixels), and an icon glides after its animal, because one day can take it far. DESIGN. */
   const AWAY = 26, GLIDE = 0.22, shown = new Map(); let shrink = 1, drewAt = 0, least = 2;
   function glide(id, x, y, t) {
-    const s = shown.get(id); if (!s) { const n = [x, y, drewAt]; shown.set(id, n); return n; }
-    const dx = wrapped(x, w.W, s[0]) - s[0], dy = wrapped(y, w.H, s[1]) - s[1]; if (t >= 1 || Math.hypot(dx, dy) > 25) { s[0] = x; s[1] = y; } else { s[0] = (s[0] + dx * t + w.W) % w.W; s[1] = (s[1] + dy * t + w.H) % w.H; } s[2] = drewAt; return s;
+    x = inX(x); y = inY(y); const s = shown.get(id); if (!s) { const n = [x, y, drewAt]; shown.set(id, n); return n; }
+    const dx = x - s[0], dy = y - s[1]; if (t >= 1 || Math.hypot(dx, dy) > 25) { s[0] = x; s[1] = y; } else { s[0] += dx * t; s[1] += dy * t; } s[2] = drewAt; return s;
   }
   function settle(f) {            // where every animal is on the picture now
     const a = w.a, now = performance.now(), t = calm ? 1 : 1 - Math.exp(-Math.min(0.5, (now - drewAt) / 1000) / GLIDE), kpx = cv.width / cv.getBoundingClientRect().width, cell = 20 * kpx / (cam.z * px), here = new Map(); drewAt = now;
     least = 2 * kpx; shrink = Math.max(0.42, Math.min(1, Math.pow(180 * cam.z * cam.z / Math.max(1, w.n), 0.36)));
     const key = i => Math.floor(a.x[i] / cell) * 4096 + Math.floor(a.y[i] / cell); for (let i = 0; i < w.n; i++) { const k = key(i); here.set(k, (here.get(k) || 0) + 1); }
-    const at = (u, v, L) => Math.abs(v - u) > L / 2 ? v : u + (v - u) * f, far = AWAY * kpx / (cam.z * px);
+    const at = (u, v) => u + (v - u) * f, far = AWAY * kpx / (cam.z * px);
     for (let i = 0; i < w.n; i++) {
       const n = here.get(key(i)), id = a.id[i], r = n < 2 ? 0 : Math.min(far, 0.75 * iconSize(a.m[i]) / (cam.z * px) * Math.sqrt(n)) * Math.sqrt((id * 0.7548777) % 1), q = (id * 0.5698403 % 1) * 6.2832;
-      glide(id, at(a.px[i], a.x[i], w.W) + r * Math.cos(q), at(a.py[i], a.y[i], w.H) + r * Math.sin(q), t);
+      glide(id, at(a.px[i], a.x[i]) + r * Math.cos(q), at(a.py[i], a.y[i]) + r * Math.sin(q), t);
     }
-    for (const p of w.people.list) glide('p' + p.id, at(p.px, p.x, w.W), at(p.py, p.y, w.H), t);
+    for (const p of w.people.list) glide('p' + p.id, at(p.px, p.x), at(p.py, p.y), t);
     if (shown.size > 2 * (w.n + w.people.list.length) + 200) for (const [id, s] of shown) if (s[2] !== drewAt) shown.delete(id);
   }
   const iconSize = m => Math.max(sizeOf(m) * shrink, least);
@@ -173,7 +184,7 @@
     for (const r of P.ruins) { ctx.globalAlpha = Math.max(0.25, 1 - (w.day - r.day) / (5 * YEAR)); for (const h of r.houses) { const s = wreck(h); ctx.drawImage(s, Math.round(SX(r.x + h.x) - s.width / 2), Math.round(SY(r.y + h.y) - s.height * 0.55)); } } ctx.globalAlpha = 1;
     drawRoads();
     for (const c of P.camps) {
-      const L = Math.floor(c.level), all = c.houses.map(h => [((c.x + h.x) % w.W + w.W) % w.W, ((c.y + h.y) % w.H + w.H) % w.H, h]).sort((a, b) => a[1] - b[1]);
+      const L = Math.floor(c.level), all = c.houses.map(h => [inX(c.x + h.x), inY(c.y + h.y), h]).sort((a, b) => a[1] - b[1]);
       for (const [x, y, h] of all) {
         const old = L > 2 && h.kind % 4 === 3 ? L - 1 : L, mark = h.kind === 0 && ART.LANDMARKS[L], s = h.down > 0 ? wreck(h) : mark ? ART.stamp(mark, 'm' + L, hs * 1.7) : ART.stamp(ART.HOMES[old], 'h' + old, hs * (L >= EcoPeople.ROADS ? 1.15 : 1)); ctx.drawImage(s, Math.round(SX(x) - s.width / 2), Math.round(SY(y) - s.height * 0.55)); if (!calm && !h.down && L > 11 && L < 16 && h.kind % 3 === 0) smoke(SX(x), SY(y) - hs * (mark ? 6.5 : 4), hs, h.kind + c.id * 7); }
       ctx.globalAlpha = 1;
@@ -214,9 +225,9 @@
     const k = cv.width / cv.getBoundingClientRect().width;
     for (const b of w.beasts) {
       // It is drawn where it is on today's way, not only where the day ends.
-      const s = beastAt.get(b) || [b.x, b.y, 1], way = b.trail.length > 1 ? b.trail : [[b.x, b.y], [b.x, b.y]], at = Math.max(0, Math.min(1, f === undefined ? 1 : f)) * (way.length - 1), j = Math.min(way.length - 2, Math.floor(at)), r = at - j, ex = wrapped(way[j + 1][0], w.W, way[j][0]) - way[j][0], ey = wrapped(way[j + 1][1], w.H, way[j][1]) - way[j][1]; s[0] = (way[j][0] + ex * r + w.W) % w.W; s[1] = (way[j][1] + ey * r + w.H) % w.H; if (Math.abs(ex) > 0.3) s[2] = ex < 0 ? -1 : 1; beastAt.set(b, s);
+      const s = beastAt.get(b) || [b.x, b.y, 1], way = b.trail.length > 1 ? b.trail : [[b.x, b.y], [b.x, b.y]], at = Math.max(0, Math.min(1, f === undefined ? 1 : f)) * (way.length - 1), j = Math.min(way.length - 2, Math.floor(at)), r = at - j, ex = way[j + 1][0] - way[j][0], ey = way[j + 1][1] - way[j][1]; s[0] = way[j][0] + ex * r; s[1] = way[j][1] + ey * r; if (Math.abs(ex) > 0.3) s[2] = ex < 0 ? -1 : 1; beastAt.set(b, s);
       ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = 'rgba(255,40,90,.5)'; ctx.lineWidth = 4 * k; ctx.lineCap = ctx.lineJoin = 'round'; ctx.beginPath(); let was = null; for (const [x, y] of b.trail) { if (was && Math.hypot(x - was[0], y - was[1]) < w.H / 2) ctx.lineTo(SX(x), SY(y)); else ctx.moveTo(SX(x), SY(y)); was = [x, y]; } ctx.stroke(); ctx.restore();
-      const h = (small ? 35 : 41) * k * Math.pow(cam.z, 0.35), beat = (b.rage > 0 ? 1.45 : 1) * (calm ? 1 : 1 + 0.12 * Math.sin(performance.now() / (b.rage > 0 ? 70 : 260))), x = Math.max(h * 1.1, Math.min(cv.width - h * 1.1, SX(s[0]))), y = Math.max(h * 0.75 + 34 * k, Math.min(cv.height - h * 0.75, SY(s[1]))); if (Math.abs(x - SX(s[0])) > h * 2 || Math.abs(y - SY(s[1])) > h * 2) continue;
+      const h = (small ? 20 : 23) * k * Math.pow(cam.z, 0.35), beat = (b.rage > 0 ? 1.45 : 1) * (calm ? 1 : 1 + 0.12 * Math.sin(performance.now() / (b.rage > 0 ? 70 : 260))), x = Math.max(h * 1.1, Math.min(cv.width - h * 1.1, SX(s[0]))), y = Math.max(h * 0.75 + 34 * k, Math.min(cv.height - h * 0.75, SY(s[1]))); if (Math.abs(x - SX(s[0])) > h * 2 || Math.abs(y - SY(s[1])) > h * 2) continue;
       const g = ctx.createRadialGradient(x, y, h * 0.2, x, y, h * 1.35 * beat); const mad = b.rage > 0; g.addColorStop(0, mad ? 'rgba(255,240,120,1)' : 'rgba(255,60,110,.95)'); g.addColorStop(0.45, mad ? 'rgba(255,50,0,.85)' : 'rgba(230,20,90,.6)'); g.addColorStop(1, mad ? 'rgba(255,0,0,0)' : 'rgba(200,0,90,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, h * 1.35 * beat, 0, 6.2832); ctx.fill();
       ctx.save(); ctx.translate(x, y); ctx.scale(s[2] * h / 11, h / 11); ctx.lineJoin = 'round'; for (const [p, c, line] of ART.MONSTER) {  const P2 = new Path2D(p); if (line) { ctx.strokeStyle = line; ctx.lineWidth = 0.5; ctx.stroke(P2); } ctx.fillStyle = c; ctx.fill(P2); } ctx.restore();
       if (b.health < 0.999) { const bw = h * 1.3, by = y - h * 0.9; ctx.fillStyle = '#0b0e18'; ctx.fillRect(x - bw / 2 - 2 * k, by - 2 * k, bw + 4 * k, 9 * k); ctx.fillStyle = '#4bd07a'; ctx.fillRect(x - bw / 2, by, bw * b.health, 5 * k); }
@@ -236,7 +247,9 @@
     const z = cam.z * px, W = w.W, H = w.H, a = w.a;
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(land, SX(0), SY(0), W * z, H * z);
-    if (show === 'land') ctx.drawImage(air, SX(0), SY(0), W * z, H * z);        // clouds lie under the animals, so that colors stay true
+    if (show === 'land') {        // clouds lie under the animals, so that colors stay true
+      moveClouds(); if (veil > 0) { ctx.save(); ctx.beginPath(); ctx.rect(SX(0), SY(0), W * z, H * z); ctx.clip(); for (const x of [skyAt - W, skyAt]) ctx.drawImage(air, 1, 0, W, H, SX(x), SY(0), W * z, H * z); ctx.restore(); }
+    }
     const lists = w.species.map(() => null);
     for (let i = 0; i < w.n; i++) (lists[a.sp[i]] = lists[a.sp[i]] || []).push(i);
     settle(f);
@@ -261,7 +274,7 @@
           const p = drops[k]; if (running) { p[1] += 0.02 + 0.01 * p[2]; if (p[1] > 1) { p[1] = 0; p[0] = Math.random(); } }
           const X = p[0] * cv.width, Y = p[1] * cv.height, cx = (X - cv.width / 2) / z + cam.x, cy = (Y - cv.height / 2) / z + cam.y;
           if (cx < 0 || cy < 0 || cx >= W || cy >= H) continue;
-          const c = w.cellOf(cx, cy); if (!w.sky[c]) continue;
+          if (!cloudAt(cx, cy)) continue; const c = w.cellOf(cx, cy);
           if (w.tempAt(c) > 0) { ctx.moveTo(X, Y); ctx.lineTo(X - px * 0.5, Y + px * 2); } else flakes.push([X, Y]);
         }
         ctx.stroke(); ctx.beginPath(); for (const [X, Y] of flakes) { ctx.moveTo(X + px * 0.4, Y); ctx.arc(X, Y, px * 0.4, 0, 6.2832); } ctx.fill();
@@ -287,7 +300,7 @@
     if (running) {
       owed = Math.min(owed + dt * (rate === 6 && w.beasts.length ? 2 : rate), 40);     // Slow is slower still while Vorrgash walks, so its way can be followed
       const t0 = performance.now(); let n = 0;
-      while (owed >= 1 && (n === 0 || performance.now() - t0 + stepMs < 24)) { const s = performance.now(); tick(); stepMs = mix(stepMs, performance.now() - s, 0.1); owed--; n++; }
+      while (owed >= 1 && (n === 0 || performance.now() - t0 + stepMs < 11)) { const s = performance.now(); tick(); stepMs = mix(stepMs, performance.now() - s, 0.1); owed--; n++; }
       if (owed > 1) owed = 1;            // behind: go on at the speed this device can manage
     }
     if (w.day !== painted) { paint(); label(); painted = w.day; }

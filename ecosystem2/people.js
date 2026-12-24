@@ -97,7 +97,7 @@
   function expect(from, ill, old = 1) { let l = 1, t = 0; for (let y = from; y < 115; y += 0.05) { t += l * 0.05; l *= Math.exp(-risk(y, ill, 1, old) * 0.05); } return t; }
 
   function add(w, opt) {
-    const { W, H, N, rnd, a, grass, shrub, litter, flesh, soil, water, snow, height } = w, wx = x => (x % W + W) % W, wy = y => (y % H + H) % H;
+    const { W, H, N, rnd, a, grass, shrub, litter, flesh, soil, water, snow, height } = w, wx = w.foldX, wy = w.foldY;
     const P = { rare: RARE, list: [], camps: [], fierce: 1, roads: [], cap: (opt && opt.cap) || 800, learn: 1, hunting: 1, join: 1, land: 0.1, back: 0, returns: 0, births: 0, deaths: {}, best: 0, blocked: 0, onDeath: null, ruins: [], wrecked: 0, harvest: 1, field: new Uint8Array(N), peak: 0 };
     const MOST = Math.max(4, Math.round(N / 1300));       // CHOSEN: camps on the map at most, 12 on the large map and 8 on the small one
     w.people = P; let nextId = 1, nextCamp = 1;
@@ -177,6 +177,7 @@
     // ---- Homes and fields
     function build(c) {
       const want = Math.max(1, Math.ceil(c.n / 5)), dry = c.houses.length;
+      const m = Math.min(H / 2 - 1, 2.6 + 1.5 * Math.sqrt(Math.max(want, c.houses.length))); c.x = Math.max(m, Math.min(W - m, c.x)); c.y = Math.max(m, Math.min(H - m, c.y));      // a settlement stands far enough from the edge for all its homes
       while (c.houses.length < want) { const k = c.houses.length, r = k ? 1.5 * Math.sqrt(k) + 0.6 : 0, t = k * 2.39996; c.houses.push({ x: r * Math.cos(t), y: r * Math.sin(t), down: 0, kind: k }); }       // DESIGN: a spiral, so that homes do not overlap
       if (dry > want + 2 && !c.houses.some(h => h.down)) c.houses.length = want;
     }

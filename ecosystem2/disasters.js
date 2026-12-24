@@ -16,7 +16,7 @@
   };
 
   function add(w) {
-    const { W, H, N, rnd, a, grass, shrub, litter, flesh, fungi, soil, water, snow, height } = w, wx = x => (x % W + W) % W, wy = y => (y % H + H) % H;
+    const { W, H, N, rnd, a, grass, shrub, litter, flesh, fungi, soil, water, snow, height } = w, out = (x, y) => x < 0 || y < 0 || x >= W || y >= H;
     w.news = []; w.marks = []; w.burning = new Set(); w.lava = new Float64Array(N); w.auto = false; w.sickNow = 0;
     const tell = w.tell = (text, x, y) => { w.news.push({ day: w.day, text, x, y }); if (w.news.length > 200) w.news.shift(); };
     const strike = (x, y, R, why, chance, houses = 1) => {      // some of the animals, people and houses within R cells
@@ -41,7 +41,7 @@
           const x = i % W, y = (i / W) | 0; burn(i); if (w.people && w.people.field[i]) w.people.spoil(x + 0.5, y + 0.5, 0.5, 0.8);
           if (w.people) fireDead += w.people.strike(x + 0.5, y + 0.5, 1, 'fire', () => 0.02, 0.25);
           for (const [dx, dy, near] of AROUND) {
-            const j = wy(y + dy) * W + wx(x + dx); if (w.burning.has(j) || fuel(j) < 0.08) continue;
+            if (out(x + dx, y + dy)) continue; const j = (y + dy) * W + x + dx; if (w.burning.has(j) || fuel(j) < 0.08) continue;
             const p = (0.12 + 0.75 * dryness(j)) * Math.min(1, fuel(j) / 0.3) * near * (1 + wind * dx) * (rain > 8 ? 0.35 : 1) * (dryness(j) > 0 ? 1 : 0);
             if (rnd() < p) next.add(j);
           }
@@ -86,7 +86,7 @@
         for (let k = 0; k < 30 + 60 * u; k++) {
           path.push([x, y]); dead += strike(x, y, R, 'tornado', () => 0.03, 0.2 + 0.3 * u);
           w.cellsNear(x, y, R, i => { const s = 0.35 * shrub[i], g = 0.1 * grass[i]; shrub[i] -= s; grass[i] -= g; litter[i] += s + g; });
-          dir += 0.25 * rnd.normal(); x = wx(x + Math.cos(dir) * 1.5); y = wy(y + Math.sin(dir) * 1.5);
+          dir += 0.25 * rnd.normal(); x += Math.cos(dir) * 1.5; y += Math.sin(dir) * 1.5; if (out(x, y)) { x = w.foldX(x); y = w.foldY(y); break; }      // it leaves the map
         }
         w.marks.push({ kind, path, R, from: w.day, days: 3 }); tell(`A tornado crossed the land. It killed ${dead}.`, x, y);
       } else if (kind === 'quake') {
@@ -137,7 +137,7 @@
         tell(got || ill ? `A plague has broken out among ${[got ? w.species[sp].name : '', ill ? 'the people' : ''].filter(Boolean).join(' and ')}.` : 'There is nobody to fall ill.', got ? a.x[crowd[0]] : undefined, got ? a.y[crowd[0]] : undefined);
       } else if (kind === 'locusts') {
         const R = 5 + 9 * u, dir = rnd() * 2 * Math.PI, path = [];
-        for (let k = 0; k < 40 + 60 * u; k++) { path.push([x, y]); if (w.people) w.people.spoil(x, y, R, 0.15 + 0.15 * u); w.cellsNear(x, y, R, i => { const g = 0.12 * Math.max(0, grass[i] - Eco.STUB), s = 0.03 * shrub[i]; grass[i] -= g; shrub[i] -= s; litter[i] += g + s; }); x = wx(x + 2 * Math.cos(dir)); y = wy(y + 2 * Math.sin(dir)); }
+        for (let k = 0; k < 40 + 60 * u; k++) { path.push([x, y]); if (w.people) w.people.spoil(x, y, R, 0.15 + 0.15 * u); w.cellsNear(x, y, R, i => { const g = 0.12 * Math.max(0, grass[i] - Eco.STUB), s = 0.03 * shrub[i]; grass[i] -= g; shrub[i] -= s; litter[i] += g + s; }); x += 2 * Math.cos(dir); y += 2 * Math.sin(dir); if (out(x, y)) { x = w.foldX(x); y = w.foldY(y); break; } }
         w.marks.push({ kind, path, R, from: w.day, days: 5 }); tell('Locusts have eaten a path through the plants.', x, y);
       }
       if (w.people) { const homes = w.people.wrecked - homes0, lost = folk0 - w.people.list.filter(p => !p.dead).length; if (homes || lost) w.news[w.news.length - 1].text += ` ${homes ? `${homes} home${homes > 1 ? 's' : ''} wrecked` : 'No homes wrecked'}, ${lost} ${lost === 1 ? 'person' : 'people'} killed.`; }

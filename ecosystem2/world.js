@@ -1,4 +1,4 @@
-/* The ecosystem: soil, water, plants, fungi and animals on a grid that wraps around at its edges.
+/* The ecosystem: soil, water, plants, fungi and animals on a grid. Water, seeds, spores and clouds wrap around at its edges; what walks turns back there.
    One step is one day. Nothing here knows which species ought to win.
 
    Units. Matter in the soil, plants, fungi and dead remains is kg of dry matter in each cell. Animals are kg of live mass.
@@ -230,9 +230,10 @@
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const i = y * W + x; right[i] = y * W + (x + 1) % W; left[i] = y * W + (x + W - 1) % W; down[i] = ((y + 1) % H) * W + x; up[i] = ((y + H - 1) % H) * W + x;
     }
-    const wrapX = x => x < 0 ? x + W : x >= W ? x - W : x, wrapY = y => y < 0 ? y + H : y >= H ? y - H : y;
+    /* The map has an edge for everything that walks: whoever comes to it turns back, like a ball off a wall. Water, seeds, spores and clouds still go around to the other side, so nothing is lost there. */
+    const fold = (v, L) => { v = Math.abs(v); if (v >= L) v = 2 * L - v; return v < 0 ? 0 : v > L - 1e-6 ? L - 1e-6 : v; }, foldX = w.foldX = x => fold(x, W), foldY = w.foldY = y => fold(y, H);
     const cellOf = (x, y) => Math.min(H - 1, y | 0) * W + Math.min(W - 1, x | 0);
-    w.cellOf = cellOf;
+    w.cellOf = cellOf; w.skyMap = skyMap;
     w.tempAt = i => w.T - LAPSE * height[i];
 
     w.matter = () => {
@@ -304,7 +305,7 @@
       const sd = spread === undefined ? 0.03 : spread, R = 7;
       let count = 0;
       for (let k = 0; k < n && w.n < (w.squeeze ? ROOM : cap); k++, count++) {      // squeeze: animals from the lab still fit into a full world, up to 300. Births wait until there is room again
-        const r = R * Math.sqrt(rnd()), t = 2 * Math.PI * rnd(), i = born(wrapX((x + r * Math.cos(t) + W) % W), wrapY((y + r * Math.sin(t) + H) % H), s.id, 1, 0);
+        const r = R * Math.sqrt(rnd()), t = 2 * Math.PI * rnd(), i = born(foldX(x + r * Math.cos(t)), foldY(y + r * Math.sin(t)), s.id, 1, 0);
         for (let g = 0; g < 2 * NG; g++) { const v = within(genes[g >> 1], g >> 1); A.genes[2 * NG * i + g] = reflect(v + sd * rnd.normal(), v, g >> 1); }
         express(i);
         A.lean[i] = A.adult[i] * (0.35 + 0.6 * rnd()); A.m[i] = A.lean[i] * Math.min(1.1, A.fat[i]); A.age[i] = 0.25 * A.life[i] * rnd();
@@ -439,7 +440,7 @@
       const at = kinStart.slice(0, S);
       for (let i = 0; i < w.n; i++) kinList[at[A.sp[i]]++] = i;
     }
-    const apart = (a, b, L) => { let d = b - a; if (d > L / 2) d -= L; else if (d < -L / 2) d += L; return d; };
+    const apart = (a, b) => b - a;
     const RAY = Array.from({ length: 8 }, (_, k) => [Math.cos(k * Math.PI / 4), Math.sin(k * Math.PI / 4)]);
     const open = c => 1 - Math.min(1, snow[c] / SNOW_DIG);
     // MJ an animal could take up from what lies in a cell. Snow makes plants harder to reach.
@@ -456,19 +457,17 @@
 
       // Look around.
       let tx = 0, ty = 0, go = 0, best = 0, prey = -1, mate = -1, mateD = 1e9, threatD = 1e9, fx = 0, fy = 0, hx = 0, hy = 0, hn = 0;
-      const aX = A.x, aY = A.y, aSp = A.sp, aDead = A.dead, aEm = A.em, aM = A.m, mySp = aSp[i], herds = A.herd[i] > 0.2, seeks = hunter && hungry, rr = r * r * 1.000001, halfW = W / 2, halfH = H / 2; let mateDD = Infinity;
-      const bx0 = Math.floor((x0 - r) / B), bx1 = Math.min(bx0 + BW - 1, Math.floor((x0 + r) / B)), by0 = Math.floor((y0 - r) / B), by1 = Math.min(by0 + BH - 1, Math.floor((y0 + r) / B));
+      const aX = A.x, aY = A.y, aSp = A.sp, aDead = A.dead, aEm = A.em, aM = A.m, mySp = aSp[i], herds = A.herd[i] > 0.2, seeks = hunter && hungry, rr = r * r * 1.000001; let mateDD = Infinity;
+      const bx0 = Math.max(0, Math.floor((x0 - r) / B)), bx1 = Math.min(BW - 1, Math.floor((x0 + r) / B)), by0 = Math.max(0, Math.floor((y0 - r) / B)), by1 = Math.min(BH - 1, Math.floor((y0 + r) / B));
       for (let by = by0; by <= by1; by++) for (let bx = bx0; bx <= bx1; bx++) {
-        const b = ((by + BH) % BH) * BW + (bx + BW) % BW;
+        const b = by * BW + bx;
         for (let k = start[b], z = start[b + 1]; k < z; k++) {
           const j = list[k];
           if (j === i || aDead[j]) continue;
           const kin = aSp[j] === mySp; let danger = false, food = false;
           if (kin) { if (!herds && !ready) continue; }
           else { danger = aEm[j] > 0.2 && m < 1.5 * aM[j]; food = seeks && aM[j] < 1.5 * m; if (!danger && !food) continue; }
-          let dx = aX[j] - x0, dy = aY[j] - y0;
-          if (dx > halfW) dx -= W; else if (dx < -halfW) dx += W;
-          if (dy > halfH) dy -= H; else if (dy < -halfH) dy += H;
+          const dx = aX[j] - x0, dy = aY[j] - y0;
           const dd = dx * dx + dy * dy;
           if (kin) {
             if (herds) { hx += dx; hy += dy; hn++; }
@@ -493,7 +492,8 @@
         const here = Math.min(room, mealAt(i, cell0, bite));
         if (here > best) { best = here; prey = -1; tx = ty = 0; }
         if (here < rest * 1.5) for (let k = 0; k < 8; k++) for (let q = 1 + rnd() * 0.99; q <= r; q += r > 5 ? 2 : 1) {     // look along eight lines
-          const c = cellOf(wrapX(x0 + RAY[k][0] * q), wrapY(y0 + RAY[k][1] * q)), v = Math.min(room, mealAt(i, c, bite)) / (1 + q);
+          const lx = x0 + RAY[k][0] * q, ly = y0 + RAY[k][1] * q; if (lx < 0 || ly < 0 || lx >= W || ly >= H) break;
+          const c = cellOf(lx, ly), v = Math.min(room, mealAt(i, c, bite)) / (1 + q);
           if (v > best) { best = v; prey = -1; tx = RAY[k][0] * q; ty = RAY[k][1] * q; }
         }
         if (best > 0.15 * rest) go = tx || ty ? 1 : 0; else { go = 1; prey = -1; A.dir[i] += 0.5 * rnd.normal(); tx = Math.cos(A.dir[i]) * reach; ty = Math.sin(A.dir[i]) * reach; }
@@ -521,8 +521,9 @@
       let near = true;
       if (go) {
         const d = Math.hypot(tx, ty), f = d > reach ? reach / d : 1; near = d <= reach + 1; moved = Math.max(moved, d * f);
-        A.x[i] = wrapX(((x0 + tx * f) % W + W) % W); A.y[i] = wrapY(((y0 + ty * f) % H + H) % H);
+        const nx = x0 + tx * f, ny = y0 + ty * f; A.x[i] = foldX(nx); A.y[i] = foldY(ny);
         if (threatD < 1e9 || d > 1) A.dir[i] = Math.atan2(ty, tx);
+        if (nx < 0 || nx >= W) A.dir[i] = Math.PI - A.dir[i]; if (ny < 0 || ny >= H) A.dir[i] = -A.dir[i];
       }
       const cell = cellOf(A.x[i], A.y[i]);
 
@@ -545,7 +546,7 @@
           if (left > 0) eat(shrub, Math.min(Math.min(0.05, BROWSE * bite * A.es[i]) * shrub[cell] * see, left / (E_DRY * A.ep[i])), A.ep[i]);
           /* One square cannot fill an animal of more than 300 kg, which only the lab can make. It also crops the 8 squares around it, by the same rule, until it is full. CHOSEN */
           if (A.adult[i] > 300) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-            left = Math.min(room, SCOPE * rest * (1 - 0.25 * A.save[i])) - got; if (left <= 1e-9 || (!dx && !dy)) continue; const c = cellOf(((A.x[i] + dx) % W + W) % W, ((A.y[i] + dy) % H + H) % H), most = left / (E_DRY * A.ep[i]);
+            left = Math.min(room, SCOPE * rest * (1 - 0.25 * A.save[i])) - got; if (left <= 1e-9 || (!dx && !dy)) continue; const c = cellOf(foldX(A.x[i] + dx), foldY(A.y[i] + dy)), most = left / (E_DRY * A.ep[i]);
             const a = Math.min(Math.max(0, grass[c] - STUB) * Math.min(0.5, GRAZE * bite * A.eg[i]) * open(c), most), b = Math.min(Math.min(0.05, BROWSE * bite * A.es[i]) * shrub[c] * open(c), most - a);
             grass[c] -= a; shrub[c] -= b; got += (a + b) * E_DRY * A.ep[i]; litter[c] += (a + b) * (1 - A.ep[i]); if (a + b > 0) act = 1;
           }
@@ -634,7 +635,7 @@
       for (const s of w.species) { if (s.n > s.peak) s.peak = s.n; if (!s.n && !s.gone) s.gone = w.day; }
     };
     w.near = (x, y, R, f) => { for (let i = 0; i < w.n; i++) if (!A.dead[i]) { const dx = apart(x, A.x[i], W), dy = apart(y, A.y[i], H); if (dx * dx + dy * dy <= R * R) f(i, Math.hypot(dx, dy)); } };
-    w.cellsNear = (x, y, R, f) => { for (let a = -Math.ceil(R); a <= R; a++) for (let b = -Math.ceil(R); b <= R; b++) { const d = Math.hypot(a, b); if (d <= R) f(cellOf(((x + b) % W + W) % W, ((y + a) % H + H) % H), d); } };
+    w.cellsNear = (x, y, R, f) => { for (let a = -Math.ceil(R); a <= R; a++) for (let b = -Math.ceil(R); b <= R; b++) { const d = Math.hypot(a, b), X = x + b, Y = y + a; if (d <= R && X >= 0 && Y >= 0 && X < W && Y < H) f(cellOf(X, Y), d); } };
     w.apart = apart; w.bury = () => { for (let i = w.n - 1; i >= 0; i--) if (A.dead[i]) remove(i); recount(); };
     /* What you put on the map. It comes from outside, so w.added and w.waterIn record it, and what you clear is taken out again.
        After that it follows the same rules as everything else. CHOSEN: how much one touch puts down, and that a lake's level bed lies 8 m under the lowest ground there. dug remembers the depth, so that clearing can fill it up again. */
