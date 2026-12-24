@@ -2,14 +2,14 @@
 'use strict';
 // In the repository the engine is one folder up; on the published page all files lie side by side
 const get = (...p) => { let e; for (const q of p) try { importScripts(q); return; } catch (x) { e = x; } throw e; };
-try { get('../../mountain/plates.js', 'plates.js'); } catch (e) { /* V1 of the mountain simulator has none */ } get('../../mountain/mountain.js', 'mountain.js'); for (const f of ['water.js', 'water-gpu.js', 'rivers.js', 'flood.js']) get('../' + f, f); get('../tests/compare.js', 'compare.js');
+get('../land/plates.js', 'plates.js'); get('../land/mountain.js', 'mountain.js'); for (const f of ['water.js', 'water-gpu.js', 'rivers.js', 'flood.js']) get('../' + f, f); get('../tests/compare.js', 'compare.js');
 const G = 9.81, grid = (n, f) => Float64Array.from({ length: n * n }, (_, c) => f(c % n, c / n | 0));
 let run = null, flood = null, scene = '', file = null, on = false, speed = 60, row = 0, id = 0, busy = false, queue = [], steady = 0, z0 = null, rain = 0, kind = 'auto', sent = -1, exact = null, stepMs = 0, sed = false, small = false;
 const post = (m, t) => postMessage(m, t || []);
 
 const SCENES = {
   async range() { const t = await terrain(); flood = Flood.open(t, { storm: rain, season: 'summer', water: loose() }); return flood.water; },
-  async valley() { const t = await terrain(), T = Mountain.terrain(t), n = small ? 96 : 128, cell = T.cell / 4, size = (n - 1) * cell; let best = 0, at = [0, 0]; const e = Math.ceil(size / 2 / T.cell) + 1;
+  async valley() { const t = await terrain(), T = Mountain.terrain(t), n = small ? 96 : 128, cell = Math.min(250, T.cell / 4), size = (n - 1) * cell; let best = 0, at = [0, 0]; const e = Math.ceil(size / 2 / T.cell) + 1;
     for (let y = e; y < T.n - e; y++) for (let x = e; x < T.n - e; x++) { const i = y * T.n + x, v = T.z[i] > 400 && T.lake[i] < 1 ? T.flow[i] : 0; if (v > best) { best = v; at = [x, y]; } }
     flood = Flood.open(t, { x: Math.max(0, at[0] * T.cell - size / 2), y: Math.max(0, at[1] * T.cell - size / 2), size, cell, storm: rain, season: 'summer', water: loose() }); return flood.water; },
   dam() { const n = 100, c = Math.sqrt(G * 10); exact = (x, y, t) => { const s = (x - 990) / t; return t <= 0 ? (x < 990 ? 10 : 0) : s < -c ? 10 : s > 2 * c ? 0 : (2 * c - s) ** 2 / (9 * G); }; exact.until = 45; return new Water({ n, cell: 20, z: 0, h: grid(n, i => i < 50 ? 10 : 0), manning: 0, edges: 'wall', slowest: 1 }); },

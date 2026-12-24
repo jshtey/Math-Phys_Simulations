@@ -20,14 +20,18 @@
    A cell's own fresh cuttings count in the load it drops from, as in Davy and Lague (2009) and Landlab.
    WITH V1 of mountain.js: lakes keep all sediment until they are full to the brim, then it passes on, and rock that slides
    and glaciers loosened since the last step joins the load (V1 alone lets it leave the map). Both are choices.
+   WITH A mountain.js THAT DROPS RIVER SEDIMENT ITSELF: this file adds nothing and only sets that file's own G.
    WITH V2 (plates.js): this file only does the way down the rivers. What reaches a lake or the sea is handed to V2's own
    settle(), one step later than V2 alone would do it. With G = 0 V2's own code runs, untouched. Laid-down sediment is as hard as rock in both: a simplification. */
 (function (root) {
 'use strict';
 const TOL = 1e-3, TURNS = 200;     // stop when no height changes by more than this (m), or after this many turns. CHOSEN
 
+// A mountain.js that drops river sediment itself (it has m.loose): nothing is added, or the rock would be counted twice. Only its own G is set
+function own(m, G) { const was = m.c.G, a = m.cell * m.cell, step = m.step; let last = 1; m.c.G = G; m.step = function (dt) { last = dt; return step.call(this, dt); };
+  return { m, own: true, fill: m.loose, turns: 0, stuck: false, short: 0, supply: 0, get G() { return m.c.G; }, set G(g) { m.c.G = g; }, get load() { return m.qs.map(q => q * a / last); }, get left() { return m.books.out * a; }, waiting: () => m.total(m.load) * a, detach() { m.c.G = was; delete m.step; return m; } }; }
 function attach(m, o) {
-  o = Object.assign({ G: 1, trap: true, debris: true }, o); const v2 = typeof m.settle === 'function' && !!m.load, rest = m.settle, N = m.z.length, held = new Float64Array(N), arrive = new Float64Array(N), still = new Uint8Array(N), plain = m.rivers, area = m.cell * m.cell;
+  o = Object.assign({ G: 1, trap: true, debris: true }, o); if (m.loose && m.c.G !== undefined) return own(m, o.G); const v2 = typeof m.settle === 'function' && !!m.load, rest = m.settle, N = m.z.length, held = new Float64Array(N), arrive = new Float64Array(N), still = new Uint8Array(N), plain = m.rivers, area = m.cell * m.cell;
   const r = { G: o.G, m, load: new Float32Array(N), fill: new Float32Array(N), turns: 0, left: 0, supply: 0, short: 0 }, b = new Float64Array(N), z = new Float64Array(N), was = new Float64Array(N), qs = new Float64Array(N), f = new Float64Array(N), g = new Float64Array(N), add = new Float64Array(N), level = new Float64Array(N), cut0 = Float64Array.from(m.cut);
   if (v2) m.settle = function () { const L = this.load; let all = 0; if (!(r.G > 0)) { for (let i = 0; i < N; i++) { L[i] += arrive[i] + held[i]; arrive[i] = held[i] = 0; } return rest.call(this); } for (let i = 0; i < N; i++) { held[i] += L[i]; L[i] = arrive[i]; all += arrive[i]; arrive[i] = 0; } const s = this.books.settled; rest.call(this); r.left += (all - this.books.settled + s) * area; };
   m.rivers = function (dt) {

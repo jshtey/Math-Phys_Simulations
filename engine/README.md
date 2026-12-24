@@ -4,7 +4,7 @@ One set of files for every terrain sim: land over millions of years, water over 
 
 | File | What it does |
 |---|---|
-| `../mountain/mountain.js` | The land. It belongs to the mountain simulator and is used as it is. V2 also needs its `plates.js`, loaded first. |
+| `land/` | The land: `plates.js` and `mountain.js` of Mountain simulator V2, page version 1798099381-9ceb, copied as they are. They belong to that simulator. To swap in newer ones, copy both files here and run `node engine/tests/all.js land.js`. |
 | `water.js` | The water: shallow water over any ground, any cell size. Also mud and gravel moved by a flood. |
 | `water-gpu.js` | The same steps on the graphics card (WebGPU), or `water.js` when there is none. |
 | `rivers.js` | An add-on for mountain.js: rivers that also drop what they carry, over years to millions of years. |
@@ -17,7 +17,7 @@ One set of files for every terrain sim: land over millions of years, water over 
 Lengths are in meters. Maps go row by row from the north-west corner; x runs east, y runs south.
 
 ```html
-<script src="mountain.js"></script> <!-- V2: plates.js before it -->
+<script src="plates.js"></script> <script src="mountain.js"></script>
 <script src="water.js"></script> <script src="water-gpu.js"></script> <script src="flood.js"></script>
 ```
 ```js
@@ -43,7 +43,7 @@ await run.edit(w => w.setRain(0));  // change anything this way while it runs
 const m = new Mountain({ n: 128 }), r = Rivers.attach(m, { G: 1 }); m.step(10000);
 ```
 
-Edges, all alike or per side: `'wall'`, `'open'` (water leaves), `'through'` (what leaves one side enters the other), `'sea'` (held at `seaLevel`). Add `sediment: { mud: 1, gravel: 1 }` (meters of loose ground) to let the flood move them. Move the ground with `w.moveGround(meters, cell)`. In Node: `require` the files, then `Flood.use(Mountain, Water)`. The top of each file lists the rest.
+Edges, all alike or per side: `'wall'`, `'open'` (water leaves), `'through'` (what leaves one side enters the other), `'sea'` (held at `seaLevel`). Add `sediment: { mud: 1, gravel: 1 }` (meters of loose ground) to let the flood move them. Move the ground with `w.moveGround(meters, cell)`. `Flood.open` reads files of versions 1 and 2 and refuses others. On a saved map the outermost ring of cells is where the rivers leave, not land. In Node: `require` the files, then `Flood.use(Mountain, Water)`. The top of each file lists the rest.
 
 ## What is solved, what is a fit, what is simplified
 
@@ -92,7 +92,7 @@ No code was taken from others. Celeris-WebGPU was looked at (MIT license) and no
 
 ## Test numbers
 
-Land tests run against both V1 and V2 of mountain.js (`MOUNTAIN=/path/to/mountain.js`).
+Land tests use the V2 files in `land/`. For V1: `MOUNTAIN=mountain/mountain.js`.
 
 | Water, plain engine | Result |
 |---|---|
@@ -129,6 +129,8 @@ Land tests run against both V1 and V2 of mountain.js (`MOUNTAIN=/path/to/mountai
 
 - **Speed on a real graphics card is not measured.** Only a software card was available. The plain engine takes about 0.5 millionths of a second per cell and step.
 - **V2 and sediment.** V2 settles rock in lakes itself, so with G above 0 it gets the rivers' load one step late. V2 is also sensitive: a nudge of 1 mm grows to meters in a million years in the colliding and hotspot ranges. Compare V2 maps as a whole, not cell by cell.
+- **Newer V2 files.** Version 1798102027-e628 drops river sediment itself. There `rivers.js` adds nothing and only sets V2's own G, so no rock counts twice. Two land tests fail with it, both inside V2's own code: a drying lake can split into pieces with water standing up to 124 m above dry ground beside it (2 of 16 maps, the 9ceb files 0), and turned maps differ by 0.75 m on average (limit 0.5).
+- **V2 cells are wide**, 0.6 to 2.7 km. Flood a finer piece; the test page uses 250 m or less.
 - **V2 files do not say which sides are closed.** `flood.js` finds them the way V2 does, from the seed. If V2 changes that rule, saved files should carry `wall`.
 - **A piece cut through a lake drains** where the land falls away at the cut. Choose a piece that holds the whole lake.
 - Lake sediment on V1 fills the first lake cell instead of spreading out.
