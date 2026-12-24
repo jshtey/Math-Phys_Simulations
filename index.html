@@ -581,5 +581,6 @@
     requestAnimationFrame(draw);
   });
   </script>
+  <script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));   // keeps the site for use with no internet: sw.js</script>
 </body>
 </html>
