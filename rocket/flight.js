@@ -125,7 +125,7 @@ class Flight {
   }
 
   watch(dt) {
-    const o = this.measure(), sh = this.shape, X = this.max; X.h = Math.max(X.h, o.h); if (!this.held) X.v = Math.max(X.v, Math.hypot(o.vr, o.vt)); X.q = Math.max(X.q, o.q); if (!this.held && dt) X.g = Math.max(X.g, o.felt / G0); X.alt = Math.max(X.alt, o.speed);
+    const o = this.measure(), sh = this.shape, X = this.max; X.h = Math.max(X.h, o.h); if (!this.held) X.v = Math.max(X.v, o.speed); X.q = Math.max(X.q, o.q); if (!this.held && dt) X.g = Math.max(X.g, o.felt / G0); X.alt = Math.max(X.alt, o.speed);
     if (o.h > SPACE && !this.goals.space) { this.goals.space = true; this.say('space', 'You reached space: 100 km'); }
     if (o.h > ORBIT) { const b = P.orbit(...this.s.subarray(0, 4)); this.orbit = b; if (b.peri > ORBIT && b.e < 1 && !this.goals.orbit) { this.goals.orbit = true; this.say('orbit', 'You are in orbit'); } } else this.orbit = null;
     if (this.touch) return this.touchdown(); if (this.held || !dt) return;

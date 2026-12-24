@@ -36,7 +36,7 @@
 </div>
 <div id="flyside" hidden>
 <section><h2 id="maptitle">Your path</h2><canvas id="map" role="img" aria-label="Your path so far and where it leads"></canvas></section>
-<section><h2>Gauges</h2><div id="gauges"></div></section>
+<section><h2>Gauges</h2><div id="gauges"></div><p class="hint keys">Keys when you fly: arrows lean and throttle, space drops a stage, P opens the parachute.</p></section>
 </div>
 <section><h2>Goals and records</h2><ul id="goals"></ul><table id="book"></table><div class="chips" style="margin:12px 0 0"><button class="btn" id="units">Show miles</button><button class="btn" id="sound" aria-pressed="true">Sound on</button><button class="btn" id="wipe">Clear records</button></div></section>
 </div>
@@ -58,6 +58,7 @@
 <li><b>How strong things are.</b> Side wind bends the rocket like a beam, but I chose the limits: it snaps at 150 million pascals of stress and is crushed at 100 kPa of air pressure. Real rockets stay near 35. A parachute tears at 12 kPa.</li>
 <li><b>Heat limits.</b> Bare metal fails at 543 °C, where aluminum alloy 2219 starts to melt. I chose 1,227 °C for an insulated nose and 3,027 °C for a heat shield. The whole rocket shares one skin temperature.</li>
 <li><b>How explosions, flames and smoke look.</b> Only the size of the fireball follows the fuel left. The boom record is all the energy left in the fuel, plus the speed at a crash. A real blast lets out much less at once.</li>
+<li>Speeds shown are over the ground. Seen from space, an orbit going east is about 1,500 km/h faster.</li>
 <li>The view is flat, with no wind or weather, and Earth is a perfect ball. Its green patches are drawn, not mapped.</li>
 <li>Above 160 km, coasting ignores the last trace of air, so orbits never decay. Small thrusters turn the rocket in space, and their fuel isn’t counted.</li>
 <li>Engines never fail, can throttle all the way down and restart. Landing under 12 m/s counts as safe.</li></ul></div>
