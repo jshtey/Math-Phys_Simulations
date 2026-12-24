@@ -45,8 +45,8 @@ if (!only || only === 3) { // The new genes and rules do what they say.
 }
 if (!only || only === 4 || only === 5) { // Restart after kill all.
   const names = Object.keys(CL).filter((_, k) => !only || (k % 2 === only - 4)); let lasts = 0, hunters = 0, all = 0; const out = [];
-  for (const n of names) for (const seed of [41, 42]) { const w = make({ seed, arrivals: false }, climate(n)); run(w, 300); w.killAll(); w.restart(); run(w, 5 * 365); all++; if (w.n > 20) lasts++; const fox = w.species.find(s => s.name.startsWith('Shadow fox')), f = fox ? fox.n : 0; if (f > 1) hunters++; out.push(n + ' ' + w.n + (f ? ' with ' + f + ' hunters' : '')); }
-  check('restart: animals still live there after 5 years', lasts >= all - 1, lasts + ' of ' + all + ' worlds, hunters in ' + hunters + ': ' + out.join(', '));
+  for (const n of names) for (const seed of [41, 42]) { const w = make({ seed, arrivals: false }, climate(n)); run(w, 300); w.killAll(); w.restart(); if (w.people.list.length < 12) all += 100; run(w, 5 * 365); all++; if (w.n > 20) lasts++; const fox = w.species.find(s => s.name.startsWith('Shadow fox')), f = fox ? fox.n : 0; if (f > 1) hunters++; out.push(n + ' ' + w.n + (f ? ' with ' + f + ' hunters' : '')); }
+  check('restart: people come back, and animals still live there after 5 years', lasts >= all - 1, lasts + ' of ' + all + ' worlds, hunters in ' + hunters + ': ' + out.join(', '));
 }
 if (!only || only === 6) { // V2: dates, camps, tame animals, attacks, splits, relatives, fur and energy saving.
   let l = 0; const at = []; for (const y of [1000, 5500, 7050, 7300, 8700, 9909, 12000]) at.push(P.AGES[Math.floor(P.later(0, y + 0.01))].name);

@@ -158,7 +158,8 @@
       const kinds = suited(w);
       for (const kind of kinds) if (kind[1][3] <= 0.35) let_go(kind, () => good(14));
       w.later = kinds.find(k => k[1][3] > 0.35);      // the hunter waits for enough prey, or it would eat the last of them
-      const text = w.n === n0 ? 'The world is full.' : `Life is back: ${w.n - n0} animals of ${kinds.length - 1} species that suit the weather now. A hunter comes when there is enough prey.` + (w.climate.temp < 3 || w.climate.rain < 0.8 ? ' It is so cold or dry that they may not last.' : '');
+      const P = w.people, back = P && !P.list.length ? (P.arrive(), P.list.length) : 0;        // people come back too, at the stage they had reached
+      const text = w.n === n0 ? 'The world is full.' : `Life is back: ${w.n - n0} animals of ${kinds.length - 1} species that suit the weather now${back ? `, and ${back} people` : ''}. A hunter comes when there is enough prey.` + (w.climate.temp < 3 || w.climate.rain < 0.8 ? ' It is so cold or dry that they may not last.' : '');
       w.tell(text); return { text, n: w.n - n0 };
     };
     // CHOSEN: when disasters come by themselves, each kind has this chance a year. Real rates for so small a patch are far lower.

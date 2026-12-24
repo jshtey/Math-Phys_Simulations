@@ -92,7 +92,7 @@
     const e = [0, 0.45, 1][l.feel], limbs = (e ? `M${f(0.7 * L)} -0.3L${f(L + e)} ${f(-0.6 - 0.5 * e)}M${f(0.7 * L)} 0.3L${f(L + e)} ${f(0.6 + 0.5 * e)}` : '') + (l.tail ? `M${f(-0.4 * L)} 0H${f(-L - 0.9)}` : '');
     paths.set(l.key, p = { body, mark, limbs }); return p;
   }
-  const sizeOf = m => (1.4 + 0.75 * Math.cbrt(m)) * px * Math.pow(cam.z, 0.85) * 0.29;       // half the height on the map is 1.25 of these, so that weight shows
+  const sizeOf = m => (1.4 + 0.75 * Math.cbrt(m)) * px * Math.pow(cam.z, 0.62) * 0.29;       // half the height on the map is 1.25 of these, so that weight shows
   function icon(l, h = 20) {
     const p = pathsOf(l);
     return `<svg class="mark" width="${h * 1.9}" height="${h}" viewBox="-19 -10 38 20" aria-hidden="true"><g transform="scale(5.8)" stroke-linejoin="round" stroke-linecap="round">${p.limbs ? `<path d="${p.limbs}" fill="none" stroke="${INK}" stroke-width=".7"/><path d="${p.limbs}" fill="none" stroke="${l.colour}" stroke-width=".36"/>` : ''}<path d="${p.body}" fill="${l.colour}" stroke="${INK}" stroke-width=".2"/>${p.mark ? `<path d="${p.mark}" fill="${INK}"/>` : ''}</g></svg>`;
@@ -109,23 +109,47 @@
     if (p.mark) { g.fillStyle = INK; g.fill(new Path2D(p.mark)); }
     stamps.set(key, c); return c;
   }
-  const personSize = p => px * Math.pow(cam.z, 0.85) * (small ? 0.78 : 0.72) * (0.55 + 0.45 * Math.min(1, p.m / 45));
+  const personSize = p => px * Math.pow(cam.z, 0.7) * (small ? 0.78 : 0.72) * (0.55 + 0.45 * Math.min(1, p.m / 45));
   const wrapped = (x, L, c) => { const d = x - c; return d > L / 2 ? x - L : d < -L / 2 ? x + L : x; };
+  /* A crowd is drawn as one animal with a number, or nothing could be told apart. DESIGN: when 5 or more of one species stand within about 36 pixels of the screen, or 12 when zoomed in far. Zoom in and it opens up.
+     Only the picture changes: every animal still lives its own life. */
+  const CROWD = 5, OPEN = 3.2;
+  let bunched = new Set();
+  // Sorts animals into groups: the fullest square first, then everyone within reach of its middle.
+  function herdsOf(who, X, Y, R, least) {
+    const cells = new Map(), P = []; for (const i of who) { const x = X(i), y = Y(i); if (x < -R || y < -R || x > cv.width + R || y > cv.height + R) continue; const p = { i, x, y, in: false }, key = Math.floor(x / R) * 4096 + Math.floor(y / R); P.push(p); if (!cells.has(key)) cells.set(key, []); cells.get(key).push(p); }
+    const out = [];
+    for (const [key, c] of [...cells].sort((p, q) => q[1].length - p[1].length || p[0] - q[0])) {
+      const left = c.filter(p => !p.in); if (!left.length) continue; let x = 0, y = 0; for (const p of left) { x += p.x / left.length; y += p.y / left.length; }
+      const near = []; for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) for (const p of cells.get(key + a * 4096 + b) || []) if (!p.in && Math.hypot(p.x - x, p.y - y) < R * 1.1) near.push(p);
+      if (near.length < least) continue; x = y = 0; for (const p of near) { p.in = true; x += p.x / near.length; y += p.y / near.length; } out.push({ x, y, who: near.map(p => p.i) });
+    }
+    return out;
+  }
+  function badge(x, y, n, k) {
+    ctx.font = `600 ${11.5 * k}px "Segoe UI",system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const h = 15 * k, wd = ctx.measureText(n).width + 8 * k;
+    ctx.fillStyle = 'rgba(11,14,24,.88)'; ctx.beginPath(); ctx.roundRect(x - wd / 2, y - h / 2, wd, h, h / 2); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillText(n, x, y + 0.5 * k);
+  }
   function drawPeople(f) {
-    const P = w.people, hs = px * Math.pow(cam.z, 0.9) * (small ? 0.95 : 0.85);
+    const P = w.people, hs = px * Math.pow(cam.z, 0.75) * (small ? 0.95 : 0.85);
     for (const c of P.camps) {
       const L = Math.floor(c.level), all = c.houses.map(h => [((c.x + h.x) % w.W + w.W) % w.W, ((c.y + h.y) % w.H + w.H) % w.H, h]).sort((a, b) => a[1] - b[1]);
       for (const [x, y, h] of all) {
         const old = L > 2 && h.kind % 4 === 3 ? L - 1 : L, s = ART.stamp(ART.HOMES[old], 'h' + old, hs); ctx.globalAlpha = h.down > 0 ? 0.3 : 1; ctx.drawImage(s, Math.round(SX(x) - s.width / 2), Math.round(SY(y) - s.height * 0.55)); }
       ctx.globalAlpha = 1;
     }
+    // Zoomed out, the people at home are one figure with a number. Those who are out are drawn one by one.
+    const home = new Map(), shut = cam.z < 2.4;
+    if (shut) for (const p of P.list) { const c = p.camp; if (Math.hypot(w.apart(p.x, c.x, w.W), w.apart(p.y, c.y, w.H)) < 5) { if (!home.has(c)) home.set(c, []); home.get(c).push(p); } }
     for (const p of P.list) {
+      const g = home.get(p.camp); if (g && g.length > 2 && g.includes(p) && p !== g[0] && pickedPerson !== p.id) continue;
       const near = (u, v, L) => Math.abs(v - u) > L / 2 ? v : u + (v - u) * f, x = SX(near(p.px, p.x, w.W)), y = SY(near(p.py, p.y, w.H)); if (x < -40 || y < -40 || x > cv.width + 40 || y > cv.height + 40) continue;
       const L = Math.floor(p.camp.level), s = ART.stamp(ART.PEOPLE[L], 'p' + L, personSize(p)); if (p.sick > 0) { ctx.fillStyle = '#b6f04a'; ctx.beginPath(); ctx.arc(x, y - s.height * 0.62, Math.max(2, s.width * 0.1), 0, 6.2832); ctx.fill(); }
       ctx.drawImage(s, Math.round(x - s.width / 2), Math.round(y - s.height * 0.55));
       if (pickedPerson === p.id) { ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(2, px * 0.3); ctx.beginPath(); ctx.arc(x, y, s.height * 0.6, 0, 6.2832); ctx.stroke(); }
     }
-    if (P.camps.some(c => c.herd)) { ctx.strokeStyle = '#ffb3e0'; ctx.lineWidth = Math.max(1.5, px * 0.2); for (let i = 0; i < w.n; i++) if (w.a.tame[i]) { const near = (u, v, L) => Math.abs(v - u) > L / 2 ? v : u + (v - u) * f; ctx.beginPath(); ctx.arc(SX(near(w.a.px[i], w.a.x[i], w.W)), SY(near(w.a.py[i], w.a.y[i], w.H)), sizeOf(w.a.m[i]) * 1.7, 0, 6.2832); ctx.stroke(); } }
+    const kk = cv.width / cv.getBoundingClientRect().width; for (const [c, g] of home) if (g.length > 2) badge(SX(c.x), SY(c.y) + hs * 3.2, g.length, kk);
+    if (!shut && P.camps.some(c => c.herd)) { ctx.strokeStyle = '#ffb3e0'; ctx.lineWidth = Math.max(1.5, px * 0.2); for (let i = 0; i < w.n; i++) if (w.a.tame[i] && !bunched.has(i)) { const near = (u, v, L) => Math.abs(v - u) > L / 2 ? v : u + (v - u) * f; ctx.beginPath(); ctx.arc(SX(near(w.a.px[i], w.a.x[i], w.W)), SY(near(w.a.py[i], w.a.y[i], w.H)), sizeOf(w.a.m[i]) * 1.7, 0, 6.2832); ctx.stroke(); } }
     if (w.sickNow) { ctx.fillStyle = '#b6f04a'; for (let i = 0; i < w.n; i++) if (w.a.sick[i] > 0) { ctx.beginPath(); ctx.arc(SX(w.a.x[i]), SY(w.a.y[i]) - sizeOf(w.a.m[i]) * 1.9, Math.max(2, px * 0.35), 0, 6.2832); ctx.fill(); } }
   }
   const MARK = { flood: '#5fb4ff', tornado: '#e6ecf7', volcano: '#ff7a3a', meteor: '#ffd23a', fire: '#ff9d2e', locusts: '#c6d84a' };
@@ -148,7 +172,7 @@
     ctx.font = `${size}px "Segoe UI",system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.lineJoin = 'round'; ctx.lineWidth = 3 * k; ctx.strokeStyle = 'rgba(11,14,24,.85)';
     const word = (x, y, t, c) => { if (left <= 0 || x < 0 || y < 0 || x > cv.width || y > cv.height) return; const h = ctx.measureText(t).width / 2 + 3 * k; if (taken.some(q => Math.abs(q[0] - x) < q[2] + h && Math.abs(q[1] - y) < size * 1.25)) return; taken.push([x, y, h]); left--; ctx.strokeText(t, x, y); ctx.fillStyle = c; ctx.fillText(t, x, y); };
     for (const p of w.people.list) if (p.job) word(SX(at(p.px, p.x, w.W)), SY(at(p.py, p.y, w.H)) + personSize(p) * 2.3, p.job, '#ffe2b0');
-    const order = [4, 3, 2, 9, 8, 6, 7, 1, 5, 0]; for (const q of order) for (let i = 0; i < w.n && left > 0; i++) if (a.act[i] === q) word(SX(at(a.px[i], a.x[i], w.W)), SY(at(a.py[i], a.y[i], w.H)) + sizeOf(a.m[i]) * 1.5, Eco.ACTS[q], q === 4 ? '#ffb3a6' : q === 2 || q === 3 ? '#ffd27a' : '#ebeef7');
+    const order = [4, 3, 2, 9, 8, 6, 7, 1, 5, 0]; for (const q of order) for (let i = 0; i < w.n && left > 0; i++) if (a.act[i] === q && !bunched.has(i)) word(SX(at(a.px[i], a.x[i], w.W)), SY(at(a.py[i], a.y[i], w.H)) + sizeOf(a.m[i]) * 1.5, Eco.ACTS[q], q === 4 ? '#ffb3a6' : q === 2 || q === 3 ? '#ffd27a' : '#ebeef7');
   }
   const drops = Array.from({ length: 260 }, () => [Math.random(), Math.random(), Math.random()]);
   function draw(f) {
@@ -160,15 +184,24 @@
     for (let i = 0; i < w.n; i++) (lists[a.sp[i]] = lists[a.sp[i]] || []).push(i);
     const at = (i, p, q, L) => { const dx = q[i] - p[i]; return Math.abs(dx) > L / 2 ? q[i] : p[i] + dx * f; };
     if (lit !== null && !w.species[lit].n) lit = null;
+    const kpx = cv.width / cv.getBoundingClientRect().width, packs = [], many = new Set(); bunched = many;
     const order = lists.map((l, id) => id).filter(id => lists[id]).sort((p, q) => (p === lit) - (q === lit) || lists[q].length - lists[p].length);
     for (const id of order) {
       const l = lookOf(id); ctx.globalAlpha = lit === null || lit === id ? 1 : 0.18;
+      if (cam.z < 6.5) for (const g of herdsOf(lists[id], i => SX(at(i, a.px, a.x, W)), i => SY(at(i, a.py, a.y, H)), 36 * kpx, cam.z < OPEN ? CROWD : 12)) {
+        let m = 0; for (const i of g.who) { many.add(i); m = Math.max(m, a.m[i]); } packs.push({ x: g.x, y: g.y, n: g.who.length, l, r: Math.max(sizeOf(m) * 1.1, 4.4 * kpx), al: ctx.globalAlpha });
+      }
       for (const i of lists[id]) {
+        if (many.has(i)) continue;
         const x = SX(at(i, a.px, a.x, W)), y = SY(at(i, a.py, a.y, H)), r = sizeOf(a.m[i]), e = 4 * r;
         if (x < -e || y < -e || x > cv.width + e || y > cv.height + e) continue;
         const c = stamp(l, r); ctx.drawImage(c, Math.round(x - c.width / 2), Math.round(y - c.height / 2));
       }
     }
+    // Groups that would lie on each other are moved apart, the small ones around the big ones.
+    packs.sort((p, q) => q.n - p.n); for (const p of packs) { p.w = p.r * 2.2 + 8 * kpx; p.h = p.r * 1.3 + 13 * kpx; }
+    for (let t = 0; t < 12; t++) for (let i = 1; i < packs.length; i++) for (let j = 0; j < i; j++) { const p = packs[i], q = packs[j], dx = p.x - q.x, dy = p.y - q.y, ox = (p.w + q.w) / 2 - Math.abs(dx), oy = (p.h + q.h) / 2 - Math.abs(dy); if (ox > 0 && oy > 0) { if (ox < oy) p.x += (dx < 0 ? -1 : 1) * ox; else p.y += (dy < 0 ? -1 : 1) * oy; } }
+    for (const p of packs.reverse()) { ctx.globalAlpha = p.al; const c = stamp(p.l, p.r); ctx.drawImage(c, Math.round(p.x - c.width / 2), Math.round(p.y - c.height / 2)); badge(p.x, p.y + p.r * 1.3 + 6 * kpx, p.n, kpx); }
     ctx.globalAlpha = 1;
     drawPeople(f); drawActs(f); drawMarks(z);
     if (show === 'land') {
@@ -248,7 +281,7 @@
     const L = [...new Set(w.people.camps.map(c => Math.floor(c.level)))].sort();
     return `<h3>What the icons are</h3><ul class="how">${icoRow({}, 'Eats plants')}${icoRow({ shape: 2 }, 'Hunts other animals')}${icoRow({ shape: 4 }, 'Eats the dead')}`
       + L.map(k => `<li>${ART.svg(ART.PEOPLE[k])}<span>Person: ${AGES[k].name.toLowerCase()}</span></li><li>${ART.svg(ART.HOMES[k])}<span>${['Cave', 'Tent', 'Hut', 'Long hut', 'Round house', 'Large round house', 'Timber house'][k]}, where they live</span></li>`).join('')
-      + (w.people.camps.some(c => c.herd) ? '<li><em class="tame"></em><span>Ring: tame animal</span></li>' : '') + (w.sickNow || w.people.list.some(p => p.sick > 0) ? '<li><em class="ill"></em><span>Green dot: sick</span></li>' : '') + `</ul>`;
+      + '<li><em class="many">12</em><span>Number: that many together</span></li>' + (w.people.camps.some(c => c.herd) ? '<li><em class="tame"></em><span>Ring, when you zoom in: tame animal</span></li>' : '') + (w.sickNow || w.people.list.some(p => p.sick > 0) ? '<li><em class="ill"></em><span>Green dot: sick</span></li>' : '') + `</ul>`;
   }
   const icoRow = (o, t) => `<li>${icon(lookWith(Object.assign({ shape: 0, band: 2, long: 0, feel: 0, tail: 0, mark: 0 }, o)))}<span>${t}</span></li>`;
   function drawNews() {
