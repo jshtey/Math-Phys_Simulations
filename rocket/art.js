@@ -9,7 +9,7 @@ const Art = (() => {
   function sky(h, up) {
     const km = clamp(h / 1000, 0, 119.9), H = SKY.heights, U = SKY.ups; let i = 0; while (H[i + 1] <= km) i++; let j = 0; up = clamp(up, 0, 89.9); while (U[j + 1] <= up) j++;
     const f = (km - H[i]) / (H[i + 1] - H[i]), g = (up - U[j]) / (U[j + 1] - U[j]), q = [0, 1, 2].map(k => mix(mix(SKY.rows[i][j][k], SKY.rows[i][j + 1][k], g), mix(SKY.rows[i + 1][j][k], SKY.rows[i + 1][j + 1][k], g), f));
-    const fade = h > 100e3 ? 1 : 1, rgb = toRGB(...q).map(v => encode(1 - Math.exp(-Math.max(0, v) * .085 * fade))); rgb.light = q[1]; return rgb;
+    const rgb = toRGB(...q).map(v => encode(1 - Math.exp(-Math.max(0, v) * .1))); rgb.light = q[1]; return rgb;
   }
   const css = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
   // Glow of hot metal: Planck's law seen by the eye (from Space sandbox; eye curves by Wyman, Sloan and Shirley 2013)
@@ -20,7 +20,7 @@ const Art = (() => {
   // ---- parts, drawn with s (meters down from the tip) as y, x across ----
   const METAL = [[0, '#6f7a92'], [.18, '#c6cfe0'], [.38, '#ffffff'], [.7, '#aab4ca'], [1, '#535d75']], DARK = [[0, '#1b2030'], [.35, '#59627a'], [.55, '#434b61'], [1, '#141826']], BLACK = [[0, '#0f121c'], [.35, '#3b4256'], [1, '#0a0c14']];
   const shade = (c, w, stops) => { const g = c.createLinearGradient(-w / 2, 0, w / 2, 0); for (const [a, k] of stops) g.addColorStop(a, k); return g; };
-  function bell(c, x, y, w, l, stops = DARK) { c.beginPath(); c.moveTo(x - w * .2, y); c.quadraticCurveTo(x - w * .28, y + l * .45, x - w / 2, y + l); c.lineTo(x + w / 2, y + l); c.quadraticCurveTo(x + w * .28, y + l * .45, x + w * .2, y); c.closePath(); c.save(); c.translate(x, 0); c.fillStyle = shade(c, w, stops); c.restore(); c.fill(); }
+  function bell(c, x, y, w, l, stops = DARK) { c.beginPath(); c.moveTo(x - w * .2, y); c.quadraticCurveTo(x - w * .28, y + l * .45, x - w / 2, y + l); c.lineTo(x + w / 2, y + l); c.quadraticCurveTo(x + w * .28, y + l * .45, x + w * .2, y); c.closePath(); const g = c.createLinearGradient(x - w / 2, 0, x + w / 2, 0); for (const [a, k] of stops) g.addColorStop(a, k); c.fillStyle = g; c.fill(); }
   function part(c, p, o = {}) {
     const w = p.w, y = p.s, l = p.len, up = o.above, down = o.below;
     if (p.t === 'nose') { c.beginPath(); c.moveTo(-w / 2, y + l); c.quadraticCurveTo(-w / 2, y + l * .42, 0, y); c.quadraticCurveTo(w / 2, y + l * .42, w / 2, y + l); c.closePath(); c.fillStyle = shade(c, w, METAL); c.fill(); c.save(); c.clip(); c.fillStyle = '#ff6a3d'; c.fillRect(-w, y, 2 * w, l * .3); c.restore(); }
@@ -52,9 +52,9 @@ const Art = (() => {
   }
   // Flame: size from thrust; it swells as the air gets thinner, as real exhaust does. The shape and flicker are drawn, not solved.
   function flame(c, x, y, w, power, p, ink, t, seed = 0) {
-    if (power <= .01) return; const thin = clamp(Math.log10(101325 / Math.max(p, 1)) / 5, 0, 1), wide = w * (1 + 5 * thin * thin), len = w * (5.5 + 5 * thin) * (.35 + .65 * power) * (.93 + .07 * Math.sin(t * 61 + seed) + .05 * Math.sin(t * 97 + seed * 3)), a = mix(1, .4, thin);
+    if (power <= .01) return; const thin = clamp(Math.log10(101325 / Math.max(p, 1)) / 5, 0, 1), wide = w * (1 + 4.5 * thin * thin), len = w * (7 + 4 * thin) * (.35 + .65 * power) * (.93 + .07 * Math.sin(t * 61 + seed) + .05 * Math.sin(t * 97 + seed * 3)), a = mix(.8, .2, thin), N = 7;
     c.save(); c.translate(x, y); c.globalCompositeOperation = 'lighter';
-    for (const [k, q, l] of [[1, .55, 1], [.62, .75, .72], [.32, 1, .42]]) { const g = c.createLinearGradient(0, 0, 0, len * l), core = k < .5; g.addColorStop(0, css(core ? [255, 250, 235] : ink, a * q)); g.addColorStop(.25, css(core ? [255, 236, 190] : ink, a * q * .7)); g.addColorStop(1, css([ink[0], ink[1] * .55, ink[2] * .4], 0)); c.fillStyle = g; c.beginPath(); c.moveTo(-w * .45 * Math.min(1, k + .2), 0); c.bezierCurveTo(-wide * .62 * k, len * l * .18, -wide * .5 * k, len * l * .6, 0, len * l); c.bezierCurveTo(wide * .5 * k, len * l * .6, wide * .62 * k, len * l * .18, w * .45 * Math.min(1, k + .2), 0); c.closePath(); c.fill(); }
+    for (let i = 0; i < N; i++) { const k = 1 - .86 * i / (N - 1), l = len * (.25 + .75 * k), f = i / (N - 1), col = [255, mix(ink[1], 246, f), mix(ink[2], 225, f)], g = c.createLinearGradient(0, 0, 0, l), q = a * (.3 + .35 * f); g.addColorStop(0, css(col, q)); g.addColorStop(.3, css(col, q * .75)); g.addColorStop(1, css([255, col[1] * .5, col[2] * .3], 0)); c.fillStyle = g; const n = w * .46 * Math.min(1, k + .25), v = Math.max(n, wide * .5 * k); c.beginPath(); c.moveTo(-n, 0); c.bezierCurveTo(-v * 1.15, l * .16, -v, l * .6, 0, l); c.bezierCurveTo(v, l * .6, v * 1.15, l * .16, n, 0); c.closePath(); c.fill(); }
     c.restore();
   }
   let puff; function softDot() { if (puff) return puff; puff = document.createElement('canvas'); puff.width = puff.height = 64; const c = puff.getContext('2d'), g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,.9)'); g.addColorStop(.45, 'rgba(255,255,255,.45)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); return puff; }

@@ -3,7 +3,7 @@
 'use strict';
 const M = (typeof require !== 'undefined' ? require('./parts.js') : root.RocketParts).make;
 const PRESETS = [
-  { name: 'First hop', note: 'Up to space and back, like the first American in space.', parts: [M('chute', 1.8, { c: 19 }), M('capsule', 1.8), M('separator', 1.8), M('tank', 1.8, { l: 11 }), M('fins', 1.8, { span: 1.2 }), M('engine', 1.8, { type: 'redstone' })] },
+  { name: 'First hop', note: 'Up to space and back, like the first American in space.', parts: [M('chute', 1.8, { c: 19 }), M('capsule', 1.8), M('separator', 1.8), M('tank', 1.8, { l: 9 }), M('fins', 1.8, { span: 1.2 }), M('engine', 1.8, { type: 'redstone' })] },
   { name: 'Pocket rocket', note: 'Small, two stages, puts a satellite in orbit. Like Electron.', parts: [M('nose', 1.2, { l: 2.4 }), M('satellite', 1.2, { kg: 150 }), M('tank', 1.2, { l: 2.1 }), M('engine', 1.2, { type: 'rl10', n: 1, power: .25 }), M('separator', 1.2), M('tank', 1.2, { l: 10.5 }), M('engine', 1.2, { type: 'rutherford', n: 9 })] },
   { name: 'Workhorse', note: 'Two stages and a crew capsule. Like Falcon 9.', parts: [M('chute', 3.7, { c: 46 }), M('capsule', 3.7), M('separator', 3.7), M('tank', 3.7, { l: 10.5 }), M('engine', 3.7, { type: 'mvac' }), M('separator', 3.7), M('tank', 3.7, { l: 40 }), M('fins', 3.7, { span: 1.5 }), M('engine', 3.7, { type: 'merlin', n: 9 })] },
   { name: 'Booster beast', note: 'Hydrogen tank with two giant solid boosters. Like the Space Shuttle’s engines.', parts: [M('chute', 5, { c: 64 }), M('capsule', 5), M('separator', 5), M('tank', 8.4, { l: 41 }), M('booster', 8.4, { d: 3.7, l: 45, n: 2 }), M('engine', 8.4, { type: 'rs25', n: 3 })] },
