@@ -78,11 +78,14 @@
     { key: 'growth', name: 'Growth', low: 'slow', high: 'fast', to: g => 0.5 * Math.pow(4, g), unit: '× typical' },
     { key: 'herd', name: 'Herding', low: 'alone', high: 'herds', to: g => g, unit: '' },
     { key: 'armour', name: 'Armour', low: 'none', high: 'heavy', to: g => g, unit: '' },
-    { key: 'leaves', name: 'Grass or leaves', low: 'grass', high: 'leaves', to: g => g, unit: '' }
+    { key: 'leaves', name: 'Grass or leaves', low: 'grass', high: 'leaves', to: g => g, unit: '' },
+    { key: 'fur', name: 'Fur', low: 'bare', high: 'thick', to: g => 1.5 * Math.pow(0.2, g), unit: '× heat lost in the cold' },       // the idea is Scholander's: arctic animals lose heat more slowly. Fur costs upkeep and makes hot days harder
+    { key: 'saver', name: 'Energy saving', low: 'none', high: 'strong', to: g => 0.6 * g, unit: 'less used when starved' }           // like camels and hibernating animals, a starved one slows its body down. It pays with a smaller daily limit of food
   ];
-  const PLAIN = [0.35, 0.5, 0.5, 0.05, 0.55, 0.4, 0.4, 0.6, 0.5, 0.5, 0.5, 0.5, 0.5, 0, 0, 0.5];
+  const PLAIN = [0.35, 0.5, 0.5, 0.05, 0.55, 0.4, 0.4, 0.6, 0.5, 0.5, 0.5, 0.5, 0.5, 0, 0, 0.5, 0.252, 0];
   // CHOSEN prices: resting heat goes up 8% for each doubling of life span, 1% for each extra °C of comfort and 5% for full armour. Full armour also takes 30% off speed.
   const upkeep = (life, range, armour) => 1 + 0.08 * Math.log2(life) + 0.01 * (range - COMFORT) + 0.05 * armour;
+  const coat = g => 1 + 0.12 * Math.max(0, g - 0.252);           // CHOSEN: what growing thick fur costs
   const slowed = armour => 1 - 0.3 * armour, SHELL = 0.6;      // CHOSEN: full armour makes 60% of attacks that would have worked fail
   const grassShare = g => Math.min(1, 2 * (1 - g)), leafShare = g => g < 0.5 ? 2 * g : 1 + 6 * (g - 0.5);        // CHOSEN
   const readyAt = fat => 1 + (fat - 1) * (READY - 1) / (FAT - 1);
@@ -93,9 +96,10 @@
   const resting = m => KLEIBER * Math.pow(m, 0.75);
   // Heat: below the comfortable range, resting heat rises along a line that would reach zero at body temperature
   // (Scholander et al. 1950). Above it the same slope is used in reverse, which is a simplification.
-  function heatFactor(T, best, half = COMFORT) {
+  // Fur makes the cold line flatter by the factor loss, and the hot line steeper by its square root. CHOSEN
+  function heatFactor(T, best, half = COMFORT, loss = 1) {
     const lo = best - half, hi = best + half, span = BODY_T - lo;
-    return T < lo ? (BODY_T - T) / span : T > hi ? 1 + (T - hi) / span : 1;
+    return T < lo ? 1 + loss * (lo - T) / span : T > hi ? 1 + (T - hi) / span / Math.sqrt(loss) : 1;
   }
   const sightShare = r => SIGHT_COST * (r / SIGHT_REF) * (r / SIGHT_REF);
   const walkCost = (m, metres) => STRIDE * Math.pow(m, STRIDE_P) * metres;
@@ -183,7 +187,7 @@
     const w = {
       W, H, N, cap, rnd, opt: o, day: 90, n: 0, T: 0, sun: 0,
       climate: { temp: 11, swing: 9, rain: 2.2, cloud: 0.45, sun: 1, wind: 15 },
-      events: [], haze: 0, dust: 0, chill: 0, now: null, extras: [], peopleMass: 0, store: 0,
+      homes: new Map(), events: [], haze: 0, dust: 0, chill: 0, now: null, extras: [], peopleMass: 0, store: 0,
       mutation: o.mutation, neutral: o.neutral, arrivals: o.arrivals,
       height: f64(), soil: f64(), grass: f64(), shrub: f64(), litter: f64(), flesh: f64(), fungi: f64(), water: f64(), snow: f64(), sky: f64(),
       species: [], added: 0, waterIn: 0, waterOut: 0, blocked: 0, births: 0, deaths: tally(), onBirth: null, onDeath: null
@@ -195,10 +199,10 @@
       x: new Float64Array(cap), y: new Float64Array(cap), px: new Float64Array(cap), py: new Float64Array(cap), dir: new Float64Array(cap),
       m: new Float64Array(cap), lean: new Float64Array(cap), age: new Float64Array(cap), life: new Float64Array(cap), wait: new Float64Array(cap),
       got: new Float64Array(cap), spent: new Float64Array(cap), given: new Float64Array(cap),   // each animal's energy account, MJ
-      sp: new Int32Array(cap), id: new Int32Array(cap), gen: new Int32Array(cap), kids: new Int32Array(cap), kills: new Int32Array(cap), dead: new Uint8Array(cap), act: new Uint8Array(cap), sick: new Int16Array(cap),
+      sp: new Int32Array(cap), id: new Int32Array(cap), gen: new Int32Array(cap), kids: new Int32Array(cap), kills: new Int32Array(cap), dead: new Uint8Array(cap), act: new Uint8Array(cap), tame: new Int32Array(cap), sick: new Int16Array(cap),
       genes: new Float64Array(cap * 2 * NG),      // two copies of each gene, one from each parent
       // traits worked out from the genes
-      adult: new Float64Array(cap), speed: new Float64Array(cap), sight: new Float64Array(cap), best: new Float64Array(cap), young: new Float64Array(cap), wary: new Float64Array(cap), half: new Float64Array(cap), upkeep: new Float64Array(cap), gap: new Float64Array(cap), fat: new Float64Array(cap), growth: new Float64Array(cap), herd: new Float64Array(cap), armour: new Float64Array(cap), eg: new Float64Array(cap), es: new Float64Array(cap),
+      adult: new Float64Array(cap), speed: new Float64Array(cap), sight: new Float64Array(cap), best: new Float64Array(cap), young: new Float64Array(cap), wary: new Float64Array(cap), half: new Float64Array(cap), loss: new Float64Array(cap), save: new Float64Array(cap), upkeep: new Float64Array(cap), gap: new Float64Array(cap), fat: new Float64Array(cap), growth: new Float64Array(cap), herd: new Float64Array(cap), armour: new Float64Array(cap), eg: new Float64Array(cap), es: new Float64Array(cap),
       ep: new Float64Array(cap), em: new Float64Array(cap), ed: new Float64Array(cap)
     };
     const scalars = Object.keys(A).filter(k => k !== 'genes');
@@ -241,7 +245,7 @@
       const s = w.species[A.sp[i]], g = 2 * NG * i, v = k => w.neutral ? s.genes[k] : (A.genes[g + 2 * k] + A.genes[g + 2 * k + 1]) / 2;
       A.adult[i] = GENES[0].to(v(0)); A.speed[i] = GENES[1].to(v(1)); A.sight[i] = GENES[2].to(v(2)); A.best[i] = GENES[4].to(v(4)); A.young[i] = GENES[5].to(v(5)); A.wary[i] = v(6);
       const span = GENES[8].to(v(8)); A.half[i] = GENES[9].to(v(9)); A.gap[i] = GENES[10].to(v(10)); A.fat[i] = GENES[11].to(v(11)); A.growth[i] = GENES[12].to(v(12)); A.herd[i] = v(13); A.armour[i] = v(14); A.eg[i] = grassShare(v(15)); A.es[i] = leafShare(v(15));
-      A.upkeep[i] = upkeep(span, A.half[i], A.armour[i]); A.speed[i] *= slowed(A.armour[i]); A.life[i] = longest(A.adult[i]) * span;
+      A.upkeep[i] = upkeep(span, A.half[i], A.armour[i]) * coat(v(16)); A.loss[i] = GENES[16].to(v(16)); A.save[i] = GENES[17].to(v(17)); A.speed[i] *= slowed(A.armour[i]); A.life[i] = longest(A.adult[i]) * span;
       const e = uptake(v(3)); A.ep[i] = e[0]; A.em[i] = e[1]; A.ed[i] = e[2];
     }
     w.setNeutral = on => { w.neutral = on; for (let i = 0; i < w.n; i++) express(i); };
@@ -267,7 +271,7 @@
     function born(x, y, sp, mass, gen) {
       const i = w.n++;
       A.x[i] = A.px[i] = x; A.y[i] = A.py[i] = y; A.dir[i] = rnd() * 2 * Math.PI; A.sp[i] = sp; A.m[i] = A.lean[i] = mass; A.age[i] = 0; A.wait[i] = 0;
-      A.got[i] = mass * E_WET; A.spent[i] = A.given[i] = 0; A.id[i] = nextId++; A.gen[i] = gen; A.kids[i] = A.kills[i] = A.dead[i] = A.sick[i] = 0;
+      A.got[i] = mass * E_WET; A.spent[i] = A.given[i] = 0; A.id[i] = nextId++; A.gen[i] = gen; A.kids[i] = A.kills[i] = A.dead[i] = A.sick[i] = A.tame[i] = 0;
       return i;
     }
 
@@ -296,6 +300,11 @@
     };
     // Large animals live at lower density, about M^-0.75 (Damuth 1981), so fewer of them are released. CHOSEN: 70 at 5 kg, at least 8.
     w.groupSize = g => Math.max(8, Math.round(70 * Math.pow(GENES[0].to(g[0]) / 5, -0.75)));
+    /* Relatives. Most new species form while a group lives cut off from the rest (Mayr 1942). That happens outside this valley, so it cannot be seen here.
+       CHOSEN: 35% of newcomers are such relatives of a species that lives here. Their genes differ from it by about 0.2 each, always too much to breed with it. */
+    w.kin = list => list.length && !w.neutral && rnd() < 0.35 ? list[(rnd() * list.length) | 0] : null;
+    w.genesOf = id => { const g = new Float64Array(NG); let n = 0; for (let i = 0; i < w.n; i++) if (A.sp[i] === id) { n++; for (let k = 0; k < NG; k++) g[k] += w.gene(i, k); } return n ? g.map(v => v / n) : w.species[id].genes; };
+    w.cousin = from => { for (;;) { let t = 0; const g = Array.from(from, (v, k) => { const u = reflect(v + 0.2 * rnd.normal()); if (k !== 7) t += (u - v) ** 2; return u; }); if (Math.sqrt(t / (NG - 1)) > KIN) return g; } };
     w.randomGenes = () => Array.from({ length: NG }, () => rnd());
 
     // ---- Weather and water
@@ -471,6 +480,10 @@
         const d = Math.hypot(hx / hn, hy / hn); if (d > 1.5) { tx = hx / hn * A.herd[i]; ty = hy / hn * A.herd[i]; go = 1; act = 7; }
       }
 
+      if (A.tame[i] && threatD === 1e9 && w.homes.has(A.tame[i])) {      // a tame animal goes back when it is more than 9 cells from its camp. CHOSEN
+        const h = w.homes.get(A.tame[i]), dx = apart(x0, h.x, W), dy = apart(y0, h.y, H); if (dx * dx + dy * dy > 81) { tx = dx; ty = dy; go = 1; prey = -1; act = 10; }
+      }
+
       // Move.
       let near = true;
       if (go) {
@@ -492,7 +505,7 @@
           eat(flesh, Math.min(kg, flesh[cell]), A.em[i]);
         }
       } else if (hungry && threatD === 1e9) {
-        let left = Math.min(room, SCOPE * rest);
+        let left = Math.min(room, SCOPE * rest * (1 - 0.25 * A.save[i]));
         if (A.ed[i] > 0.05) { const kg = Math.min(flesh[cell], left / (E_DRY * A.ed[i])); eat(flesh, kg, A.ed[i]); left -= got; }
         if (A.ep[i] > 0.05 && left > 0) {
           const see = open(cell), g = Math.min(Math.max(0, grass[cell] - STUB) * Math.min(0.5, GRAZE * bite * A.eg[i]) * see, left / (E_DRY * A.ep[i])); eat(grass, g, A.ep[i]); left -= g * E_DRY * A.ep[i]; if (g > 0) act = 1;
@@ -503,7 +516,9 @@
       if (got > 0 && act !== 3) act = act === 1 || A.ep[i] > A.ed[i] ? 1 : 8;
 
       // Pay. The matter that is burned goes back to the soil as nutrients.
-      const cost = rest * (A.upkeep[i] * heatFactor(T, A.best[i], A.half[i]) + sightShare(r)) + walkCost(m, moved * WINDING);
+      // CHOSEN: slowing down begins below 90% of full weight and is complete near starvation.
+      const thin = A.save[i] > 0 ? Math.max(0, Math.min(1, (0.9 * full - A.m[i]) / Math.max(1e-9, 0.9 * full - STARVE * A.lean[i]))) : 0;
+      const cost = rest * (1 - A.save[i] * thin) * (A.upkeep[i] * heatFactor(T, A.best[i], A.half[i], A.loss[i]) + sightShare(r)) + walkCost(m, moved * WINDING);
       A.got[i] += got; A.spent[i] += cost; A.m[i] += (got - cost) / E_WET; soil[cell] += cost / E_DRY;
       if (A.m[i] > A.lean[i] && A.lean[i] < A.adult[i])
         A.lean[i] += Math.min(A.m[i] - A.lean[i], GROW * A.growth[i] * Math.pow(A.lean[i], 0.75) * (1 - Math.pow(A.lean[i] / A.adult[i], 0.25)));
@@ -515,7 +530,7 @@
         for (let k = 0; k < count; k++) {
           if (w.n >= cap) { w.blocked++; break; }
           const c = born(A.x[i], A.y[i], A.sp[i], baby, Math.max(A.gen[i], A.gen[mate]) + 1);
-          inherit(c, i, mate); express(c); if (w.onBirth) w.onBirth(c, i, mate); if (A.lean[c] > A.adult[c]) A.lean[c] = A.adult[c];
+          inherit(c, i, mate); express(c); A.tame[c] = A.tame[i]; if (w.onBirth) w.onBirth(c, i, mate); if (A.lean[c] > A.adult[c]) A.lean[c] = A.adult[c];
           A.m[i] -= baby; A.given[i] += baby * E_WET; A.kids[i]++; A.kids[mate]++; w.births++; s.born++;
           A.wait[i] = BROOD * A.gap[i] * Math.pow(A.adult[i], 0.25);
         }
@@ -530,6 +545,21 @@
       if (A.m[i] < STARVE * A.lean[i]) kill(i, 'hunger'); else if (A.age[i] > A.life[i]) kill(i, 'age');
     }
 
+    /* When a species splits. Two animals can only breed when their genes are close (KIN). Once a year each species is sorted into the two groups that differ most.
+       If the middles of the groups are too far apart to breed, they are two species by the biological species concept (Mayr 1942). CHOSEN: at least 8 animals in each. */
+    function split() {
+      const S0 = w.species.length;
+      for (let q = 0; q < S0; q++) {
+        const s = w.species[q]; if (s.n < 16) continue; const who = []; for (let i = 0; i < w.n; i++) if (A.sp[i] === q && !A.dead[i]) who.push(i);
+        const G = who.map(i => Array.from({ length: NG }, (_, k) => w.gene(i, k))), far = (a, b) => { let t = 0; for (let k = 0; k < NG; k++) if (k !== 7) t += (a[k] - b[k]) ** 2; return Math.sqrt(t / (NG - 1)); }, farthest = c => G.reduce((m, g) => far(g, c) > far(m, c) ? g : m, G[0]);
+        let c1 = farthest(G[0]), c2 = farthest(c1), side = []; if (far(c1, c2) < KIN) continue;
+        for (let t = 0; t < 6; t++) { side = G.map(g => far(g, c1) <= far(g, c2) ? 0 : 1); const mid = z => { const M = G.filter((_, k) => side[k] === z); return M.length ? Array.from({ length: NG }, (_, k) => M.reduce((a, g) => a + g[k], 0) / M.length) : G[0]; }; c1 = mid(0); c2 = mid(1); }
+        const n2 = side.reduce((t, v) => t + v, 0); if (far(c1, c2) < KIN || n2 < 8 || who.length - n2 < 8) continue;
+        const part = far(c1, s.genes) > far(c2, s.genes) ? 0 : 1, g = part ? c2 : c1;       // the group that is more like the founders keeps the name
+        const t = { id: w.species.length, name: nameSpecies(g, v => w.species.some(z => z.name === v)), genes: Float64Array.from(g), since: w.day, n: 0, peak: 0, gone: 0, born: 0, deaths: tally(), bin: s.bin, seen: new Float64Array(41), died: new Float64Array(41), parent: q, split: true };
+        w.species.push(t); who.forEach((i, k) => { if (side[k] === part) { A.sp[i] = t.id; t.n++; s.n--; } }); t.peak = t.n; w.splits = (w.splits || 0) + 1; w.tell && w.tell(`${s.name} has split in two. ${t.name} is a new species.`, A.x[who[0]], A.y[who[0]]);
+      }
+    }
     w.step = () => {
       w.day++;
       weather(); grow();
@@ -538,7 +568,8 @@
       for (let k = 0; k < n; k++) { const i = (first + k) % n; if (!A.dead[i]) live(i); }
       for (const f of w.extras) f();             // disasters and people
       w.bury();
-      if (w.arrivals && rnd() < 1 / (ARRIVE * YEAR) && w.n < 0.9 * cap) { const g = w.randomGenes(); w.release(g, w.groupSize(g), rnd() * W, rnd() * H); }
+      if (w.day % YEAR === 0 && !w.neutral) split();
+      if (w.arrivals && rnd() < 1 / (ARRIVE * YEAR) && w.n < 0.9 * cap) { const from = w.kin(w.species.filter(s => s.n)), g = from ? w.cousin(w.genesOf(from.id)) : w.randomGenes(), s = w.release(g, w.groupSize(g), rnd() * W, rnd() * H); if (from) s.parent = from.id; }
     };
     function remove(i) {
         const s = w.species[A.sp[i]]; s.died[Math.min(40, (A.age[i] / s.bin) | 0)]++;
@@ -590,10 +621,10 @@
 
   // The daily budget of a grown animal with these genes at temperature T, for the lab.
   function budget(genes, T) {
-    const t = Array.from(genes, (g, k) => GENES[k].to(g)), m = t[0], base = resting(m), rest = base * upkeep(t[8], t[9], t[14]), e = uptake(genes[3]), speed = t[1] * slowed(t[14]);
-    const cold = rest * (heatFactor(T, t[4], t[9]) - 1), see = base * sightShare(t[2]), walk = walkCost(m, dayWalk(m, speed)), total = rest + cold + see + walk;
+    const t = Array.from(genes, (g, k) => GENES[k].to(g)), m = t[0], base = resting(m), rest = base * upkeep(t[8], t[9], t[14]) * coat(genes[16]), e = uptake(genes[3]), speed = t[1] * slowed(t[14]);
+    const cold = rest * (heatFactor(T, t[4], t[9], t[16]) - 1), see = base * sightShare(t[2]), walk = walkCost(m, dayWalk(m, speed)), total = rest + cold + see + walk;
     return { rest, cold, see, walk, total, uptake: e, plants: total / (E_DRY * e[0]), meat: total / (E_WET * e[1]), dead: total / (E_WET * e[2]), life: longest(m) * t[8] / YEAR, baby: t[5] * m, brood: BROOD * t[10] * Math.pow(m, 0.25), day: dayWalk(m, speed) / 1000,
-      litter: Math.max(1, Math.min(12, Math.floor(0.3 / t[5]))), limit: SCOPE * base };
+      litter: Math.max(1, Math.min(12, Math.floor(0.3 / t[5]))), limit: SCOPE * base * (1 - 0.25 * t[17]) };
   }
 
   /* The climate that suits a species best, on its own and without seasons.
@@ -620,18 +651,18 @@
   /* An everyday name from what the genes do, such as "Woolly grazer". These animals are invented, so none has the name of a real one.
      The noun is the food and the size. The word before it is the gene that is furthest from the middle. If another species in this world already has the name, the next gene adds a word. */
   const WORDS = [[1, 'Slow', 'Swift'], [2, 'Dim-eyed', 'Sharp-eyed'], [4, 'Frost', 'Sun'], [5, 'Big-litter', 'One-cub'], [6, 'Bold', 'Shy'], [8, 'Short-lived', 'Long-lived'], [9, 'Fussy', 'Hardy'], [10, 'Quick-breeding', 'Slow-breeding'],
-    [11, 'Lean', 'Fat'], [12, 'Slow-growing', 'Fast-growing'], [13, 'Lonely', 'Herding'], [14, 'Soft-skinned', 'Armoured']];
+    [11, 'Lean', 'Fat'], [12, 'Slow-growing', 'Fast-growing'], [13, 'Lonely', 'Herding'], [14, 'Soft-skinned', 'Armoured'], [16, 'Bare', 'Woolly'], [17, '', 'Thrifty']];
   function nameSpecies(genes, taken = () => false) {
     const g = genes, d = g[3], size = g[0] < 0.33 ? 0 : g[0] < 0.67 ? 1 : 2;
     const noun = (d < 0.17 ? (g[15] > 0.55 ? ['leaf nibbler', 'browser', 'giant browser'] : ['grass nibbler', 'grazer', 'giant grazer']) : d < 0.35 ? ['little forager', 'forager', 'giant forager'] : d < 0.65 ? ['little hunter', 'hunter', 'giant hunter'] : d < 0.83 ? ['little prowler', 'prowler', 'giant prowler'] : ['little scavenger', 'scavenger', 'giant scavenger'])[size];
-    const words = WORDS.map(([k, low, high]) => [Math.abs(g[k] - 0.5), g[k] < 0.5 ? low : high]).sort((a, b) => b[0] - a[0]).map(v => v[1] === 'Frost' && g[9] > 0.5 ? 'Woolly' : v[1]);
+    const words = WORDS.filter(([k, low]) => low || g[k] > 0.5).map(([k, low, high]) => [Math.abs(g[k] - 0.5), g[k] < 0.5 ? low : high]).sort((a, b) => b[0] - a[0]).map(v => v[1]);
     const low = t => t.charAt(0) + t.slice(1).toLowerCase(), join = l => low(l.join(' ') + ' ' + noun);
     for (const v of words) if (!taken(join([v]))) return join([v]);
     for (let a = 0; a < words.length; a++) for (let b = a + 1; b < words.length; b++) if (!taken(join([words[a], words[b]]))) return join([words[a], words[b]]);
     for (let k = 2; ; k++) if (!taken(join([words[0]]) + ' ' + k)) return join([words[0]]) + ' ' + k;
   }
 
-  const ACTS = ['resting', 'eating plants', 'hunting', 'caught prey', 'running away', 'looking for food', 'looking for a mate', 'joining its herd', 'eating the dead', 'having young'];
+  const ACTS = ['resting', 'eating plants', 'hunting', 'caught prey', 'running away', 'looking for food', 'looking for a mate', 'joining its herd', 'eating the dead', 'having young', 'staying with people'];
 
   root.Eco = { World, ACTS, ARRIVE, BUCKET, POND_MAX, SNOW_DIG, STARVE, PLAIN, resting, longest, SKY, STUB, AREA, GENES, NG, Random, survival, budget, bestClimate, needs, describe, nameSpecies, heatFactor, walkCost, uptake, evaporation, clearSun, cloudDim, catchChance, YEAR, BUCKET, SNOW_FULL, E_WET, E_DRY, DRY, CELL, MATURE };
   if (typeof module !== 'undefined') module.exports = root.Eco;

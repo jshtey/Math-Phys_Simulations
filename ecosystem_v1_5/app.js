@@ -125,6 +125,7 @@
       ctx.drawImage(s, Math.round(x - s.width / 2), Math.round(y - s.height * 0.55));
       if (pickedPerson === p.id) { ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(2, px * 0.3); ctx.beginPath(); ctx.arc(x, y, s.height * 0.6, 0, 6.2832); ctx.stroke(); }
     }
+    if (P.camps.some(c => c.herd)) { ctx.strokeStyle = '#ffb3e0'; ctx.lineWidth = Math.max(1.5, px * 0.2); for (let i = 0; i < w.n; i++) if (w.a.tame[i]) { const near = (u, v, L) => Math.abs(v - u) > L / 2 ? v : u + (v - u) * f; ctx.beginPath(); ctx.arc(SX(near(w.a.px[i], w.a.x[i], w.W)), SY(near(w.a.py[i], w.a.y[i], w.H)), sizeOf(w.a.m[i]) * 1.7, 0, 6.2832); ctx.stroke(); } }
     if (w.sickNow) { ctx.fillStyle = '#b6f04a'; for (let i = 0; i < w.n; i++) if (w.a.sick[i] > 0) { ctx.beginPath(); ctx.arc(SX(w.a.x[i]), SY(w.a.y[i]) - sizeOf(w.a.m[i]) * 1.9, Math.max(2, px * 0.35), 0, 6.2832); ctx.fill(); } }
   }
   const MARK = { flood: '#5fb4ff', tornado: '#e6ecf7', volcano: '#ff7a3a', meteor: '#ffd23a', fire: '#ff9d2e', locusts: '#c6d84a' };
@@ -227,9 +228,10 @@
     const fall = c.rain < 0.05 ? (c.cloud < 0.2 ? 'clear' : 'dry') : T <= 0 ? 'snow' : high <= 0 ? 'rain, snow on the hills' : 'rain';
     $('sky').textContent = when(w.day) + ' · ' + num(T) + ' °C · ' + (w.burning.size ? 'wildfire' : w.dust > 0.2 ? 'dark sky' : c.wind > 60 && c.rain > 5 ? (T <= 0 ? 'blizzard' : 'thunderstorm') : fall);
   }
+  const yearOf = level => { const y = EcoPeople.dateOf(level), r = Math.abs(y) > 1000 ? Math.round(y / 10) * 10 : y; return r < 0 ? -r + ' BC' : 'AD ' + r; };
   function ageSign() {             // the stage people have reached, always beside the map
     const L = w.people.camps.map(c => Math.floor(c.level)), top = Math.max(...L), n = L.filter(l => l === top).length, el = $('age'); el.hidden = !L.length; if (!L.length) return;
-    const t = ART.svg(ART.PEOPLE[top], 22) + `<b>${AGES[top].name}</b>` + (n < L.length ? `<span>${n} of ${L.length} camps</span>` : ''); if (t !== el.was) el.innerHTML = el.was = t;
+    const t = ART.svg(ART.PEOPLE[top], 22) + `<b>${AGES[top].name}</b><span>like ${yearOf(w.people.camps.reduce((m, c) => Math.max(m, c.level), 0))}</span>` + (n < L.length ? `<span>${n} of ${L.length} camps</span>` : ''); if (t !== el.was) el.innerHTML = el.was = t;
   }
   function refresh() {
     ageSign();
@@ -245,8 +247,8 @@
   function drawPeopleKey() {
     const L = [...new Set(w.people.camps.map(c => Math.floor(c.level)))].sort();
     return `<h3>What the icons are</h3><ul class="how">${icoRow({}, 'Eats plants')}${icoRow({ shape: 2 }, 'Hunts other animals')}${icoRow({ shape: 4 }, 'Eats the dead')}`
-      + L.map(k => `<li>${ART.svg(ART.PEOPLE[k])}<span>Person: ${AGES[k].name.toLowerCase()}</span></li><li>${ART.svg(ART.HOMES[k])}<span>${['Cave', 'Tent', 'Hut', 'House'][k]}, where they live</span></li>`).join('')
-      + (w.sickNow || w.people.list.some(p => p.sick > 0) ? '<li><em class="ill"></em><span>Green dot: sick</span></li>' : '') + `</ul>`;
+      + L.map(k => `<li>${ART.svg(ART.PEOPLE[k])}<span>Person: ${AGES[k].name.toLowerCase()}</span></li><li>${ART.svg(ART.HOMES[k])}<span>${['Cave', 'Tent', 'Hut', 'Long hut', 'Round house', 'Large round house', 'Timber house'][k]}, where they live</span></li>`).join('')
+      + (w.people.camps.some(c => c.herd) ? '<li><em class="tame"></em><span>Ring: tame animal</span></li>' : '') + (w.sickNow || w.people.list.some(p => p.sick > 0) ? '<li><em class="ill"></em><span>Green dot: sick</span></li>' : '') + `</ul>`;
   }
   const icoRow = (o, t) => `<li>${icon(lookWith(Object.assign({ shape: 0, band: 2, long: 0, feel: 0, tail: 0, mark: 0 }, o)))}<span>${t}</span></li>`;
   function drawNews() {
@@ -306,7 +308,7 @@
     return S;
   }
   const DIETS = d => d < 0.17 ? 'plants' : d < 0.35 ? 'plants, meat' : d < 0.65 ? 'meat' : d < 0.83 ? 'meat, carrion' : 'carrion';
-  const trait = (k, g) => { const v = GENES[k].to(g); return k === 0 ? kg(v) + ' kg' : k === 1 ? num(v, 1) + '×' : k === 2 ? num(v, 1) + ' cells' : k === 3 ? DIETS(v) : k === 4 ? num(v) + ' °C' : k === 5 ? num(v * 100) + '%' : k === 6 ? num(v * 100) + '%' : k === 7 ? num(v, 2) : k === 8 || k === 10 || k === 12 ? num(v, 1) + '×' : k === 9 ? '± ' + num(v) + ' °C' : k === 11 ? '+' + num(100 * (v - 1)) + '%' : k === 15 ? (v < 0.35 ? 'grass' : v > 0.65 ? 'leaves' : 'both') : num(100 * v) + '%'; };
+  const trait = (k, g) => { const v = GENES[k].to(g); return k === 0 ? kg(v) + ' kg' : k === 1 ? num(v, 1) + '×' : k === 2 ? num(v, 1) + ' cells' : k === 3 ? DIETS(v) : k === 4 ? num(v) + ' °C' : k === 5 ? num(v * 100) + '%' : k === 6 ? num(v * 100) + '%' : k === 7 ? num(v, 2) : k === 8 || k === 10 || k === 12 ? num(v, 1) + '×' : k === 9 ? '± ' + num(v) + ' °C' : k === 11 ? '+' + num(100 * (v - 1)) + '%' : k === 16 ? num(100 * v) + '%' : k === 15 ? (v < 0.35 ? 'grass' : v > 0.65 ? 'leaves' : 'both') : num(100 * v) + '%'; };
   // The list is redrawn about once a second, but never under a finger, or the tap would be lost.
   let pressing = false, beat = 0;
   for (const id of ['species', 'key', 'atlas', 'people', 'weather']) $(id).addEventListener('pointerdown', () => { pressing = true; });
@@ -318,10 +320,21 @@
       <button class="btn pri" data-best="1"${on ? ' disabled' : ''}>${on ? 'This is the climate now' : 'Set this climate'}</button>
       <h3>How to keep it going</h3><ul><li>Food: a grown one needs ${food}.</li><li>Warmth: it is comfortable from ${num(c.low)} to ${num(c.high)} °C. Outside that it burns more food.</li><li>Hunger: a fat one lasts about ${num(b.fast)} days without food.</li><li>Young: ${b.litter === 1 ? 'one' : 'up to ' + b.litter} about every ${num(b.brood)} days, and it takes two.${b.total > b.limit ? ' But it uses more energy than it can take in, so it will not last.' : ''}</li></ul>`;
   }
+  // The family tree: when each species lived here, and which one it came from.
+  function familyTree() {
+    const all = w.species, keep = new Set(), up = s => { for (let q = s, k = 0; q && k < 6; q = all[q.parent], k++) keep.add(q.id); };
+    all.filter(s => s.n).sort((a, b) => b.n - a.n).slice(0, 10).forEach(up); all.filter(s => !s.n && s.gone && (s.parent !== undefined || all.some(o => o.parent === s.id))).sort((a, b) => b.gone - a.gone).slice(0, 6).forEach(s => keep.size < 14 && up(s));
+    const show = [...keep].map(id => all[id]).sort((a, b) => a.since - b.since); if (show.length < 2) return '';
+    const rows = [], put = (s, deep) => { rows.push([s, deep]); show.filter(o => o.parent === s.id).forEach(o => put(o, deep + 1)); }; show.filter(s => s.parent === undefined || !keep.has(s.parent)).forEach(s => put(s, 0));
+    const t0 = Math.min(...show.map(s => s.since)), long = Math.max(1, w.day - t0), WD = 320, RH = 30, X = d => 6 + (WD - 12) * (d - t0) / long, at = new Map(rows.map(([s], i) => [s.id, i * RH + 22]));
+    const svg = rows.map(([s]) => { const y = at.get(s.id), a = X(s.since), b = Math.max(a + 3, X(s.n ? w.day : s.gone || w.day)), p = at.get(s.parent), left = a < WD * 0.55;
+      return (p !== undefined ? `<path d="M${a} ${p}V${y}" class="up"${s.guess || !s.split ? ' stroke-dasharray="3 3"' : ''}/>` : '') + `<path d="M${a} ${y}H${b}" class="${s.n ? 'on' : 'off'}"/><text x="${left ? a : b}" y="${y - 6}" text-anchor="${left ? 'start' : 'end'}">${esc(s.name)}${s.n ? '' : ' †'}</text>`; }).join('');
+    return `<h2>Family tree</h2><svg class="tree" viewBox="0 0 ${WD} ${rows.length * RH + 6}" role="img" aria-label="When each species lived and which species it came from">${svg}</svg><div class="ends"><span>${when(t0)}</span><span>now</span></div><p class="hint">Each bar is the time a species lived here. A dashed line joins it to the species it came from: relatives that changed outside this valley and moved back in. A solid line is a split inside the valley, which is very rare.${show.some(s => s.guess) ? ' After a jump, the lines and dates in between are an estimate.' : ''}</p>`;
+  }
   function drawSpecies() {
     const f = document.activeElement, focus = f && f.dataset && $('species').contains(f) ? ['id', 'lab', 'close', 'best'].filter(k => f.dataset[k]).map(k => `[data-${k}="${f.dataset[k]}"]`)[0] : null;
     const S = stats(), living = w.species.filter(s => s.n).sort((a, b) => b.n - a.n), gone = w.species.filter(s => !s.n).sort((a, b) => b.gone - a.gone);
-    $('list').innerHTML = (living.length ? '' : '<p class="hint">Nobody is alive. A new species may arrive, or you can release one from the lab.</p>')
+    $('list').innerHTML = familyTree() + (living.length ? '' : '<p class="hint">Nobody is alive. A new species may arrive, or you can release one from the lab.</p>')
       + living.map(s => `<button class="sp" data-id="${s.id}">${icon(lookOf(s.id))}<b>${esc(s.name)}</b><span>${num(s.n)}</span><i>${Eco.describe(Array.from(S[s.id].m))}</i></button>`).join('')
       + (gone.length ? `<h2>Died out</h2>` + gone.slice(0, 12).map(s => `<button class="sp gone" data-id="${s.id}"><span></span><b>${esc(s.name)}</b><span>${num((s.gone - s.since) / YEAR, 1)} years</span><i>${Eco.describe(Array.from(s.genes))}, at most ${num(s.peak)}</i></button>`).join('') : '');
     const box = $('detail');
@@ -440,7 +453,7 @@
   }
 
   // ---- The lab
-  const GROUPS = [['Body', [0, 14, 11]], ['Food and movement', [3, 15, 1]], ['Senses and company', [2, 6, 13]], ['Weather', [4, 9]], ['Life and young', [8, 12, 5, 10]], ['Looks', [7]]];
+  const GROUPS = [['Body', [0, 14, 11]], ['Food and movement', [3, 15, 1]], ['Senses and company', [2, 6, 13]], ['Weather', [4, 9, 16]], ['Life and young', [8, 12, 5, 17, 10]], ['Looks', [7]]];
   const WHY = { 8: 'A longer life costs more energy each day.', 9: 'A wide range costs more energy each day.', 14: 'Armour stops hunters, but it is slow and costs energy.', 11: 'Fat animals last longer without food, but must eat more before they can have young.', 13: 'Herds stay close, which makes partners easy to find and food run out sooner.' };
   $('genes').innerHTML = GROUPS.map(([t, ks]) => `<h3>${t}</h3>` + ks.map(k => `<div class="sl"><label for="g${k}">${GENES[k].name}</label><input type="range" id="g${k}" min="0" max="1" step="0.01"><output id="o${k}"></output></div>${WHY[k] ? `<p class="hint why">${WHY[k]}</p>` : ''}`).join('')).join('');
   GENES.forEach((g, k) => { $('g' + k).oninput = e => { lab[k] = +e.target.value; syncLab(); }; });
@@ -464,7 +477,7 @@
   function rules() {
     $('mutout').textContent = +$('mut').value ? num($('mut').value / 12, 1) + '×' : 'none'; $('groupout').textContent = num(group, 1) + '×';
     if (!w.people) return; const P = w.people; P.learn = Math.pow(10, +$('learn').value); P.hunting = +$('hunting').value; P.join = +$('join').value; P.land = $('landshare').value / 100; $('landout').textContent = num(100 * P.land) + '%';
-    $('learnout').textContent = num(P.learn, P.learn < 1 ? 1 : 0) + '×'; $('huntout').textContent = P.hunting ? num(P.hunting, 1) + '×' : 'none'; $('joinout').textContent = P.join ? num(P.join, 1) + '×' : 'nobody';
+    $('learnout').textContent = num(P.learn, P.learn < 1 ? 1 : 0) + '×' + (P.learn === 1 ? ' (real)' : ''); $('huntout').textContent = P.hunting ? num(P.hunting, 1) + '×' : 'none'; $('joinout').textContent = P.join ? num(P.join, 1) + '×' : 'nobody';
   }
   for (const id of ['learn', 'hunting', 'join', 'landshare']) $(id).oninput = rules;
   $('mut').oninput = e => { w.mutation = e.target.value / 1000; rules(); };
@@ -508,13 +521,13 @@
     const P = w.people, D = P.deaths, L = P.camps.length ? P.camps.reduce((a, c) => c.level > a.level ? c : a) : null, k = L ? Math.floor(L.level) : -1, one = P.list.find(p => p.id === pickedPerson);
     let h = '';
     if (one) { const y = one.age / YEAR; h += `<div class="card"><h2>${ART.svg(ART.PEOPLE[Math.floor(one.camp.level)])}One person</h2><p>${num(y)} years old, ${num(one.m)} kg${one.sick > 0 ? ', sick' : ''}${one.kids ? ', has had ' + one.kids + (one.kids > 1 ? ' children' : ' child') : ''}. They took in ${num(one.got)} MJ in their life and used ${num(one.spent)} MJ.</p></div>`; }
-    h += L ? `<p><b>${num(P.list.length)} people</b> in ${P.camps.length} camp${P.camps.length > 1 ? 's' : ''}. ${num(P.births)} were born. ${Object.entries({ hunger: 'starved', illness: 'died of illness or accidents', age: 'died of old age', plague: 'died of plague' }).filter(([q]) => D[q]).map(([q, t]) => num(D[q]) + ' ' + t).join(', ')}${['hunger', 'illness', 'age', 'plague'].some(q => D[q]) ? '.' : ''}</p>` : '<p>There are no people. Bring some, and they start as cave people.</p>';
-    h += `<ol class="ages">${AGES.map((a, i) => `<li class="${i < k ? 'past' : i === k ? 'now' : 'next'}">${ART.svg(ART.PEOPLE[i])}${ART.svg(ART.HOMES[i])}<div><b>${a.name}</b>${i === k ? (k === AGES.length - 1 ? '' : `<div class="t"><div style="width:${Math.min(100, 100 * (L.level - k))}%"></div></div>`) + `<i>They ${a.does}.</i>` : ''}</div></li>`).join('')}</ol>`;
-    if (P.camps.length) h += `<h3>Camps</h3>` + P.camps.map(c => `<p>${AGES[Math.floor(c.level)].name}: ${c.n} people, food for ${num(Math.min(999, c.store / Math.max(1e-9, c.need || 1)))} days${c.fields.length ? ', ' + num(c.fields.length) + ' field squares' : ''}.</p>`).join('');
+    h += L ? `<p><b>${num(P.list.length)} people</b> in ${P.camps.length} camp${P.camps.length > 1 ? 's' : ''}. ${num(P.births)} were born. ${Object.entries({ hunger: 'starved', illness: 'died of illness or accidents', animals: 'were killed by animals', age: 'died of old age', plague: 'died of plague' }).filter(([q]) => D[q]).map(([q, t]) => num(D[q]) + ' ' + t).join(', ')}${['hunger', 'illness', 'animals', 'age', 'plague'].some(q => D[q]) ? '.' : ''}</p>` : '<p>There are no people. Bring some to start.</p>';
+    h += `<ol class="ages">${AGES.map((a, i) => `<li class="${i < k ? 'past' : i === k ? 'now' : 'next'}">${ART.svg(ART.PEOPLE[i])}${ART.svg(ART.HOMES[i])}<div><b>${a.name}</b> <small>from ${a.from < 0 ? -a.from + ' BC' : 'AD ' + a.from}</small>${i === k ? (k === AGES.length - 1 ? '' : `<div class="t"><div style="width:${Math.min(100, 100 * (L.level - k))}%"></div></div>`) + `<i>They ${a.does}.</i>` : ''}</div></li>`).join('')}</ol>`;
+    if (P.camps.length) h += `<h3>Camps</h3>` + P.camps.map(c => `<p>${AGES[Math.floor(c.level)].name}: ${c.n} people, food for ${num(Math.min(999, c.store / Math.max(1e-9, c.need || 1)))} days${c.fields.length ? ', ' + num(c.fields.length) + ' field squares' : ''}${c.herd ? ', ' + c.herd + (c.herd > 1 ? ' tame animals' : ' tame animal') : ''}.</p>`).join('');
     if (h !== folkWas) { folkWas = h; $('folk').innerHTML = h; }
     $('bring').textContent = P.list.length ? 'Bring more people' : 'Bring people'; $('skip').disabled = !L || k >= AGES.length - 1;
   }
-  $('bring').onclick = () => { if (w.people.list.length + 28 > w.people.cap) return say('There is no room for more people'); w.people.arrive(); say('28 cave people have arrived'); folkWas = ''; refresh(); };
+  $('bring').onclick = () => { if (w.people.list.length + 30 > w.people.cap) return say('There is no room for more people'); const was = w.people.list.length; w.people.arrive(); say(w.people.list.length - was + ' people have arrived'); folkWas = ''; refresh(); };
   $('skip').onclick = () => { for (const c of w.people.camps) c.level = Math.min(AGES.length - 1, Math.floor(c.level) + 1); folkWas = ''; say('You skipped to the next age'); refresh(); };
 
   // ---- Fast forward, restart, kill all
@@ -650,6 +663,8 @@
     ['Walking', '10.7 M^−0.316 joules per kg and metre', 'Taylor, Heglund and Maloiy 1982'],
     ['Distance walked in a day', 'grows as M^0.25', 'Garland 1983; Carbone and others 2005'],
     ['Seeing', '5 to 15% of resting energy, measured in fish', 'Moran, Softley and Warrant 2015'],
+    ['Hunters after a restart', '10,000 kg of prey feed about 90 kg of one kind of hunter', 'Carbone and Gittleman 2002'],
+    ['People: fewer where little grows', 'in step with yearly plant growth', 'Tallavaara and others 2018; growth from Lieth 1975'],
     ['Keeping warm', 'heat use rises in a straight line below the comfortable range', 'Scholander and others 1950'],
     ['Food taken up', '45% of plants, 85% of flesh', 'Yodzis and Innes 1992'],
     ['Most energy taken in, day after day', '5 times resting heat; most animals fall between 1.5 and 5', 'Peterson, Nagy and Diamond 1990'],
@@ -684,7 +699,7 @@
   ].map(r => '<tr>' + r.map(c => '<td>' + esc(c).replace(/\^(−?[\d.]+)/g, '<sup>$1</sup>') + '</td>').join('') + '</tr>').join('');
 
   function begin(d) {
-    newWorld(small ? 23 : 5);
+    newWorld(1);
     if (d && d.climate) w.climate = d.climate; if (d && d.lab && d.lab.length === NG) lab = d.lab;
     $('labname').value = (d && d.name) || Eco.nameSpecies(lab); syncWeather(); syncLab(); howTo(); rules(); $('ff').oninput(); $('power').oninput({ target: $('power') });
     $('mini').innerHTML = `<ul>${icoRow({}, 'eats plants')}${icoRow({ shape: 2 }, 'hunts')}${icoRow({ shape: 4 }, 'eats the dead')}<li>${ART.svg(ART.PEOPLE[0], 24)}<span>person</span></li></ul><div>Colour: likes <i style="background:${BANDS[0][0]}"></i>cold <i style="background:${BANDS[2][0]}"></i>mild <i style="background:${BANDS[4][0]}"></i>hot</div>`; tab = (d && d.tab) || 'key'; place(); sync(); requestAnimationFrame(t => { last = t; frame(t); });

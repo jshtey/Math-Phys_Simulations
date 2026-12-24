@@ -15,10 +15,10 @@
     kinds: [1.488, 0.5658, -0.3338, -0.04495, -0.0515, -0.3028, 0.3826, 0.01187, 0.01118, -0.04449, -0.5662, -0.2638, 0.1794],
     last: [1.4, 2.6, 2.0, 0.024],
     fresh: [0.68, 29.0],
-    fits: [-4.494, -0.5242, -0.2133, 2.092, 1.173, 1.209, 0.3978, -0.3442, -0.9779, -5.395, 2.499, -0.1628, 0.1561, 0.05927, -0.04715, -0.8607, 0.2281, -0.01946, -0.1301, -0.01907, 0.02101, 0.6396, -0.6232, 0.1442, -0.7386, -0.1355, -0.06727, 0.1118, -0.01574, -2.678, -2.789, -0.1069],
+    fits: [-4.494, -0.5242, -0.2133, 2.092, 1.173, 1.209, 0.3978, -0.3442, -0.9779, -5.395, 2.499, -0.1628, 0.1561, 0.05927, -0.04715, -0.8607, 0.2281, -0.01946, -0.1301, -0.01907, 0.02101, 0.6396, -0.6232, 0.1442, -0.7386, -0.1355, -0.06727, 0.1118, -0.01574, -2.678, -2.789, 0, 0, 0, 0, -0.1069],
     top: 0.5,
-    trend: [0.0036, 0.0028, 0, -0.015, 0.0034, 0, 0, 0, -0.0036, 0, 0, 0.0022, 0.0039, -0.0026, 0, -0.0036],
-    drift: [0.016, 0.014, 0.016, 0.018, 0.018, 0.013, 0.013, 0.013, 0.012, 0.013, 0.011, 0.013, 0.014, 0.013, 0.012, 0.015],
+    trend: [0.0036, 0.0028, 0, -0.015, 0.0034, 0, 0, 0, -0.0036, 0, 0, 0.0022, 0.0039, -0.0026, 0, -0.0036, 0, 0],
+    drift: [0.016, 0.014, 0.016, 0.018, 0.018, 0.013, 0.013, 0.013, 0.012, 0.013, 0.011, 0.013, 0.014, 0.013, 0.012, 0.015, 0.013, 0.013],
     size: {plant: 5.74, meat: 3.976, sd: 1.965, tau: 40},
     e: {w: [8.697, 1.459, -0.7754, -0.02321, 0.2576, -0.7189, 0.7027, -0.03051, -0.2278, -0.1434, 0.05174, -1.1, 0.7346], r: [0.2519, 0.2312, 0.5909, 0.9838, -0.307, 0.1351, 0.02809, -0.3513, -0.1712, 1.596, -0.7216, -0.6251, 0.3881, 0.495, 0.7247, 0.2794, 1.827, 0.9537, 0.6871, -0.7061, 0.456, -1.648, 1.391, 0.3346, 1.131, -0.6141, 0.4431, -0.1077, 0.7451, -0.2097, 0.5042, 0.07138, -0.225, -0.8068, -1.029, 0.9998, 1.093, 0.2902, -0.09431, 0.6457, 0.4371, 1.556, 1.402, 0.1406, 0.02668, -0.6576, -0.5889, -1.352, 1.397, 0.8323, -1.032, -0.1477, 0.06477, 0.7645, -0.7692, -0.6196, -1.849, 0.03648, 0.2375, 0.8479, 0.1292, 0.165, -0.1661, 0.2317, -0.3496, -0.1125, -0.05095, 0.4833, -0.9624, -0.4575, -0.865, 0.5557, 1.292, -0.687, 0.9662, 0.7105, -0.4173, 0.07171, -1.107, 0.4527, -1.722, 1.134, -0.3202, 0.2791, 0.4762, -0.9746, -1.106, 0.1788, -0.7498, 0.1241, 0.5409, -1.719, 0.1903, 1.848, -0.544, -2.706, -1.518, -0.7006, -0.7551, 0.7142, 0.7727, -0.4961, -0.5891, -0.7325, -2.978, -1.069, 1.187, -3.805, -1.036, -0.1295, 0.4612, -1.567, 1.215, -1.376, -1.476, -0.06857, -1.576, -0.1772, 0.1984, -2.157, -0.6904, 0.01755, 0.3935, -0.6258, 0.989, -1.555, -1.192, -1.884, -1.179, -0.1616, -1.178, -1.008, -0.2508, -1.41, -0.449, -1.368, 1.268, -0.5521, -1.149, 0.1178, -1.44, -2.165, -0.5642, -0.2324, 1.058, -1.219, -1.901, -1.15, -0.5613, -0.6964, 0.9091, -1.091, 1.395, 0.7231, 0.2829, -0.5456, -1.558, -0.06432, 0.967, 0.6448, -0.7053], h: 0.35, l: 0.5, q: [-4.393, -4.043, -3.628, -3.061, -2.434, -1.771, -1.176, -0.651, -0.335, -0.069, 0.168, 0.394, 0.644, 0.899, 1.179, 1.433, 1.654, 1.808, 1.985, 2.256, 2.732], lives: {stay: 0.65, near: 0.88, tau: 8}, lost: {stay: 0.15, near: 0.5, tau: 2}},
     grown: 0.673,
@@ -61,7 +61,7 @@
     const years = days / YEAR, { W, H, N, rnd, a: A } = w, P = w.people, total = w.matter(), added = w.added, end = w.day + days;
     const from = { day: w.day, n: w.n }, pool = w.pools(), arrivals = w.arrivals;
     // Who is there now.
-    const old = w.species.filter(s => s.n).map(s => ({ s, n: s.n, e: 0, genes: new Float64Array(NG) })), at = new Map(old.map(o => [o.s.id, o]));
+    const old = w.species.filter(s => s.n).map(s => ({ s, since: s.since, n: s.n, e: 0, genes: new Float64Array(NG) })), at = new Map(old.map(o => [o.s.id, o]));
     for (let i = 0; i < w.n; i++) { const o = at.get(A.sp[i]); o.e += Math.pow(A.m[i], 0.75); for (let k = 0; k < NG; k++) o.genes[k] += w.gene(i, k) / o.n; }
 
     // Weather that was called up is over. Haze and cold from eruptions fade as they do each day.
@@ -71,16 +71,20 @@
     const folk = P && P.leap(years, FIT.folk), X = climateOf(w, folk && folk.n > 0);
 
     // Species: who is left, and who has come.
+    for (const o of old) o.gone = Math.round(end - days * rnd());
     const now = []; let e0 = 0, e1 = 0; for (const o of old) e0 += o.e;
     for (const o of old) if (rnd() < lasts(o.n, years)) {
       // LAW: a random walk. FITTED: its step, and the slow trend where the exact runs show one (mostly towards eating plants). CHOSEN: the trend stops after 60 years, because nothing longer was tried.
       const g = Array.from(o.genes, (v, k) => reflect(v + FIT.trend[k] * Math.min(years, 60) / 10 + FIT.drift[k] * Math.sqrt(years / 10) * rnd.normal())), k = Math.exp(-years / FIT.size.tau), diet = g[3] > 0.2 ? FIT.size.meat : FIT.size.plant;
-      e1 += o.e; now.push({ s: o.s, genes: g, z: diet + (Math.log(o.e) - diet) * k + FIT.size.sd * Math.sqrt(1 - k * k) * rnd.normal() });
+      e1 += o.e; o.gone = Infinity; now.push({ s: o.s, since: o.s.since, gone: Infinity, genes: g, z: diet + (Math.log(o.e) - diet) * k + FIT.size.sd * Math.sqrt(1 - k * k) * rnd.normal() });
     }
     const crowd = Math.exp(dot(FIT.kinds, X)), come = arrivals && P !== null ? poisson(crowd * (1 - FIT.fresh[0] * Math.exp(-years / FIT.fresh[1])), rnd) : 0;
-    for (let k = 0; k < come; k++) {
-      let g; for (let q = 0; q < 3000; q++) { g = w.randomGenes(); if (rnd() < fits(g, w.climate.temp - w.chill) / FIT.top) break; }          // newcomers are random, and those that suit the place are the ones still there
-      now.push({ s: null, genes: g, z: (g[3] > 0.2 ? FIT.size.meat : FIT.size.plant) + FIT.size.sd * rnd.normal() });
+    // When each newcomer came, and from whom. CHOSEN: as in the daily steps, 35% are relatives of a species that lived here at that time. The ones in between are not known.
+    const dates = Array.from({ length: come }, () => Math.round(end - Math.min(days, -60 * YEAR * Math.log(1 - rnd()) + 200))).sort((a, b) => a - b), before = old.filter(o => o.gone < Infinity);
+    for (const since of dates) {
+      const from = w.kin(now.concat(before).filter(o => o.since <= since && o.gone >= since));
+      let g; for (let q = 0; q < 3000; q++) { g = from ? w.cousin(from.genes) : w.randomGenes(); if (rnd() < fits(g, w.climate.temp - w.chill) / FIT.top) break; }          // newcomers that suit the place are the ones still there
+      now.push({ s: null, from, since, gone: Infinity, genes: g, z: (g[3] > 0.2 ? FIT.size.meat : FIT.size.plant) + FIT.size.sd * rnd.normal() });
     }
 
     // How much the animals eat in all, counted as mass to the power 3/4. LAW: Kleiber 1961, Damuth 1981. It remembers more when the main species is still the same. Then numbers follow from size.
@@ -108,17 +112,18 @@
     for (const o of now) {
       const known = o.s ? Array.from(o.s.genes) : o.genes, shift = o.genes.map((v, k) => v - known[k]);
       for (let left = o.n; left > 0;) {
-        const g = Math.min(left, 25), [x, y] = o.genes[3] > 0.35 && spots.length ? spots[(rnd() * spots.length) | 0] : good(o), i0 = w.n, s = w.release(known, g, x, y); left -= g; if (!o.s) { o.s = s; s.since = Math.round(end - Math.min(days, -60 * YEAR * Math.log(1 - rnd()) + 200)); } if (o.genes[3] <= 0.35) spots.push([x, y]); if (w.n === i0) break;
+        const g = Math.min(left, 25), [x, y] = o.genes[3] > 0.35 && spots.length ? spots[(rnd() * spots.length) | 0] : good(o), i0 = w.n, s = w.release(known, g, x, y); left -= g; if (!o.s) { o.s = s; s.since = o.since; s.guess = true; } if (o.genes[3] <= 0.35) spots.push([x, y]); if (w.n === i0) break;
         w.settle(i0, shift);
       }
     }
-    for (const o of old) if (!o.s.n) { o.s.gone = Math.round(end - days * rnd()); }
+    for (const o of now) if (o.from && o.from.s && o.from.s !== o.s) o.s.parent = o.from.s.id;
+    for (const o of old) if (!o.s.n) o.s.gone = Math.min(end, o.gone);
     if (folk) P.renew(folk.n, folk.level);
     w.added = added; const over = w.matter() - total; let stock = 0; for (const k of KEYS) for (const v of w[k]) stock += v; const c = 1 - over / stock; for (const k of KEYS) for (let i = 0; i < N; i++) w[k][i] *= c;       // their bodies are made of the land's own matter
 
     // The last 12 days are worked out exactly, so that animals, plants and people find their feet.
     w.arrivals = false; for (let d = 0; d < BED; d++) w.step(); w.arrivals = arrivals;
-    w.waterIn = w.waterOut = 0; w.tell && w.tell(`The world jumped ahead ${years < 1000 ? Math.round(years) : years.toExponential(0)} years. This is one way it could be.`);
+    w.waterIn = w.waterOut = 0; w.tell && w.tell(`The world jumped ahead ${Math.round(years).toLocaleString("en-US")} years. This is one way it could be.`);
     return { came: come, left: old.filter(o => o.s.n).length, visitors: arrivals ? years / Eco.ARRIVE : 0 };
   }
   root.EcoJump = { leap, usual, lasts, keeps, climateOf, fits, FIT, poisson };

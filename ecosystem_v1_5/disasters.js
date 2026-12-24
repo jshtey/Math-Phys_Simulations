@@ -146,12 +146,18 @@
     const let_go = ([name, genes, share, groups], where) => {
       for (let k = 0; k < groups; k++) { const [x, y] = where(), old = w.species.find(s => s.name === name && !s.genes.every((v, q) => v === genes[q])); w.release(genes, Math.max(4, Math.round(w.groupSize(genes) * share)), x, y, old ? name + ' ' + (w.species.filter(s => s.name.startsWith(name)).length + 1) : name); }
     };
-    const hunterComes = () => { if (!w.later || w.n < 600 || w.day % 10) return; const i = (rnd() * w.n) | 0; let_go(w.later, () => [a.x[i], a.y[i]]); w.tell(`There is enough prey now, so the ${w.later[0]} has come.`, a.x[i], a.y[i]); w.later = null; };
+    /* MEASURED: 10,000 kg of prey feed about 90 kg of one kind of hunter (Carbone and Gittleman 2002). The hunter comes when that is enough for a group of at least FEW,
+       and the group has the size that the rule gives. CHOSEN: FEW. */
+    const FEW = 6, preyMass = () => { let t = 0; for (let i = 0; i < w.n; i++) if (a.em[i] < 0.2) t += a.m[i]; return t; };
+    const hunterComes = () => {
+      if (!w.later || w.day % 10) return; const kg = Eco.GENES[0].to(w.later[1][0]) * 0.7, n = Math.floor(0.009 * preyMass() / kg); if (n < FEW) return;
+      const i = (rnd() * w.n) | 0; w.release(w.later[1], n, a.x[i], a.y[i], w.later[0]); w.tell(`There is enough prey now, so ${n} of the ${w.later[0]} have come.`, a.x[i], a.y[i]); w.later = null;
+    };
     w.restart = () => {
       const made = [], n0 = w.n, good = far => { let best = [W / 2, H / 2], bv = -1; for (let k = 0; k < 60; k++) { const x = rnd() * W, y = rnd() * H; if (made.some(p => Math.hypot(w.apart(x, p[0], W), w.apart(y, p[1], H)) < far)) continue; let v = 0; w.cellsNear(x, y, 5, i => { v += Math.max(0, grass[i] - Eco.STUB) + 0.1 * shrub[i] - (water[i] > Eco.BUCKET + 60 ? 5 : 0); }); if (v > bv) { bv = v; best = [x, y]; } } made.push(best); return best; };
       const kinds = suited(w);
       for (const kind of kinds) if (kind[1][3] <= 0.35) let_go(kind, () => good(14));
-      w.later = kinds.find(k => k[1][3] > 0.35);      // CHOSEN: the hunter waits until there are 600 plant eaters, or it would eat the last of them
+      w.later = kinds.find(k => k[1][3] > 0.35);      // the hunter waits for enough prey, or it would eat the last of them
       const text = w.n === n0 ? 'The world is full.' : `Life is back: ${w.n - n0} animals of ${kinds.length - 1} species that suit the weather now. A hunter comes when there is enough prey.` + (w.climate.temp < 3 || w.climate.rain < 0.8 ? ' It is so cold or dry that they may not last.' : '');
       w.tell(text); return { text, n: w.n - n0 };
     };
@@ -167,12 +173,12 @@
   }
   // Species that suit the average weather: name, genes, share of a normal group, number of groups.
   function suited(w) {
-    const c = w.climate, at = d => Math.max(0, Math.min(1, (c.temp + d + 15) / 45)), make = o => { const g = Eco.PLAIN.slice(); for (const k in o) g[k] = o[k]; return g; };
+    const c = w.climate, at = d => Math.max(0, Math.min(1, (c.temp + d + 15) / 45)), make = o => { const g = Eco.PLAIN.slice(); g[16] = c.temp < 4 ? 0.7 : 0.252; g[17] = c.temp < 4 || c.rain < 0.8 ? 0.7 : 0; for (const k in o) g[k] = o[k]; return g; };
     return [
       ['Meadow hopper', make({ 0: 0.2, 4: at(2), 9: 0.7, 6: 0.6, 7: 0.1 }), 1.5, 2],
       ['Valley grazer', make({ 0: 0.36, 1: 0.6, 4: at(-2), 9: 0.7, 7: 0.3, 13: 0.4 }), 1.5, 2],
       ['Bush browser', make({ 0: 0.45, 4: at(1), 9: 0.7, 7: 0.6, 15: 0.75 }), 1.5, 1],
-      ['Night fox', make({ 0: 0.33, 1: 0.84, 2: 0.69, 3: 0.59, 4: at(0), 5: 0.75, 8: 0.66, 9: 0.7, 7: 0.45, 10: 0.13, 11: 0.38, 12: 0.81 }), 0.35, 1]
+      ['Night prowler', make({ 0: 0.2, 1: 0.84, 2: 0.69, 3: 0.59, 4: at(0), 5: 0.75, 8: 0.66, 9: 0.7, 7: 0.45, 10: 0.13, 11: 0.38, 12: 0.81 }), 0.35, 1]
     ];
   }
   Eco.suited = suited;

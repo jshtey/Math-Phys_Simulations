@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ecosystem simulator V2</title>
-<meta name="claude:search" content="A living world on a grid: soil, water, grass, shrubs, fungi and thousands of animals whose species are random points in a space of sixteen genes, and people who start in caves and learn to farm and melt copper. Call up rain, snow and storms, set off disasters, design a species in the lab, and fast forward up to 100 years. Dark page with a map, charts and survival curves. Artificial life, evolution and food web sandbox, in the spirit of Conway's Game of Life.">
+<meta name="claude:search" content="A living world on a grid: soil, water, grass, shrubs, fungi and thousands of animals whose species are random points in a space of eighteen genes, and people who start in caves and reach medieval villages. Call up rain, snow and storms, set off disasters, design a species in the lab, and jump ahead up to 10,000 years. Dark page with a map, charts and survival curves. Artificial life, evolution and food web sandbox, in the spirit of Conway's Game of Life.">
 <meta name="description" content="A living world with a few local rules and no script: plants, fungi and animals whose species are random points in a space of genes. Change the climate, or make a species and release it.">
 <link rel="stylesheet" href="eco.css">
 </head>
@@ -81,13 +81,13 @@
     <div class="row"><button class="btn pri" id="bring">Bring people</button><button class="btn" id="skip">Skip to next age</button></div>
     <div id="folk"></div>
     <h2>People's rules</h2>
-    <div class="sl"><label for="learn">Learning speed</label><input type="range" id="learn" min="-1" max="1" step="0.1" value="0"><output id="learnout"></output></div>
+    <div class="sl"><label for="learn">Learning speed</label><input type="range" id="learn" min="-1" max="3" step="0.1" value="0"><output id="learnout"></output></div>
     <div class="sl"><label for="hunting">Hunting</label><input type="range" id="hunting" min="0" max="4" step="0.1" value="1"><output id="huntout"></output></div>
     <div class="sl"><label for="join">Newcomers</label><input type="range" id="join" min="0" max="4" step="0.1" value="1"><output id="joinout"></output></div>
     <div class="sl"><label for="landshare">Land for farms</label><input type="range" id="landshare" min="4" max="50" step="1" value="10"><output id="landout"></output></div>
     <p class="hint">This limits how many people there can be. More farms mean more people and less room for animals.</p>
-    <label class="tick"><input type="checkbox" id="withpeople" checked>New worlds start with cave people</label>
-    <p class="hint">How people learn has no law of nature behind it. The ages and their timing are made up for this sim. Real people took far longer.</p>
+    <label class="tick"><input type="checkbox" id="withpeople" checked>New worlds start with people</label>
+    <p class="hint">At 1× each age lasts as long as it did in Britain, so you need the big jumps to see them all. Turn it up to 1,000× to watch it happen. The year beside the map says what year in Britain they are like.</p>
   </section>
 
   <section id="species" role="tabpanel" aria-labelledby="t-species" hidden>
@@ -128,7 +128,7 @@
 <section class="band notes">
 <h2>How it works</h2>
 <p>Each cell of the map holds soil nutrients, water, snow, grass, shrubs, fungi and remains. Plants take nutrients from the soil. Animals eat plants, each other or the dead. Fungi break down what is left and give the nutrients back, so matter goes round in a loop and none is lost. One step is one day.</p>
-<p>A species is a point in a space of 16 genes. Every animal carries two copies of each gene, gets one from each parent, and each copy changes a little on the way. No rule scores an animal. Resting, walking, seeing and keeping warm use energy, and an animal that runs out dies. One gene, the marker, only picks the dark mark on a species’ icon. It does nothing for the animal, so whatever happens to it is chance.</p>
+<p>A species is a point in a space of 18 genes. Every animal carries two copies of each gene, gets one from each parent, and each copy changes a little on the way. No rule scores an animal. Resting, walking, seeing and keeping warm use energy, and an animal that runs out dies. One gene, the marker, only picks the dark mark on a species’ icon. It does nothing for the animal, so whatever happens to it is chance.</p>
 <p>Species you make in the lab pay the same costs. Release the same genes again and the newcomers join the same species. Random species mostly die out within a year or two, because most points in the space do not fit the world they land in.</p>
 <details><summary>Laws and numbers taken from published work</summary><div class="scroll"><table id="laws"><thead><tr><th>What</th><th>Law or number</th><th>Source</th></tr></thead><tbody></tbody></table></div>
 <p>I checked these through search results that quote the papers, or through published code, not by reading every original paper. Growth is the least certain: the quoted text was partly unreadable.</p></details>
@@ -140,14 +140,21 @@
 <li>Being too hot costs as much as being equally too cold. Real animals sweat, pant and hide instead.</li>
 <li>All living and dead matter has the same makeup, and the carbon that plants take from the air is not followed.</li>
 <li>Snow reflects sunlight away from the ground, but does not cool the air, since you set the temperature.</li>
-<li>New genes since V1: life span, comfort range, time between litters, fat store, growth, herding, armour, and grass or leaves. The lab’s ranges and the price of each are my choices. The idea that a longer life costs upkeep is Kirkwood’s disposable soma theory (1977).</li>
+<li>New genes since V1: life span, comfort range, time between litters, fat store, growth, herding, armour, grass or leaves, fur, and energy saving. The lab’s ranges and the price of each are my choices. The idea that a longer life costs upkeep is Kirkwood’s disposable soma theory (1977).</li>
+<li>Fur slows the loss of heat in the cold (the idea is from Scholander and others, 1950). It costs upkeep and makes hot days harder. An animal with energy saving uses less when it is starving, and pays with a smaller daily limit of food. Animals here do not drink, so a drought harms them through the plants, not through thirst. On their own for four years, random plant eaters lived on in the ice age 28 times in 100 with these two genes and 10 in 100 without. In a drought it was 53 and 46.</li>
+<li>New species: 35 in 100 newcomers are relatives of a species that lives here. The idea that most new species form in groups that are cut off is Mayr’s (1942). The share and how much they changed are my choices. A species can also split inside the valley, when two groups in it grow too different to breed. That did not happen once in my test runs.</li>
 </ul></details>
 <details><summary>People: what is real and what is made up</summary><ul>
 <li>Worked out by the same rules as animals: the energy and matter people eat, burn and carry. The books balance for each person.</li>
 <li>Taken from published numbers: energy used in a day, children per woman for foragers and farmers. The risk of dying is fitted to how long foragers live.</li>
-<li>Made up: the four ages and when they come, that people stop at first metal, how much land each person needs, how much people gather, hunt and harvest, how camps split and move, and how many strangers join. More people learn faster, an idea from Kremer (1993), and a very small group forgets, an idea from Henrich (2004). The speeds are mine.</li>
+<li>The ages have the real dates of Britain, because dates differ from land to land. Hunters after the ice from 9500 BC, Middle Stone Age from 8500 BC and farming from 4000 BC (Wessex Archaeology), first copper from about 2450 BC and bronze from about 2200 BC (studies of the British Copper Age), Iron Age from 800 BC (English Heritage), and medieval from AD 410, when Roman rule ended. The Roman years count as Iron Age here. Year 1 is 9500 BC, so a jump of 10,000 years ends in AD 501. At AD 1500 it stops.</li>
+<li>“Cave people” is a friendly name. Many people of that time lived in tents and huts, not caves.</li>
+<li>Made up: how much land each person needs, how much people gather, hunt and harvest in each age, that a field gives more in later ages, how camps split and move, and how many strangers join.</li>
+<li>Fewer foragers live where little grows. That link is measured (Tallavaara and others 2018). That their number follows plant growth in a straight line is my choice.</li>
+<li>Camps are small, about 6 to 15 people, so that there can be many. Real groups were often larger.</li>
+<li>Hunting animals can attack people. They pick by the same rule as with other animals: nothing over 1.5 times their own weight. How often they attack and how it ends are made up. So are all the numbers for taming: from the first farmers on, people tame plant eaters that live in herds, at most one for each person.</li>
 <li>Real foragers need far more land than this map. Here they can eat about 2% of the plants in a square each time they pass.</li>
-<li>Left out: war, trade, religion, money, cities’ waste, tame animals, families and choices. Animals never attack people.</li>
+<li>Left out: war, trade, religion, money, cities’ waste, families and choices.</li>
 <li>Zoom in to see a word under each one. For animals it is what they really did that day in the model. For people it is the work they did for their camp. Where each person walks is only for show.</li>
 <li>Names such as “Swift browser” come from the genes: the food, the size and the gene that stands out most. The animals are invented, so none has the name of a real one.</li>
 <li>Hunters leave a species alone when fewer than 25 are left. That is made up to keep the world mixed. Real people have hunted species to the end.</li>
@@ -166,7 +173,7 @@
 <li>Fast forward up to 1 year works out every day. From 2 years on it jumps there in one step and does not work out the years between. So it is an estimate: one world that could be there, not the one that would have come. Tick “Work out every day” for the slow, exact way.</li>
 <li>The jump draws who survives, who arrives, how many animals and people there are and how the plants stand. The shape of its formulas is known maths (steady chance of loss, Poisson arrivals, random walks pulled back to a mean, Kleiber's law for food by size). Its numbers are fitted to 150 worlds of this same simulator, each run day by day for up to 60 years. Matter stays exactly the same.</li>
 <li>How good is the jump? In 28 other worlds, the usual number of animals after 50 years was 76 in the jumps and 105 day by day. For a single world it is often off: by about 2.5 times after 10 years and 3.4 times after 50. Two day-by-day runs of the same world with different luck already differ by 1.6 and 2.5 times. The jump leaves a bit too much grass and too little soil food. Past 60 years nothing could be checked, and the climate and land are held as they are. Random disasters are left out.</li>
-<li>Restart ecosystem lets go three plant eaters whose genes are set from the climate. A hunter follows once there are 600 animals. I tried it in 12 worlds, two for each climate. Animals still lived in all 12 after five years, but the hunters only in 6, and in one of those just one was left. In 43 more random worlds with people, none was empty after three years, though two had fewer than 100 animals.</li>
+<li>Restart ecosystem lets go three plant eaters whose genes are set from the climate. A small hunter follows once there is enough prey for six of them. The size of the group follows a measured rule: 10,000 kg of prey feed about 90 kg of one kind of hunter (Carbone and Gittleman 2002). I tried it in 12 worlds that were not used to tune it, two for each climate. After five years animals lived in all 12, and hunters in 11. The older version kept them in 6 of 12.</li>
 <li>People: in 8 worlds over 47 to 60 years they mostly numbered 20 to 40, and they died out once, in the drought. In the cold climates few animals were left beside them.</li>
 <li>Kill all ends every animal and person. Their matter is not lost: bodies stay as remains, fungi break them down and plants grow from them.</li>
 </ul></details>
