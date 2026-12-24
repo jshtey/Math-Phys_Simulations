@@ -67,7 +67,7 @@ Edges, all alike or per side: `'wall'`, `'open'` (water leaves), `'through'` (wh
 | `dry` | 0.01 mm | thinner water does not flow |
 | `cfl` | 0.42 | part of a cell a wave may cross in one step |
 | `slowest` | 1 m/s | keeps a step finite where almost nothing moves |
-| `still` | 0.001 mm/s | blocks of cells calmer than this rest until something reaches them |
+| `still` | 0.001 mm/s | blocks of cells slower than this, and too level to reach it, rest until something reaches them |
 
 ## Sources, and what was read
 
@@ -105,6 +105,8 @@ Land tests use the V2 files in `land/`. For V1: `MOUNTAIN=mountain/mountain.js`.
 | Thacker's bowl, circling, cells of 60, 30, 15 m | 2.5, 0.9, 0.3% |
 | Thacker's bowl, breathing | 5.5, 2.0, 0.65% |
 | Order in time, measured | 1.93 |
+| Closed pool, 20 and 60 m deep, 10 cm waves, 10 hours | energy never rises in any step |
+| Standing wave period, 20 and 60 m deep | 0.07% short |
 | Water unaccounted for | 8e-13 of all water |
 | Map turned and mirrored 7 ways, with erosion | 1e-13 m |
 | Mud settling; gravel against Wong & Parker | 6e-14; 4e-5 |
@@ -112,7 +114,7 @@ Land tests use the V2 files in `land/`. For V1: `MOUNTAIN=mountain/mountain.js`.
 
 | Graphics card against plain (a software card) | Result |
 |---|---|
-| Mean depth difference, six scenes | 7e-8 to 1e-5 |
+| Mean depth difference, seven scenes | 7e-8 to 1e-5 |
 | Water and sediment unaccounted for | at most 3e-6 and 7e-8 |
 
 | Land | V1 | V2 |
@@ -130,6 +132,7 @@ Land tests use the V2 files in `land/`. For V1: `MOUNTAIN=mountain/mountain.js`.
 - **Speed on a real graphics card is not measured.** Only a software card was available. The plain engine takes about 0.5 millionths of a second per cell and step.
 - **V2 and sediment.** V2 settles rock in lakes itself, so with G above 0 it gets the rivers' load one step late. V2 is also sensitive: a nudge of 1 mm grows to meters in a million years in the colliding and hotspot ranges. Compare V2 maps as a whole, not cell by cell.
 - **Newer V2 files.** Version 1798102027-e628 drops river sediment itself. There `rivers.js` adds nothing and only sets V2's own G, so no rock counts twice. Two land tests fail with it, both inside V2's own code: a drying lake can split into pieces with water standing up to 124 m above dry ground beside it (2 of 16 maps, the 9ceb files 0), and turned maps differ by 0.75 m on average (limit 0.5).
+- **Waves fade on their own.** The scheme takes energy out of them: a wave twice as long as a pool of 40 cells loses about 4% of its energy each swing with no friction at all. Shorter waves fade faster.
 - **V2 cells are wide**, 0.6 to 2.7 km. Flood a finer piece; the test page uses 250 m or less.
 - **V2 files do not say which sides are closed.** `flood.js` finds them the way V2 does, from the seed. If V2 changes that rule, saved files should carry `wall`.
 - **A piece cut through a lake drains** where the land falls away at the cut. Choose a piece that holds the whole lake.

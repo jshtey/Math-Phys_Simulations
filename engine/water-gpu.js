@@ -147,7 +147,7 @@ class Card {
     this.touched = w.touched; this.fresh = true; this.since = 0; }
 
   // Run for some seconds of water time. Returns when the card is done
-  async advance(seconds, budget) { const { w, dev, b, pipe } = this; if (w.order !== 2) throw new Error('The WebGPU version is second order only'); if (w.touched !== this.touched) { if (!this.fresh) throw new Error('Call read() before changing the water, or use edit()'); this.write(); }
+  async advance(seconds, budget) { const { w, dev, b, pipe } = this; if (w.touched !== this.touched) { if (!this.fresh) throw new Error('Call read() before changing the water, or use edit()'); this.write(); }
     let left = seconds; const t0 = performance.now();
     while (left > 0) { const [gx, gy, hx, hy] = this.groups, piece = left; dev.queue.writeBuffer(b.P, 0, new Uint32Array([0, 0, new Uint32Array(new Float32Array([piece]).buffer)[0], 0])); dev.queue.writeBuffer(b.args, 0, new Uint32Array([gx, gy, 1, 0, hx, hy, 1, 0]));
       const e = dev.createCommandEncoder(), p = e.beginComputePass(), go = (name, group, at = 0) => { p.setPipeline(pipe[name]); p.setBindGroup(0, group); p.dispatchWorkgroupsIndirect(b.args, at); };
@@ -176,7 +176,7 @@ class Plain { constructor(w, why) { this.w = w; this.kind = 'plain'; this.why = 
 // kind: 'auto' (default), 'webgpu' (fails if there is none) or 'plain'
 async function start(w, kind = 'auto') { if (kind === 'plain') return new Plain(w, 'asked for');
   try { const gpu = typeof navigator !== 'undefined' && navigator.gpu; if (!gpu) throw new Error('This browser has no WebGPU'); const a = await gpu.requestAdapter({ powerPreference: 'high-performance' }); if (!a) throw new Error('No graphics card for WebGPU');
-    const L = a.limits, need = 48 * (w.nx + 1) * (w.ny + 1); if (need > L.maxStorageBufferBindingSize) throw new Error('The map is too large for this graphics card'); if (w.order !== 2) throw new Error('order 1 runs on the plain engine');
+    const L = a.limits, need = 48 * (w.nx + 1) * (w.ny + 1); if (need > L.maxStorageBufferBindingSize) throw new Error('The map is too large for this graphics card');
     const dev = await a.requestDevice({ requiredLimits: { maxStorageBufferBindingSize: L.maxStorageBufferBindingSize, maxBufferSize: L.maxBufferSize } }); const c = await new Card(w, dev).build(); c.name = a.info ? [a.info.vendor, a.info.architecture || a.info.description].filter(Boolean).join(' ') : ''; return c; }
   catch (e) { if (kind === 'webgpu') throw e; return new Plain(w, e.message); } }
 const WaterGPU = { start, code };

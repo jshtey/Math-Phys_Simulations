@@ -20,7 +20,8 @@
      Friction in each stage: backward Euler solved exactly, the idea of Xia and Liang (2018).
      Time: Heun's two stages, then one correction that makes the backward Euler friction second order. The form of the
      correction is that of Chertock, Cui, Kurganov and Wu (2015); how it is applied to Manning's law here is our own
-     algebra, checked by the convergence test. order: 1 takes one stage and no correction.
+     algebra, checked by the convergence test. A single stage with sloped cells
+     is not offered: it makes waves in deep water grow (the pool test).
    SOURCE: Delestre et al., FullSWOF, arXiv 1204.3210, eqs 7-12 and 15-22; checked: paper; 2026-12-24
    SOURCE: Audusse et al. 2004, 10.1137/S1064827503431090, eqs 2.9, 2.13, 2.16; checked: paper (by the Solver map, not here); its
            bed-step rule is too slow where cell x slope is more than the depth (arXiv 1206.4986), so the next one is used
@@ -34,7 +35,7 @@ const G = 9.81, RHO = 1000;     // CHOSEN: m/s2 and kg/m3, the usual round value
 const DRY = 1e-5;       // m. A cell with less water than this holds it still. CHOSEN: a numerical limit
 const CFL = 0.42;       // share of a cell a wave may cross in one step. Below the 0.5 that keeps depths positive. CHOSEN
 const SLOWEST = 1;      // m/s. Steps are never longer than if some wave moved this fast, so new rain cannot jump cells. CHOSEN
-const STILL = 1e-6;     // m/s. A 10 by 10 tile slower than this, with calm neighbors, is skipped until something reaches it. CHOSEN
+const STILL = 1e-6;     // m/s. A 10 by 10 tile rests when its water is slower than this, its surface is too level to bring it to this speed, and its neighbors are calm. CHOSEN
 const T = 10;
 const SIDES = ['west', 'east', 'north', 'south'], KINDS = ['wall', 'open', 'through', 'sea'];
 const half = (a, b) => a * b <= 0 ? 0 : 0.5 * (Math.abs(a) < Math.abs(b) ? a : b);
@@ -57,7 +58,8 @@ class Water {
     const nx = this.nx = o.nx || o.n, ny = this.ny = o.ny || o.n, n = this.n = nx * ny;
     if (!(nx > 1 && ny > 1 && o.cell > 0)) throw new Error('Water needs nx, ny (at least 2) and cell in meters');
     this.cell = o.cell; this.A = o.cell * o.cell;
-    this.order = o.order || 2; this.cfl = o.cfl || CFL; this.dry = o.dry || DRY; this.slowest = o.slowest || SLOWEST; this.still = o.still === undefined ? STILL : o.still;
+    if (o.order !== undefined && o.order !== 2) throw new Error('Only order 2 is offered: one stage with sloped cells makes deep waves grow');
+    this.cfl = o.cfl || CFL; this.dry = o.dry || DRY; this.slowest = o.slowest || SLOWEST; this.still = o.still === undefined ? STILL : o.still;
     const F = v => { const a = new Float64Array(n); if (v !== undefined && v !== null) { if (typeof v === 'number') a.fill(v); else { if (v.length !== n) throw new Error('A map has ' + v.length + ' cells, the grid has ' + n); a.set(v); } } return a; };
     this.z = F(o.z); this.h = F(o.h); this.hu = F(); this.hv = F();
     if (o.u) for (let c = 0; c < n; c++) this.hu[c] = this.h[c] * o.u[c]; if (o.v) for (let c = 0; c < n; c++) this.hv[c] = this.h[c] * o.v[c];
@@ -197,14 +199,13 @@ class Water {
         const U = hu[c] + R * dU[c], V = hv[c] + R * dV[c], s = Math.sqrt(U * U + V * V) / H, f = 2 / (1 + Math.sqrt(1 + 4 * dt * G * manning[c] * manning[c] * s / (H * Math.cbrt(H)))); U1[c] = U * f; V1[c] = V * f; } } }
 
   step(dtMax) {
-    const { nx, ny, tx, cell, h, hu, hv, fixed, source, manning, dry, hot, h0, U0, V0, h1, U1, V1, dh, dU, dV } = this, sed = !!this.sed, hc = sed ? this.hc : null, c0 = this.c0, c1 = sed ? this.c1 : null;
+    const { nx, ny, tx, cell, z, h, hu, hv, fixed, source, manning, dry, hot, h0, U0, V0, h1, U1, V1, dh, dU, dV } = this, sed = !!this.sed, hc = sed ? this.hc : null, c0 = this.c0, c1 = sed ? this.c1 : null;
     if (this.steps % 4 === 0 || this.dirty) { this.dirty = false; this.spread(); }
     const L = this.list; if (!L.length) { this.time += dtMax; return dtMax; }
-    this.speeds(h, hu, hv); const dt = Math.min(dtMax, this.cfl * cell / this.fastest(h)), two = this.order === 2, look = this.steps % 4 === 3, R = dt / cell;
+    this.speeds(h, hu, hv); const dt = Math.min(dtMax, this.cfl * cell / this.fastest(h)), look = this.steps % 4 === 3, R = dt / cell;
     const each = f => { for (let k = 0; k < L.length; k++) { const a = L[k] % tx, b = L[k] / tx | 0, i1 = Math.min(nx, a * T + T), j1 = Math.min(ny, b * T + T); for (let j = b * T; j < j1; j++) f(j * nx + a * T, j * nx + i1); } };
-    this.rates(h, hc, dt, two ? 0.5 : 1);
-    if (!two) this.stage(h, hu, hv, hc, h, hu, hv, hc, dt);
-    else {
+    this.rates(h, hc, dt, 0.5);
+    {
       each((a, b) => { for (let c = a; c < b; c++) { h0[c] = h[c]; U0[c] = hu[c]; V0[c] = hv[c]; if (hc) c0[c] = hc[c]; } });
       this.stage(h, hu, hv, hc, h1, U1, V1, c1, dt); this.speeds(h1, U1, V1); this.rates(h1, c1, dt, 0.5); this.stage(h1, U1, V1, c1, h, hu, hv, hc, dt);
       each((a, b) => { for (let c = a; c < b; c++) { if (fixed[c]) continue; const H = h[c] = 0.5 * (h0[c] + h[c]); if (hc) hc[c] = 0.5 * (c0[c] + hc[c]); let U = 0.5 * (U0[c] + hu[c]), V = 0.5 * (V0[c] + hv[c]); if (H <= dry) { hu[c] = hv[c] = 0; continue; }
@@ -217,7 +218,9 @@ class Water {
     let s = 0; each((a, b) => { for (let c = a; c < b; c++) s += source[c]; }); this.books.rained += s * dt * this.A;
     if (sed) this.moveSediment(dt);
     if (look) { hot.fill(0); const lim = this.still * this.still; for (let k = 0; k < L.length; k++) { const a = L[k] % tx, b = L[k] / tx | 0, i1 = Math.min(nx, a * T + T), j1 = Math.min(ny, b * T + T); let busy = 0;
-      for (let j = b * T; j < j1 && !busy; j++) for (let c = j * nx + a * T, e = j * nx + i1; c < e; c++) if (hu[c] * hu[c] + hv[c] * hv[c] > lim * h[c] * h[c] || (sed && hc[c] > 1e-12)) { busy = 1; break; } if (busy) hot[L[k]] = 1; } }
+      for (let j = b * T; j < j1 && !busy; j++) for (let c = j * nx + a * T, e = j * nx + i1; c < e; c++) { const H = h[c]; if (hu[c] * hu[c] + hv[c] * hv[c] > lim * H * H || (sed && hc[c] > 1e-12)) { busy = 1; break; }
+        // a wave at its turning point stands still too: a step d in the surface can bring water to the speed d sqrt(g / h)
+        if (H > dry) { const w = z[c] + H, e = (c + 1) % nx && h[c + 1] > dry ? w - z[c + 1] - h[c + 1] : 0, s = c + nx < this.n && h[c + nx] > dry ? w - z[c + nx] - h[c + nx] : 0; if (G * (e * e + s * s) > lim * H) { busy = 1; break; } } } if (busy) hot[L[k]] = 1; } }
     this.time += dt; this.steps++; this.dt = dt; return dt; }
 
   /* Erosion and settling after each step (split from the flow, first order in time). The bed moves by the solid volume
