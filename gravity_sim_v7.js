@@ -263,7 +263,7 @@ function belts(bodies, share = 1) {
   add(COUNTS.kuiper, 0.0197 - 0.0130246 / 5.97217, 1, [125, 150, 200], () => [42 + 5.5 * rnd(), round(0.05, 0.15), 360 * rnd(), 360 * rnd()]);
   return out;
 }
-const TROJANS = 1e-4;
+const TROJANS = 1.861e-5;   // Earth masses, all of Jupiter's Trojans together, found or not. SOURCE: Li & Sun 2018, A&A 616, A70, arXiv 1804.09913
 function still(b) { const all = b.reduce((a, q) => a + q.mass, 0); for (const k of ['x', 'y', 'vx', 'vy']) { const mean = b.reduce((a, q) => a + q.mass * q[k], 0) / all; for (const q of b) q[k] -= mean; } return b; }
 function build(key, now = Date.now()) {              // bodies, zoom, accuracy, cycle length, belt bodies
   if (key === 'full') {
@@ -290,6 +290,8 @@ function build(key, now = Date.now()) {              // bodies, zoom, accuracy, 
   const three = (x, y, a, b) => [sun('Sun A', x, y, a * U, b * U, 13, C[4]), sun('Sun B', -x, -y, a * U, b * U, 13, orange), sun('Sun C', 0, 0, -2 * a * U, -2 * b * U, 13, pale)];
   if (key === 'figure8') return [three(-0.97000436, 0.24308753, 0.4662036850, 0.4323657300), 250, 30, 6.32591398 / U];
   // FIX: V6.5's published velocities and periods, with more digits, so that each loop closes by itself.
+  // SOURCE for "linearly stable", moth I and II: Dmitrašinović, Hudomal, Shibayama & Sugita 2018, J. Phys. A 51, 315101, arXiv 1705.03728,
+  // Table II: angles 0.159013 and 0.491881 of a full turn for moth I, 0.108451 and 0.088631 for moth II. These starts give the same to 2e-5.
   const exotic = {
     moth1: [0.464445183433, 0.396060013345, 245, 14.894305622562], moth2: [0.439165895432, 0.452967652433, 245, 28.669269835449],
     butterfly3: [0.405915476918, 0.230162193269, 255, 13.867106820206], butterfly1: [0.306890696865, 0.125503678191, 255, 6.234644083555],

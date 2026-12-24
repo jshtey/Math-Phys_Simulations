@@ -100,6 +100,8 @@ function build(key) {                              // bodies, zoom, accuracy, cy
   const three = (x, y, a, b) => [body('Sun A', SUN, x, y, a * U, b * U, 13, C[4]), body('Sun B', SUN, -x, -y, a * U, b * U, 13, orange), body('Sun C', SUN, 0, 0, -2 * a * U, -2 * b * U, 13, pale)];
   if (key === 'figure8') return [three(-0.97000436, 0.24308753, 0.4662036850, 0.4323657300), 250, 30, 6.32591398 / U];
   // FIX: V6.5's published velocities and periods, with more digits, so that each loop closes by itself.
+  // SOURCE for "linearly stable", moth I and II: Dmitrašinović, Hudomal, Shibayama & Sugita 2018, J. Phys. A 51, 315101, arXiv 1705.03728,
+  // Table II: angles 0.159013 and 0.491881 of a full turn for moth I, 0.108451 and 0.088631 for moth II. These starts give the same to 2e-5.
   const exotic = {
     moth1: [0.464445183433, 0.396060013345, 245, 14.894305622562], moth2: [0.439165895432, 0.452967652433, 245, 28.669269835449],
     butterfly3: [0.405915476918, 0.230162193269, 255, 13.867106820206], butterfly1: [0.306890696865, 0.125503678191, 255, 6.234644083555],

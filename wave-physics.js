@@ -1,9 +1,6 @@
 /* The 2D wave equation u_tt = c^2 (u_xx + u_yy) on a grid, as in wave_sim_2d.py:
-   same grid, five-point Laplacian, wall presets and brush. Two things differ:
-   - Damping acts on the velocity. The Python version multiplies the whole
-     update by the damping factor, which also pulls the surface back to zero and
-     bends the speed of long waves. The amplitude still fades at the same rate.
-   - The wrap-around edge also works when there are walls. */
+   same grid, five-point Laplacian, damping, wall presets and brush. One thing
+   differs: the wrap-around edge also works when there are walls. */
 (function (root) {
   'use strict';
   const PRESETS = ['Open', 'Circle', 'Single slit', 'Double slit', 'Ring', 'Baffles', 'Curved mirror'];

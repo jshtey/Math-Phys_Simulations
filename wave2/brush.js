@@ -31,7 +31,7 @@
     function bump(sim, h, r) {
       const f = new Float64Array(n), foot = Math.exp(-4.5); let sum = 0;
       for (const k of spread(h, 3 * r)) if (!mesh.fixed[k]) { f[k] = Math.max(0, (Math.exp(-(dist[k] ** 2) / (2 * r * r)) - foot) / (1 - foot)); sum += f[k] * sim.mass[k]; }
-      if (sim.closed) { sum /= sim.area; for (let k = 0; k < n; k++) f[k] -= sum; }   // nothing pulls back a shift of a whole closed surface
+      const own = sim.piece[h.i], area = sim.whole[own]; if (area) { sum /= area; for (let k = 0; k < n; k++) if (sim.piece[k] === own) f[k] -= sum; }   // nothing pulls back a shift of a whole closed piece
       return f;
     }
     // The ring: where the distance from the hit is exactly r, as short lines across the triangles.

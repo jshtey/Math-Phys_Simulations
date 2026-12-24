@@ -400,7 +400,7 @@
       if (running) {
         const step = cfg.dt;
         const simTime = elapsed * cfg.speed;
-        const subSteps = Math.max(1, Math.floor(simTime / step));
+        const subSteps = Math.max(1, Math.ceil(simTime / step - 1e-9));   // never a longer step than the setting
         const h = simTime / subSteps;
         for (let i = 0; i < subSteps; i++) integrateRK4(h, cfg);
         const endPoint = joints(state.theta, [cfg.l1, cfg.l2, cfg.l3])[3];

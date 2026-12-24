@@ -1165,8 +1165,8 @@ void main() {
   if (t1 <= t0) { discard; return; }
 
   if (uKind == 0) {
-    // A fog whose density follows |ψ|², relative to uRef. Steps shorten toward the nucleus in step with
-    // the lobes, and each ray starts at its own offset so that the steps do not show as bands. The color
+    // A fog whose density is |ψ|², relative to uRef, to the power ¾, which lets the faint parts
+    // show. Steps shorten toward the nucleus in step with the lobes, and each ray starts at its own offset so that the steps do not show as bands. The color
     // is that of the mean phase factor along the ray, weighted by what each step adds.
     float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
     vec2 mean = vec2(0.);
@@ -1838,10 +1838,10 @@ const ySymbol = (l, m, basis) => basis === "complex"
 // How a term is written in the list and in a sum: Y with its indices, or ψ with n, ℓ and m in the atom.
 const termSymbol = (t, basis) => t.n ? `<i>ψ</i><sub>${t.n},${t.l},${signed(t.m)}</sub>` : ySymbol(t.l, t.m, basis);
 const NOTES = {
-  "real-cloud": "A fog as dense as |<i>ψ</i>|², the chance of finding the electron there. Color gives the sign of <i>ψ</i>.",
+  "real-cloud": "A fog that follows |<i>ψ</i>|², the chance of finding the electron there, with faint parts drawn stronger. Color gives the sign of <i>ψ</i>.",
   "real-surface": "The surface of constant |<i>ψ</i>|² that holds the chosen share of the probability. Color gives the sign of <i>ψ</i>.",
   "real-slice": "<i>ψ</i> on a plane through the nucleus that always faces you: turn the atom to cut it elsewhere. Lines mark where <i>ψ</i> = 0.",
-  "complex-cloud": "A fog as dense as |<i>ψ</i>|², the chance of finding the electron there. Hue gives the phase of <i>ψ</i>.",
+  "complex-cloud": "A fog that follows |<i>ψ</i>|², the chance of finding the electron there, with faint parts drawn stronger. Hue gives the phase of <i>ψ</i>.",
   "complex-surface": "The surface of constant |<i>ψ</i>|² that holds the chosen share of the probability. Hue gives the phase of <i>ψ</i>.",
   "complex-slice": "<i>ψ</i> on a plane through the nucleus that always faces you: turn the atom to cut it elsewhere. Hue is the phase, and color fades where |<i>ψ</i>| is small.",
   "real-lobes": "Distance from the origin is |<i>Y</i>|. Color gives the sign.",
@@ -2113,7 +2113,10 @@ function drawRadial() {
   c.setAttribute("aria-label", `Radial function R ${n},${l} and the radial probability r²R², out to ${Math.round(far)} Bohr radii. ${knots} radial nodes; most probable radius ${+s.peak.toPrecision(3)}, mean radius ${s.mean} Bohr radii.`);
 }
 
-const RYDBERG = 13.5984, LIMIT = 91.1763;         // hydrogen: its ionization energy in eV, and the limit of the Lyman series in nm
+// Hydrogen as Schrödinger's equation has it, nucleus and electron both moving: the depth of the lowest level in eV,
+// and the limit of the Lyman series in nm, hc / 13.5983 eV. The measured ionization energy is 13.5984 eV, because the
+// real atom also has relativity and spin.
+const RYDBERG = 13.5983, LIMIT = 91.1763;
 const eV = x => (x < 0 ? "−" : "") + Math.abs(x).toFixed(3) + " eV";
 const lzText = m => `<i>L<sub>z</sub></i> = ${m === 0 ? "0" : (m < 0 ? "−" : "") + (Math.abs(m) === 1 ? "" : Math.abs(m)) + "<i>ħ</i>"}`;
 // The plate, the note under the view control and the rows of Properties: for the atom, and below for the sphere.

@@ -81,8 +81,14 @@
     let eased = 0; for (let i = 0; i < n; i++) if (!fixed[i] && pull[i] > top * mass[i]) { mass[i] = pull[i] / top; eased++; }
     const J = Uint32Array.from(to), W = Float64Array.from(wt), area = mass.reduce((a, b) => a + b, 0);
     const closed = !fixed.includes(1);
+    // A surface can come in separate pieces. piece[i] is the one point i is on; whole[q] is the area of piece q if
+    // nothing holds it still anywhere, and 0 if it has an edge.
+    const piece = new Int32Array(n).fill(-1), whole = [];
+    for (let i = 0; i < n; i++) if (piece[i] < 0) { const list = [i]; piece[i] = whole.length; whole.push(0); for (let q = 0; q < list.length; q++) for (let k = start[list[q]]; k < start[list[q] + 1]; k++) if (piece[J[k]] < 0) { piece[J[k]] = piece[i]; list.push(J[k]); } }
+    for (let i = 0; i < n; i++) whole[piece[i]] += fixed[i] ? NaN : mass[i];
+    for (let q = 0; q < whole.length; q++) whole[q] = whole[q] || 0;
     const s = {
-      mesh, n, mass, area, eased, closed, links: { start, to: J, weight: W }, damp: 0, time: 0,
+      mesh, n, mass, area, eased, closed, piece, whole, links: { start, to: J, weight: W }, damp: 0, time: 0,
       // `top` bounds the largest eigenvalue, so leapfrog is stable below 2 / sqrt(top).
       dt: 0.9 * 2 / Math.sqrt(top), u: new Float64Array(n), prev: new Float64Array(n)
     };
@@ -110,16 +116,15 @@
       const f = Float64Array.from(shape, (v, i) => (fixed[i] ? 0 : k * v)), a = s.lap(f, new Float64Array(n));
       for (let i = 0; i < n; i++) { s.u[i] += f[i]; s.prev[i] += f[i] + 0.5 * s.dt * s.dt * a[i]; }
     };
-    // A smooth dent at the point p, of width `size`. On a closed surface its mean is taken out:
-    // nothing pulls back a shift of the whole surface, so it would stay for ever.
+    // A smooth dent at the point p, of width `size`. On a closed piece its mean is taken out:
+    // nothing pulls back a shift of the whole piece, so it would stay for ever.
     s.dent = (p, size, height) => {
-      const f = new Float64Array(n);
-      let mean = 0;
+      const f = new Float64Array(n), mean = new Float64Array(whole.length);
       for (let i = 0; i < n; i++) {
         const d2 = (pos[3 * i] - p[0]) ** 2 + (pos[3 * i + 1] - p[1]) ** 2 + (pos[3 * i + 2] - p[2]) ** 2;
-        f[i] = fixed[i] ? 0 : height * Math.exp(-d2 / (2 * size * size)); mean += f[i] * mass[i];
+        f[i] = fixed[i] ? 0 : height * Math.exp(-d2 / (2 * size * size)); mean[piece[i]] += f[i] * mass[i];
       }
-      if (closed) for (let i = 0; i < n; i++) f[i] -= mean / area;
+      for (let i = 0; i < n; i++) if (whole[piece[i]]) f[i] -= mean[piece[i]] / whole[piece[i]];
       return f;
     };
     // The energy that leapfrog conserves exactly when there is no friction.

@@ -444,8 +444,10 @@ def main() -> None:
                 initial_energy = total_energy(bodies)
 
         if not paused:
-            dt = base_dt * time_scale
-            for _ in range(base_substeps):
+            # Faster means more steps, never longer ones than at 1x.
+            more = max(1, int(time_scale))
+            dt = base_dt * time_scale / more
+            for _ in range(base_substeps * more):
                 leapfrog_step(bodies, dt)
                 elapsed_years += dt
 

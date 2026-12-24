@@ -50,14 +50,14 @@
 <p>For your own surface, type any equation in <i>x</i>, <i>y</i> and <i>z</i>, such as <code>z = x y</code> or <code>x^2 + y^2 = z^2 + 0.3</code>. It is drawn for <i>x</i>, <i>y</i> and <i>z</i> from −2 to 2, and gets an edge where it is cut off. You can use sin, cos, exp, sqrt and abs.</p>
 <p>A harmonic, or standing wave, is a shape that swings in place: ∇²<i>f</i> = −<i>k</i>²<i>f</i>, at <i>ck</i>/2π swings a second. Every surface of finite size has them, an endless list of them, and any wave on it is a mix of them. Only a few shapes have a formula: sines on the flat sheet, Bessel functions on the drum, spherical harmonics on the sphere. For every other shape this page calculates the lowest ones from the same triangles that the waves run on. On a shape with symmetry, several harmonics can share one frequency. Any mix of those is a harmonic too, so which ones you see is then arbitrary. A standing wave plays without damping until you pull on the surface.</p>
 <p>How accurate it is: on the drum and the sphere the answer is known: pulses agree with it to within about 6% after crossing the surface. Calculated harmonics agree with the formulas on the sheet, drum and sphere to within 0.1% in frequency, and on the torus with a separate calculation. Higher harmonics are less exact than low ones. Other surfaces have no formula to compare with, so there the only checks are that energy is kept and that the answer settles as the triangles get smaller: pulses on the pretzel, hills and sponge change by a few percent with five times as many points.</p>
-<p>Where it simplifies: <i>u</i> is one number at each point, drawn as color and as height out of the surface. Small waves are drawn up to about three times taller so that you can see them. The shape itself never bends or stretches, so this is not a real skin or metal shell. While you hold a patch, your hand carries it and waves already there pass through as if it were free; when you let go it starts from rest. On a closed surface each pull has its average taken out, since nothing would pull the whole surface back.</p>
+<p>Where it simplifies: <i>u</i> is one number at each point, drawn as color and as height out of the surface. Small waves are drawn up to about three times taller so that you can see them. The shape itself never bends or stretches, so this is not a real skin or metal shell. While you hold a patch, your hand carries it and waves already there pass through as if it were free; when you let go it starts from rest. On a closed surface, or a closed piece of one, each pull has its average taken out, since nothing would pull the whole piece back.</p>
 </section>
 <script src="exact.js"></script>
-<script src="surface.js"></script>
-<script src="shapes.js"></script>
+<script src="surface.js?v=2"></script>
+<script src="shapes.js?v=2"></script>
 <script src="harmonics.js"></script>
 <script src="draw.js"></script>
-<script src="brush.js"></script>
+<script src="brush.js?v=2"></script>
 <script src="app.js"></script>
 </body>
 </html>

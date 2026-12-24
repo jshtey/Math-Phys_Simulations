@@ -233,7 +233,10 @@ class WaveSim:
                     - 4.0 * self.u[1:-1, 1:-1]
                 )
 
-            self.u_next[:] = (2.0 * self.u - self.u_prev + r2 * lap) * self.s.damping
+            # Friction acts on the velocity only: u_tt + friction * u_t = c^2 (u_xx + u_yy).
+            # The amplitude shrinks by sqrt(damping) every step, and the waves keep their speed.
+            g = (1.0 - self.s.damping) / (1.0 + self.s.damping)
+            self.u_next[:] = (2.0 * self.u - (1.0 - g) * self.u_prev + r2 * lap) / (1.0 + g)
 
             # Fixed outer boundary unless a clean periodic open rectangle is selected.
             if not (self.s.periodic and self.preset_index == 0 and not np.any(self.user_wall)):
@@ -299,6 +302,8 @@ def grid_from_mouse(pos: tuple[int, int], s: Settings) -> tuple[int, int]:
 
 def make_surface(sim: WaveSim) -> pygame.Surface:
     u = sim.u
+    if sim.s.periodic and sim.preset_index == 0 and not np.any(sim.user_wall):
+        u = u - u.mean()  # with wrapped edges nothing pins the water level, so measure from its mean
     amp = max(1.0, float(np.percentile(np.abs(u), 99)) if np.any(u) else 1.0)
     normalized = np.clip(u / amp, -1.0, 1.0)
 

@@ -231,6 +231,7 @@ function integrate(p, x0, Y0, x1, o = {}) {
   }
   function trim(c) {   // go back to where it arrived
     let k = H.length; const near = 1e-7 * most[c]; while (k > 1 && Math.abs(R[k - 1][5 * c] - Y[c]) < near) k--;
+    if (radauFrom >= k) radauFrom = -1;   // the stiff steps were all cut off here
     X.length = k + 1; H.length = R.length = k; xEnd = X[k]; Y = value(R[k - 1], n, 1); return out('stick', { comp: c });
   }
   /* The solution has run into the edge of where the equation is real, or onto a value it can't leave. If y = c is there, with c a

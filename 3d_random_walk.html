@@ -281,7 +281,8 @@ button:hover { background:#1b2438; }
     const fade = state.tailFade;
     const c = p.color;
     for (let k=0; k<n; k++){
-      const t = n <= 1 ? 1 : (k/(n-1));
+      const along = n <= 1 ? 1 : (k/(n-1));
+      const t = state.tailsForever || n <= 1 ? along : 1 - along;   // a finite tail starts at the particle, a forever tail ends there
       const brightness = 0.45 + 0.55 * Math.pow(t, 0.55 + 1.6*fade);
       p.trailColors[3*k] = c.r * brightness;
       p.trailColors[3*k+1] = c.g * brightness;

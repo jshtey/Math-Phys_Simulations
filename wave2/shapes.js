@@ -22,7 +22,7 @@
       }
     };
     const sign = () => { if (eat('-')) { const p = sign(); return (x, y, z) => -p(x, y, z); } eat('+'); return power(); };
-    const power = () => { const p = atom(); if (!eat('^')) return p; const at = words[i], q = sign(); if (at === '2') return (x, y, z) => { const v = p(x, y, z); return v * v; }; return (x, y, z) => p(x, y, z) ** q(x, y, z); };
+    const power = () => { const p = atom(); if (!eat('^')) return p; const at = i, q = sign(); if (words[at] === '2' && i === at + 1) return (x, y, z) => { const v = p(x, y, z); return v * v; }; return (x, y, z) => p(x, y, z) ** q(x, y, z); };
     const atom = () => {
       const w = words[i++];
       if (w === undefined) bad();

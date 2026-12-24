@@ -35,8 +35,8 @@ function accelerations(b) {
     b[j].ax -= b[i].mass * k * dx; b[j].ay -= b[i].mass * k * dy;
   }
 }
-function leapfrog(b, dt) {
-  accelerations(b);
+function leapfrog(b, dt, first = true) {
+  if (first) accelerations(b);                           // a later step starts with the pull that ended the one before
   for (const q of b) { q.vx += 0.5 * q.ax * dt; q.vy += 0.5 * q.ay * dt; q.x += q.vx * dt; q.y += q.vy * dt; }
   accelerations(b);
   for (const q of b) { q.vx += 0.5 * q.ax * dt; q.vy += 0.5 * q.ay * dt; }
@@ -96,8 +96,8 @@ addEventListener('resize', resize);
 
 function tick() {
   if (paused) return;
-  const dt = 1 / 365.25 / 4 * scale;
-  for (let k = 0; k < 12; k++) { leapfrog(bodies, dt); years += dt; }
+  const n = Math.max(1, scale), dt = 1 / 365.25 / 4 * scale / n;   // faster means more steps, never longer ones than at 1x
+  for (let k = 0; k < 12 * n; k++) { leapfrog(bodies, dt, !k); years += dt; }
   if (trails && ++count % 2 === 0) for (const b of bodies) { b.trail.push(b.x, b.y); if (b.trail.length > 2 * TRAIL) b.trail.splice(0, 2); }
 }
 const sci = v => (v < 0 ? '-' : '+') + Math.abs(v).toExponential(2).replace(/e([+-])(\d)$/, 'e$10$2');
