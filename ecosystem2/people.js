@@ -14,17 +14,18 @@
   /* The ages, with real dates for Britain, in years (BC below zero). MEASURED: when each began. Hunters after the ice 9500 BC, Mesolithic 8500 BC, farming 4000 BC and Iron Age (Wessex Archaeology; English Heritage for the Iron Age, 800 BC),
      first copper about 2450 BC, tin bronze about 2200 BC, end of Roman rule AD 410. The Roman years count as Iron Age here. Other lands had other dates.
      CHOSEN: all the other numbers. gather: kg dry a worker can bring in a day; share: part of the plants in a cell that people can eat; hunt: chance of a kill for a hunter each day;
+     guard: chance that a person on watch kills an animal each day when too many crowd the camp;
      big: kg of the largest prey; range: cells walked from camp; cook: part of the food that the body can use; half: °C either side of 24 that clothes and homes cover;
      field: cells farmed for each person; crop: part of the harvest that is food; ill: illness and accidents, against foragers; kids: children per woman who lives through all her fertile years;
      camp: people before a camp splits. */
   const AGES = [
-    { name: 'Cave people', from: -9500, gather: 1.9, share: 0.02, hunt: 0.012, big: 150, range: 26, cook: 0.72, half: 22, field: 0, crop: 0, ill: 1, kids: 5.6, camp: 9, does: 'live in caves, keep a fire, gather plants and hunt with stone and spear' },
-    { name: 'Stone Age hunters', from: -8500, gather: 2, share: 0.022, hunt: 0.014, big: 800, range: 30, cook: 0.8, half: 27, field: 0, crop: 0, ill: 1, kids: 5.6, camp: 9, does: 'have bows, tents and sewn clothes, and hunt big animals' },
-    { name: 'First farmers', from: -4000, gather: 1.8, share: 0.02, hunt: 0.01, big: 800, range: 26, cook: 0.85, half: 29, field: 24, crop: 0.32, ill: 1, kids: 6.6, camp: 10, does: 'clear shrubs, sow fields, store the harvest and keep tame animals' },
-    { name: 'Copper Age', from: -2450, gather: 1.8, share: 0.02, hunt: 0.008, big: 800, range: 26, cook: 0.86, half: 30, field: 22, crop: 0.35, ill: 1, kids: 6.6, camp: 11, does: 'make their first metal tools, from copper' },
-    { name: 'Bronze Age', from: -2200, gather: 1.8, share: 0.02, hunt: 0.007, big: 800, range: 24, cook: 0.87, half: 31, field: 20, crop: 0.38, ill: 1, kids: 6.6, camp: 12, does: 'mix copper and tin into bronze, and live in round houses' },
-    { name: 'Iron Age', from: -800, gather: 1.8, share: 0.02, hunt: 0.006, big: 800, range: 22, cook: 0.88, half: 32, field: 17, crop: 0.45, ill: 1, kids: 6.6, camp: 13, does: 'plough with iron, so each field gives more' },
-    { name: 'Medieval', from: 410, gather: 1.8, share: 0.02, hunt: 0.005, big: 800, range: 20, cook: 0.89, half: 33, field: 14, crop: 0.55, ill: 1, kids: 6.6, camp: 15, does: 'live in villages and farm more of what they clear. This is as far as they go' }
+    { name: 'Cave people', from: -9500, gather: 1.9, share: 0.02, hunt: 0.012, guard: 0, big: 150, range: 26, cook: 0.72, half: 22, field: 0, crop: 0, ill: 1, kids: 5.6, camp: 9, does: 'live in caves, keep a fire, gather plants and hunt with stone and spear' },
+    { name: 'Stone Age hunters', from: -8500, gather: 2, share: 0.022, hunt: 0.014, guard: 0.01, big: 800, range: 30, cook: 0.8, half: 27, field: 0, crop: 0, ill: 1, kids: 5.6, camp: 9, does: 'have bows, tents and sewn clothes, and hunt big animals' },
+    { name: 'First farmers', from: -4000, gather: 1.8, share: 0.02, hunt: 0.01, guard: 0.015, big: 800, range: 26, cook: 0.85, half: 29, field: 24, crop: 0.32, ill: 1, kids: 6.6, camp: 10, does: 'clear shrubs, sow fields, store the harvest and keep tame animals' },
+    { name: 'Copper Age', from: -2450, gather: 1.8, share: 0.02, hunt: 0.008, guard: 0.02, big: 800, range: 26, cook: 0.86, half: 30, field: 22, crop: 0.35, ill: 1, kids: 6.6, camp: 11, does: 'make their first metal tools, from copper' },
+    { name: 'Bronze Age', from: -2200, gather: 1.8, share: 0.02, hunt: 0.007, guard: 0.025, big: 800, range: 24, cook: 0.87, half: 31, field: 20, crop: 0.38, ill: 1, kids: 6.6, camp: 12, does: 'mix copper and tin into bronze, and live in round houses' },
+    { name: 'Iron Age', from: -800, gather: 1.8, share: 0.02, hunt: 0.006, guard: 0.035, big: 800, range: 22, cook: 0.88, half: 32, field: 17, crop: 0.45, ill: 1, kids: 6.6, camp: 13, does: 'plough with iron, so each field gives more' },
+    { name: 'Medieval', from: 410, gather: 1.8, share: 0.02, hunt: 0.005, guard: 0.05, big: 800, range: 20, cook: 0.89, half: 33, field: 14, crop: 0.55, ill: 1, kids: 6.6, camp: 15, does: 'live in villages and farm more of what they clear. This is as far as they go' }
   ];
   // One age is one level. The last one runs to AD 1500 and stays there. There was no year 0, so the years from BC to AD are one fewer.
   const TOP = AGES.length - 0.001, END = 1500, start = k => k < AGES.length ? AGES[k].from : END, span = k => start(k + 1) - start(k) - (start(k) < 0 && start(k + 1) > 0 ? 1 : 0);
@@ -159,6 +160,16 @@
           const meat = 0.6 * DRY * a.m[i]; a.m[i] *= 0.4; put(c, meat); c.kills = (c.kills || 0) + 1;       // CHOSEN: 60% of the body is carried home, the rest stays
         } }
       }
+      /* Keep the camp and its fields clear. When more wild animals stand near than there are people, half of the workers go after the extra ones, also when there is food enough.
+         Better tools make them better at it (guard). CHOSEN: all of it. No published rate was found. */
+      if (A.guard && P.hunting > 0 && workers) {
+        const crowd = []; w.near(c.x, c.y, 10 + Math.sqrt(c.fields.length / 4), i => { if (!a.tame[i] && a.m[i] <= A.big && a.m[i] > 0.3 && w.species[a.sp[i]].n >= P.rare) crowd.push(i); });
+        for (let k = Math.min(Math.ceil(workers / 2), crowd.length - mine.length); k > 0; k--) {
+          const p = able[able.length - k]; if (p && p.job === 'resting') p.job = 'guarding the camp'; if (rnd() >= Math.min(0.9, A.guard * P.hunting)) continue;
+          const i = crowd.splice((rnd() * crowd.length) | 0, 1)[0]; w.kill(i, 'people'); c.cleared = (c.cleared || 0) + 1; P.cleared = (P.cleared || 0) + 1; if (p) p.job = 'driving off animals';
+          if (c.store < keep * 1.3) { const meat = 0.6 * DRY * a.m[i]; a.m[i] *= 0.4; put(c, meat); }
+        }
+      }
       // Farm: a tenth of the fields each day.
       if (farm) {
         const n = c.fields.length; if (n) for (const p of able) if (p.job === 'resting') p.job = 'farming';
@@ -262,6 +273,8 @@
       for (const c of P.camps.slice()) if (!c.n) abandon(c);
       if (!P.list.length) P.back = w.day;
     });
+    // The next age at once, with no time passing.
+    P.evolve = () => { if (!P.camps.length) return null; const k = Math.min(AGES.length - 1, Math.floor(Math.max(...P.camps.map(c => c.level))) + 1); for (const c of P.camps) { c.level = Math.max(c.level, k); c.told = Math.max(c.told, k); } P.best = Math.max(P.best, k); w.tell && w.tell(`You brought a new age: ${AGES[k].name}. They ${AGES[k].does}.`); return AGES[k]; };
     P.mass = () => P.list.reduce((t, p) => t + DRY * p.m, 0);
   }
   root.EcoPeople = { add, AGES, TOP, dateOf, later, risk, expect, GROWN, PAL };

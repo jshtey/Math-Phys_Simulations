@@ -322,7 +322,7 @@
   $('atlas').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.pick) { PARTS.forEach((p, k) => { spot[p[0]] = +b.dataset.pick[k]; }); const low = $('grid').contains(b); drawAtlas(); if (low && !wide.matches) $('spot').scrollIntoView({ block: 'nearest' }); }
-    else if (b.dataset.make) { const g = lookWith(spot).genes; PARTS.forEach(p => { lab[p[1]] = Math.round(g[p[1]] * 100) / 100; }); $('labname').value = Eco.nameSpecies(lab); syncLab(); open('lab'); $('panels').scrollIntoView({ block: 'start' }); }
+    else if (b.dataset.make) { const g = lookWith(spot).genes; PARTS.forEach(p => { lab[p[1]] = Math.round(g[p[1]] * 100) / 100; }); typed = false; rename(); syncLab(); open('lab'); $('panels').scrollIntoView({ block: 'start' }); }
   });
   function drawMix() {
     const p = w.pools(), v = MIX.map(m => m[2](p)), all = v.reduce((a, b) => a + b), t = x => { x /= 1000; return num(x, x < 10 ? 1 : 0) + ' t'; }, by = [0, 0, 0];
@@ -428,7 +428,7 @@
     if (e.target.closest('#treebox')) return;        // the tree has buttons of its own
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.lab) { lab = Array.from(w.species[b.dataset.lab].genes);        // as it arrived, so that the copy has the same icon
-      syncLab(); $('labname').value = w.species[b.dataset.lab].name; open('lab'); }
+      syncLab(); typed = false; $('labname').value = w.species[b.dataset.lab].name; open('lab'); }
     else if (b.dataset.wipe) { const id = +b.dataset.wipe; let n = 0; for (let i = 0; i < w.n; i++) if (w.a.sp[i] === id) { w.kill(i, 'you'); n++; } w.bury(); say(num(n) + ' died. Their bodies are now remains.'); drawSpecies(); }
     else if (b.dataset.best) { const s = w.species[chosen], c = Eco.bestClimate(Array.from(s.n ? stats()[chosen].m : s.genes)); setClimate({ temp: c.temp, swing: 0, rain: c.rain, cloud: c.cloud }); say('The weather now suits ' + s.name); drawSpecies(); }
     else if (b.dataset.close) { chosen = lit = null; drawSpecies(); }
@@ -523,14 +523,17 @@
   const GROUPS = [['Body', [0, 14, 11]], ['Food and movement', [3, 15, 1]], ['Senses and company', [2, 6, 13]], ['Weather', [4, 9, 16]], ['Life and young', [8, 12, 5, 17, 10]], ['Looks', [7]]];
   const WHY = { 8: 'A longer life costs more energy each day.', 9: 'A wide range costs more energy each day.', 14: 'Armour stops hunters, but it is slow and costs energy.', 11: 'Fat animals last longer without food, but must eat more before they can have young.', 13: 'Herds stay close, which makes partners easy to find and food run out sooner.' };
   $('genes').innerHTML = GROUPS.map(([t, ks]) => `<details class="fold"${t === 'Body' ? ' open' : ''}><summary>${t}</summary>` + ks.map(k => `<div class="sl"><label for="g${k}">${GENES[k].name}</label><input type="range" id="g${k}" min="0" max="1" step="0.01"><output id="o${k}"></output></div>${WHY[k] ? `<p class="hint why">${WHY[k]}</p>` : ''}`).join('') + '</details>').join('');
-  GENES.forEach((g, k) => { $('g' + k).oninput = e => { lab[k] = +e.target.value; syncLab(); }; });
+  GENES.forEach((g, k) => { $('g' + k).oninput = e => { lab[k] = +e.target.value; rename(); syncLab(); }; });
+  // The name follows the genes, unless you typed one. Clear the box to get a made-up name again.
+  let typed = false; const rename = () => { if (!typed) $('labname').value = w.newName(lab); };
+  $('labname').oninput = () => { typed = !!$('labname').value.trim(); }; $('labname').onblur = rename;
   function syncLab() { $('labicon').innerHTML = icon(lookFor(lab), 30); lab.forEach((v, k) => { $('g' + k).value = v; $('o' + k).textContent = trait(k, v); }); $('labwhat').textContent = Eco.describe(lab) + '. Speed is compared with a typical mammal of its size, and size at birth with an adult. The marker gene only sets the dark mark.'; drawBudget(); }
   function drawBudget() {
     const T = w.T, b = Eco.budget(lab, T), rows = [['Resting', b.rest], ['Heat or cold', b.cold], ['Walking', b.walk], ['Seeing', b.see]], foods = [['plants', b.plants, b.uptake[0], 'dry '], ['meat', b.meat, b.uptake[1], ''], ['carrion', b.dead, b.uptake[2], '']].filter(f => f[2] > 0.08).sort((p, q) => q[2] - p[2]);
     $('budget').innerHTML = rows.map(([n, v]) => `<div class="g"><span>${n}</span><div class="t"><div class="v" style="width:${100 * v / b.total}%"></div></div><output>${num(v, 2)} MJ</output></div>`).join('')
       + `<p>A grown one uses ${num(b.total, 1)} MJ a day at today's ${num(T)} °C.${b.total > b.limit ? ' That is more than it can take in, so it cannot live in this weather.' : ''} ${foods.length ? 'Each day that takes ' + foods.map(f => `${num(f[1], f[1] < 10 ? 2 : 0)} kg of ${f[3]}${f[0]}`).join(', or ') + '.' : 'Its gut is bad at every food.'}</p><p>It can have ${b.litter === 1 ? 'one young' : 'up to ' + b.litter + ' young'} of ${num(b.baby, 1)} kg about every ${num(b.brood)} days, walks about ${num(b.day, 1)} km a day and can live ${num(b.life)} years at most.</p>`;
   }
-  const roll = () => { lab = GENES.map(() => Math.random()); $('labname').value = w.newName(lab); syncLab(); };
+  const roll = () => { lab = GENES.map(() => Math.random()); typed = false; rename(); syncLab(); };
   $('roll').onclick = roll;
   const count = () => Math.max(2, Math.round(w.groupSize(lab) * group));
   function release(x, y) {
@@ -549,7 +552,7 @@
   for (const id of ['learn', 'hunting', 'join', 'landshare']) $(id).oninput = rules;
   $('mut').oninput = e => { w.mutation = e.target.value / 1000; rules(); };
   $('group').oninput = e => { group = +e.target.value; rules(); };
-  $('suit').onclick = () => { const p = Eco.suited(w)[0]; lab = p[1].slice(); syncLab(); say('These genes suit the weather now'); };
+  $('suit').onclick = () => { const p = Eco.suited(w)[0]; lab = p[1].slice(); rename(); syncLab(); say('These genes suit the weather now'); };
   $('drop').onclick = () => release(Math.random() * w.W, Math.random() * w.H);
 
   // ---- Weather
@@ -603,7 +606,8 @@
     $('bring').textContent = P.list.length ? 'Bring more people' : 'Bring people'; $('skip').disabled = !L || k >= AGES.length - 1;
   }
   $('bring').onclick = () => { if (w.people.list.length + 30 > w.people.cap) return say('There is no room for more people'); const was = w.people.list.length; w.people.arrive(); say(w.people.list.length - was + ' people have arrived'); folkWas = ''; refresh(); };
-  $('skip').onclick = () => { for (const c of w.people.camps) c.level = Math.min(AGES.length - 1, Math.floor(c.level) + 1); folkWas = ''; say('You skipped to the next age'); refresh(); };
+  $('skip').onclick = $('evolve').onclick = () => { const L = w.people.camps, top = AGES.length - 1; if (!L.length) return say('There are no people. Bring some on the People tab.'); if (Math.max(...L.map(c => c.level)) >= top) return say('They are medieval already. That is as far as they go.'); const A = w.people.evolve(); folkWas = ''; say(`People are now: ${A.name}. They clear animals that crowd their camps${A === AGES[1] ? '.' : ' better than before.'}`, 7); refresh(); };
+  $('predator').onclick = () => { const r = w.predator(); chosen = r.s.id; picked = null; say(r.text, 9); refresh(); };
 
   // ---- Fast forward, restart, kill all
   const SPANS = [7, 30, 91, 182, 365, ...[2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000].map(y => y * 365)], spanName = d => d < 30 ? '1 week' : d < 365 ? Math.round(d / 30.4) + (d < 60 ? ' month' : ' months') : num(d / 365) + (d < 700 ? ' year' : ' years');
@@ -778,10 +782,10 @@
   function begin(d) {
     newWorld(1);
     if (d && d.climate) w.climate = d.climate; if (d && d.lab && d.lab.length === NG) lab = d.lab;
-    $('labname').value = (d && d.name) || Eco.nameSpecies(lab); syncWeather(); syncLab(); howTo(); rules(); $('ff').oninput(); $('power').oninput({ target: $('power') });
+    typed = !!(d && d.name); $('labname').value = (d && d.name) || Eco.nameSpecies(lab); syncWeather(); syncLab(); howTo(); rules(); $('ff').oninput(); $('power').oninput({ target: $('power') });
     $('mini').innerHTML = `<ul>${icoRow({}, 'eats plants')}${icoRow({ shape: 2 }, 'hunts')}${icoRow({ shape: 4 }, 'eats the dead')}<li>${ART.svg(ART.PEOPLE[0], 24)}<span>person</span></li><li><em class="many">×5</em><span>people at home</span></li></ul><div>Colour: likes <i style="background:${BANDS[0][0]}"></i>cold <i style="background:${BANDS[2][0]}"></i>mild <i style="background:${BANDS[4][0]}"></i>hot</div>`; tab = (d && d.tab) || 'key'; place(); sync(); requestAnimationFrame(t => { last = t; frame(t); });
   }
   const hot = window.claude && window.claude.hot;       // on claude.ai, keep your settings when a new version loads
-  if (hot && hot.snapshot) hot.snapshot(() => ({ climate: w.climate, lab, name: $('labname').value, tab }));
+  if (hot && hot.snapshot) hot.snapshot(() => ({ climate: w.climate, lab, name: typed ? $('labname').value : '', tab }));
   if (hot && hot.ready) hot.ready(begin); else begin(hot && hot.data);
 })();

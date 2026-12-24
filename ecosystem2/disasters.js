@@ -160,6 +160,24 @@
       const text = w.n === n0 ? 'The world is full.' : `Life is back: ${w.n - n0} animals of ${kinds.length - 1} species that suit the weather more or less${back ? `, and ${back} people` : ''}. A hunter comes when there is enough prey.` + (w.climate.temp < 3 || w.climate.rain < 0.8 ? ' It is so cold or dry that they may not last.' : '');
       w.tell(text); return { text, n: w.n - n0 };
     };
+    /* The hunter that would do best here now. It tries sizes and speeds, and keeps the one that gets the most meat for the energy it uses, by the same rules of attack and cost that every animal follows.
+       Its other genes come from the hunter of Restart, tuned to the average weather. No bigger than the prey here could feed two of (Carbone and Gittleman 2002): without that limit it ate whole worlds empty.
+       CHOSEN, by trial: two, and a group of FEW. */
+    w.bestHunter = () => {
+      const base = suited(w)[3][1], prey = []; for (let i = 0; i < w.n; i++) if (a.em[i] < 0.2) prey.push(i); const step = Math.max(1, Math.floor(prey.length / 300)), some = prey.filter((_, k) => k % step === 0); let best = base, most = -1; const food = 0.009 * preyMass();
+      for (let z = 0.2; z <= 1.001; z += 0.05) for (let v = 0.5; v <= 1.001; v += 0.1) {
+        if (z > 0.2 && food / (0.7 * Eco.GENES[0].to(Math.min(1, z))) < 2) break; const g = base.slice(); g[0] = Math.min(1, z); g[1] = Math.min(1, v); const b = Eco.budget(g, w.climate.temp), m = Eco.GENES[0].to(g[0]), s = Eco.GENES[1].to(g[1]); let t = 0;
+        for (const j of some) if (a.m[j] < 1.5 * m) t += (1 - 0.75 * a.armour[j]) * Eco.catchChance(m, s, a.m[j], a.speed[j]) * Math.min(b.limit, a.m[j] * Eco.E_WET * b.uptake[1]);
+        if (t / b.total > most) { most = t / b.total; best = g; }
+      }
+      return { genes: best, prey };
+    };
+    w.predator = () => {
+      const { genes, prey } = w.bestHunter(), i = prey.length ? prey[(rnd() * prey.length) | 0] : -1, x = i < 0 ? rnd() * W : a.x[i], y = i < 0 ? rnd() * H : a.y[i], n0 = w.n; const beast = w.newName(genes).split(' ').slice(1).join(' ').replace(/ \d+$/, '');
+      let name = 'Perfect ' + beast; for (let k = 2; w.species.some(s => s.name === name); k++) name = 'Perfect ' + beast + ' ' + k;
+      const s = w.release(genes, FEW, x, y, name), n = w.n - n0; if (!n) return { text: 'The world is full', s };
+      const text = `${n} of the ${s.name} are here, about ${Math.round(Eco.GENES[0].to(genes[0]))} kg each, made for the prey and the weather here now.` + (Eco.GENES[0].to(genes[0]) < 22 ? ' There is little prey here, so they may not last.' : ' They will eat many animals, and may starve afterwards.'); w.tell(text, x, y); return { text, s };
+    };
     // CHOSEN: when disasters come by themselves, each kind has this chance a year. Real rates for so small a patch are far lower.
     const YEARLY = { fire: 0.25, flood: 0.15, tornado: 0.08, quake: 0.08, volcano: 0.02, meteor: 0.02, plague: 0.15, locusts: 0.1 };
     w.extras.push(() => {
