@@ -207,15 +207,16 @@
   let hover0 = null;
   // Vorrgash: always large, whatever the zoom, with a glow that beats. Its last run is a fading trail.
   const beastAt = new Map();
-  function drawMonster() {
+  function drawMonster(f) {
     // Where it vanished: rings and sparks that fade over some days.
     const v = w.beastEnd; if (v && v.why === 'done' && w.day - v.day < 12) { const t = (w.day - v.day) / 12, k = cv.width / cv.getBoundingClientRect().width; ctx.globalAlpha = 1 - t; ctx.strokeStyle = '#ff5c8a'; ctx.lineWidth = 3 * k; for (const q of [20, 45, 70]) { ctx.beginPath(); ctx.arc(SX(v.x), SY(v.y), (8 + q * t) * k, 0, 6.2832); ctx.stroke(); } ctx.fillStyle = '#ffd6e3'; for (let q = 0; q < 14; q++) { const u = q * 2.4; ctx.beginPath(); ctx.arc(SX(v.x) + Math.cos(u) * (10 + 55 * t * (0.5 + (q % 5) / 5)) * k, SY(v.y) + Math.sin(u) * (10 + 55 * t * (0.5 + (q % 5) / 5)) * k, 2.4 * k, 0, 6.2832); ctx.fill(); } ctx.globalAlpha = 1; }
     for (const b of beastAt.keys()) if (!w.beasts.includes(b)) beastAt.delete(b);
     const k = cv.width / cv.getBoundingClientRect().width;
     for (const b of w.beasts) {
-      const s = beastAt.get(b) || [b.x, b.y, 1], dx = wrapped(b.x, w.W, s[0]) - s[0], dy = wrapped(b.y, w.H, s[1]) - s[1], q = calm ? 1 : 0.16; s[0] = (s[0] + dx * q + w.W) % w.W; s[1] = (s[1] + dy * q + w.H) % w.H; if (Math.abs(dx) > 0.3) s[2] = dx < 0 ? -1 : 1; beastAt.set(b, s);
+      // It is drawn where it is on today's way, not only where the day ends.
+      const s = beastAt.get(b) || [b.x, b.y, 1], way = b.trail.length > 1 ? b.trail : [[b.x, b.y], [b.x, b.y]], at = Math.max(0, Math.min(1, f === undefined ? 1 : f)) * (way.length - 1), j = Math.min(way.length - 2, Math.floor(at)), r = at - j, ex = wrapped(way[j + 1][0], w.W, way[j][0]) - way[j][0], ey = wrapped(way[j + 1][1], w.H, way[j][1]) - way[j][1]; s[0] = (way[j][0] + ex * r + w.W) % w.W; s[1] = (way[j][1] + ey * r + w.H) % w.H; if (Math.abs(ex) > 0.3) s[2] = ex < 0 ? -1 : 1; beastAt.set(b, s);
       ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = 'rgba(255,40,90,.5)'; ctx.lineWidth = 4 * k; ctx.lineCap = ctx.lineJoin = 'round'; ctx.beginPath(); let was = null; for (const [x, y] of b.trail) { if (was && Math.hypot(x - was[0], y - was[1]) < w.H / 2) ctx.lineTo(SX(x), SY(y)); else ctx.moveTo(SX(x), SY(y)); was = [x, y]; } ctx.stroke(); ctx.restore();
-      const h = (small ? 40 : 46) * k * Math.pow(cam.z, 0.35), beat = (b.rage > 0 ? 1.45 : 1) * (calm ? 1 : 1 + 0.12 * Math.sin(performance.now() / (b.rage > 0 ? 70 : 260))), x = Math.max(h * 1.1, Math.min(cv.width - h * 1.1, SX(s[0]))), y = Math.max(h * 0.75 + 34 * k, Math.min(cv.height - h * 0.75, SY(s[1]))); if (Math.abs(x - SX(s[0])) > h * 2 || Math.abs(y - SY(s[1])) > h * 2) continue;
+      const h = (small ? 35 : 41) * k * Math.pow(cam.z, 0.35), beat = (b.rage > 0 ? 1.45 : 1) * (calm ? 1 : 1 + 0.12 * Math.sin(performance.now() / (b.rage > 0 ? 70 : 260))), x = Math.max(h * 1.1, Math.min(cv.width - h * 1.1, SX(s[0]))), y = Math.max(h * 0.75 + 34 * k, Math.min(cv.height - h * 0.75, SY(s[1]))); if (Math.abs(x - SX(s[0])) > h * 2 || Math.abs(y - SY(s[1])) > h * 2) continue;
       const g = ctx.createRadialGradient(x, y, h * 0.2, x, y, h * 1.35 * beat); const mad = b.rage > 0; g.addColorStop(0, mad ? 'rgba(255,240,120,1)' : 'rgba(255,60,110,.95)'); g.addColorStop(0.45, mad ? 'rgba(255,50,0,.85)' : 'rgba(230,20,90,.6)'); g.addColorStop(1, mad ? 'rgba(255,0,0,0)' : 'rgba(200,0,90,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, h * 1.35 * beat, 0, 6.2832); ctx.fill();
       ctx.save(); ctx.translate(x, y); ctx.scale(s[2] * h / 11, h / 11); ctx.lineJoin = 'round'; for (const [p, c, line] of ART.MONSTER) {  const P2 = new Path2D(p); if (line) { ctx.strokeStyle = line; ctx.lineWidth = 0.5; ctx.stroke(P2); } ctx.fillStyle = c; ctx.fill(P2); } ctx.restore();
       if (b.health < 0.999) { const bw = h * 1.3, by = y - h * 0.9; ctx.fillStyle = '#0b0e18'; ctx.fillRect(x - bw / 2 - 2 * k, by - 2 * k, bw + 4 * k, 9 * k); ctx.fillStyle = '#4bd07a'; ctx.fillRect(x - bw / 2, by, bw * b.health, 5 * k); }
@@ -250,7 +251,7 @@
       }
     }
     ctx.globalAlpha = 1;
-    drawPeople(f); drawActs(f); drawPlane(); drawMarks(z); drawMonster();
+    drawPeople(f); drawActs(f); drawPlane(); drawMarks(z); drawMonster(f);
     if (show === 'land') {
       const wet = w.now.rain;
       if (wet > 0.05 && !calm) {            // rain or snow, where it is falling
@@ -284,7 +285,7 @@
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     if (ahead) { requestAnimationFrame(frame); return; }          // the skip screen is up, and the map rests
     if (running) {
-      owed = Math.min(owed + dt * rate, 40);
+      owed = Math.min(owed + dt * (rate === 6 && w.beasts.length ? 2 : rate), 40);     // Slow is slower still while Vorrgash walks, so its way can be followed
       const t0 = performance.now(); let n = 0;
       while (owed >= 1 && (n === 0 || performance.now() - t0 + stepMs < 24)) { const s = performance.now(); tick(); stepMs = mix(stepMs, performance.now() - s, 0.1); owed--; n++; }
       if (owed > 1) owed = 1;            // behind: go on at the speed this device can manage
