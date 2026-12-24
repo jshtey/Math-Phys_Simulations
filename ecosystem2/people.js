@@ -29,7 +29,7 @@
     { name: 'First farmers', from: -4000, gather: 1.8, share: 0.02, hunt: 0.01, guard: 0.015, big: 800, range: 26, cook: 0.85, half: 29, field: 24, crop: 0.32, ill: 1, kids: 6.6, camp: 10, does: 'clear shrubs, sow fields, store the harvest and keep tame animals' },
     { name: 'Copper Age', from: -2450, gather: 1.8, share: 0.02, hunt: 0.008, guard: 0.02, big: 800, range: 26, cook: 0.86, half: 30, field: 22, crop: 0.35, ill: 1, kids: 6.6, camp: 11, does: 'make their first metal tools, from copper' },
     { name: 'Bronze Age', from: -2200, gather: 1.8, share: 0.02, hunt: 0.007, guard: 0.025, big: 800, range: 24, cook: 0.87, half: 31, field: 20, crop: 0.38, ill: 1, kids: 6.6, camp: 12, does: 'mix copper and tin into bronze, and live in round houses' },
-    { name: 'Iron Age', from: -800, gather: 1.8, share: 0.02, hunt: 0.006, guard: 0.035, big: 800, range: 22, cook: 0.88, half: 32, field: 17, crop: 0.45, ill: 1, kids: 6.6, camp: 13, does: 'plough with iron, so each field gives more' },
+    { name: 'Iron Age', from: -800, gather: 1.8, share: 0.02, hunt: 0.006, guard: 0.035, big: 800, range: 22, cook: 0.88, half: 32, field: 17, crop: 0.45, ill: 1, kids: 6.6, camp: 13, does: 'plow with iron, so each field gives more' },
     { name: 'Medieval', from: 410, gather: 1.8, share: 0.02, hunt: 0.005, guard: 0.05, big: 800, range: 20, cook: 0.89, half: 33, field: 14, crop: 0.55, ill: 1, kids: 6.6, camp: 15, does: 'live in villages and farm more of what they clear. This is as far as they go' }
   ];
   // One age is one level. The last one runs to AD 1500 and stays there. There was no year 0, so the years from BC to AD are one fewer.
@@ -82,7 +82,7 @@
       for (const c of P.camps) for (const h of c.houses) if (!h.down && Math.hypot(w.apart(x, c.x + h.x, W), w.apart(y, c.y + h.y, H)) <= R && rnd() < houses) n += wreck(c, h, why);
       return n;
     };
-    // One home falls. Some of the people in it die, and its part of the food is lost. Burnt food becomes nutrients, the rest lies on the ground.
+    // One home falls. Some of the people in it die, and its part of the food is lost. Burned food becomes nutrients, the rest lies on the ground.
     function wreck(c, h, why) {
       const up = c.houses.filter(q => !q.down).length, k = w.cellOf(wx(c.x + h.x), wy(c.y + h.y)), lost = c.store / up * (LOSS[why] || 0.5), live = P.list.filter(p => p.camp === c && !p.dead); let n = 0;
       h.down = WORK; h.how = why; P.wrecked++; c.hurt = w.day; put(c, -lost); (why === 'fire' ? soil : litter)[k] += lost;

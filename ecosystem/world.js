@@ -282,16 +282,35 @@
             const out = Math.min(water[i], evaporation(T, w.sun * soaked) * (1 - white) * Math.min(1, water[i] / (BUCKET_DRY * BUCKET)));
             water[i] -= out; w.waterOut += out;
           }
-          if (water[i] > BUCKET) {                 // what the soil cannot hold runs to the lowest neighbour, or stands as a pond
-            const h = height[i] * 1e6 + water[i];
-            let to = -1, low = h;
-            for (const j of [right[i], left[i], down[i], up[i]]) { const v = height[j] * 1e6 + Math.max(BUCKET, water[j]); if (v < low) { low = v; to = j; } }
-            if (to >= 0) { const move = Math.min(water[i] - BUCKET, (h - low) / 2); water[i] -= move; water[to] += move; }
-            if (water[i] > BUCKET + POND_MAX) { w.waterOut += water[i] - BUCKET - POND_MAX; water[i] = BUCKET + POND_MAX; }
-          }
         }
       }
+      w.runoff();
     }
+
+    /* Water that the soil cannot hold runs downhill. First from the highest cell to the lowest: each one shares its spare water among all neighbors with lower ground, in proportion to the slope (the idea is Freeman's and Quinn's, 1991).
+       So the water of one day runs all the way down, until dry soil takes it up or it meets a hollow, flat ground or a pond. Cells are 5 m, and water on a slope covers far more than this map in a day.
+       Then ponds level out. Every move of one pass is worked out from the same state, so no direction comes first. CHOSEN: LEVEL passes a day, so standing water spreads at most LEVEL cells. */
+    const LEVEL = 4, order = Array.from({ length: N }, (_, i) => i), top0 = f64(), shift = f64(), sides = [right, left, down, up]; let sorted = false;
+    w.heights = () => { sorted = false; };       // call this when the ground has changed
+    const flow = [0, 0, 0, 0];
+    w.runoff = () => {
+      if (!sorted) { order.sort((p, q) => height[q] - height[p]); sorted = true; }
+      let any = false; for (let i = 0; i < N; i++) { top0[i] = height[i] * 1e6 + Math.max(BUCKET, water[i]); if (water[i] > BUCKET) any = true; } if (!any) return;
+      for (let r = 0; r < N; r++) {
+        const i = order[r], more = water[i] - BUCKET; if (more <= 0) continue; let all = 0;
+        for (let k = 0; k < 4; k++) { const j = sides[k][i], d = height[j] < height[i] ? height[i] * 1e6 + BUCKET - top0[j] : 0; flow[k] = d > 0 ? d : 0; all += flow[k]; }
+        if (all > 0) { for (let k = 0; k < 4; k++) if (flow[k]) water[sides[k][i]] += more * flow[k] / all; water[i] = BUCKET; }
+      }
+      const wet = []; for (let pass = 0; pass < LEVEL; pass++) {
+        wet.length = 0; for (let i = 0; i < N; i++) if (water[i] > BUCKET) wet.push(i);
+        for (const i of wet) {
+          const h = height[i] * 1e6 + water[i], most = (water[i] - BUCKET) / 4;
+          for (let k = 0; k < 4; k++) { const j = sides[k][i], d = h - height[j] * 1e6 - Math.max(BUCKET, water[j]); if (d > 0) { const move = Math.min(most, d / 5); shift[i] -= move; shift[j] += move; } }
+        }
+        for (let i = 0; i < N; i++) if (shift[i]) { water[i] += shift[i]; shift[i] = 0; }
+      }
+      for (let i = 0; i < N; i++) { const most = BUCKET + POND_MAX; if (water[i] > most) { w.waterOut += water[i] - most; water[i] = most; } }
+    };
 
     // ---- Plants and fungi
     function grow() {

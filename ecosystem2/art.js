@@ -1,4 +1,4 @@
-/* Pictures of people and their homes, as [path, colour] layers. DESIGN: all of it. The map and the key draw the same layers.
+/* Pictures of people and their homes, as [path, color] layers. DESIGN: all of it. The map and the key draw the same layers.
    People are about 4.4 units high with their feet at 0,2. Homes stand on 0,2 too. */
 (function () {
   'use strict';

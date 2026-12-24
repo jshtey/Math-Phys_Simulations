@@ -78,16 +78,16 @@
     { key: 'fat', name: 'Fat store', low: 'lean', high: 'fat', to: g => 1.1 + 0.4 * g, unit: '× lean' },
     { key: 'growth', name: 'Growth', low: 'slow', high: 'fast', to: g => 0.5 * Math.pow(4, g), unit: '× typical' },
     { key: 'herd', name: 'Herding', low: 'alone', high: 'herds', to: g => g, unit: '' },
-    { key: 'armour', name: 'Armour', low: 'none', high: 'heavy', to: g => g, unit: '' },
+    { key: 'armour', name: 'Armor', low: 'none', high: 'heavy', to: g => g, unit: '' },
     { key: 'leaves', name: 'Grass or leaves', low: 'grass', high: 'leaves', to: g => g, unit: '' },
     { key: 'fur', name: 'Fur', low: 'bare', high: 'thick', to: g => 1.5 * Math.pow(0.2, g), unit: '× heat lost in the cold' },       // the idea is Scholander's: arctic animals lose heat more slowly. Fur costs upkeep and makes hot days harder
     { key: 'saver', name: 'Energy saving', low: 'none', high: 'strong', to: g => 0.6 * g, unit: 'less used when starved' }           // like camels and hibernating animals, a starved one slows its body down. It pays with a smaller daily limit of food
   ];
   const PLAIN = [0.35, 0.5, 0.5, 0.05, 0.55, 0.4, 0.4, 0.6, 0.5, 0.5, 0.5, 0.5, 0.5, 0, 0, 0.5, 0.252, 0];
-  // CHOSEN prices: resting heat goes up 8% for each doubling of life span, 1% for each extra °C of comfort and 5% for full armour. Full armour also takes 30% off speed.
+  // CHOSEN prices: resting heat goes up 8% for each doubling of life span, 1% for each extra °C of comfort and 5% for full armor. Full armor also takes 30% off speed.
   const upkeep = (life, range, armour) => 1 + 0.08 * Math.log2(life) + 0.01 * (range - COMFORT) + 0.05 * armour;
   const coat = g => 1 + 0.12 * Math.max(0, g - 0.252);           // CHOSEN: what growing thick fur costs
-  const slowed = armour => 1 - 0.3 * armour, SHELL = 0.6;      // CHOSEN: full armour makes 60% of attacks that would have worked fail
+  const slowed = armour => 1 - 0.3 * armour, SHELL = 0.6;      // CHOSEN: full armor makes 60% of attacks that would have worked fail
   const grassShare = g => Math.min(1, 2 * (1 - g)), leafShare = g => g < 0.5 ? 2 * g : 1 + 6 * (g - 0.5);        // CHOSEN
   const readyAt = fat => 1 + (fat - 1) * (READY - 1) / (FAT - 1);
   const NG = GENES.length;
@@ -343,22 +343,39 @@
             const out = Math.min(water[i], evaporation(T, w.sun * soaked) * (1 - white) * Math.min(1, water[i] / (BUCKET_DRY * BUCKET)));
             water[i] -= out; left_ += out;
           }
-          if (water[i] > BUCKET) {                 // what the soil cannot hold runs to the lowest neighbour, or stands as a pond
-            const h = height[i] * 1e6 + water[i];
-            let to = -1, low = h;
-            for (let k = 0; k < 4; k++) { const j = k === 0 ? right[i] : k === 1 ? left[i] : k === 2 ? down[i] : up[i], v = height[j] * 1e6 + Math.max(BUCKET, water[j]); if (v < low) { low = v; to = j; } }
-            if (to >= 0) { const move = Math.min(water[i] - BUCKET, (h - low) / 2); water[i] -= move; water[to] += move; }
-            const most = w.dug[i] > 0 ? BUCKET + LAKE : BUCKET + POND_MAX; if (water[i] > most) { w.waterOut += water[i] - most; water[i] = most; }
-          }
         }
       }
-      w.waterIn += rained; w.waterOut += left_;
+      w.waterIn += rained; w.waterOut += left_; w.runoff();
     }
+
+    /* Water that the soil cannot hold runs downhill. First from the highest cell to the lowest: each one shares its spare water among all neighbors with lower ground, in proportion to the slope (the idea is Freeman's and Quinn's, 1991).
+       So the water of one day runs all the way down, until dry soil takes it up or it meets a hollow, flat ground or a pond. Cells are 5 m, and water on a slope covers far more than this map in a day.
+       Then ponds level out. Every move of one pass is worked out from the same state, so no direction comes first. CHOSEN: LEVEL passes a day, so standing water spreads at most LEVEL cells. */
+    const LEVEL = 4, order = Array.from({ length: N }, (_, i) => i), top0 = f64(), shift = f64(), sides = [right, left, down, up]; let sorted = false;
+    const flow = [0, 0, 0, 0];
+    w.runoff = () => {
+      if (!sorted) { order.sort((p, q) => height[q] - height[p]); sorted = true; }
+      let any = false; for (let i = 0; i < N; i++) { top0[i] = height[i] * 1e6 + Math.max(BUCKET, water[i]); if (water[i] > BUCKET) any = true; } if (!any) return;
+      for (let r = 0; r < N; r++) {
+        const i = order[r], more = water[i] - BUCKET; if (more <= 0) continue; let all = 0;
+        for (let k = 0; k < 4; k++) { const j = sides[k][i], d = height[j] < height[i] ? height[i] * 1e6 + BUCKET - top0[j] : 0; flow[k] = d > 0 ? d : 0; all += flow[k]; }
+        if (all > 0) { for (let k = 0; k < 4; k++) if (flow[k]) water[sides[k][i]] += more * flow[k] / all; water[i] = BUCKET; }
+      }
+      const wet = []; for (let pass = 0; pass < LEVEL; pass++) {
+        wet.length = 0; for (let i = 0; i < N; i++) if (water[i] > BUCKET) wet.push(i);
+        for (const i of wet) {
+          const h = height[i] * 1e6 + water[i], most = (water[i] - BUCKET) / 4;
+          for (let k = 0; k < 4; k++) { const j = sides[k][i], d = h - height[j] * 1e6 - Math.max(BUCKET, water[j]); if (d > 0) { const move = Math.min(most, d / 5); shift[i] -= move; shift[j] += move; } }
+        }
+        for (let i = 0; i < N; i++) if (shift[i]) { water[i] += shift[i]; shift[i] = 0; }
+      }
+      for (let i = 0; i < N; i++) { const most = w.dug[i] > 0 ? BUCKET + LAKE : BUCKET + POND_MAX; if (water[i] > most) { w.waterOut += water[i] - most; water[i] = most; } }
+    };
 
     // ---- Plants and fungi
     // Height lowers the temperature, so each cell's share of the two warmth laws can be worked out once: e^(a+b) = e^a e^b.
     const coolQ = f64(), coolW = f64();
-    const heights = w.heights = () => { for (let i = 0; i < N; i++) { coolQ[i] = Math.pow(Q10, -LAPSE * height[i] / 10); coolW[i] = Math.exp(0.119 * LAPSE * height[i]); } };
+    const heights = w.heights = () => { sorted = false; for (let i = 0; i < N; i++) { coolQ[i] = Math.pow(Q10, -LAPSE * height[i] / 10); coolW[i] = Math.exp(0.119 * LAPSE * height[i]); } };
     heights();
     function grow() {
       const spread = w.day % 4 === 0, dayQ = Math.pow(Q10, (w.T - 15) / 10), dayW = Math.exp(1.315 - 0.119 * w.T), kS = K_LIGHT * LEAF_S / AREA, kG = K_LIGHT * LEAF_G / AREA, light = RUE * w.sun * AREA;
@@ -480,7 +497,7 @@
         }
       }
 
-      if (!go && hn && threatD === 1e9 && prey < 0 && !(hungry && best > 0)) {     // herding: a fed animal walks towards the middle of the kin it sees
+      if (!go && hn && threatD === 1e9 && prey < 0 && !(hungry && best > 0)) {     // herding: a fed animal walks toward the middle of the kin it sees
         const d = Math.hypot(hx / hn, hy / hn); if (d > 1.5) { tx = hx / hn * A.herd[i]; ty = hy / hn * A.herd[i]; go = 1; act = 7; }
       }
 

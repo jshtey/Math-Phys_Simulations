@@ -112,4 +112,10 @@ const GRAZER = [0.4, 0.5, 0.5, 0.03, 0.6, 0.5, 0.4, 0.5];
 function diversity(g, n, k) { const c = new Map(); for (let i = 0; i < n; i++) for (let s = 0; s < 2; s++) { const v = g[2 * NG * i + 2 * k + s]; c.set(v, (c.get(v) || 0) + 1); } let p = 0; for (const v of c.values()) p += (v / (2 * n)) ** 2; return 1 - p; }
 function mean8(w) { let h = 0; for (let k = 0; k < NG; k++) h += diversity(w.a.genes, w.n, k) / NG; return h; }
 
+// Runoff: no direction may come first. A hill is turned and mirrored, and the water must turn with it.
+{
+  const n = 48, q = Array.from({ length: n * n }, (_, i) => 500 * ((i * 0.61803) % 1)), hill = (x, y) => Math.max(0, 0.1 * Math.sin(x * 0.2) * Math.cos(y * 0.31) + 0.05 * Math.sin(x * 0.7 + y * 0.4)), ways = [(x, y) => [x, y], (x, y) => [n - 1 - x, y], (x, y) => [x, n - 1 - y], (x, y) => [n - 1 - y, x]];
+  let first = null, worst = 0, off = 0; for (const way of ways) { const w = E.World({ seed: 1, W: n, H: n, arrivals: false }); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const [a, b] = way(x, y); w.height[b * n + a] = hill(x, y); w.water[b * n + a] = q[y * n + x]; } w.heights(); const sum = () => w.water.reduce((t, v) => t + v, 0) + w.waterOut, s0 = sum(); for (let d = 0; d < 20; d++) w.runoff(); off = Math.max(off, Math.abs(sum() - s0) / s0); const out = []; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const [a, b] = way(x, y); out.push(w.water[b * n + a]); } first = first || out; out.forEach((v, i) => { worst = Math.max(worst, Math.abs(v - first[i])); }); }
+  check('water runs the same way in every direction', worst < 1e-9, worst.toExponential(0) + ' mm between a hill and its turned copies'); check('runoff neither makes nor loses water', off < 1e-12);
+}
 console.log(failed ? failed + ' failed' : 'all passed'); process.exitCode = failed ? 1 : 0;

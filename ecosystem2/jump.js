@@ -38,7 +38,7 @@
   // LAW: Ornstein and Uhlenbeck 1930. A value that wanders but is pulled back to its mean keeps this share of its first distance from it. FITTED: a part that belongs to the valley itself and stays, and how fast the rest is lost.
   const keeps = (f, years) => f.stay + (f.near - f.stay) * Math.exp(-years / f.tau);
   const step = (now, k, z) => now * k + Math.sqrt(Math.max(0, 1 - k * k)) * z;
-  // FITTED: the usual value for a climate. A smooth curve through all the test worlds, moved towards what the test worlds with the most similar climates did.
+  // FITTED: the usual value for a climate. A smooth curve through all the test worlds, moved toward what the test worlds with the most similar climates did.
   function usual(f, X) {
     const me = [X[1], X[4], X[9], X[10], 0.35 * X[11]], soft = [1, 1, 4, 1, 1]; let a = 0, b = f.l;
     FIT.z.forEach((z, i) => { let d = 0; for (let k = 0; k < 5; k++) d += (z[k] - me[k]) ** 2 / soft[k]; const v = Math.exp(-d / (2 * f.h * f.h)); a += v * f.r[i]; b += v; });
@@ -74,7 +74,7 @@
     for (const o of old) o.gone = Math.round(end - days * rnd());
     const now = []; let e0 = 0, e1 = 0; for (const o of old) e0 += o.e;
     for (const o of old) if (rnd() < lasts(o.n, years)) {
-      // LAW: a random walk. FITTED: its step, and the slow trend where the exact runs show one (mostly towards eating plants). CHOSEN: the trend stops after 60 years, because nothing longer was tried.
+      // LAW: a random walk. FITTED: its step, and the slow trend where the exact runs show one (mostly toward eating plants). CHOSEN: the trend stops after 60 years, because nothing longer was tried.
       const g = Array.from(o.genes, (v, k) => reflect(v + FIT.trend[k] * Math.min(years, 60) / 10 + FIT.drift[k] * Math.sqrt(years / 10) * rnd.normal())), k = Math.exp(-years / FIT.size.tau), diet = g[3] > 0.2 ? FIT.size.meat : FIT.size.plant;
       e1 += o.e; o.gone = Infinity; now.push({ s: o.s, since: o.s.since, gone: Infinity, genes: g, z: diet + (Math.log(o.e) - diet) * k + FIT.size.sd * Math.sqrt(1 - k * k) * rnd.normal() });
     }

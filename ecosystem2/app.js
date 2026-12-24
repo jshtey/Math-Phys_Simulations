@@ -187,7 +187,7 @@
     const z = cam.z * px, W = w.W, H = w.H, a = w.a;
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(land, SX(0), SY(0), W * z, H * z);
-    if (show === 'land') ctx.drawImage(air, SX(0), SY(0), W * z, H * z);        // clouds lie under the animals, so that colours stay true
+    if (show === 'land') ctx.drawImage(air, SX(0), SY(0), W * z, H * z);        // clouds lie under the animals, so that colors stay true
     const lists = w.species.map(() => null);
     for (let i = 0; i < w.n; i++) (lists[a.sp[i]] = lists[a.sp[i]] || []).push(i);
     settle(f);
@@ -303,7 +303,7 @@
   function howTo() {
     const l = (o, t) => `<li>${icon(lookWith(Object.assign({ shape: 0, band: 2, long: 0, feel: 0, tail: 0, mark: 0 }, o)))}<span>${t}</span></li>`, C = k => num(-15 + 9 * k);
     $('howto').innerHTML = `<h3>Reading an animal</h3><ul class="how">${l({}, 'Round: eats plants')}${l({ shape: 1 }, 'Dome: eats plants and some meat')}${l({ shape: 2 }, 'Triangle: hunts')}${l({ shape: 3 }, 'Arrow: hunts and eats remains')}${l({ shape: 4 }, 'Diamond: eats remains')}${l({ long: 2 }, 'Longer body: faster')}${l({ feel: 2 }, 'Longer feelers: sees further')}${l({ tail: 1 }, 'Tail: shy')}${l({ mark: 1 }, 'Dark mark: the marker gene')}</ul>
-      <p>Colour is the temperature it likes, in °C:</p><div class="bands">${BANDS.map((b, k) => `<div><em style="background:${b[0]}"></em>${b[1]}<br>${C(k)} to ${C(k + 1)}</div>`).join('')}</div>
+      <p>Color is the temperature it likes, in °C:</p><div class="bands">${BANDS.map((b, k) => `<div><em style="background:${b[0]}"></em>${b[1]}<br>${C(k)} to ${C(k + 1)}</div>`).join('')}</div>
       <p>Bigger on the map means heavier, so the young are smaller. The icon comes only from the genes a species arrived with. The same genes always give the same icon.</p><button class="link" data-atlas="1">See the map of all ${num(ICONS)} icons</button>`;
   }
   // ---- The map of icons
@@ -331,7 +331,7 @@
     for (const s of w.species) if (s.n) by[[0, 0, 1, 2, 2][lookOf(s.id).shape]] += s.n;
     $('mixbar').innerHTML = MIX.map((m, k) => `<div style="flex:${v[k] / all} 0 0;background:${m[1]}"></div>`).join('');
     $('mixlist').innerHTML = MIX.map((m, k) => `<li><em style="background:${m[1]}"></em>${m[0]}<b>${num(100 * v[k] / all, v[k] / all < 0.1 ? 1 : 0)}%</b><span>${t(v[k])}</span></li>`).join('');
-    $('mixnote').textContent = `By dry weight, in tonnes. The soil holds another ${t(p.soil)} of nutrients. By head: ${num(by[0])} plant eaters, ${num(by[1])} hunters, ${num(by[2])} that eat remains. So far ${num(w.births)} animals were born, ${num(w.deaths.hunger)} starved, ${num(w.deaths.eaten)} were eaten and ${num(w.deaths.people)} were hunted by people.`;
+    $('mixnote').textContent = `By dry weight, in metric tons. The soil holds another ${t(p.soil)} of nutrients. By head: ${num(by[0])} plant eaters, ${num(by[1])} hunters, ${num(by[2])} that eat remains. So far ${num(w.births)} animals were born, ${num(w.deaths.hunger)} starved, ${num(w.deaths.eaten)} were eaten and ${num(w.deaths.people)} were hunted by people.`;
   }
   function stats() {        // mean and spread of each gene in each species, now
     const S = w.species.map(() => ({ m: new Float64Array(NG), v: new Float64Array(NG) }));
@@ -523,7 +523,7 @@
 
   // ---- The lab
   const GROUPS = [['Body', [0, 14, 11]], ['Food and movement', [3, 15, 1]], ['Senses and company', [2, 6, 13]], ['Weather', [4, 9, 16]], ['Life and young', [8, 12, 5, 17, 10]], ['Looks', [7]]];
-  const WHY = { 8: 'A longer life costs more energy each day.', 9: 'A wide range costs more energy each day.', 14: 'Armour stops hunters, but it is slow and costs energy.', 11: 'Fat animals last longer without food, but must eat more before they can have young.', 13: 'Herds stay close, which makes partners easy to find and food run out sooner.' };
+  const WHY = { 8: 'A longer life costs more energy each day.', 9: 'A wide range costs more energy each day.', 14: 'Armor stops hunters, but it is slow and costs energy.', 11: 'Fat animals last longer without food, but must eat more before they can have young.', 13: 'Herds stay close, which makes partners easy to find and food run out sooner.' };
   $('genes').innerHTML = GROUPS.map(([t, ks]) => `<details class="fold"${t === 'Body' ? ' open' : ''}><summary>${t}</summary>` + ks.map(k => `<div class="sl"><label for="g${k}">${GENES[k].name}</label><input type="range" id="g${k}" min="0" max="1" step="0.01"><output id="o${k}"></output></div>${WHY[k] ? `<p class="hint why">${WHY[k]}</p>` : ''}`).join('') + '</details>').join('');
   GENES.forEach((g, k) => { $('g' + k).oninput = e => { lab[k] = +e.target.value; rename(); syncLab(); }; });
   // The name follows the genes, unless you typed one. Clear the box to get a made-up name again.
@@ -745,7 +745,7 @@
   // ---- Where the numbers come from
   $('laws').tBodies[0].innerHTML = [
     ['Resting heat', '3.4 M^0.75 watts', 'Kleiber, The Fire of Life, 1961'],
-    ['Walking', '10.7 M^−0.316 joules per kg and metre', 'Taylor, Heglund and Maloiy 1982'],
+    ['Walking', '10.7 M^−0.316 joules per kg and meter', 'Taylor, Heglund and Maloiy 1982'],
     ['Distance walked in a day', 'grows as M^0.25', 'Garland 1983; Carbone and others 2005'],
     ['Seeing', '5 to 15% of resting energy, measured in fish', 'Moran, Softley and Warrant 2015'],
     ['Hunters after a restart', '10,000 kg of prey feed about 90 kg of one kind of hunter', 'Carbone and Gittleman 2002'],
@@ -787,7 +787,7 @@
     newWorld(1);
     if (d && d.climate) w.climate = d.climate; if (d && d.lab && d.lab.length === NG) lab = d.lab;
     typed = !!(d && d.name); $('labname').value = (d && d.name) || Eco.nameSpecies(lab); syncWeather(); syncLab(); howTo(); rules(); $('ff').oninput(); $('power').oninput({ target: $('power') });
-    $('mini').innerHTML = `<ul>${icoRow({}, 'eats plants')}${icoRow({ shape: 2 }, 'hunts')}${icoRow({ shape: 4 }, 'eats the dead')}<li>${ART.svg(ART.PEOPLE[0], 24)}<span>person</span></li><li><em class="many">×5</em><span>people at home</span></li></ul><div>Colour: likes <i style="background:${BANDS[0][0]}"></i>cold <i style="background:${BANDS[2][0]}"></i>mild <i style="background:${BANDS[4][0]}"></i>hot</div>`; tab = (d && d.tab) || 'key'; place(); sync(); requestAnimationFrame(t => { last = t; frame(t); });
+    $('mini').innerHTML = `<ul>${icoRow({}, 'eats plants')}${icoRow({ shape: 2 }, 'hunts')}${icoRow({ shape: 4 }, 'eats the dead')}<li>${ART.svg(ART.PEOPLE[0], 24)}<span>person</span></li><li><em class="many">×5</em><span>people at home</span></li></ul><div>Color: likes <i style="background:${BANDS[0][0]}"></i>cold <i style="background:${BANDS[2][0]}"></i>mild <i style="background:${BANDS[4][0]}"></i>hot</div>`; tab = (d && d.tab) || 'key'; place(); sync(); requestAnimationFrame(t => { last = t; frame(t); });
   }
   const hot = window.claude && window.claude.hot;       // on claude.ai, keep your settings when a new version loads
   if (hot && hot.snapshot) hot.snapshot(() => ({ climate: w.climate, lab, name: typed ? $('labname').value : '', tab }));

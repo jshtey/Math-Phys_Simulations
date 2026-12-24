@@ -109,7 +109,7 @@
     const z = cam.z * px, W = w.W, H = w.H, a = w.a;
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(land, SX(0), SY(0), W * z, H * z);
-    if (show === 'land') ctx.drawImage(air, SX(0), SY(0), W * z, H * z);        // clouds lie under the animals, so that colours stay true
+    if (show === 'land') ctx.drawImage(air, SX(0), SY(0), W * z, H * z);        // clouds lie under the animals, so that colors stay true
     const lists = w.species.map(() => null);
     for (let i = 0; i < w.n; i++) (lists[a.sp[i]] = lists[a.sp[i]] || []).push(i);
     const at = (i, p, q, L) => { const dx = q[i] - p[i]; return Math.abs(dx) > L / 2 ? q[i] : p[i] + dx * f; };
@@ -206,7 +206,7 @@
   function howTo() {
     const l = (o, t) => `<li>${icon(lookWith(Object.assign({ shape: 0, band: 2, long: 0, feel: 0, tail: 0, mark: 0 }, o)))}<span>${t}</span></li>`, C = k => num(-15 + 9 * k);
     $('howto').innerHTML = `<h3>What an icon means</h3><ul class="how">${l({}, 'Round: eats plants')}${l({ shape: 1 }, 'Dome: eats plants and some meat')}${l({ shape: 2 }, 'Triangle: hunts')}${l({ shape: 3 }, 'Arrow: hunts and eats remains')}${l({ shape: 4 }, 'Diamond: eats remains')}${l({ long: 2 }, 'Longer body: faster')}${l({ feel: 2 }, 'Longer feelers: sees further')}${l({ tail: 1 }, 'Tail: shy')}${l({ mark: 1 }, 'Dark mark: the marker gene')}</ul>
-      <p>Colour is the temperature it likes, in °C:</p><div class="bands">${BANDS.map((b, k) => `<div><em style="background:${b[0]}"></em>${b[1]}<br>${C(k)} to ${C(k + 1)}</div>`).join('')}</div>
+      <p>Color is the temperature it likes, in °C:</p><div class="bands">${BANDS.map((b, k) => `<div><em style="background:${b[0]}"></em>${b[1]}<br>${C(k)} to ${C(k + 1)}</div>`).join('')}</div>
       <p>Bigger on the map means heavier, so the young are smaller. The icon comes only from the genes a species arrived with. The same genes always give the same icon.</p><button class="link" data-atlas="1">See the map of all ${num(ICONS)} icons</button>`;
   }
   // ---- The map of icons
@@ -234,7 +234,7 @@
     for (const s of w.species) if (s.n) by[[0, 0, 1, 2, 2][lookOf(s.id).shape]] += s.n;
     $('mixbar').innerHTML = MIX.map((m, k) => `<div style="flex:${v[k] / all} 0 0;background:${m[1]}"></div>`).join('');
     $('mixlist').innerHTML = MIX.map((m, k) => `<li><em style="background:${m[1]}"></em>${m[0]}<b>${num(100 * v[k] / all, v[k] / all < 0.1 ? 1 : 0)}%</b><span>${t(v[k])}</span></li>`).join('');
-    $('mixnote').textContent = `By dry weight, in tonnes. The soil holds another ${t(p.soil)} of nutrients. By head: ${num(by[0])} plant eaters, ${num(by[1])} hunters, ${num(by[2])} that eat remains. So far ${num(w.births)} were born, ${num(w.deaths.hunger)} starved and ${num(w.deaths.eaten)} were eaten.`;
+    $('mixnote').textContent = `By dry weight, in metric tons. The soil holds another ${t(p.soil)} of nutrients. By head: ${num(by[0])} plant eaters, ${num(by[1])} hunters, ${num(by[2])} that eat remains. So far ${num(w.births)} were born, ${num(w.deaths.hunger)} starved and ${num(w.deaths.eaten)} were eaten.`;
   }
   function stats() {        // mean and spread of each gene in each species, now
     const S = w.species.map(() => ({ m: new Float64Array(NG), v: new Float64Array(NG) }));
@@ -467,7 +467,7 @@
   // ---- Where the numbers come from
   $('laws').tBodies[0].innerHTML = [
     ['Resting heat', '3.4 M^0.75 watts', 'Kleiber, The Fire of Life, 1961'],
-    ['Walking', '10.7 M^−0.316 joules per kg and metre', 'Taylor, Heglund and Maloiy 1982'],
+    ['Walking', '10.7 M^−0.316 joules per kg and meter', 'Taylor, Heglund and Maloiy 1982'],
     ['Distance walked in a day', 'grows as M^0.25', 'Garland 1983; Carbone and others 2005'],
     ['Seeing', '5 to 15% of resting energy, measured in fish', 'Moran, Softley and Warrant 2015'],
     ['Keeping warm', 'heat use rises in a straight line below the comfortable range', 'Scholander and others 1950'],

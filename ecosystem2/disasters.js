@@ -5,7 +5,7 @@
   'use strict';
   const Eco = root.Eco || require('./world.js'), A2 = Eco.AREA;
 
-  /* MEASURED: the hole made by a meteor, in metres, for rock (Collins, Melosh and Marcus 2005):
+  /* MEASURED: the hole made by a meteor, in meters, for rock (Collins, Melosh and Marcus 2005):
      1.161 (ρi/ρt)^(1/3) L^0.78 v^0.44 g^−0.22 sin^(1/3)θ, times 1.25 for the final crater.
      CHOSEN: an iron meteor of 7,800 kg/m³ into rock of 2,500 kg/m³ at 45°, still moving at 12 km/s. The law is meant for larger craters than most here. */
   const crater = L => 1.25 * 1.161 * Math.cbrt(7800 / 2500) * Math.pow(L, 0.78) * Math.pow(12000, 0.44) * Math.pow(9.81, -0.22) * Math.cbrt(Math.SQRT1_2);
