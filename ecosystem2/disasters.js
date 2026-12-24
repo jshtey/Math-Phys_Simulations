@@ -104,6 +104,7 @@
         });
         w.reliefChanged = true; w.heights();
         // MEASURED: Pinatubo (1991) cooled the ground by about 0.5 °C, and its haze faded by about 63% in a year (Parker and others 1996; Robock 2000).
+        // SIMPLIFIED: it is coldest at once here. Really the cooling peaks about a year after the eruption and lasts 2 to 3 years (Robock 2000).
         // CHOSEN: a bigger size cools up to six times as much, and dims the sun by 4% for each 0.5 °C.
         if (w.people) w.people.spoil(x, y, ash, 0.8);
         const cool = 0.5 + 2.5 * u; w.chill += cool; w.haze += 0.08 * cool;

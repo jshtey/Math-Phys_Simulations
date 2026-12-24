@@ -28,7 +28,7 @@
 
   // ---- Plants and fungi
   const RUE = 1.4e-3;             // MEASURED: kg of dry matter grown per MJ of sunlight caught (Monteith 1977, crops with no shortages)
-  const K_LIGHT = 0.5;            // MEASURED: how fast a grass canopy dims the light (Beer-Lambert law; mean of grasslands in Zhang et al. 2014)
+  const K_LIGHT = 0.5;            // MEASURED: how fast a grass canopy dims the light (Beer-Lambert law; mean of grasslands in Zhang et al. 2014). SIMPLIFIED: shrubs use the grass value too; the paper has 0.56 for shrubland
   const LEAF_G = 10, LEAF_S = 4;  // CHOSEN: m² of leaf per kg of grass and of shrub
   const SHRUB_RUE = 0.45;         // CHOSEN: share of a shrub's growth left after building wood
   const DIE_G = 0.007, DIE_S = 0.0024;     // CHOSEN: share that dies back in a day at 15 °C; slower in the cold, like decay
@@ -52,7 +52,7 @@
   const EAT_PLANT = 0.45, EAT_FLESH = 0.85;  // MEASURED: share of food taken up from plants and from flesh (Yodzis & Innes 1992)
   const DIET_WIDTH = 0.2;         // CHOSEN: how fast a gut suited to one food gets worse at the next
   const LEFTOVERS = 0.5;          // CHOSEN: hunters also eat carcasses, half as well as fresh prey, so their young can live off kills
-  const SCOPE = 5;                // MEASURED: most energy taken in day after day, in multiples of resting heat (Peterson, Nagy & Diamond 1990: most are 1.5 to 5)
+  const SCOPE = 5;                // CHOSEN: most energy taken in day after day, in multiples of resting heat. Guided by Peterson, Nagy & Diamond (1990): most animals spend 1.5 to 5 times, at most about 7. They measured energy spent at steady weight, not food eaten while growing, in wild animals up to about 11 kg
   const GROW = 0.25 / Math.pow(1000, 0.25);  // MEASURED: growth dm/dt = a m^0.75 (1 - (m/M)^0.25), a about 0.25 g^0.25 a day (West, Brown & Enquist 2001)
   const FAT = 1.3, STARVE = 0.6;  // CHOSEN: heaviest and lightest body, as multiples of lean mass
   const MATURE = 0.8, READY = 1.2;           // CHOSEN: share of adult mass, and fatness, needed to breed
