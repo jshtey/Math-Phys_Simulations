@@ -26,23 +26,20 @@
     <button class="ib pri" id="play" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="pico" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
     <span class="seg" id="speed" role="group" aria-label="Speed"><button data-v="6">Slow</button><button data-v="30">Normal</button><button data-v="1000">Fast</button></span>
     <select id="show" aria-label="What the map shows"><option value="land">Land</option><option value="water">Water</option><option value="temp">Temperature</option><option value="soil">Nutrients</option><option value="fungi">Fungi</option><option value="dead">Dead matter</option></select>
-    <button class="btn" id="fresh" aria-label="New world">New<span> world</span></button>
   </div>
   <p id="count" class="hint"></p>
 </section>
 <div class="tools">
   <div id="mini"></div>
-  <div class="row" id="brushes" role="group" aria-label="Put on the map"><span>Put on the map</span><button class="chip" data-brush="water">Water</button><button class="chip" data-brush="lake">Lake</button><button class="chip" data-brush="grass">Grass</button><button class="chip" data-brush="shrub">Shrubs</button><button class="chip" data-brush="clear">Clear</button><label id="brushbox" hidden>Size <input type="range" id="brush" min="1" max="12" step="1" value="4"></label></div>
-  <div class="bar big">
-    <div class="ff"><label for="ff">Fast forward</label><input type="range" id="ff" min="0" max="16" step="1" value="4"><output id="ffout"></output><button class="btn pri" id="ffgo">Go</button><label class="ck" id="ffdaily"><input type="checkbox" id="daily"> Work out every day (slow)</label></div>
-    <button class="btn" id="restart">Restart ecosystem</button><button class="btn bad" id="killall">Kill all</button>
-  </div>
+  <div class="ff"><h3><label for="ff">Fast forward</label></h3><input type="range" id="ff" min="0" max="16" step="1" value="4"><output id="ffout"></output><button class="btn pri" id="ffgo">Go</button><label class="ck" id="ffdaily"><input type="checkbox" id="daily"> Work out every day (slow)</label></div>
+  <div class="row" id="brushes" role="group" aria-label="Put on the map"><h3>Put on the map</h3><button class="chip" data-brush="water">Water</button><button class="chip" data-brush="lake">Lake</button><button class="chip" data-brush="grass">Grass</button><button class="chip" data-brush="shrub">Shrubs</button><button class="chip" data-brush="clear">Clear</button><label id="brushbox" hidden>Size <input type="range" id="brush" min="1" max="12" step="1" value="4"></label></div>
+  <div class="row" id="life" role="group" aria-label="World"><h3>World</h3><button class="btn" id="fresh" aria-label="New world">New world</button><button class="btn" id="restart">Restart ecosystem</button><button class="btn bad" id="killall">Kill all</button></div>
 </div>
 <div class="newsbox"><h3>What just happened</h3><ul id="news"></ul></div>
 <div id="under"></div>
 </div>
 <div class="ctl" id="panels">
-  <div class="tabs" role="tablist" id="tabs"><button role="tab" id="t-key" aria-controls="key">Key</button><button role="tab" id="t-weather" aria-controls="weather">Weather</button><button role="tab" id="t-hazard" aria-controls="hazard">Disasters</button><button role="tab" id="t-people" aria-controls="people">People</button><button role="tab" id="t-species" aria-controls="species">Species</button><button role="tab" id="t-lab" aria-controls="lab">Lab</button><button role="tab" id="t-charts" aria-controls="charts">Charts</button></div>
+  <div class="tabs" role="tablist" id="tabs"><button role="tab" id="t-key" aria-controls="key">Key</button><button role="tab" id="t-weather" aria-controls="weather">Weather</button><button role="tab" id="t-hazard" aria-controls="hazard">Disasters</button><button role="tab" id="t-people" aria-controls="people">People</button><button role="tab" id="t-species" aria-controls="species">Animals</button><button role="tab" id="t-lab" aria-controls="lab">Lab</button><button role="tab" id="t-rules" aria-controls="rules">Rules</button><button role="tab" id="t-charts" aria-controls="charts">Charts</button></div>
 
   <section id="key" aria-label="Key">
     <div id="keylist"></div>
@@ -52,11 +49,12 @@
   <div id="mix"><h3>What the world is made of</h3><div id="mixbar" aria-hidden="true"></div><ul id="mixlist"></ul><p id="mixnote"></p></div>
 
   <section id="weather" role="tabpanel" aria-labelledby="t-weather">
-    <h2>Weather for some days</h2>
+    <details class="fold" open><summary>Weather for some days</summary>
     <div class="chips" id="calls"></div>
     <div class="sl"><label for="calldays">How long</label><input type="range" id="calldays" min="1" max="120" step="1" value="7"><output id="calldaysout">7 days</output></div>
     <p class="hint">Tap one to start it. Tap it again to stop it. Then the climate below comes back.</p>
-    <h2>Climate</h2>
+    </details>
+    <details class="fold" open><summary>Climate</summary>
     <div class="chips" id="presets"></div>
     <div class="sl"><label for="temp">Temperature</label><input type="range" id="temp" min="-20" max="40" step="0.5"><output id="tempout"></output></div>
     <div class="sl"><label for="swing">Seasons</label><input type="range" id="swing" min="0" max="25" step="0.5"><output id="swingout"></output></div>
@@ -65,10 +63,7 @@
     <div class="sl"><label for="sun">Sunlight</label><input type="range" id="sun" min="0" max="130" step="1"><output id="sunout"></output></div>
     <div class="sl"><label for="wind">Wind</label><input type="range" id="wind" min="0" max="120" step="1"><output id="windout"></output></div>
     <p class="hint">Temperature is the average over the year in the valley, and seasons add to it in summer and take away in winter. It falls as snow below 0 °C. Rain needs clouds. Wind moves the clouds and pushes fires.</p>
-    <h2>World</h2>
-    <label class="tick"><input type="checkbox" id="arrivals" checked>Now and then a new random species arrives</label>
-    <label class="tick"><input type="checkbox" id="selection" checked>Genes matter</label>
-    <p class="hint">Switch this off and every animal behaves like the founders of its species. Its genes are still passed on, but they only drift.</p>
+    </details>
   </section>
 
   <section id="hazard" role="tabpanel" aria-labelledby="t-hazard" hidden>
@@ -81,14 +76,6 @@
   <section id="people" role="tabpanel" aria-labelledby="t-people" hidden>
     <div class="row"><button class="btn pri" id="bring">Bring people</button><button class="btn" id="skip">Skip to next age</button></div>
     <div id="folk"></div>
-    <h2>People's rules</h2>
-    <div class="sl"><label for="learn">Learning speed</label><input type="range" id="learn" min="-1" max="3" step="0.1" value="0"><output id="learnout"></output></div>
-    <div class="sl"><label for="hunting">Hunting</label><input type="range" id="hunting" min="0" max="4" step="0.1" value="1"><output id="huntout"></output></div>
-    <div class="sl"><label for="join">Newcomers</label><input type="range" id="join" min="0" max="4" step="0.1" value="1"><output id="joinout"></output></div>
-    <div class="sl"><label for="landshare">Land for farms</label><input type="range" id="landshare" min="4" max="50" step="1" value="10"><output id="landout"></output></div>
-    <p class="hint">This limits how many people there can be. More farms mean more people and less room for animals.</p>
-    <label class="tick"><input type="checkbox" id="withpeople" checked>New worlds start with people</label>
-    <p class="hint">At 1× each age lasts as long as it did in Britain, so you need the big jumps to see them all. Turn it up to 1,000× to watch it happen. The year beside the map says what year in Britain they are like.</p>
   </section>
 
   <section id="species" role="tabpanel" aria-labelledby="t-species" hidden>
@@ -102,11 +89,26 @@
     <div id="genes"></div>
     <div class="sl"><label for="group">Group size</label><input type="range" id="group" min="0.1" max="5" step="0.1" value="1"><output id="groupout"></output></div>
     <div class="row"><button class="btn pri" id="place">Place on the map</button><button class="btn" id="drop">Release anywhere</button></div>
-    <h2>Rules for every animal</h2>
+    <details class="fold" open><summary>What it costs to live</summary><div id="budget"></div></details>
+  </section>
+
+  <section id="rules" role="tabpanel" aria-labelledby="t-rules" hidden>
+    <details class="fold" open><summary>Animals</summary>
+    <label class="tick"><input type="checkbox" id="arrivals" checked>Now and then a new random species arrives</label>
+    <label class="tick"><input type="checkbox" id="selection" checked>Genes matter</label>
+    <p class="hint">Switch this off and every animal behaves like the founders of its species. Its genes are still passed on, but they only drift.</p>
     <div class="sl"><label for="mut">Mutation</label><input type="range" id="mut" min="0" max="60" step="1" value="12"><output id="mutout"></output></div>
     <p class="hint">How much genes change from parent to child, against the normal rate.</p>
-    <h2>What it costs to live</h2>
-    <div id="budget"></div>
+    </details>
+    <details class="fold" open><summary>People</summary>
+    <label class="tick"><input type="checkbox" id="withpeople" checked>New worlds start with people</label>
+    <div class="sl"><label for="learn">Learning speed</label><input type="range" id="learn" min="-1" max="3" step="0.1" value="0"><output id="learnout"></output></div>
+    <div class="sl"><label for="hunting">Hunting</label><input type="range" id="hunting" min="0" max="4" step="0.1" value="1"><output id="huntout"></output></div>
+    <div class="sl"><label for="join">Newcomers</label><input type="range" id="join" min="0" max="4" step="0.1" value="1"><output id="joinout"></output></div>
+    <div class="sl"><label for="landshare">Land for farms</label><input type="range" id="landshare" min="4" max="50" step="1" value="10"><output id="landout"></output></div>
+    <p class="hint">This limits how many people there can be. More farms mean more people and less room for animals.</p>
+    <p class="hint">At 1× each age lasts as long as it did in Britain, so you need the big jumps to see them all. Turn it up to 1,000× to watch it happen. The year beside the map says what year in Britain they are like.</p>
+    </details>
   </section>
 
   <section id="charts" role="tabpanel" aria-labelledby="t-charts" hidden>
@@ -120,11 +122,12 @@
 </div>
 </main>
 <section class="band" id="atlas" aria-label="Map of icons">
-<h2>The map of icons</h2>
+<details><summary>The map of icons</summary>
 <p>Every icon a creature can have. Six genes pick it, and nothing else does. Pick a mark, feelers and tail, then look along the map: warmer to the right, and three speeds from slow to fast in each square. A blue frame means it is alive now.</p>
 <div id="picks"></div>
 <div id="grid"></div>
 <div id="spot"></div>
+</details>
 </section>
 <section class="band notes">
 <h2>How it works</h2>

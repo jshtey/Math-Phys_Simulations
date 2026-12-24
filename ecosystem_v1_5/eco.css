@@ -157,3 +157,18 @@ progress{width:100%;height:10px;accent-color:var(--acc)}
 #brushes{margin:4px 0 10px}#brushes span{font-size:14px;color:var(--mute)}#brushes .chip[aria-pressed=true]{background:var(--acc);color:#080d18}#brushbox{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--mute)}#brushbox[hidden]{display:none}#brushbox input{width:110px}
 @media (max-width:600px){#brushes{gap:6px}#brushes span{flex-basis:100%}#brushes .chip{padding:0 11px}}
 .how .many{min-width:22px;margin:0 8px;padding:0 5px;border-radius:9px;background:#0b0e18;border:1px solid var(--rule);font:600 11.5px/16px "Segoe UI",system-ui,sans-serif;text-align:center}
+
+/* Tidier: the time and map view stay by the map, the rest is in three named rows and in folding groups */
+.tabs{display:flex;flex-wrap:wrap}.tabs button{flex:1 1 22%}
+.tools h3{font-size:14px;font-weight:600;margin:0}.tools h3 label{font:inherit}
+.tools>.ff,.tools>.row{display:grid;grid-template-columns:104px minmax(0,1fr);gap:6px 10px;align-items:center;padding:9px 0;margin:0;border-top:1px solid var(--rule)}
+.tools>.ff{grid-template-columns:104px minmax(60px,1fr) 5.2em auto}
+.tools>.row{display:flex}.tools>.row h3{flex:0 0 104px}
+.tools>.ff .ck{grid-column:2/-1}
+#mini{padding-bottom:6px}
+.fold{border-top:1px solid var(--rule)}.ctl section>.fold:first-child{border-top:0}
+.fold>summary{cursor:pointer;list-style:none;min-height:44px;display:flex;align-items:center;font-size:16px;font-weight:600}.fold>summary::-webkit-details-marker{display:none}
+.fold>summary::before{content:"+";width:1.2em;color:var(--acc)}.fold[open]>summary::before{content:"\2212"}
+.fold[open]{padding-bottom:10px}
+#atlas summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:19px;font-weight:600}#atlas summary::before{content:"+";width:1.2em;color:var(--acc)}#atlas [open]>summary::before{content:"\2212"}#atlas p{max-width:75ch;font-size:15px;margin:0 0 12px}
+@media (max-width:600px){.tools>.row h3{flex:0 0 100%}.tools>.ff{grid-template-columns:auto minmax(50px,1fr) 5.2em auto}.tools>.ff .ck{grid-column:1/-1}.tools>.row .btn,.tools>.row .chip{flex:1 1 auto;padding:0 10px}}
