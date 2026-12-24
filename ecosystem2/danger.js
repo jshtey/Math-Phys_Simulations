@@ -99,7 +99,7 @@
             if (w.light && rnd() < 0.15) w.light(x, y, 1);        // it can start a fire where the land is dry
           }
         }
-        if (e.kind === 'drought' && e.s > 0.25) { const p = 0.02 * (e.s - 0.25) * Math.min(1, e.age / 20), dry = Math.min(0.5, 0.06 * (e.s - 0.25)); for (let i = 0; i < N; i++) if (near(i % W, (i / W) | 0)) { const q = dry * Math.max(0, w.grass[i] - Eco.STUB); w.grass[i] -= q; w.litter[i] += q; } for (let i = 0; i < w.n; i++) if (!a.dead[i] && near(a.x[i], a.y[i]) && w.water[w.cellOf(a.x[i], a.y[i])] < Eco.BUCKET * 0.4 && rnd() < p) { w.kill(i, 'thirst'); dead++; } }        // CHOSEN and simple. Animals do not look for water yet
+        if (e.kind === 'drought' && e.s > 0.25) { const p = 0.02 * (e.s - 0.25) * Math.min(1, e.age / 20), dry = Math.min(0.5, 0.06 * (e.s - 0.25)); for (let i = 0; i < N; i++) if (near(i % W, (i / W) | 0)) { const q = dry * Math.max(0, w.grass[i] - Eco.STUB); w.grass[i] -= q; w.litter[i] += q; } for (let i = 0; i < w.n; i++) if (!w.thirst && !a.dead[i] && near(a.x[i], a.y[i]) && w.water[w.cellOf(a.x[i], a.y[i])] < Eco.BUCKET * 0.4 && rnd() < p) { w.kill(i, 'thirst'); dead++; } }        // CHOSEN and simple. With thirst on, animals look for water by themselves and this is not used
         if (e.rain > 60) {        // CHOSEN: the lowest third of the land gathers the rain, 2 cm of water deep for each mm above 60 in a day
           const band = lowest() - low, deep = (e.rain - 60) * 0.02, fast = clamp(e.rain / 400); dead += w.hit('flood', 'flood', (x, y) => { const h = deep * (1 - (height[w.cellOf(x, y)] - low) / band); return h > 0.3 && near(x, y) ? { h, fast } : null; }, part);
         }

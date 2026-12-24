@@ -28,6 +28,7 @@
     <select id="show" aria-label="What the map shows"><option value="land">Land</option><option value="water">Water</option><option value="temp">Temperature</option><option value="soil">Nutrients</option><option value="fungi">Fungi</option><option value="dead">Dead matter</option></select>
   </div>
   <p id="count" class="hint"></p>
+  <div id="followbar" role="status" hidden></div>
 </section>
 <div class="tools">
   <div id="mini"></div>
@@ -142,6 +143,8 @@
     <label class="tick"><input type="checkbox" id="arrivals" checked>Now and then a new random species arrives</label>
     <label class="tick"><input type="checkbox" id="mixedland" checked>New worlds have many kinds of land</label>
     <p class="hint">Switch this off for a world of grass, shrubs and water, as it was before.</p>
+    <label class="tick"><input type="checkbox" id="thirst" checked>Animals and people need water</label>
+    <p class="hint">They drink from lakes, wetlands, springs, rain and snow, and get water from green food. In dry times they walk to water, and hunters may wait there.</p>
     <label class="tick"><input type="checkbox" id="selection" checked>Genes matter</label>
     <p class="hint">Switch this off and every animal behaves like the founders of its species. Its genes are still passed on, but they only drift.</p>
     <div class="sl"><label for="mut">Mutation</label><input type="range" id="mut" min="0" max="60" step="1" value="12"><output id="mutout"></output></div>
@@ -160,6 +163,7 @@
   </section>
 
   <section id="charts" role="tabpanel" aria-labelledby="t-charts" hidden>
+    <h2>Record book</h2><table class="plain book" id="records"></table><p class="hint">Best ever is kept on this device. Big jumps skip the days in between, so their records are not seen.</p>
     <h2>Animals of each species</h2><div class="chart"><canvas id="c-pop"></canvas></div><div class="legend" id="l-pop"></div>
     <h2>Where the matter is</h2><div class="chart"><canvas id="c-pool"></canvas></div><div class="legend" id="l-pool"></div>
     <h2>The space of life</h2>
@@ -241,6 +245,13 @@
 <li>Newcomers come from outside the map and are counted as added matter.</li>
 <li>What keeps people from filling the map is land. Births and newcomers slow down as the land for farming fills up.</li>
 </ul></details>
+<details><summary>Thirst: what is real and what is made up</summary><ul>
+<li>Published: a mammal of M kg takes in about 0.099 × M<sup>0.90</sup> liters of water a day (US EPA, 1993). Most mammals die when they lose about 12% of their weight as water, and camels bear up to about 30%. Growing grass is up to 80% water, hay only 10 to 15%.</li>
+<li>My own numbers: animals with the energy-saving gene bear more and need less, up to a camel at the top. Heat adds to the need. Animals know where the nearest water is, and walk up to twice their usual day to reach it.</li>
+<li>Twenty springs, at the low points of the map, give water until it has not rained for 90 days. How many and how long are my own numbers.</li>
+<li>Simplified: rain and snow give enough for everybody, and an animal too full to graze still counts as eating its daily need.</li>
+<li>Hunting people carry water and move camp to follow it. From farming on they have wells. The oldest known wells, in Cyprus, are from about 8500 BC.</li>
+</ul></details>
 <details><summary>Plants: what is real and what is made up</summary><ul>
 <li>Every plant grows by the same laws as the wild ones: light, warmth, water and nutrients. A square has one kind of low plant, one kind of bush and one kind of tree. Where two kinds meet, the one that does better there usually takes the ground.</li>
 <li>Published: a cactus grows two to six times as much for each liter of water as an ordinary plant, but less when there is plenty of water (a plant model from 2018). Clover takes 10 to 300 kg of nitrogen per hectare from the air each year. Plants that grow fast have short-lived leaves (Wright and others 2004).</li>
@@ -301,6 +312,7 @@
 <script src="jump.js"></script>
 <script src="art.js"></script>
 <script src="fauna.js"></script>
+<script src="book.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

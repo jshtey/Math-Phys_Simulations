@@ -145,7 +145,7 @@
     P.kinds = () => { const m = new Map(); for (const p of P.list) { const k = kindOf(p); m.set(k, (m.get(k) || 0) + 1); } return [...m].sort((a, b) => b[1] - a[1]); };
     const joiner = mine => { const o = middle(mine); if (o) { const k = kindOf(mine[0]); if (k) o.kind = k; } return o; };
     function bury(p, why) {
-      if (p.dead) return; p.dead = true; if (P.onDeath) P.onDeath(p, why);
+      if (p.dead) return; p.dead = true; if (w.watch && w.watch.person && w.watch.id === p.id) w.watch.why = why; if (P.onDeath) P.onDeath(p, why);
       flesh[w.cellOf(p.x, p.y)] += DRY * p.m; w.peopleMass -= DRY * p.m; P.deaths[why] = (P.deaths[why] || 0) + 1; p.camp.n--;
     }
     P.chase = chase; P.slay = (p, why) => bury(p, why); P.sweep = () => { sweep(); count(); };       // for what kills people from outside
@@ -364,6 +364,12 @@
       // Wanderers join a camp that has food. CHOSEN. Their bodies are new matter, which w.added records.
       if (P.join > 0 && c.store > need * (rail ? 40 : farm ? 200 : 4) && n < A.camp && !c.fever && !(w.day - c.hurt < 2 * YEAR) && (c.level >= 2 || P.list.length < 70) && rnd() < P.join * A.pull * spare(c) * Math.sqrt(n / BAND) / (P.list.length < 10 ? 60 : farm ? 300 : 350) && P.list.length + 3 <= P.cap)
         for (let k = 0; k < 3; k++) { const p = person(c, k < 2 ? 18 + 14 * rnd() : 8 * rnd(), k & 1, P.mixed ? joiner(mine) : null); w.added += DRY * p.m; p.wait = 500 * rnd(); }
+
+      /* Thirst. Hunters carry water from up to 10 squares away, and follow it when there is none. CHOSEN: from the third day without any, 1 in 5 dies each day. From farming on they have wells: the oldest known, in Cyprus, are from about 8500 BC. */
+      if (w.thirst && c.level < FARM) {
+        const i = w.cellOf(c.x, c.y), q = w.toWater[i], far = q < 0 ? 1e9 : Math.hypot(q % W - c.x, ((q / W) | 0) - c.y); if (far < 10 || w.snow[i] > 1 || (w.sky[i] > 0 && w.climate.rain > 0)) c.parched = 0;
+        else { c.parched = (c.parched || 0) + 1; if (q >= 0 && !c.goal) { const f = Math.max(0, 1 - 5 / far); c.goal = [c.x + (q % W - c.x) * f, c.y + (((q / W) | 0) - c.y) * f]; } if (c.parched > 3) for (const p of mine) if (!p.dead && rnd() < 0.2) bury(p, 'thirst'); }
+      }
 
       // Move on, or split.
       c.hungry = part < 1 || c.store < need * 0.5 ? c.hungry + 1 : Math.max(0, c.hungry - 1);

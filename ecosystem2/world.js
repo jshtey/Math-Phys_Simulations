@@ -223,7 +223,7 @@
       x: new Float64Array(ROOM), y: new Float64Array(ROOM), px: new Float64Array(ROOM), py: new Float64Array(ROOM), dir: new Float64Array(ROOM),
       m: new Float64Array(ROOM), lean: new Float64Array(ROOM), age: new Float64Array(ROOM), life: new Float64Array(ROOM), wait: new Float64Array(ROOM),
       got: new Float64Array(ROOM), spent: new Float64Array(ROOM), given: new Float64Array(ROOM),   // each animal's energy account, MJ
-      sp: new Int32Array(ROOM), id: new Int32Array(ROOM), gen: new Int32Array(ROOM), kids: new Int32Array(ROOM), kills: new Int32Array(ROOM), dead: new Uint8Array(ROOM), act: new Uint8Array(ROOM), tame: new Int32Array(ROOM), sick: new Int16Array(ROOM),
+      sp: new Int32Array(ROOM), id: new Int32Array(ROOM), gen: new Int32Array(ROOM), kids: new Int32Array(ROOM), kills: new Int32Array(ROOM), dead: new Uint8Array(ROOM), dry: new Float64Array(ROOM), act: new Uint8Array(ROOM), tame: new Int32Array(ROOM), sick: new Int16Array(ROOM),
       genes: new Float64Array(ROOM * 2 * NG),      // two copies of each gene, one from each parent
       // traits worked out from the genes
       adult: new Float64Array(ROOM), speed: new Float64Array(ROOM), sight: new Float64Array(ROOM), best: new Float64Array(ROOM), young: new Float64Array(ROOM), wary: new Float64Array(ROOM), half: new Float64Array(ROOM), loss: new Float64Array(ROOM), save: new Float64Array(ROOM), reach: new Float64Array(ROOM), dose: new Float64Array(ROOM), by: new Uint8Array(ROOM), upkeep: new Float64Array(ROOM), gap: new Float64Array(ROOM), fat: new Float64Array(ROOM), growth: new Float64Array(ROOM), herd: new Float64Array(ROOM), armour: new Float64Array(ROOM), eg: new Float64Array(ROOM), es: new Float64Array(ROOM),
@@ -314,7 +314,7 @@
     function born(x, y, sp, mass, gen) {
       const i = w.n++;
       A.x[i] = A.px[i] = x; A.y[i] = A.py[i] = y; A.dir[i] = rnd() * 2 * Math.PI; A.sp[i] = sp; A.m[i] = A.lean[i] = mass; A.age[i] = 0; A.wait[i] = 0;
-      A.got[i] = mass * E_WET; A.spent[i] = A.given[i] = 0; A.id[i] = nextId++; A.gen[i] = gen; A.kids[i] = A.kills[i] = A.dead[i] = A.sick[i] = A.tame[i] = A.dose[i] = 0;
+      A.got[i] = mass * E_WET; A.spent[i] = A.given[i] = 0; A.id[i] = nextId++; A.gen[i] = gen; A.kids[i] = A.kills[i] = A.dead[i] = A.sick[i] = A.tame[i] = A.dose[i] = A.dry[i] = 0;
       return i;
     }
 
@@ -514,7 +514,29 @@
     const plantsIn = (i, c, bite) => w.sown ? sownIn(i, c, bite) : (Math.max(0, grass[c] - STUB) * Math.min(0.5, GRAZE * bite * A.eg[i]) + Math.min(0.05, BROWSE * bite * A.es[i]) * shrub[c] + (tree[c] > 0 ? Math.min(0.15, TWIG * bite * A.es[i]) * A.reach[i] * tree[c] : 0)) * open(c);
     const mealAt = (i, c, bite) => E_DRY * (A.ep[i] * plantsIn(i, c, bite) + A.ed[i] * flesh[c]);
 
-    const kill = w.kill = (i, why) => { A.dead[i] = 1; w.deaths[why]++; w.species[A.sp[i]].deaths[why]++; if (w.onDeath) w.onDeath(i, why); };
+    const kill = w.kill = (i, why) => { if (w.watch && !w.watch.person && w.watch.id === A.id[i]) w.watch.why = why; A.dead[i] = 1; w.deaths[why]++; w.species[A.sp[i]].deaths[why]++; if (w.onDeath) w.onDeath(i, why); };
+
+    /* THIRST, if w.thirst is on.
+       MEASURED: a mammal of M kg takes in 0.099 M^0.90 liters of water a day (US EPA, Wildlife Exposure Factors Handbook 1993). Most die when they have lost about 12% of their weight as water, and camels bear about 30%. Growing grass is up to 80% water and hay 10 to 15%.
+       CHOSEN: energy savers bear more, up to the camel's 30%, and use up to half as much. Heat above 25 °C adds 4% a degree. A dried-out animal loses water at half the speed. They know the nearest water anywhere on the map, and walk up to twice their usual day to get there. Body and gut hold up to 8% extra. A plant is dry like hay only where the ground is nearly dry. An animal too full to graze counts as eating its daily need.
+       CHOSEN: 20 springs, each at the lowest point of its part of the map, give ground water until it has not rained for 90 days. That water comes from outside.
+       SIMPLIFIED: rain and snow give enough for everybody. What they drink leaves the square and then this world, as breath and sweat. */
+    const OPEN = 3, SPRING = 90, toWater = w.toWater = new Int32Array(N).fill(-1), queue = new Int32Array(N); w.thirst = !!w.opt.thirst; w.dryDays = 0; w.springs = [];
+    let raining = false; const { sky } = w, wetAt = c => water[c] > BUCKET + OPEN || snow[c] > 1 || (raining && sky[c] > 0);
+    function findWater() {          // for each square the nearest one with open water, spreading out from all of them at once
+      let a = 0, b = 0; for (let i = 0; i < N; i++) if (water[i] > BUCKET + OPEN) { toWater[i] = i; queue[b++] = i; } else toWater[i] = -1;
+      w.springs = []; if (w.dryDays < SPRING) for (let v = 0; v < 4; v++) for (let u = 0; u < 5; u++) { let low = -1; for (let y = (v * H / 4) | 0; y < (((v + 1) * H / 4) | 0); y++) for (let x = (u * W / 5) | 0; x < (((u + 1) * W / 5) | 0); x++) { const i = y * W + x; if (low < 0 || w.height[i] < w.height[low]) low = i; } w.springs.push(low); if (toWater[low] < 0) { toWater[low] = low; queue[b++] = low; } }
+      while (a < b) { const i = queue[a++], x = i % W, from = toWater[i]; if (x > 0 && toWater[i - 1] < 0) { toWater[i - 1] = from; queue[b++] = i - 1; } if (x < W - 1 && toWater[i + 1] < 0) { toWater[i + 1] = from; queue[b++] = i + 1; } if (i >= W && toWater[i - W] < 0) { toWater[i - W] = from; queue[b++] = i - W; } if (i < N - W && toWater[i + W] < 0) { toWater[i + W] = from; queue[b++] = i + W; } }
+    }
+    w.findWater = findWater; w.bears = i => 0.12 + 0.3 * A.save[i];
+    const daily = (i, T) => 0.099 * Math.pow(A.m[i], 0.9) * (1 + 0.04 * Math.max(0, T - 25)) * (1 - 0.8 * A.save[i]);
+    // Water in and out for the day. ate: kg of dry food. It returns true if the animal dies.
+    function sip(i, cell, T, ate, green) {
+      if (snow[cell] > 1 || (raining && sky[cell] > 0)) { A.dry[i] = -0.08; return false; }
+      const most = 0.12 + 0.3 * A.save[i], m = A.m[i], wet = green ? 0.15 + 0.65 * Math.min(1, water[cell] / (0.3 * BUCKET)) : 1 - DRY; let lack = A.dry[i] * m + daily(i, T) * (1 - 0.5 * Math.max(0, Math.min(1, A.dry[i] / most))) - ate * wet / (1 - wet);
+      if (lack > 0) { let c = -1; if (water[cell] > BUCKET + OPEN || toWater[cell] === cell) c = cell; else { const q = toWater[cell]; if (q >= 0 && Math.abs(q % W - cell % W) < 2 && Math.abs(((q / W) | 0) - ((cell / W) | 0)) < 2) c = q; } if (c >= 0) { const want = lack + 0.08 * m, own = Math.min(want, Math.max(0, water[c] - BUCKET) * AREA), d = water[c] <= BUCKET + OPEN && toWater[c] === c && w.dryDays < SPRING ? want : own; water[c] -= own / AREA; w.waterOut += d / AREA; w.waterIn += (d - own) / AREA; lack -= d; if (d > 0.02 * m) A.act[i] = 12; } }
+      A.dry[i] = Math.max(-0.08, lack / m); return A.dry[i] > most;
+    }
 
     function live(i) {
       const s = w.species[A.sp[i]], m = A.m[i], cell0 = cellOf(A.x[i], A.y[i]), T = w.tempAt(cell0), rest = resting(m), x0 = A.x[i], y0 = A.y[i];
@@ -587,6 +609,9 @@
         const h = w.homes.get(A.tame[i]), dx = apart(x0, h.x, W), dy = apart(y0, h.y, H); if (dx * dx + dy * dy > 81) { tx = dx; ty = dy; go = 1; prey = -1; act = 10; }
       }
 
+      // A thirsty one goes to the nearest water, unless something is after it.
+      if (w.thirst && A.dry[i] > 0.03 && threatD === 1e9 && A.dry[i] > 0.25 * (0.12 + 0.3 * A.save[i]) && !wetAt(cell0) && toWater[cell0] >= 0) { const q = toWater[cell0], dx = q % W + 0.5 - x0, dy = ((q / W) | 0) + 0.5 - y0; if (Math.abs(dx) > 1 || Math.abs(dy) > 1) { tx = dx; ty = dy; go = 1; prey = -1; mate = -1; act = 11; reach *= 2; } }
+
       // Move.
       let near = true;
       if (go) {
@@ -651,11 +676,12 @@
 
       if (ready && A.wait[i] > 0) act = 9;
       A.act[i] = act;
+      const greens = act === 1 || (act !== 3 && act !== 8 && A.ep[i] > A.ed[i]), parched = w.thirst && sip(i, cell, T, Math.max(got, hungry ? 0 : rest) / (E_DRY * Math.max(0.2, greens ? A.ep[i] : A.ed[i])), greens);
 
       // Life tables: days lived and deaths, by age.
       const bin = Math.min(40, (A.age[i] / s.bin) | 0); s.seen[bin]++;
       A.age[i]++;
-      if (A.m[i] < STARVE * A.lean[i]) kill(i, 'hunger'); else if (A.age[i] > A.life[i]) kill(i, 'age');
+      if (A.m[i] < STARVE * A.lean[i]) kill(i, 'hunger'); else if (parched) kill(i, 'thirst'); else if (A.age[i] > A.life[i]) kill(i, 'age');
     }
 
     /* When a species splits. Two animals can only breed when their genes are close (KIN). Once a year each species is sorted into the two groups that differ most.
@@ -687,6 +713,7 @@
     w.step = () => {
       w.day++;
       weather(); grow();
+      if (w.thirst) { raining = w.climate.rain > 0; w.dryDays = w.now.rain > 0 ? 0 : w.dryDays + 1; if (w.day % 3 === 0 || !w.springs.length && !w.dryDays) findWater(); }
       sortIntoBins(); sortByKind();
       const n = w.n, first = (rnd() * n) | 0;                 // nobody is always first to the food
       for (let k = 0; k < n; k++) { const i = (first + k) % n; if (!A.dead[i]) live(i); }
@@ -862,7 +889,7 @@
     for (let k = 2; ; k++) { const t = words[0][1][0] + ' ' + beasts[0] + ' ' + k; if (!used.has(t)) return t; }
   }
 
-  const ACTS = ['resting', 'eating plants', 'hunting', 'caught prey', 'running away', 'looking for food', 'looking for a mate', 'joining its herd', 'eating the dead', 'having young', 'staying with people'];
+  const ACTS = ['resting', 'eating plants', 'hunting', 'caught prey', 'running away', 'looking for food', 'looking for a mate', 'joining its herd', 'eating the dead', 'having young', 'staying with people', 'going to drink', 'drinking'];
 
   root.Eco = { World, LANDS, ACTS, ARRIVE, BUCKET, POND_MAX, SNOW_DIG, STARVE, PLAIN, resting, longest, broodOf, KIN, SKY, STUB, AREA, GENES, NG, Random, survival, budget, bestClimate, needs, describe, nameSpecies, heatFactor, walkCost, uptake, evaporation, clearSun, cloudDim, catchChance, YEAR, BUCKET, SNOW_FULL, E_WET, E_DRY, DRY, CELL, MATURE };
   if (typeof module !== 'undefined') module.exports = root.Eco;
