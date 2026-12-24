@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ecosystem simulator V1.5</title>
+<title>Ecosystem simulator V2</title>
 <meta name="claude:search" content="A living world on a grid: soil, water, grass, shrubs, fungi and thousands of animals whose species are random points in a space of sixteen genes, and people who start in caves and learn to farm and melt copper. Call up rain, snow and storms, set off disasters, design a species in the lab, and fast forward up to 100 years. Dark page with a map, charts and survival curves. Artificial life, evolution and food web sandbox, in the spirit of Conway's Game of Life.">
 <meta name="description" content="A living world with a few local rules and no script: plants, fungi and animals whose species are random points in a space of genes. Change the climate, or make a species and release it.">
 <link rel="stylesheet" href="eco.css">
@@ -11,7 +11,7 @@
 <body>
 <nav class="band top"><a id="home" href="../index.html">&#8592; All simulations</a></nav>
 <header class="band simhead">
-<h1>Ecosystem simulator V1.5</h1>
+<h1>Ecosystem simulator V2</h1>
 <p>Animals and people live here by simple rules, and nobody decides who wins. Change the weather, set off a disaster, or make a creature of your own.</p>
 </header>
 <main class="band app">
@@ -19,7 +19,7 @@
 <div class="mid">
 <section class="stage" aria-label="Simulation">
   <div class="cv" id="cv"><canvas id="view" role="img" aria-label="Map of the world seen from above, with plants, water, snow and animals"></canvas>
-    <p id="sky"></p><p id="hint" role="status" hidden></p>
+    <p id="sky"></p><p id="age" hidden></p><div id="zoom"><button aria-label="Zoom in" data-z="1.6">+</button><button aria-label="Zoom out" data-z="0.625">&#8722;</button></div><p id="hint" role="status" hidden></p>
     <div id="ffbox" hidden><p id="ffyear"></p><canvas id="ffline" aria-hidden="true"></canvas><p id="ffnow"></p><progress id="ffbar" max="1" value="0" aria-label="Fast forward"></progress><p id="fftext"></p><button class="btn" id="ffstop">Stop here</button></div>
     <div id="ffsum" role="status" hidden></div></div>
   <div class="bar">
@@ -33,7 +33,7 @@
 <div class="tools">
   <div id="mini"></div>
   <div class="bar big">
-    <div class="ff"><label for="ff">Fast forward</label><input type="range" id="ff" min="0" max="10" step="1" value="4"><output id="ffout"></output><button class="btn pri" id="ffgo">Go</button><label class="ck" id="ffdaily"><input type="checkbox" id="daily"> Work out every day (slow)</label></div>
+    <div class="ff"><label for="ff">Fast forward</label><input type="range" id="ff" min="0" max="16" step="1" value="4"><output id="ffout"></output><button class="btn pri" id="ffgo">Go</button><label class="ck" id="ffdaily"><input type="checkbox" id="daily"> Work out every day (slow)</label></div>
     <button class="btn" id="restart">Restart ecosystem</button><button class="btn bad" id="killall">Kill all</button>
   </div>
 </div>
@@ -140,7 +140,7 @@
 <li>Being too hot costs as much as being equally too cold. Real animals sweat, pant and hide instead.</li>
 <li>All living and dead matter has the same makeup, and the carbon that plants take from the air is not followed.</li>
 <li>Snow reflects sunlight away from the ground, but does not cool the air, since you set the temperature.</li>
-<li>New genes in V1.5: life span, comfort range, time between litters, fat store, growth, herding, armour, and grass or leaves. The lab’s ranges and the price of each are my choices. The idea that a longer life costs upkeep is Kirkwood’s disposable soma theory (1977).</li>
+<li>New genes since V1: life span, comfort range, time between litters, fat store, growth, herding, armour, and grass or leaves. The lab’s ranges and the price of each are my choices. The idea that a longer life costs upkeep is Kirkwood’s disposable soma theory (1977).</li>
 </ul></details>
 <details><summary>People: what is real and what is made up</summary><ul>
 <li>Worked out by the same rules as animals: the energy and matter people eat, burn and carry. The books balance for each person.</li>
@@ -148,6 +148,8 @@
 <li>Made up: the four ages and when they come, that people stop at first metal, how much land each person needs, how much people gather, hunt and harvest, how camps split and move, and how many strangers join. More people learn faster, an idea from Kremer (1993), and a very small group forgets, an idea from Henrich (2004). The speeds are mine.</li>
 <li>Real foragers need far more land than this map. Here they can eat about 2% of the plants in a square each time they pass.</li>
 <li>Left out: war, trade, religion, money, cities’ waste, tame animals, families and choices. Animals never attack people.</li>
+<li>Zoom in to see a word under each one. For animals it is what they really did that day in the model. For people it is the work they did for their camp. Where each person walks is only for show.</li>
+<li>Names such as “Swift browser” come from the genes: the food, the size and the gene that stands out most. The animals are invented, so none has the name of a real one.</li>
 <li>Hunters leave a species alone when fewer than 25 are left. That is made up to keep the world mixed. Real people have hunted species to the end.</li>
 <li>If people die out, a new group comes after a year, unless you killed them all or set newcomers to nobody.</li>
 <li>Newcomers come from outside the map and are counted as added matter.</li>

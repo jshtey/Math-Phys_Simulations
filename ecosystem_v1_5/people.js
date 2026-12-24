@@ -123,6 +123,8 @@
       const mine = P.list.filter(p => p.camp === c && !p.dead);
       const T = w.tempAt(w.cellOf(c.x, c.y)), cold = Eco.heatFactor(T, 24, A.half);
       for (const p of mine) { const y = p.age / YEAR; if (y >= 12 && y < 65 && p.sick <= 0) workers++; need += Eco.resting(p.m) * PAL * cold / (E_DRY * A.cook); }
+      // What each one did today, for the map.
+      const able = mine.filter(p => { const y = p.age / YEAR; return y >= 12 && y < 65 && p.sick <= 0; }); for (const p of mine) p.job = p.sick > 0 ? 'sick' : p.age < 6 * YEAR ? 'playing' : p.age < 12 * YEAR ? 'learning' : 'resting';
       c.need = need; const keep = need * (farm ? 300 : c.level >= 1 ? 25 : 8);
       const homeWet = snow[w.cellOf(c.x, c.y)];
 
@@ -133,20 +135,21 @@
           const open = 1 - Math.min(1, snow[i] / Eco.SNOW_DIG), g = Math.min(A.gather - got, A.share * open * Math.max(0, grass[i] - Eco.STUB)), s = Math.min(A.gather - got - g, A.share * open * shrub[i]);
           grass[i] -= g; shrub[i] -= s; got += g + s;
         }
-        put(c, got);
+        put(c, got); if (got > 0) able[k].job = 'gathering';
       }
       // Hunt.
       if (c.store < keep * 1.3 && P.hunting > 0 && workers) {
         const prey = []; w.near(c.x, c.y, A.range, i => { if (a.m[i] <= A.big && a.m[i] > 0.3 && w.species[a.sp[i]].n >= RARE) prey.push(i); });
         const hunters = Math.ceil(workers / 2), chance = Math.min(0.9, A.hunt * P.hunting * prey.length ** 2 / (prey.length ** 2 + 100 ** 2));       // Holling's type III response (1959): rare prey is mostly left alone. CHOSEN: half as good at 100 in reach
-        for (let k = 0; k < hunters && prey.length; k++) if (rnd() < chance) {
+        for (let k = 0; k < hunters && prey.length; k++) { if (able[k].job !== 'brought meat home') able[k].job = 'hunting'; if (rnd() < chance) {
+          able[k].job = 'brought meat home';
           const i = prey.splice((rnd() * prey.length) | 0, 1)[0]; w.kill(i, 'people');
           const meat = 0.6 * DRY * a.m[i]; a.m[i] *= 0.4; put(c, meat); c.kills = (c.kills || 0) + 1;       // CHOSEN: 60% of the body is carried home, the rest stays
-        }
+        } }
       }
       // Farm: a tenth of the fields each day.
       if (farm) {
-        const n = c.fields.length;
+        const n = c.fields.length; if (n) for (const p of able) if (p.job === 'resting') p.job = c.watered === w.day - 1 ? 'watering fields' : 'farming';
         for (let k = (w.day + c.id) % 10; k < n; k += 10) {
           const i = c.fields[k], s = 0.25 * shrub[i]; shrub[i] -= s; litter[i] += s;
           const cut = 0.22 * Math.max(0, grass[i] - 2 * Eco.STUB), food = c.store < keep ? cut * (A.crop || 0.3) : 0; if (food > 0) { grass[i] -= cut; put(c, food); litter[i] += cut - food; }

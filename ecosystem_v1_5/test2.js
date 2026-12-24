@@ -1,5 +1,5 @@
 /* Run with: node ecosystem_v1_5/test2.js
-   What is new in V1.5: people, disasters, called-up weather, new genes, restart and kill all. Add a number to run one part (1 to 5). */
+   What is new since V1: people, disasters, called-up weather, new genes, restart and kill all. Add a number to run one part (1 to 5). */
 'use strict';
 const E = require('./world.js'), X = require('./disasters.js'), P = require('./people.js'), only = +process.argv[2] || 0;
 let failed = 0;

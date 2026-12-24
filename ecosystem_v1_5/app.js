@@ -140,6 +140,15 @@
     if (aim && hover0) { const k = EcoDisasters.KINDS[aim]; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(SX(hover0[0]), SY(hover0[1]), 3 * z, 0, 6.2832); ctx.stroke(); }
   }
   let hover0 = null;
+  // Zoomed in, a word says what each one did today. Words that would lie on each other are left out.
+  function drawActs(f) {
+    if (cam.z < 3.2 || show !== 'land') return;
+    const a = w.a, k = cv.width / cv.getBoundingClientRect().width, size = 11.5 * k, taken = [], at = (u, v, L) => Math.abs(v - u) > L / 2 ? v : u + (v - u) * f; let left = 45;
+    ctx.font = `${size}px "Segoe UI",system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.lineJoin = 'round'; ctx.lineWidth = 3 * k; ctx.strokeStyle = 'rgba(11,14,24,.85)';
+    const word = (x, y, t, c) => { if (left <= 0 || x < 0 || y < 0 || x > cv.width || y > cv.height) return; const h = ctx.measureText(t).width / 2 + 3 * k; if (taken.some(q => Math.abs(q[0] - x) < q[2] + h && Math.abs(q[1] - y) < size * 1.25)) return; taken.push([x, y, h]); left--; ctx.strokeText(t, x, y); ctx.fillStyle = c; ctx.fillText(t, x, y); };
+    for (const p of w.people.list) if (p.job) word(SX(at(p.px, p.x, w.W)), SY(at(p.py, p.y, w.H)) + personSize(p) * 2.3, p.job, '#ffe2b0');
+    const order = [4, 3, 2, 9, 8, 6, 7, 1, 5, 0]; for (const q of order) for (let i = 0; i < w.n && left > 0; i++) if (a.act[i] === q) word(SX(at(a.px[i], a.x[i], w.W)), SY(at(a.py[i], a.y[i], w.H)) + sizeOf(a.m[i]) * 1.5, Eco.ACTS[q], q === 4 ? '#ffb3a6' : q === 2 || q === 3 ? '#ffd27a' : '#ebeef7');
+  }
   const drops = Array.from({ length: 260 }, () => [Math.random(), Math.random(), Math.random()]);
   function draw(f) {
     const z = cam.z * px, W = w.W, H = w.H, a = w.a;
@@ -160,7 +169,7 @@
       }
     }
     ctx.globalAlpha = 1;
-    drawPeople(f); drawMarks(z);
+    drawPeople(f); drawActs(f); drawMarks(z);
     if (show === 'land') {
       const wet = w.now.rain;
       if (wet > 0.05 && !calm) {            // rain or snow, where it is falling
@@ -218,7 +227,12 @@
     const fall = c.rain < 0.05 ? (c.cloud < 0.2 ? 'clear' : 'dry') : T <= 0 ? 'snow' : high <= 0 ? 'rain, snow on the hills' : 'rain';
     $('sky').textContent = when(w.day) + ' · ' + num(T) + ' °C · ' + (w.burning.size ? 'wildfire' : w.dust > 0.2 ? 'dark sky' : c.wind > 60 && c.rain > 5 ? (T <= 0 ? 'blizzard' : 'thunderstorm') : fall);
   }
+  function ageSign() {             // the stage people have reached, always beside the map
+    const L = w.people.camps.map(c => Math.floor(c.level)), top = Math.max(...L), n = L.filter(l => l === top).length, el = $('age'); el.hidden = !L.length; if (!L.length) return;
+    const t = ART.svg(ART.PEOPLE[top], 22) + `<b>${AGES[top].name}</b>` + (n < L.length ? `<span>${n} of ${L.length} camps</span>` : ''); if (t !== el.was) el.innerHTML = el.was = t;
+  }
   function refresh() {
+    ageSign();
     if (!placing && note && performance.now() > noteEnd) { note = ''; $('hint').hidden = true; }
     const live = w.species.filter(s => s.n).length;
     $('count').textContent = num(w.n) + ' animals · ' + live + ' species · ' + num(w.people.list.length) + ' people' + (w.day < fullUntil ? ' · full, so some births fail' : '');
@@ -276,7 +290,7 @@
   $('atlas').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.pick) { PARTS.forEach((p, k) => { spot[p[0]] = +b.dataset.pick[k]; }); const low = $('grid').contains(b); drawAtlas(); if (low && !wide.matches) $('spot').scrollIntoView({ block: 'nearest' }); }
-    else if (b.dataset.make) { const g = lookWith(spot).genes; PARTS.forEach(p => { lab[p[1]] = Math.round(g[p[1]] * 100) / 100; }); $('labname').value = Eco.nameSpecies(Math.random); syncLab(); open('lab'); $('panels').scrollIntoView({ block: 'start' }); }
+    else if (b.dataset.make) { const g = lookWith(spot).genes; PARTS.forEach(p => { lab[p[1]] = Math.round(g[p[1]] * 100) / 100; }); $('labname').value = Eco.nameSpecies(lab); syncLab(); open('lab'); $('panels').scrollIntoView({ block: 'start' }); }
   });
   function drawMix() {
     const p = w.pools(), v = MIX.map(m => m[2](p)), all = v.reduce((a, b) => a + b), t = x => { x /= 1000; return num(x, x < 10 ? 1 : 0) + ' t'; }, by = [0, 0, 0];
@@ -436,12 +450,12 @@
     $('budget').innerHTML = rows.map(([n, v]) => `<div class="g"><span>${n}</span><div class="t"><div class="v" style="width:${100 * v / b.total}%"></div></div><output>${num(v, 2)} MJ</output></div>`).join('')
       + `<p>A grown one uses ${num(b.total, 1)} MJ a day at today's ${num(T)} °C.${b.total > b.limit ? ' That is more than it can take in, so it cannot live in this weather.' : ''} ${foods.length ? 'Each day that takes ' + foods.map(f => `${num(f[1], f[1] < 10 ? 2 : 0)} kg of ${f[3]}${f[0]}`).join(', or ') + '.' : 'Its gut is bad at every food.'}</p><p>It can have ${b.litter === 1 ? 'one young' : 'up to ' + b.litter + ' young'} of ${num(b.baby, 1)} kg about every ${num(b.brood)} days, walks about ${num(b.day, 1)} km a day and can live ${num(b.life)} years at most.</p>`;
   }
-  const roll = () => { lab = GENES.map(() => Math.random()); $('labname').value = Eco.nameSpecies(Math.random); syncLab(); };
+  const roll = () => { lab = GENES.map(() => Math.random()); $('labname').value = Eco.nameSpecies(lab); syncLab(); };
   $('roll').onclick = roll;
   const count = () => Math.max(2, Math.round(w.groupSize(lab) * group));
   function release(x, y) {
     const same = w.species.find(s => s.genes.every((v, k) => v === lab[k])), before = w.n;       // the same genes are the same creature
-    let name = $('labname').value.trim() || Eco.nameSpecies(Math.random); const base = name; for (let k = 2; w.species.some(s => s.name === name); k++) name = base + ' ' + k;      // another creature with this name gets a number
+    let name = $('labname').value.trim() || Eco.nameSpecies(lab); const base = name; for (let k = 2; w.species.some(s => s.name === name); k++) name = base + ' ' + k;      // another creature with this name gets a number
     const s = w.release(lab, count(), x, y, name); setPlacing(false);
     chosen = s.id; say(w.n > before ? 'Released ' + (w.n - before) + (same ? ' more ' : ' ') + s.name : 'The world is full'); refresh();
   }
@@ -504,7 +518,7 @@
   $('skip').onclick = () => { for (const c of w.people.camps) c.level = Math.min(AGES.length - 1, Math.floor(c.level) + 1); folkWas = ''; say('You skipped to the next age'); refresh(); };
 
   // ---- Fast forward, restart, kill all
-  const SPANS = [7, 30, 91, 182, 365, 730, 1825, 3650, 7300, 18250, 36500], spanName = d => d < 30 ? '1 week' : d < 365 ? Math.round(d / 30.4) + (d < 60 ? ' month' : ' months') : d / 365 + (d < 700 ? ' year' : ' years');
+  const SPANS = [7, 30, 91, 182, 365, ...[2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000].map(y => y * 365)], spanName = d => d < 30 ? '1 week' : d < 365 ? Math.round(d / 30.4) + (d < 60 ? ' month' : ' months') : num(d / 365) + (d < 700 ? ' year' : ' years');
   $('ff').oninput = () => { const d = SPANS[$('ff').value]; $('ffout').textContent = spanName(d); };
   /* Beyond one year, fast forward is a jump in one step (jump.js), unless you ask for every day. Shorter spans always run day by day. Both work in a background thread (ahead.js). If the browser allows no such thread, it runs here in short slices. */
   let warm = null; const heat = () => { try { warm = new Worker('ahead.js'); warm.onerror = e => { e.preventDefault(); warm = null; }; } catch (e) { warm = null; } }; setTimeout(heat, 1500);       // a thread that has already loaded its files
@@ -610,6 +624,11 @@
   };
   cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', lift);
   cv.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0025)), e.clientX, e.clientY); }, { passive: false });
+  $('zoom').onclick = e => { const b = e.target.closest('button'); if (!b || ahead) return; let near0 = null; if (+b.dataset.z > 1) {          // go in where someone is: the nearest person or animal to the middle
+      let near = null, bd = 1e9; const try_ = (x, y, m) => { const d = Math.hypot(x - cam.x, y - cam.y) * m; if (d < bd) { bd = d; near = [x, y]; } }; for (const p of w.people.list) try_(p.x, p.y, 0.5); for (let i = 0; i < w.n; i++) try_(w.a.x[i], w.a.y[i], 1);
+      if (near && bd > 0.12 * w.W / cam.z) { near0 = near; }
+    }
+    const r = cv.getBoundingClientRect(); zoom(+b.dataset.z, r.left + r.width / 2, r.top + r.height / 2); if (near0) { cam.x = near0[0]; cam.y = near0[1]; clampCam(); } if (cam.z >= 3.2) say('The words say what each one did today'); };
   addEventListener('keydown', e => {
     if (/INPUT|BUTTON|SELECT|SUMMARY/.test(e.target.tagName)) return;
     if (ahead) return;
@@ -667,7 +686,7 @@
   function begin(d) {
     newWorld(small ? 23 : 5);
     if (d && d.climate) w.climate = d.climate; if (d && d.lab && d.lab.length === NG) lab = d.lab;
-    $('labname').value = (d && d.name) || Eco.nameSpecies(Math.random); syncWeather(); syncLab(); howTo(); rules(); $('ff').oninput(); $('power').oninput({ target: $('power') });
+    $('labname').value = (d && d.name) || Eco.nameSpecies(lab); syncWeather(); syncLab(); howTo(); rules(); $('ff').oninput(); $('power').oninput({ target: $('power') });
     $('mini').innerHTML = `<ul>${icoRow({}, 'eats plants')}${icoRow({ shape: 2 }, 'hunts')}${icoRow({ shape: 4 }, 'eats the dead')}<li>${ART.svg(ART.PEOPLE[0], 24)}<span>person</span></li></ul><div>Colour: likes <i style="background:${BANDS[0][0]}"></i>cold <i style="background:${BANDS[2][0]}"></i>mild <i style="background:${BANDS[4][0]}"></i>hot</div>`; tab = (d && d.tab) || 'key'; place(); sync(); requestAnimationFrame(t => { last = t; frame(t); });
   }
   const hot = window.claude && window.claude.hot;       // on claude.ai, keep your settings when a new version loads
