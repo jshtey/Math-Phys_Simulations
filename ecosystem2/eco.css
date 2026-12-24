@@ -183,3 +183,22 @@ progress{width:100%;height:10px;accent-color:var(--acc)}
 #ffrough{grid-column:1/-1;flex-basis:100%;margin:4px 0 0}
 .preybox{display:flex;align-items:center;gap:8px;color:var(--mute);font-size:14px}.preybox select{max-width:200px}#beastinfo .hp i{background:#4bd07a}
 .preybox select{height:40px;width:auto;border-radius:20px;font-size:15px}
+
+/* The new look: same places and sizes, more depth */
+body{background:radial-gradient(1200px 700px at 50% -120px,#1a2442 0,#0b0e18 70%) no-repeat #0b0e18}
+.simhead h1{background:linear-gradient(90deg,#fff,#a9ccff 55%,#8fe3b0);-webkit-background-clip:text;background-clip:text;color:transparent}
+.stage{background:none}@media (max-width:1099px){.stage{background:var(--page)}}
+.cv{border-color:#4a5880;box-shadow:0 10px 34px #0009,0 0 0 1px #0006}.cv::after{content:"";position:absolute;inset:0;border-radius:10px;pointer-events:none;box-shadow:inset 0 0 46px #050812a6,inset 0 1px 0 #ffffff2e}
+#sky,#age,#hint,#zoom button{background:#0b0e18d9;box-shadow:0 2px 8px #0007;border:1px solid #ffffff1f}#hint{border-color:var(--acc)}
+.btn,.chip,.ib,.haz,.seg,select,input[type=text]{background:linear-gradient(#232c48,#171d31);border-color:#414e74;box-shadow:0 1px 0 #ffffff14 inset,0 2px 5px #0005}
+.btn:hover,.chip:hover,.ib:hover,.haz:hover{background:linear-gradient(#2d3960,#1d2540);border-color:#6480b8}.btn:active,.chip:active,.ib:active,.haz:active{transform:translateY(1px)}
+.pri,.chip[aria-pressed=true],.seg button[aria-pressed=true],.haz[aria-pressed=true]{background:linear-gradient(#83bbff,#4c93f5)!important;color:#080d18!important;border-color:#8cc0ff!important}
+.haz[aria-pressed=true] i{color:#142342}
+.bad{border-color:#e0574f;background:linear-gradient(#40202c,#26141f)}.beastly{border-color:#ff3d74;background:linear-gradient(#471530,#290c1e)}
+.pic{display:inline-flex;align-items:center;gap:7px;padding-left:10px}.gl{flex:none;display:block}.haz b{display:flex;align-items:center;gap:7px}
+.card,#tree,.chart{background:linear-gradient(#1b2238,#141a2b);border-radius:10px}.tabs button[aria-selected=true]{background:linear-gradient(#5fa5ff00,#5fa5ff26)}.tabs button:hover{color:var(--ink)}
+input[type=range]::-webkit-slider-thumb{background:radial-gradient(circle at 35% 30%,#cfe4ff,#5fa5ff 55%,#3b7fe0);box-shadow:0 1px 5px #000a}
+#atlas [data-pick]{background:radial-gradient(#4d7a40,#33552e)}
+.kind:hover,.sp:hover{background:linear-gradient(90deg,#1f2844,#171d3100)}
+@media (prefers-reduced-motion:no-preference){.btn,.chip,.haz,.ib{transition:background .15s,border-color .15s,transform .08s}}
+.pic{gap:5px;padding:0 11px 0 8px}@media (max-width:1099px){body{background:#0b0e18}}

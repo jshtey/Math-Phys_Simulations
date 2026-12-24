@@ -4,7 +4,7 @@
   const small = Math.min(innerWidth, innerHeight) < 600, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   // An icon follows from genes alone: the same genes give the same icon in the lab, on the map and in every world. Living species play no part.
   // FROM THE GENES: which class each gene falls in. DESIGN: which picture stands for which class, and where the classes are split.
-  const BANDS = [['#3f86ff', 'cold'], ['#86ccff', 'cool'], ['#fff4d6', 'mild'], ['#ffb52e', 'warm'], ['#ff4a3d', 'hot']], INK = '#0b0e18', DASH = [[], [2, 3], [8, 4], [14, 4], [8, 3, 2, 3], [4, 4], [12, 3, 3, 3]];
+  const BANDS = [['#5f8fd9', 'cold'], ['#a9cbe8', 'cool'], ['#e0cc9f', 'mild'], ['#e59a34', 'warm'], ['#cf5232', 'hot']], INK = '#0b0e18', DASH = [[], [2, 3], [8, 4], [14, 4], [8, 3, 2, 3], [4, 4], [12, 3, 3, 3]];
   const VIEWS = { water: ['Water and snow', '0', '300 mm'], temp: ['Temperature', '−20 °C', '40 °C'], soil: ['Nutrients in the soil', '0', '1.1 kg per m²'], fungi: ['Fungi', '0', '0.4 kg per m²'], dead: ['Dead matter', '0', '0.4 kg per m²'] };
   const MIX = [['Animals', '#338ced', p => p.animals], ['Plants', '#0aac23', p => p.grass + p.shrub], ['Fungi', '#e24d8b', p => p.fungi], ['Dead matter', '#d28e05', p => p.litter], ['People and food', '#9b7bea', p => p.people]];
   const POOLS = [['animals', 'Animals', '#338ced'], ['soil', 'Soil', '#e76624'], ['grass', 'Grass', '#00a888'], ['litter', 'Dead matter', '#d28e05'], ['fungi', 'Fungi', '#e24d8b'], ['shrub', 'Shrubs', '#0aac23'], ['people', 'People and food', '#9b7bea']];
@@ -31,12 +31,13 @@
     ['long', 1, [0.33, 0.67], ['slow', 'medium pace', 'fast']],
     ['feel', 2, [1 / 3, 2 / 3], ['sees near', 'sees some way', 'sees far']],
     ['tail', 6, [0.5], ['bold', 'shy']],
-    ['mark', 7, [1, 2, 3, 4, 5, 6].map(k => k / 7), ['plain', 'dot', 'band', 'line', 'two dots', 'cross', 'two bands']]
+    ['mark', 7, [1, 2, 3, 4, 5, 6].map(k => k / 7), ['plain', 'patch', 'belt', 'dark back', 'spots', 'two patches', 'stripes']],
+    ['big', 0, [0.33, 0.67], ['small', 'medium', 'large']]
   ];
-  const ICONS = PARTS.reduce((n, p) => n * p[3].length, 1), LONG = [1, 1.35, 1.75];
+  const ICONS = PARTS.reduce((n, p) => n * p[3].length, 1), LONG = [0, 1, 2];
   function lookFor(g) {
     const l = {}; for (const [k, i, cuts] of PARTS) l[k] = cuts.filter(c => g[i] >= c).length;
-    l.key = PARTS.map(p => l[p[0]]).join(''); l.colour = BANDS[l.band][0]; return l;
+    l.key = PARTS.map(p => l[p[0]]).join(''); l.colour = BANDS[l.band][0]; const real = EcoAnimals.same(g); if (real) { l.real = real.name; l.key = real.name; } return l;        // the 24 real animals have a picture of their own
   }
   function lookOf(id) { while (looks.length < w.species.length) looks.push(lookFor(w.species[looks.length].genes)); const s = w.species[id]; if (s.was && !looks[id].anew) { looks[id] = lookFor(s.genes); looks[id].anew = true; } return looks[id]; }        // a real animal that got a new name gets the icon of its new genes
   const colourOf = id => lookOf(id).colour;
@@ -45,7 +46,7 @@
   const cv = $('view'), ctx = cv.getContext('2d'), land = document.createElement('canvas'), lctx = land.getContext('2d'), air = document.createElement('canvas'), actx = air.getContext('2d');
   let img, airImg, relief, cam, px = 1;
   function shadeLand() {      // light from the upper left, for the shape of the hills
-    const { W, H } = w; relief = new Float32Array(w.N); land.width = W; air.width = W + 2; land.height = air.height = H; veil = -1; img = lctx.createImageData(W, H); airImg = actx.createImageData(W + 2, H);
+    const { W, H } = w; relief = new Float32Array(w.N); land.width = W; air.width = W + 2; land.height = air.height = H; veil = -1; img = lctx.createImageData(W, H); airImg = actx.createImageData(W + 2, H); seedSpots(); coverWas = '';
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, a = w.height[((y + H - 1) % H) * W + (x + W - 1) % W]; relief[i] = Math.max(0.6, Math.min(1.45, 1 + 9 * (w.height[i] - a))); }
   }
   function fit() {
@@ -63,12 +64,12 @@
       let r, g, b;
       if (show === 'land') {
         const wet = Math.min(1, w.water[i] / Eco.BUCKET), gr = 1 - Math.exp(-w.grass[i] / A * 3.2), sh = Math.min(0.8, 1 - Math.exp(-w.shrub[i] / A * 5)), pond = Math.min(1, Math.max(0, w.water[i] - Eco.BUCKET) / 80), sn = Math.min(1, w.snow[i] / Eco.SNOW_FULL), dry = Math.max(0, 1 - wet * 2);
-        r = mix(82 - 26 * wet, 66 + 70 * dry, gr); g = mix(66 - 20 * wet, 124 - 10 * dry, gr); b = mix(48 - 12 * wet, 46, gr);
-        r = mix(r, 18, sh); g = mix(g, 66, sh); b = mix(b, 44, sh);
+        r = mix(104 - 34 * wet, 84 + 78 * dry, gr); g = mix(80 - 24 * wet, 142 - 4 * dry, gr); b = mix(56 - 14 * wet, 54 + 14 * dry, gr);
+        r = mix(r, 34, sh); g = mix(g, 88, sh); b = mix(b, 52, sh);
         const l = relief[i]; r *= l; g *= l; b *= l;
         if (field[i] === 2) { r = mix(r, 122, 0.8); g = mix(g, 114, 0.8); b = mix(b, 108, 0.8); }
         else if (field[i]) { const k = ((i / w.W | 0) & 1 ? 0.62 : 0.4) * (0.4 + 0.6 * gr); r = mix(r, 214, k); g = mix(g, 176, k); b = mix(b, 74, k); }
-        r = mix(r, 30, pond); g = mix(g, 70, pond); b = mix(b, 118, pond);
+        const shore = pond > 0.12 ? Math.max(0, 1 - Math.abs(pond - 0.3) / 0.2) * 0.75 : 0, deep = Math.min(1, Math.max(0, w.water[i] - Eco.BUCKET - 60) / 500); r = mix(r, 34 - 16 * deep, pond); g = mix(g, 104 - 46 * deep, pond); b = mix(b, 150 - 44 * deep, pond); r = mix(r, 196, shore); g = mix(g, 182, shore); b = mix(b, 138, shore);        // a sandy edge where the water gets shallow
         r = mix(r, 205 * Math.min(1.15, l), sn); g = mix(g, 214 * Math.min(1.15, l), sn); b = mix(b, 228 * Math.min(1.1, l), sn);
         if (lava[i] > 0) { const h = Math.max(0, (lava[i] - 60) / 300); r = mix(38, 255, h); g = mix(32, 96, h * h); b = 34; }
         if (w.burning.has(i)) { r = 255; g = 120 + 90 * ((i * 7) % 5) / 5; b = 30; }
@@ -79,6 +80,42 @@
       d[j] = r; d[j + 1] = g; d[j + 2] = b; d[j + 3] = 255;
     }
     lctx.putImageData(img, 0, 0);
+  }
+  /* What stands on the land: bushes, tufts of grass, crops, ripples and snowdrifts. One is drawn for some of the squares, where the simulation has that plant or water, and as big as there is of it.
+     It is a picture only. It is drawn a few times a second on a canvas of its own, so that it does not slow the animals down. DESIGN. */
+  const cover = document.createElement('canvas'), cctx = cover.getContext('2d'), plants = new Map(); let spots = [], coverWas = '', coverAt = 0, grain = null;
+  const chance = k => { const v = Math.sin(k * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
+  function seedSpots() { spots = []; for (let y = 0, k = 0; y < w.H; y += 2) for (let x = 0; x < w.W; x += 2, k++) spots.push([Math.min(w.W - 0.6, x + 2 * chance(k)), Math.min(w.H - 0.6, y + 2 * chance(k + 0.5)), chance(k + 0.25)]); }
+  const PLANT = {
+    bush: g => { for (const [c, r, o] of [['#0f2a1c', 1.16, 0], ['#2a6a3a', 1, 0], ['#3f8a48', 0.72, -0.16], ['#6cb45c', 0.38, -0.34]]) { g.fillStyle = c; for (const [x, y, q] of [[-0.42, 0.1, 0.42], [0.42, 0.12, 0.4], [0, -0.18, 0.54]]) { g.beginPath(); g.arc(x + o * 0.6, y + o, q * r, 0, 6.2832); g.fill(); } } },
+    dry: g => { for (const [c, r, o] of [['#2c2414', 1.16, 0], ['#7a6a34', 1, 0], ['#a08c48', 0.7, -0.16]]) { g.fillStyle = c; for (const [x, y, q] of [[-0.42, 0.1, 0.42], [0.42, 0.12, 0.4], [0, -0.18, 0.54]]) { g.beginPath(); g.arc(x + o * 0.6, y + o, q * r, 0, 6.2832); g.fill(); } } },
+    white: g => { PLANT.bush(g); g.fillStyle = '#eef3fb'; for (const [x, y, q] of [[-0.45, -0.1, 0.33], [0.42, -0.08, 0.3], [0, -0.42, 0.42]]) { g.beginPath(); g.arc(x, y, q, 0, 6.2832); g.fill(); } },
+    grass: g => { g.lineCap = 'round'; for (const [c, o] of [['#1f4a22', 0.06], ['#86c25a', 0]]) { g.strokeStyle = c; g.lineWidth = 0.15; g.beginPath(); for (const [x, t] of [[-0.3, -0.62], [-0.1, -0.2], [0.12, 0.24], [0.32, 0.66]]) { g.moveTo(x + o, 0.45 + o); g.quadraticCurveTo(x + o, -0.1, t + o, -0.5 + Math.abs(t) * 0.4 + o); } g.stroke(); } },
+    straw: g => { g.lineCap = 'round'; for (const [c, o] of [['#5a4720', 0.06], ['#d9bd6c', 0]]) { g.strokeStyle = c; g.lineWidth = 0.15; g.beginPath(); for (const [x, t] of [[-0.3, -0.62], [-0.1, -0.2], [0.12, 0.24], [0.32, 0.66]]) { g.moveTo(x + o, 0.45 + o); g.quadraticCurveTo(x + o, -0.1, t + o, -0.5 + Math.abs(t) * 0.4 + o); } g.stroke(); } },
+    crop: g => { g.fillStyle = '#6f5a22'; g.fillRect(-0.9, 0.42, 1.8, 0.14); for (const x of [-0.7, -0.23, 0.23, 0.7]) { g.strokeStyle = '#c99a35'; g.lineWidth = 0.13; g.beginPath(); g.moveTo(x, 0.45); g.lineTo(x, -0.35); g.stroke(); g.fillStyle = '#f2cf62'; g.beginPath(); g.ellipse(x, -0.42, 0.13, 0.28, 0, 0, 6.2832); g.fill(); } },
+    ripple: g => { g.strokeStyle = 'rgba(190,226,255,.62)'; g.lineWidth = 0.12; g.lineCap = 'round'; g.beginPath(); g.moveTo(-0.7, 0); g.quadraticCurveTo(-0.35, -0.3, 0, 0); g.quadraticCurveTo(0.35, -0.3, 0.7, 0); g.stroke(); },
+    drift: g => { g.fillStyle = 'rgba(120,140,180,.4)'; g.beginPath(); g.ellipse(0.1, 0.16, 0.95, 0.3, 0, 0, 6.2832); g.fill(); g.fillStyle = '#f7faff'; g.beginPath(); g.ellipse(0, 0, 0.9, 0.3, 0, 0, 6.2832); g.fill(); },
+    stone: g => { g.fillStyle = '#26262e'; g.beginPath(); g.ellipse(0.05, 0.1, 0.72, 0.46, 0, 0, 6.2832); g.fill(); g.fillStyle = '#85838a'; g.beginPath(); g.ellipse(0, 0, 0.62, 0.4, 0, 0, 6.2832); g.fill(); g.fillStyle = '#b4b2b6'; g.beginPath(); g.ellipse(-0.15, -0.13, 0.34, 0.18, 0, 0, 6.2832); g.fill(); },
+    flame: g => { for (const [c, k] of [['#ff6a1a', 1], ['#ffd23a', 0.55]]) { g.fillStyle = c; g.beginPath(); g.moveTo(-0.5 * k, 0.4); g.quadraticCurveTo(-0.6 * k, -0.3 * k, 0, -1.05 * k); g.quadraticCurveTo(0.6 * k, -0.3 * k, 0.5 * k, 0.4); g.closePath(); g.fill(); } }
+  };
+  function plant(kind, r) {
+    const q = Math.max(2, Math.round(r * 2)), id = kind + q; let c = plants.get(id); if (c) return c; c = document.createElement('canvas'); c.width = c.height = Math.ceil(q * 1.5) + 2; const g = c.getContext('2d'); g.translate(c.width / 2, c.height / 2 + q * 0.1); g.scale(q / 2, q / 2);
+    if (kind !== 'ripple' && kind !== 'drift') { g.fillStyle = 'rgba(8,14,10,.3)'; g.beginPath(); g.ellipse(0.12, 0.5, 0.75, 0.2, 0, 0, 6.2832); g.fill(); } PLANT[kind](g); plants.set(id, c); return c;
+  }
+  function drawCover() {
+    const now = performance.now(), view = [cam.x, cam.y, cam.z, cv.width, cv.height, seed].join(), key = view + '/' + w.day; if (key === coverWas || (coverWas.startsWith(view + '/') && now - coverAt < 200)) return; coverWas = key; coverAt = now;
+    if (cover.width !== cv.width || cover.height !== cv.height) { cover.width = cv.width; cover.height = cv.height; } else cctx.clearRect(0, 0, cover.width, cover.height);
+    if (!grain) { const t = document.createElement('canvas'); t.width = t.height = 256; const g = t.getContext('2d'); for (let k = 0; k < 5200; k++) { g.fillStyle = k & 1 ? 'rgba(255,250,210,.075)' : 'rgba(0,10,10,.1)'; const s = 1 + 1.6 * chance(k + 0.1); g.fillRect(256 * chance(k), 256 * chance(k + 0.7), s, s * 1.5); } grain = t; }
+    const ox = ((SX(0) % 256) + 256) % 256, oy = ((SY(0) % 256) + 256) % 256; for (let x = ox - 256; x < cover.width; x += 256) for (let y = oy - 256; y < cover.height; y += 256) cctx.drawImage(grain, x, y);
+    const z = cam.z * px, A = Eco.CELL * Eco.CELL, field = w.people.field, big = Math.pow(cam.z, -0.25) * z;
+    for (const [x, y, u] of spots) {
+      const X = SX(x), Y = SY(y); if (X < -20 || Y < -20 || X > cover.width + 20 || Y > cover.height + 20) continue; const i = w.cellOf(x, y); if (w.lava[i] > 0 || field[i] === 2) continue;
+      const deep = w.water[i] - Eco.BUCKET, snow = Math.min(1, w.snow[i] / Eco.SNOW_FULL), sh = w.shrub[i] / A, gr = w.grass[i] / A, dry = w.water[i] < 0.3 * Eco.BUCKET; let k = '', r = 0;
+      if (w.burning.has(i)) { k = 'flame'; r = 1.3; } else if (field[i]) { if (gr > 0.05 || u < 0.6) { k = 'crop'; r = 0.95; } } else if (deep > 60) { if (u < 0.35) { k = 'ripple'; r = 1.1; } }
+      else if (sh > 0.09 && u < 0.35 + 2.2 * sh) { k = snow > 0.4 ? 'white' : dry ? 'dry' : 'bush'; r = 0.7 + Math.min(0.75, 1.6 * sh) + 0.25 * u; } else if (snow > 0.7) { if (u < 0.22) { k = 'drift'; r = 0.9 + u; } }
+      else if (gr > 0.06 && u < 0.5) { k = dry ? 'straw' : 'grass'; r = 0.55 + Math.min(0.5, gr); } else if (gr < 0.03 && u < 0.14) { k = 'stone'; r = 0.5 + 2 * u; }
+      if (k) { const c = plant(k, r * big); cctx.drawImage(c, Math.round(X - c.width / 2), Math.round(Y - c.height / 2)); }
+    }
   }
   /* Clouds. The rules move them once a day, in whole squares. In the picture they glide with the screen instead, at most DRIFT squares a second, so on Fast they are not exactly above the ground that gets the rain.
      The pattern is drawn once and only moved. It is drawn again while the cover changes, a little at a time, so that a change of weather fades in. */
@@ -93,34 +130,8 @@
   }
   const cloudAt = (x, y) => thick((y | 0) * w.W + (((x - skyAt) % w.W + w.W) % w.W | 0));
   const SX = x => (x - cam.x) * cam.z * px + cv.width / 2, SY = y => (y - cam.y) * cam.z * px + cv.height / 2;
-  // Every icon is three paths, in units where a round body is 2.5 high. The map, the key and the lab all draw these same paths, never turned.
-  const paths = new Map();
-  function pathsOf(l) {
-    let p = paths.get(l.key); if (p) return p;
-    const L = 1.25 * LONG[l.long], f = v => +v.toFixed(2), dot = (x, y, q) => `M${f(x - q)} ${f(y)}a${f(q)} ${f(q)} 0 1 0 ${f(2 * q)} 0a${f(q)} ${f(q)} 0 1 0 ${f(-2 * q)} 0z`, bar = (x, y, a, b) => `M${f(x - a)} ${f(y - b)}h${f(2 * a)}v${f(2 * b)}h${f(-2 * a)}z`;
-    const body = [`M${f(-L)} 0A${f(L)} 1.25 0 1 0 ${f(L)} 0A${f(L)} 1.25 0 1 0 ${f(-L)} 0z`, `M${f(-L)} 1A${f(L)} 2.2 0 0 1 ${f(L)} 1z`, `M${f(1.1 * L)} 0L${f(-0.9 * L)} -1.3V1.3z`, `M${f(1.1 * L)} 0L${f(-L)} -1.35L${f(-0.45 * L)} 0L${f(-L)} 1.35z`, `M${f(1.1 * L)} 0L0 -1.4L${f(-1.1 * L)} 0L0 1.4z`][l.shape];
-    const [x, y, k] = [[0, 0, 1], [0, 0.15, 0.85], [-0.35 * L, 0, 0.75], [0.02 * L, 0, 0.62], [0, 0, 0.8]][l.shape], a = 0.42 * L * k;
-    const mark = ['', dot(x, y, 0.48 * k), bar(x, y, 0.22 * k, 0.85 * k), bar(x, y, 0.62 * L * k, 0.22 * k), dot(x - a, y, 0.34 * k) + dot(x + a, y, 0.34 * k), bar(x, y, 0.2 * k, 0.8 * k) + bar(x, y, 0.6 * L * k, 0.2 * k), bar(x - a * 0.8, y, 0.18 * k, 0.7 * k) + bar(x + a * 0.8, y, 0.18 * k, 0.7 * k)][l.mark];
-    const e = [0, 0.45, 1][l.feel], limbs = (e ? `M${f(0.7 * L)} -0.3L${f(L + e)} ${f(-0.6 - 0.5 * e)}M${f(0.7 * L)} 0.3L${f(L + e)} ${f(0.6 + 0.5 * e)}` : '') + (l.tail ? `M${f(-0.4 * L)} 0H${f(-L - 0.9)}` : '');
-    paths.set(l.key, p = { body, mark, limbs }); return p;
-  }
   const sizeOf = m => (1.4 + 0.75 * Math.cbrt(m)) * px * Math.pow(cam.z, 0.62) * 0.29;       // half the height on the map is 1.25 of these, so that weight shows
-  function icon(l, h = 20) {
-    const p = pathsOf(l);
-    return `<svg class="mark" width="${h * 1.9}" height="${h}" viewBox="-19 -10 38 20" aria-hidden="true"><g transform="scale(5.8)" stroke-linejoin="round" stroke-linecap="round">${p.limbs ? `<path d="${p.limbs}" fill="none" stroke="${INK}" stroke-width=".7"/><path d="${p.limbs}" fill="none" stroke="${l.colour}" stroke-width=".36"/>` : ''}<path d="${p.body}" fill="${l.colour}" stroke="${INK}" stroke-width=".2"/>${p.mark ? `<path d="${p.mark}" fill="${INK}"/>` : ''}</g></svg>`;
-  }
-  // One small picture for each icon and size, drawn once and then stamped for every animal.
-  let stamps = new Map();
-  function stamp(l, r) {
-    const q = Math.max(2, Math.round(r * 2)), key = l.key + '/' + q; let c = stamps.get(key); if (c) return c;
-    if (stamps.size > 1500) stamps = new Map();
-    const p = pathsOf(l), s = q / 2, W = Math.ceil(s * 6.8) + 2, H = Math.ceil(s * 3.2) + 2, g = (c = document.createElement('canvas')).getContext('2d');
-    c.width = W; c.height = H; g.translate(W / 2, H / 2); g.scale(s, s); g.lineJoin = g.lineCap = 'round';
-    if (p.limbs) { const t = new Path2D(p.limbs); g.strokeStyle = INK; g.lineWidth = 0.7; g.stroke(t); g.strokeStyle = l.colour; g.lineWidth = 0.36; g.stroke(t); }
-    const b = new Path2D(p.body); g.strokeStyle = INK; g.lineWidth = Math.max(0.3, 1.6 / s); g.stroke(b); g.fillStyle = l.colour; g.fill(b);
-    if (p.mark) { g.fillStyle = INK; g.fill(new Path2D(p.mark)); }
-    stamps.set(key, c); return c;
-  }
+  const icon = EcoFauna.icon, stamp = (l, r, left) => EcoFauna.stamp(l, r * 3.1, left);
   // People of a ready-made kind wear its color.
   const KIND = Object.fromEntries(EcoPeople.KINDS.map(k => [k.name, k])), coat = p => p.tr && KIND[p.tr.kind] ? KIND[p.tr.kind].color : '', dressed = new Map();
   const clothes = (L, c) => { if (!c) return ART.PEOPLE[L]; const k = L + c; if (!dressed.has(k)) dressed.set(k, ART.PEOPLE[L].map((q, i) => i === ART.COAT[L] ? [q[0], c] : q)); return dressed.get(k); };
@@ -146,6 +157,7 @@
     if (shown.size > 2 * (w.n + w.people.list.length) + 200) for (const [id, s] of shown) if (s[2] !== drewAt) shown.delete(id);
   }
   const iconSize = m => Math.max(sizeOf(m) * shrink, least);
+  const facing = i => { const s = shown.get(w.a.id[i]), d = w.a.x[i] - w.a.px[i]; if (!s) return false; if (Math.abs(d) > 0.6) s[3] = d < 0; else if (s[3] === undefined) s[3] = !!(w.a.id[i] & 1); return s[3]; };        // it looks where it goes
   const placeOf = i => shown.get(w.a.id[i]) || [w.a.x[i], w.a.y[i]];
   function badge(x, y, n, k) {
     ctx.font = `600 ${11.5 * k}px "Segoe UI",system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const h = 15 * k, wd = ctx.measureText(n).width + 8 * k;
@@ -247,6 +259,7 @@
     const z = cam.z * px, W = w.W, H = w.H, a = w.a;
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(land, SX(0), SY(0), W * z, H * z);
+    if (show === 'land') { drawCover(); ctx.drawImage(cover, 0, 0); }
     if (show === 'land') {        // clouds lie under the animals, so that colors stay true
       moveClouds(); if (veil > 0) { ctx.save(); ctx.beginPath(); ctx.rect(SX(0), SY(0), W * z, H * z); ctx.clip(); for (const x of [skyAt - W, skyAt]) ctx.drawImage(air, 1, 0, W, H, SX(x), SY(0), W * z, H * z); ctx.restore(); }
     }
@@ -260,7 +273,7 @@
       for (const i of lists[id]) {
         const [u, v] = placeOf(i), x = SX(u), y = SY(v), r = iconSize(a.m[i]), e = 4 * r;
         if (x < -e || y < -e || x > cv.width + e || y > cv.height + e) continue;
-        const c = stamp(l, r); ctx.drawImage(c, Math.round(x - c.width / 2), Math.round(y - c.height / 2));
+        const c = stamp(l, r, facing(i)); ctx.drawImage(c, Math.round(x - c.width / 2), Math.round(y - c.height / 2));
       }
     }
     ctx.globalAlpha = 1;
@@ -344,7 +357,7 @@
       + L.map(k => `<li>${ART.svg(ART.PEOPLE[k])}<span>Person, ${AGES[k].name}</span></li><li>${ART.svg(ART.HOMES[k])}<span>${ART.HOME_NAMES[k]}, where they live</span></li>${ART.LANDMARKS[k] ? `<li>${ART.svg(ART.LANDMARKS[k])}<span>${ART.MARK_NAMES[k]}, in the middle of each town</span></li>` : ''}`).join('')
       + '<li><em class="many">×5</em><span>5 people at home there</span></li>' + (w.people.camps.some(c => c.herd) ? '<li><em class="tame"></em><span>Ring, when you zoom in: tame animal</span></li>' : '') + (w.sickNow || w.people.list.some(p => p.sick > 0) ? '<li><em class="ill"></em><span>Green dot: sick</span></li>' : '') + `</ul>`;
   }
-  const icoRow = (o, t) => `<li>${icon(lookWith(Object.assign({ shape: 0, band: 2, long: 0, feel: 0, tail: 0, mark: 0 }, o)))}<span>${t}</span></li>`;
+  const icoRow = (o, t) => `<li>${icon(lookWith(Object.assign({ shape: 0, band: 2, long: 1, feel: 1, tail: 0, mark: 0, big: 1 }, o)))}<span>${t}</span></li>`;
   function drawNews() {
     const html = w.news.slice(-(wide.matches ? 5 : 3)).reverse().map(n => `<li><b>${when(n.day)}</b> ${esc(n.text)}</li>`).join('') || '<li>Nothing big yet.</li>';
     if (html !== newsWas) { newsWas = html; $('news').innerHTML = html; }
@@ -353,7 +366,7 @@
     const living = w.species.filter(s => s.n).sort((a, b) => b.n - a.n), few = allKinds ? living : living.slice(0, 8), v = VIEWS[show];
     const sw = (c, t) => `<li><em style="background:${c}"></em>${t}</li>`;
     const land = v ? `<h3>${v[0]}</h3><div class="ramp" style="background:linear-gradient(90deg,${RAMPS[show].map(c => 'rgb(' + c + ')').join()})"></div><div class="ends"><span>${v[1]}</span><span>${v[2]}</span></div><button class="link" data-show="land">Back to the land</button>`
-      : `<h3>Land</h3><ul class="sw">${sw('#467e30', 'Grass')}${sw('#174a30', 'Shrubs')}${sw('#887032', 'Dry grass')}${sw('#453a2a', 'Bare soil')}${sw('#1e4676', 'Flooded')}${sw('#d3dcec', 'Snow')}${sw('#8b948d', 'Cloud')}${sw('#c4a24a', 'Farm field')}${sw('#8c847c', 'Built ground')}${sw('#ff9a1e', 'Fire')}${sw('#b04a2a', 'Lava')}</ul>
+      : `<h3>Land</h3><ul class="sw">${sw('#4f8a35', 'Grass')}${sw('#2a6a3a', 'Shrubs')}${sw('#a08a42', 'Dry grass')}${sw('#5e4a34', 'Bare soil')}${sw('#20639a', 'Flooded')}${sw('#d3dcec', 'Snow')}${sw('#8b948d', 'Cloud')}${sw('#c4a24a', 'Farm field')}${sw('#8c847c', 'Built ground')}${sw('#ff9a1e', 'Fire')}${sw('#b04a2a', 'Lava')}</ul>
         <p>Fungi and dead matter lie under the plants.</p><button class="link" data-show="fungi">Show fungi</button> <button class="link" data-show="dead">Show dead matter</button>`;
     const kinds = `<h3>Creatures alive now</h3>` + (living.length ? '' : '<p>None. Release some from the lab.</p>') + `<div class="kinds">` + few.map(s => `<button class="kind" data-kind="${s.id}" aria-pressed="${lit === s.id}">${icon(lookOf(s.id))}<b>${esc(s.name)}</b><span>${num(s.n)}</span><i>${LIKES(s.genes[3])}, likes ${num(GENES[4].to(s.genes[4]))} °C${living.some(o => o !== s && lookOf(o.id).key === lookOf(s.id).key) ? '. Not the only one with this icon' : ''}</i></button>`).join('') + '</div>'
       + (living.length > 8 ? `<button class="link" data-all="1">${allKinds ? 'Show fewer' : 'Show all ' + living.length}</button>` : '') + (living.length ? `<p>Tap one to pick it out on the map. Its best climate is then under Animals.</p>` : '');
@@ -363,21 +376,21 @@
     if (at) { const n = $('keylist').querySelector(`[data-${at[0]}="${at[1]}"]`); if (n) n.focus({ preventScroll: true }); }
   }
   function howTo() {
-    const l = (o, t) => `<li>${icon(lookWith(Object.assign({ shape: 0, band: 2, long: 0, feel: 0, tail: 0, mark: 0 }, o)))}<span>${t}</span></li>`, C = k => num(-15 + 9 * k);
-    $('howto').innerHTML = `<h3>Reading an animal</h3><ul class="how">${l({}, 'Round: eats plants')}${l({ shape: 1 }, 'Dome: eats plants and some meat')}${l({ shape: 2 }, 'Triangle: hunts')}${l({ shape: 3 }, 'Arrow: hunts and eats remains')}${l({ shape: 4 }, 'Diamond: eats remains')}${l({ long: 2 }, 'Longer body: faster')}${l({ feel: 2 }, 'Longer feelers: sees further')}${l({ tail: 1 }, 'Tail: shy')}${l({ mark: 1 }, 'Dark mark: the marker gene')}</ul>
+    const l = (o, t) => `<li>${icon(lookWith(Object.assign({ shape: 0, band: 2, long: 1, feel: 1, tail: 0, mark: 0, big: 1 }, o)))}<span>${t}</span></li>`, C = k => num(-15 + 9 * k);
+    $('howto').innerHTML = `<h3>Reading an animal</h3><ul class="how">${l({}, 'Like a deer or an ox: eats plants')}${l({ shape: 1 }, 'Like a boar or a bear: eats plants and some meat')}${l({ shape: 2 }, 'Like a wolf or a cat: hunts')}${l({ shape: 3 }, 'Like a hyena, with a mane: hunts and eats remains')}${l({ shape: 4 }, 'Bare head and long snout: eats remains')}${l({ long: 2 }, 'Longer legs: faster')}${l({ feel: 2 }, 'Bigger eyes and ears: sees further')}${l({ tail: 1 }, 'Long tail: shy')}${l({ mark: 4 }, 'Coat, such as spots or stripes: the marker gene')}${l({ big: 2 }, 'Heavier body: a large kind')}</ul>
       <p>Color is the temperature it likes, in °C:</p><div class="bands">${BANDS.map((b, k) => `<div><em style="background:${b[0]}"></em>${b[1]}<br>${C(k)} to ${C(k + 1)}</div>`).join('')}</div>
-      <p>Bigger on the map means heavier, so the young are smaller. The icon comes only from the genes a species arrived with. The same genes always give the same icon.</p><button class="link" data-atlas="1">See the map of all ${num(ICONS)} icons</button>`;
+      <p>Bigger on the map means heavier, so the young are smaller. The 24 real animals have a picture of their own. Every other icon comes only from the genes a species arrived with. The same genes always give the same icon.</p><button class="link" data-atlas="1">See the map of all ${num(ICONS)} icons</button>`;
   }
   // ---- The map of icons
   const lookWith = o => { const g = Array(NG).fill(0.5); for (const [k, i, cuts] of PARTS) { const e = [0, ...cuts, 1]; g[i] = (e[o[k]] + e[o[k] + 1]) / 2; } return Object.assign(lookFor(g), { genes: g }); };
-  const spot = { shape: 0, band: 2, long: 1, feel: 0, tail: 0, mark: 0 };
+  const spot = { shape: 0, band: 2, long: 1, feel: 1, tail: 0, mark: 0, big: 1 };
   let atlasWas = '';
   function drawAtlas() {
     const alive = new Map(); for (const s of w.species) if (s.n) { const k = lookOf(s.id).key; alive.set(k, (alive.get(k) || []).concat(s.name)); }
     const was = JSON.stringify(spot) + [...alive]; if (was === atlasWas) return; atlasWas = was;
     const now = lookWith(spot), f = document.activeElement, hold = f && $('atlas').contains(f) && f.dataset.pick;
     const cell = o => { const l = lookWith(Object.assign({}, spot, o)), who = alive.get(l.key); return `<button data-pick="${l.key}" aria-pressed="${l.key === now.key}" aria-label="${PARTS.map(p => p[3][l[p[0]]]).join(', ')}"${who ? ' class="here"' : ''}>${icon(l)}</button>`; };
-    $('picks').innerHTML = [['mark', 'Mark: marker gene'], ['feel', 'Feelers: sight'], ['tail', 'Tail: wariness']].map(([k, t]) => `<div><h3>${t}</h3><div class="pk">${PARTS.find(p => p[0] === k)[3].map((n, v) => cell({ [k]: v })).join('')}</div></div>`).join('');
+    $('picks').innerHTML = [['mark', 'Coat: marker gene'], ['feel', 'Eyes and ears: sight'], ['tail', 'Tail: wariness'], ['big', 'Body: size']].map(([k, t]) => `<div><h3>${t}</h3><div class="pk">${PARTS.find(p => p[0] === k)[3].map((n, v) => cell({ [k]: v })).join('')}</div></div>`).join('');
     $('grid').innerHTML = `<div class="gh"><span></span>${BANDS.map((b, k) => `<span>${b[1]}<br>${num(-15 + 9 * k)} to ${num(-6 + 9 * k)} °C</span>`).join('')}</div>` + PARTS[0][3].map((n, v) => `<div class="gr"><b>${n}</b>${BANDS.map((b, k) => `<div>${LONG.map((q, m) => cell({ shape: v, band: k, long: m })).join('')}</div>`).join('')}</div>`).join('');
     const who = alive.get(now.key), range = ([k, i, cuts]) => { const e = [0, ...cuts, 1], v = spot[k], t = GENES[i]; return `<li>${t.name}: ${trait(i, e[v])}${trait(i, e[v]) === trait(i, e[v + 1]) ? '' : ' to ' + trait(i, e[v + 1])}</li>`; };
     $('spot').innerHTML = `${icon(now, 44)}<div><p><b>${PARTS.map(p => p[3][now[p[0]]]).join(', ')}</b></p><ul>${PARTS.filter(p => p[0] !== 'shape').map(range).join('')}</ul><p>${who ? 'Alive now with this icon: ' + who.map(esc).join(', ') + '.' : 'Nobody alive has this icon.'}</p><button class="btn pri" data-make="1">Make it in the lab</button></div>`;
@@ -594,7 +607,7 @@
   $('genes').innerHTML = GROUPS.map(([t, ks]) => `<details class="fold"${t === 'Body' ? ' open' : ''}><summary>${t}</summary>` + ks.map(k => `<div class="sl"><label for="g${k}">${GENES[k].name}</label><input type="range" id="g${k}" min="${GENES[k].reach[0]}" max="${GENES[k].reach[1]}" step="0.01" style="${zone(GENES[k].reach)}"><output id="o${k}"></output></div>${WHY[k] ? `<p class="hint why">${WHY[k]}</p>` : ''}`).join('') + '</details>').join('');
   GENES.forEach((g, k) => { $('g' + k).oninput = e => { lab[k] = +e.target.value; rename(); syncLab(); }; });
   // Real animals: each button loads the genes of one.
-  const ZOO = EcoAnimals; $('zoolist').innerHTML = ZOO.GROUPS.map(q => `<h3>${q}</h3><div class="chips">${ZOO.LIST.filter(a => a.group === q).map(a => `<button class="chip beast" data-beast="${a.name}" aria-pressed="false">${icon(lookFor(a.genes), 14)}${a.name}</button>`).join('')}</div>`).join('');
+  const ZOO = EcoAnimals; $('zoolist').innerHTML = ZOO.GROUPS.map(q => `<h3>${q}</h3><div class="chips">${ZOO.LIST.filter(a => a.group === q).map(a => `<button class="chip beast" data-beast="${a.name}" aria-pressed="false">${icon(lookFor(a.genes), 20)}${a.name}</button>`).join('')}</div>`).join('');
   $('zoolist').onclick = e => { const b = e.target.closest('[data-beast]'); if (!b) return; lab = ZOO.LIST.find(a => a.name === b.dataset.beast).genes.slice(); typed = false; rename(); syncLab(); };
   // The name follows the genes, unless you typed one. Clear the box to get a made-up name again.
   let typed = false; const rename = () => { if (!typed) { const a = EcoAnimals.same(lab); $('labname').value = a ? a.name : w.newName(lab); } };
@@ -606,7 +619,7 @@
     far.hidden = !out.length; if (out.length) far.textContent = `Beyond wild creatures here: ${out.map(k => `${GENES[k].name.toLowerCase()} ${trait(k, lab[k])}`).join(', ')}. The same formulas set the price${lab[0] > 0.965 ? ', but walking costs were measured only on animals up to 260 kg' : ''}. After a jump of 2 years or more, their numbers are less certain.`;
     out.length !== undefined && GENES.forEach((g, k) => $('o' + k).classList.toggle('far', lab[k] < 0 || lab[k] > 1));
   }
-  function syncLab() { syncZoo(); $('labicon').innerHTML = icon(lookFor(lab), 30); lab.forEach((v, k) => { $('g' + k).value = v; $('o' + k).textContent = trait(k, v); }); $('labwhat').textContent = Eco.describe(lab) + '. Speed is compared with a typical mammal of its size, and size at birth with an adult. The marker gene only sets the dark mark.'; drawBudget(); }
+  function syncLab() { syncZoo(); $('labicon').innerHTML = icon(lookFor(lab), 30); lab.forEach((v, k) => { $('g' + k).value = v; $('o' + k).textContent = trait(k, v); }); $('labwhat').textContent = Eco.describe(lab) + '. Speed is compared with a typical mammal of its size, and size at birth with an adult. The marker gene only sets the coat.'; drawBudget(); }
   function drawBudget() {
     const T = w.T, b = Eco.budget(lab, T), rows = [['Resting', b.rest], ['Heat or cold', b.cold], ['Walking', b.walk], ['Seeing', b.see]], foods = [['plants', b.plants, b.uptake[0], 'dry '], ['meat', b.meat, b.uptake[1], ''], ['carrion', b.dead, b.uptake[2], '']].filter(f => f[2] > 0.08).sort((p, q) => q[2] - p[2]);
     $('budget').innerHTML = rows.map(([n, v]) => `<div class="g"><span>${n}</span><div class="t"><div class="v" style="width:${100 * v / b.total}%"></div></div><output>${num(v, 2)} MJ</output></div>`).join('')
@@ -666,8 +679,8 @@
     document.querySelectorAll('#presets button').forEach(b => { const p = CLIMATES[b.textContent]; b.setAttribute('aria-pressed', String(p[0] === c.temp && p[1] === c.swing && p[2] === c.rain && Math.abs(p[3] / 100 - c.cloud) < 1e-9)); });
   }
   const setClimate = o => { w.climate = Object.assign({}, w.climate, o); syncWeather(); };
-  $('presets').innerHTML = Object.keys(CLIMATES).map(n => `<button class="chip">${n}</button>`).join('');
-  $('presets').onclick = e => { const p = CLIMATES[e.target.textContent]; if (p && e.target.className === 'chip') setClimate({ temp: p[0], swing: p[1], rain: p[2], cloud: p[3] / 100 }); };
+  $('presets').innerHTML = Object.keys(CLIMATES).map(n => `<button class="chip pic">${ART.glyph(n)}${n}</button>`).join('');
+  $('presets').onclick = e => { const b = e.target.closest('button'), p = b && CLIMATES[b.textContent]; if (p) setClimate({ temp: p[0], swing: p[1], rain: p[2], cloud: p[3] / 100 }); };
   $('temp').oninput = e => setClimate({ temp: +e.target.value });
   $('swing').oninput = e => setClimate({ swing: +e.target.value });
   $('rain').oninput = e => setClimate({ rain: +e.target.value, cloud: +e.target.value ? Math.max(0.1, w.climate.cloud) : w.climate.cloud });
@@ -675,14 +688,15 @@
   $('sun').oninput = e => setClimate({ sun: e.target.value / 100 });
   $('wind').oninput = e => setClimate({ wind: +e.target.value });
   const CALLS = { rain: 'Rain', storm: 'Thunderstorm', snow: 'Snow', blizzard: 'Blizzard', clear: 'Clear sky', heat: 'Heat wave', cold: 'Cold snap', drought: 'Drought' };
-  $('calls').innerHTML = Object.entries(CALLS).map(([k, t]) => `<button class="chip" data-call="${k}" aria-pressed="false">${t}</button>`).join('');
-  $('calls').onclick = e => { const k = e.target.dataset.call; if (!k) return; const on = w.events.some(v => v.kind === k); if (on) w.events = w.events.filter(v => v.kind !== k); else { w.callWeather(k, +$('calldays').value); say(`${CALLS[k]} for ${$('calldays').value} days`); } drawCalled(); if (!running) sync(); };
+  for (const b of $('brushes').querySelectorAll('button')) { b.classList.add('pic'); b.insertAdjacentHTML('afterbegin', ART.glyph('b-' + b.dataset.brush)); }
+  $('calls').innerHTML = Object.entries(CALLS).map(([k, t]) => `<button class="chip pic" data-call="${k}" aria-pressed="false">${ART.glyph(k)}<span>${t}</span></button>`).join('');
+  $('calls').onclick = e => { const b = e.target.closest('[data-call]'), k = b && b.dataset.call; if (!k) return; const on = w.events.some(v => v.kind === k); if (on) w.events = w.events.filter(v => v.kind !== k); else { w.callWeather(k, +$('calldays').value); say(`${CALLS[k]} for ${$('calldays').value} days`); } drawCalled(); if (!running) sync(); };
   $('calldays').oninput = e => { $('calldaysout').textContent = e.target.value + (e.target.value === '1' ? ' day' : ' days'); };
-  function drawCalled() { for (const b of $('calls').children) { const v = w.events.find(v => v.kind === b.dataset.call), t = CALLS[b.dataset.call] + (v ? ` · ${v.days} days left` : ''); b.setAttribute('aria-pressed', String(!!v)); if (b.textContent !== t) b.textContent = t; } }
+  function drawCalled() { for (const b of $('calls').children) { const v = w.events.find(v => v.kind === b.dataset.call), t = CALLS[b.dataset.call] + (v ? ` · ${v.days} days left` : ''); b.setAttribute('aria-pressed', String(!!v)); const o = b.lastElementChild; if (o.textContent !== t) o.textContent = t; } }
 
   // ---- Disasters
   const SAY = { fire: 'Burns dry plants. Wet ground stops it.', flood: 'Water covers low ground. Small animals drown.', tornado: 'Tears a path and flattens homes.', quake: 'Homes fall. Animals outside mostly live.', volcano: 'Lava, ash and a cooler world for years.', meteor: 'A crater, a blast and fires.', winter: 'A huge one lands far away and hides the sun.', plague: 'A sickness that spreads.', locusts: 'They eat a path through the plants.' };
-  $('hazards').innerHTML = Object.entries(EcoDisasters.KINDS).map(([k, v]) => `<button class="haz" data-haz="${k}"><b>${v[0]}</b><i>${SAY[k]}</i></button>`).join('');
+  $('hazards').innerHTML = Object.entries(EcoDisasters.KINDS).map(([k, v]) => `<button class="haz" data-haz="${k}"><b>${ART.glyph(k)}${v[0]}</b><i>${SAY[k]}</i></button>`).join('');
   function strike(k, x, y) { w.disaster(k, +$('power').value / 100, x, y); setAim(null); say(w.news[w.news.length - 1].text, 7); w.bury(); painted = -1; refresh(); }
   // ---- Brushes: put water and plants on the map by tapping or dragging
   let brush = null, brushAt = null;
