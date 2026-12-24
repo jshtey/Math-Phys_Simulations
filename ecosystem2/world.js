@@ -28,7 +28,8 @@
 
   // ---- Plants and fungi
   const RUE = 1.4e-3;             // MEASURED: kg of dry matter grown per MJ of sunlight caught (Monteith 1977, crops with no shortages)
-  const K_LIGHT = 0.5;            // MEASURED: how fast a grass canopy dims the light (Beer-Lambert law; mean of grasslands in Zhang et al. 2014). SIMPLIFIED: shrubs use the grass value too; the paper has 0.56 for shrubland
+  const K_LIGHT = 0.5;            // MEASURED: how fast a grass canopy dims the light (Beer-Lambert law; mean of grasslands in Zhang et al. 2014)
+  const K_SHRUB = 0.56;           // MEASURED: the same for shrubs (mean of shrublands, same paper)
   const LEAF_G = 10, LEAF_S = 4;  // CHOSEN: m² of leaf per kg of grass and of shrub
   const SHRUB_RUE = 0.45;         // CHOSEN: share of a shrub's growth left after building wood
   const DIE_G = 0.007, DIE_S = 0.0024;     // CHOSEN: share that dies back in a day at 15 °C; slower in the cold, like decay
@@ -378,7 +379,7 @@
     const heights = w.heights = () => { sorted = false; for (let i = 0; i < N; i++) { coolQ[i] = Math.pow(Q10, -LAPSE * height[i] / 10); coolW[i] = Math.exp(0.119 * LAPSE * height[i]); } };
     heights();
     function grow() {
-      const spread = w.day % 4 === 0, dayQ = Math.pow(Q10, (w.T - 15) / 10), dayW = Math.exp(1.315 - 0.119 * w.T), kS = K_LIGHT * LEAF_S / AREA, kG = K_LIGHT * LEAF_G / AREA, light = RUE * w.sun * AREA;
+      const spread = w.day % 4 === 0, dayQ = Math.pow(Q10, (w.T - 15) / 10), dayW = Math.exp(1.315 - 0.119 * w.T), kS = K_SHRUB * LEAF_S / AREA, kG = K_LIGHT * LEAF_G / AREA, light = RUE * w.sun * AREA;
       for (let i = 0; i < N; i++) {
         const T = w.T - LAPSE * height[i], wet = Math.min(1, water[i] / (BUCKET_DRY * BUCKET)), age = dayQ * coolQ[i];
         if (T > 0) {

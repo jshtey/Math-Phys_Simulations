@@ -759,7 +759,7 @@
     ['Size of prey', 'hunters over 21.5 kg take prey near their own mass, smaller ones take prey under half of it', 'Carbone and others 1999'],
     ['Fewer large animals in a group', 'as M^−0.75', 'Damuth 1981'],
     ['Plant growth', '1.4 g of dry matter per MJ of sunlight caught', 'Monteith 1977'],
-    ['Shade under leaves', 'Beer–Lambert law, 0.5 for grassland. Shrubs use the grass value here; the paper has 0.56 for shrubland', 'Zhang and others 2014'],
+    ['Shade under leaves', 'Beer–Lambert law, 0.50 for grass and 0.56 for shrubs', 'Zhang and others 2014'],
     ['Growth and warmth', '1 / (1 + exp(1.315 − 0.119 T))', 'Lieth’s Miami model, 1975'],
     ['Shortages', 'the scarcest need sets the pace', 'Liebig’s law of the minimum'],
     ['Decay and warmth', '1.72 times faster for every 10 °C', 'Raich’s soil respiration model'],

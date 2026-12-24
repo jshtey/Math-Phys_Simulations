@@ -27,7 +27,8 @@
 
   // ---- Plants and fungi
   const RUE = 1.4e-3;             // MEASURED: kg of dry matter grown per MJ of sunlight caught (Monteith 1977, crops with no shortages)
-  const K_LIGHT = 0.5;            // MEASURED: how fast a grass canopy dims the light (Beer-Lambert law; mean of grasslands in Zhang et al. 2014). SIMPLIFIED: shrubs use the grass value too; the paper has 0.56 for shrubland
+  const K_LIGHT = 0.5;            // MEASURED: how fast a grass canopy dims the light (Beer-Lambert law; mean of grasslands in Zhang et al. 2014)
+  const K_SHRUB = 0.56;           // MEASURED: the same for shrubs (mean of shrublands, same paper)
   const LEAF_G = 10, LEAF_S = 4;  // CHOSEN: m² of leaf per kg of grass and of shrub
   const SHRUB_RUE = 0.45;         // CHOSEN: share of a shrub's growth left after building wood
   const DIE_G = 0.007, DIE_S = 0.0024;     // CHOSEN: share that dies back in a day at 15 °C; slower in the cold, like decay
@@ -319,7 +320,7 @@
         const T = w.T - LAPSE * height[i], wet = Math.min(1, water[i] / (BUCKET_DRY * BUCKET));
         if (T > 0) {
           const white = Math.min(1, snow[i] / SNOW_FULL), pond = Math.max(0, 1 - Math.max(0, water[i] - BUCKET) / 100);
-          const shade = CANOPY * (1 - Math.exp(-K_LIGHT * LEAF_S * shrub[i] / AREA)), sunG = 1 - Math.exp(-K_LIGHT * LEAF_G * grass[i] / AREA);
+          const shade = CANOPY * (1 - Math.exp(-K_SHRUB * LEAF_S * shrub[i] / AREA)), sunG = 1 - Math.exp(-K_LIGHT * LEAF_G * grass[i] / AREA);
           // Liebig's law of the minimum: water or nutrients, whichever is shorter.
           const best = RUE * w.sun * AREA * (1 - white) * pond * warmth(T) * Math.min(wet, soil[i] / (soil[i] + N_HALF));
           let gs = best * shade * SHRUB_RUE, gg = best * (1 - shade) * sunG;
