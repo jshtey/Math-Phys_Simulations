@@ -78,7 +78,7 @@
       if (w.maw) return null; if (x === undefined) { let top = -1; for (let k = 0; k < 40; k++) { const u = 8 + rnd() * (W - 16), v = 8 + rnd() * (H - 16), i = w.cellOf(u, v); if (w.water[i] > Eco.BUCKET + 20 || w.warm[i] < -3) continue; let n = 0; w.near(u, v, 15, () => n++); if (n > top) { top = n; x = u; y = v; } } if (top < 0) { x = W / 2; y = H / 2; } }
       const id = w.newPlant(Object.assign({ boss: true }, BOSS)); w.cellsNear(x, y, 2.5, i => put(id, i, 0.6)); w.maw = { id, x, y, since: w.day, k0: w.sorts[id].kills, f0: w.sorts[id].folk, cells: 0, kg: 0, ate: {}, angry: 0 }; w.tell && w.tell(`${NAME} has sprouted. It smells wonderful.`, x, y); return w.maw;
     };
-    const HOW = { fire: 'has burned down to the root', cold: 'has frozen', cut: 'has been cut down by people', you: 'is gone. You pulled it out', dry: 'has withered' };
+    const HOW = { fire: 'has burned down to the root', cold: 'has frozen', cut: 'has been cut down by people', you: 'is gone. You pulled it out', dry: 'has withered', torn: 'has been torn apart by Vorrgash' };
     function wither(why) {
       const b = w.maw; if (!b) return; w.maw = null; const s = w.sorts[b.id], days = w.day - b.since, n = s.kills - b.k0, f = s.folk - b.f0; for (let i = 0; i < N; i++) if (w.kindS[i] === b.id) { litter[i] += shrub[i]; shrub[i] = 0; w.kindS[i] = 1; }
       w.mawEnd = { why, days, kills: n, folk: f, day: w.day }; w.tell && w.tell(`${NAME} ${HOW[why]}. It lived ${days} day${days === 1 ? '' : 's'} and killed ${n} animal${n === 1 ? '' : 's'} and ${f} ${f === 1 ? 'person' : 'people'}.`, b.x, b.y);
@@ -117,7 +117,7 @@
       }
       if (sweet) { if (sweet.angry > 0) sweet.angry--; const was = sweet.kg; sweet.kg = kg; sweet.cells = cells; sweet.most = Math.max(sweet.most || 0, kg);
         if (cells) { let x = 0, y = 0; for (const i of where[at[sweet.id]]) { x += i % W + 0.5; y += ((i / W) | 0) + 0.5; } sweet.x = x / cells; sweet.y = y / cells; const h = w.cellOf(sweet.x, sweet.y); if (w.kindS[h] !== sweet.id) { const i = where[at[sweet.id]].reduce((b, i) => Math.hypot(i % W - sweet.x, ((i / W) | 0) - sweet.y) < Math.hypot(b % W - sweet.x, ((b / W) | 0) - sweet.y) ? i : b); sweet.x = i % W + 0.5; sweet.y = ((i / W) | 0) + 0.5; } }
-        if (!cells) wither(w.T < 3 ? 'cold' : w.burning && w.burning.size ? 'fire' : sweet.cut && sweet.angry > 0 ? 'cut' : 'dry'); }
+        if (!cells) wither(sweet.torn > w.day - 3 ? 'torn' : w.T < 3 ? 'cold' : w.burning && w.burning.size ? 'fire' : sweet.cut && sweet.angry > 0 ? 'cut' : 'dry'); }
     });
   }
   // How a kind would do at this temperature and share of full water, against the wild plant of the same layer. For the lab.

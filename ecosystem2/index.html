@@ -13,6 +13,7 @@
 <header class="band simhead">
 <h1>Ecosystem simulator V2.5</h1>
 <p>Animals and people live here by simple rules, and nobody decides who wins. Change the weather, set off a disaster, or make a creature of your own.</p>
+<button class="btn pri" id="toworlds">Ready-made worlds</button>
 </header>
 <main class="band app">
 <aside id="side"></aside>
@@ -28,6 +29,7 @@
     <select id="show" aria-label="What the map shows"><option value="land">Land</option><option value="water">Water</option><option value="temp">Temperature</option><option value="soil">Nutrients</option><option value="fungi">Fungi</option><option value="dead">Dead matter</option></select>
   </div>
   <p id="count" class="hint"></p>
+  <div id="matchbar" hidden></div>
   <div id="followbar" role="status" hidden></div>
 </section>
 <div class="tools">
@@ -39,7 +41,7 @@
   <div class="toolbox" id="g-stuff" role="tabpanel" aria-label="Materials" hidden><div class="brushes jars" id="stuff" role="group" aria-label="Put a material on the map"></div><p class="hint" id="stuffsays">Pick one, then tap or drag on the map.</p></div>
   <div id="brushbox" hidden><label>Size <input type="range" id="brush" min="1" max="12" step="1" value="4"></label><label id="strongbox">Strength <input type="range" id="strong" min="0" max="100" step="5" value="50"></label><button class="chip" id="wipe" data-brush="clear">Clear</button><button class="btn" id="brushoff">Done</button></div>
   <div class="toolbox" id="g-beings" role="tabpanel" aria-label="People and monsters" hidden><div id="stepin"><div class="being"><h3>People</h3><button class="btn" id="evolve">Evolve people</button><button class="btn" id="devolve">Devolve people</button></div><div class="being bad"><h3>Vorrgash</h3><button class="btn beastly" id="unleash">Release Vorrgash</button><button class="btn beastly" id="rampage" hidden>Rampage</button><button class="btn beastly" id="slay" hidden>Kill Vorrgash</button><label class="preybox">Vorrgash hunts <select id="prey"></select></label><p id="beastinfo" role="status" hidden></p></div><div class="being bad"><h3>Sweetmaw</h3><button class="btn beastly" id="sprout">Grow Sweetmaw</button><button class="btn beastly" id="unroot" hidden>Pull out Sweetmaw</button><p id="mawinfo" role="status" hidden></p></div></div></div>
-  <div class="toolbox" id="g-world" role="tabpanel" aria-label="World" hidden><div class="row" id="life" role="group" aria-label="World"><button class="btn" id="fresh" aria-label="New world">New world</button><button class="btn" id="restart">Restart ecosystem</button><button class="btn bad" id="killall">Kill all</button></div></div>
+  <div class="toolbox" id="g-world" role="tabpanel" aria-label="World" hidden><div class="row" id="life" role="group" aria-label="World"><button class="btn pri" id="toworlds2">Ready-made worlds</button><button class="btn" id="fresh" aria-label="New world">New world</button><button class="btn" id="restart">Restart ecosystem</button><button class="btn bad" id="killall">Kill all</button></div></div>
 </div>
 <div class="newsbox"><h3>What just happened</h3><ul id="news"></ul></div>
 <div id="under"></div>
@@ -191,6 +193,13 @@
 <p>Species you make in the lab pay the same costs. Release the same genes again and the newcomers join the same species. Random species mostly die out within a year or two, because most points in the space do not fit the world they land in.</p>
 <details><summary>Laws and numbers taken from published work</summary><div class="scroll"><table id="laws"><thead><tr><th>What</th><th>Law or number</th><th>Source</th></tr></thead><tbody></tbody></table></div>
 <p>I checked these through search results that quote the papers, or through published code, not by reading every original paper. Growth is the least certain: the quoted text was partly unreadable.</p></details>
+<details><summary>Ready-made worlds: what is set and what is made up</summary><ul>
+<li>A ready-made world only sets the start: the climate, the land, and who is there. After that the same rules run as in every other world. The numbers of animals and people at the start are choices, and in the fights they were picked to make some of them closer. Some fights are still one-sided.</li>
+<li>Animals do not fight for honor. A hunter attacks another one only to eat it, by size and chance, so a lion can eat a wolf but a wolf cannot eat a lion alone. Real wolves hunt together, and these do not yet.</li>
+<li>The score counts who is alive. A new species that grew out of one side still counts for that side.</li>
+<li>Two Vorrgashes smell each other from anywhere and fight until one is dead. Each day together costs both 2 to 10% of their health, by chance. That is made up.</li>
+<li>Vorrgash and Sweetmaw: the plant takes up to 10% of its health a day, and the beast tears out the thickest part of the plant. That is made up too, and set so that either can win.</li>
+</ul></details>
 <details><summary>What is simplified or made up</summary><ul>
 <li>The world is small and squeezed. A cell is 5 m across, but an animal covers it only after walking 900 m, because real paths wind about. The map has an edge that nobody walks over: animals, people and Vorrgash turn back there. Water, seeds and clouds that go over it come in again on the other side, so nothing is lost. The clouds in the picture glide by themselves, so on Normal and Fast they are not exactly above the ground that gets the rain.</li>
 <li>These numbers are choices, not measurements: how fast plants and fungi die back, how much an animal can graze in a day, how deep a snow animals can dig through, how likely an attack is to work, how fat an animal can get and how thin it can get before it dies, the days between litters, the size of a comfortable temperature range, and how fast mutations change a gene.</li>
@@ -310,6 +319,7 @@
 <details><summary>How a species’ best climate is worked out</summary><p>It is calculated from this model’s rules and is not a fact about real animals. The temperature is on the warm side of the range where its body spends nothing on heat or cold, because grass grows faster in the warm, but it is never under 5 °C or over 30 °C. The rain is what grew the most grass under steady grazing at that temperature. More rain floods the low ground. </p><p>I tried it in test worlds where a species met a rival that differed only in the temperature it likes. Against a rival that likes it 16 °C colder, the species won in all 24 worlds. Against one that likes it 16 °C warmer, it was about even. A species that likes −8 °C lost, because the cold it wants is too cold for grass. A cold-loving species on its own can even be more numerous in warmer weather, simply because more grass grows there.</p></details>
 <details><summary>How it is tested</summary><p>Automatic tests check that matter and water add up, also with people, at both ends of every slider in the lab, 72 disasters and every kind of called-up weather, and while every kind of land is painted, that each animal's and each person's energy adds up from birth to death, and that species adapt to cold only when genes matter. With selection off, the variety of genes shrinks as fast as Malécot's kinship theory predicts from who had young with whom. In ideal generations it also shrinks by 1/(2<i>N</i>) each time, as Wright showed in 1931.</p></details>
 </section>
+<dialog id="worlds" aria-labelledby="worldstitle"><div class="worldshead"><h2 id="worldstitle">Ready-made worlds</h2><button class="btn pri" id="surprise">Surprise me</button><button class="ib" id="worldsclose" aria-label="Close">&#10005;</button></div><p class="hint">Pick one to start it. Your world now is replaced. Nobody is meant to win: every start is a little different.</p><div id="worldlist"></div></dialog>
 <script src="world.js"></script>
 <script src="danger.js"></script>
 <script src="plants.js"></script>
@@ -322,6 +332,7 @@
 <script src="art.js"></script>
 <script src="fauna.js"></script>
 <script src="book.js"></script>
+<script src="presets.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

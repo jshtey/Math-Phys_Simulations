@@ -519,7 +519,7 @@
 
     /* THIRST, if w.thirst is on.
        MEASURED: a mammal of M kg takes in 0.099 M^0.90 liters of water a day (US EPA, Wildlife Exposure Factors Handbook 1993). Most die when they have lost about 12% of their weight as water, and camels bear about 30%. Growing grass is up to 80% water and hay 10 to 15%.
-       CHOSEN: energy savers bear more, up to the camel's 30%, and use up to half as much. Heat above 25 °C adds 4% a degree. A dried-out animal loses water at half the speed. They know the nearest water anywhere on the map, and walk up to twice their usual day to get there. Body and gut hold up to 8% extra. A plant is dry like hay only where the ground is nearly dry. An animal too full to graze counts as eating its daily need.
+       CHOSEN: energy savers bear more, up to the camel's 30%, and use up to half as much. Heat above 25 °C adds 4% a degree. One that is short of water loses it at half the speed. They know the nearest water anywhere on the map, and walk up to twice their usual day to get there. Body and gut hold up to 8% extra. A plant is dry like hay only where the ground is nearly dry. An animal too full to graze counts as eating its daily need.
        CHOSEN: 20 springs, each at the lowest point of its part of the map, give ground water until it has not rained for 90 days. That water comes from outside.
        SIMPLIFIED: rain and snow give enough for everybody. What they drink leaves the square and then this world, as breath and sweat. */
     const OPEN = 3, SPRING = 90, toWater = w.toWater = new Int32Array(N).fill(-1), queue = new Int32Array(N); w.thirst = !!w.opt.thirst; w.dryDays = 0; w.springs = [];
@@ -534,7 +534,7 @@
     // Water in and out for the day. ate: kg of dry food. It returns true if the animal dies.
     function sip(i, cell, T, ate, green) {
       if (snow[cell] > 1 || (raining && sky[cell] > 0)) { A.dry[i] = -0.08; return false; }
-      const most = 0.12 + 0.3 * A.save[i], m = A.m[i], wet = green ? 0.15 + 0.65 * Math.min(1, water[cell] / (0.3 * BUCKET)) : 1 - DRY; let lack = A.dry[i] * m + daily(i, T) * (1 - 0.5 * Math.max(0, Math.min(1, A.dry[i] / most))) - ate * wet / (1 - wet);
+      const most = 0.12 + 0.3 * A.save[i], m = A.m[i], wet = green ? 0.15 + 0.65 * Math.min(1, water[cell] / (0.3 * BUCKET)) : 1 - DRY; let lack = A.dry[i] * m + daily(i, T) * (A.dry[i] > 0 ? 0.5 : 1) - ate * wet / (1 - wet);
       if (lack > 0) { let c = -1; if (water[cell] > BUCKET + OPEN || toWater[cell] === cell) c = cell; else { const q = toWater[cell]; if (q >= 0 && Math.abs(q % W - cell % W) < 2 && Math.abs(((q / W) | 0) - ((cell / W) | 0)) < 2) c = q; } if (c >= 0) { const want = lack + 0.08 * m, own = Math.min(want, Math.max(0, water[c] - BUCKET) * AREA), d = water[c] <= BUCKET + OPEN && toWater[c] === c && w.dryDays < SPRING ? want : own; water[c] -= own / AREA; w.waterOut += d / AREA; w.waterIn += (d - own) / AREA; lack -= d; if (d > 0.02 * m) A.act[i] = 12; } }
       A.dry[i] = Math.max(-0.08, lack / m); return A.dry[i] > most;
     }

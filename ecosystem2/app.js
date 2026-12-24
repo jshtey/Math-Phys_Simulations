@@ -17,13 +17,15 @@
   const num = (v, d = 0) => v.toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d }).replace(/^-(?=[0.]*$)/, '');
   const kg = v => v < 10 ? num(v, 1) : num(v);
 
-  function newWorld(s) {
+  function newWorld(s, preset) {
+    if (!preset && w && w.preset) { w.climate = null; $('arrivals').checked = arrivalsWas; w.still = false; }      // after a ready-made world, the usual climate comes back
     const climate = w && w.climate, arrivals = w && w.still ? w.arrivals : $('arrivals').checked, neutral = !$('selection').checked;
-    seed = s; w = Eco.World({ W: small ? 112 : 160, H: small ? 96 : 100, seed, cap: small ? 3500 : 6000, arrivals, neutral, lands: $('mixedland').checked, thirst: $('thirst').checked });
-    EcoPlants.add(w); EcoDisasters.add(w); EcoStuff.add(w); EcoPeople.add(w, { cap: small ? 400 : 700 }); EcoBeast.add(w); EcoBook.add(w); w.auto = $('auto').checked; w.mutation = +$('mut').value / 1000; rules();
+    seed = s; w = Eco.World({ W: small ? 112 : 160, H: small ? 96 : 100, seed, cap: small ? 3500 : 6000, arrivals, neutral, lands: preset ? true : $('mixedland').checked, thirst: preset ? true : $('thirst').checked });
+    EcoPlants.add(w); EcoDisasters.add(w); EcoStuff.add(w); EcoPeople.add(w, { cap: small ? 400 : 700 }); EcoBeast.add(w); EcoPresets.add(w); EcoBook.add(w); w.auto = $('auto').checked; w.mutation = +$('mut').value / 1000; rules();
     if (climate) w.climate = climate;
     looks = []; pickedPlant = null; plantsWas = null; if (brush && brush.startsWith('plant:')) setBrush(null); hist = []; every = 5; picked = chosen = lit = null; allKinds = false; lastBlocked = 0; $('arrivals').checked = arrivals; tree.z = tree.x = tree.y = 0; shown.clear(); cam = { x: w.W / 2, y: w.H / 2, z: 1 };
-    w.start(16); pickedPerson = ahead = aim = null; $('ffsum').hidden = true; if ($('withpeople').checked) w.people.arrive(); shadeLand(); paint(); record(); fit(); refresh();
+    if (preset) { w.arrivals = $('arrivals').checked = false; EcoPresets.build(w, preset); w.preset = preset; } else w.start(16);
+    pickedPerson = ahead = aim = null; $('ffsum').hidden = true; if (!preset && $('withpeople').checked) w.people.arrive(); shadeLand(); paint(); record(); fit(); refresh();
   }
   const PARTS = [       // name, gene, where its classes split, what each class is called
     ['shape', 3, [0.17, 0.35, 0.65, 0.83], ['eats plants', 'eats plants, some meat', 'hunts', 'hunts, eats remains', 'eats remains']],
@@ -500,6 +502,7 @@
   }
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-follow]'); if (!b) return; e.stopPropagation(); const id = +b.dataset.follow; if (b.dataset.next) { picked = b.dataset.person ? null : id; if (picked !== null) { const i = find(id); if (i >= 0) chosen = lit = w.a.sp[i]; } } followOne(id, !!b.dataset.person); }, true);
   function drawFollow() {
+    drawMatch();
     const q = w.watch, box = $('followbar'); let h = ''; if (q) {
       const who = q.person ? 'a person' : esc(q.name.toLowerCase()), life = `${num(q.age / YEAR, 1)} years old`, did = [q.kids > 0 ? num(q.kids) + (q.person ? (q.kids > 1 ? ' children' : ' child') : ' young') : '', q.kills > 0 ? num(q.kills) + ' kills' : ''].filter(Boolean).join(', '), last = q.log.length ? q.log[q.log.length - 1].t : '';
       if (!q.ended) h = `<span>Following <b>${who}</b>, ${life}${did ? ', ' + did : ''}.${last ? ' Last: ' + esc(last) + '.' : ''}</span><button class="btn" id="unfollow">Stop</button>`;
@@ -983,7 +986,7 @@
   // How it is doing, under the buttons.
   function drawBeast() {
     drawPrey(); const b = w.beasts[0]; $('rampage').hidden = !b; if (b) { const wait = b.ready - w.day; $('rampage').disabled = b.rage > 0 || wait > 0; $('rampage').textContent = b.rage > 0 ? `Rampage: ${b.rage} days left` : wait > 0 ? `Rampage in ${wait} days` : 'Rampage'; } $('unleash').hidden = !!b; $('slay').hidden = !b; $('beastinfo').hidden = !b; if (!b) return;
-    const h = w.hunger(b), t = `<span>Health</span><span class="t hp"><i style="width:${num(100 * b.health)}%"></i></span><span>${num(100 * b.health)}%${b.fight ? ', fighting ' + b.army + ' hunters' : ''}</span><span>Hunger</span><span class="t"><i style="width:${num(100 * h)}%"></i></span><span>${h < 0.35 ? 'Hungry, as always' : h < 0.75 ? 'Very hungry' : 'Starving'}</span><span><b>${num(b.kills)}</b> animals and <b>${num(b.people)}</b> people killed</span>${b.target ? `<span>Hunts only ${esc(w.targetName(b.target))}</span>` : ''}<span>${num(w.day - b.since)} days alive</span>`; if ($('beastinfo').innerHTML !== t) $('beastinfo').innerHTML = t;
+    const h = w.hunger(b), t = `<span>Health</span><span class="t hp"><i style="width:${num(100 * b.health)}%"></i></span><span>${num(100 * b.health)}%${b.fight ? (b.army ? ', fighting ' + b.army + ' hunters' : ', fighting') : ''}</span><span>Hunger</span><span class="t"><i style="width:${num(100 * h)}%"></i></span><span>${h < 0.35 ? 'Hungry, as always' : h < 0.75 ? 'Very hungry' : 'Starving'}</span><span><b>${num(b.kills)}</b> animals and <b>${num(b.people)}</b> people killed</span>${b.target ? `<span>Hunts only ${esc(w.targetName(b.target))}</span>` : ''}<span>${num(w.day - b.since)} days alive</span>`; if ($('beastinfo').innerHTML !== t) $('beastinfo').innerHTML = t;
   }
 
   // ---- Fast forward, restart, kill all
@@ -992,7 +995,7 @@
   /* Beyond one year, fast forward is a jump in one step (jump.js), unless you ask for every day. Shorter spans always run day by day. Both work in a background thread (ahead.js). If the browser allows no such thread, it runs here in short slices. */
   let warm = null; const heat = () => { try { warm = new Worker('ahead.js'); warm.onerror = e => { e.preventDefault(); warm = null; }; } catch (e) { warm = null; } }; setTimeout(heat, 1500);       // a thread that has already loaded its files
   const census = () => ({ day: w.day, n: w.n, people: w.people.list.length, kinds: new Set(w.species.filter(s => s.n).map(s => s.id)), level: w.people.camps.reduce((m, c) => Math.max(m, Math.floor(c.level)), -1), news: w.news.length ? w.news[w.news.length - 1] : null });
-  function lock(on) { for (const q of ['.bar', '.tools', '#panels', '#side', '#atlas', '#under']) document.querySelectorAll(q).forEach(e => { e.inert = on; }); $('cv').classList.toggle('skip', on); $('ffbox').hidden = !on; }
+  function lock(on) { for (const q of ['.bar', '.tools', '#toworlds', '#matchbar', '#panels', '#side', '#atlas', '#under']) document.querySelectorAll(q).forEach(e => { e.inert = on; }); $('cv').classList.toggle('skip', on); $('ffbox').hidden = !on; }
   $('ffgo').onclick = () => {
     if (ahead) return; const days = SPANS[$('ff').value], jump = days > YEAR && !$('daily').checked, gap = Math.max(1, Math.round(days / 240));
     if (placing) setPlacing(false); if (aim) setAim(null); note = ''; $('hint').hidden = $('ffsum').hidden = true;
@@ -1061,6 +1064,26 @@
   $('play').onclick = () => { running = !running; sync(); };
   $('speed').onclick = e => { if (e.target.dataset.v) { rate = +e.target.dataset.v; running = true; sync(); } };
   $('show').onchange = e => { show = e.target.value; paint(); drawKey(); };
+  // ---- Ready-made worlds
+  let arrivalsWas = true, listed = false;
+  const KINDLY = Object.fromEntries(EcoPeople.KINDS.map(k => [k.name, k])), beastPic = h => `<svg class="mark" width="${h * 1.5}" height="${h}" viewBox="-12.5 -9 24 15.5" aria-hidden="true">${ART.MONSTER.map(([p, c, l]) => `<path d="${p}" fill="${c}"${l ? ` stroke="${l}" stroke-width=".4"` : ''}/>`).join('')}</svg>`;
+  // The picture of one side: an animal, people, a home, a monster, a plant or a material.
+  function sidePic(q, h) {
+    const [t, v] = q.split(':'); if (h > 40 && /people|home|kind|maw/.test(t)) h *= 1.4; if (t === 'people') return ART.svg(ART.PEOPLE[+v || 0], h); if (t === 'home') return ART.svg(ART.HOMES[+v], h); if (t === 'kind') return ART.svg(ART.PEOPLE[KINDLY[v].level || 0], h * (v === 'Giants' ? 1.35 : v === 'Tiny people' ? 0.6 : 1)); if (t === 'vorrgash') return beastPic(h); if (t === 'maw' || t === 'sweetmaw') return plantIcon(Object.assign({ look: 'maw' }, EcoPlants.BOSS), h);
+    const a = EcoAnimals.LIST.find(k => k.name === q); if (a) return icon(lookFor(a.genes), h); const p = EcoPlants.REAL.find(k => k.name === q); return p ? plantIcon(p, h) : ART.glyph('b-' + q);
+  }
+  function drawWorlds() { if (listed) return; listed = true; $('worldlist').innerHTML = EcoPresets.GROUPS.map(g => `<h3>${g}</h3><div class="worldcards">` + EcoPresets.LIST.map((p, k) => p.g !== g ? '' : `<button class="worldcard" data-k="${k}"><span class="scene ${p.pic[2]}" aria-hidden="true"><span>${sidePic(p.pic[0], 46)}</span>${p.pic[3] ? '<b>VS</b>' : ''}<span class="flip">${sidePic(p.pic[1], 46)}</span></span><b>${esc(p.name)}</b><small>${esc(p.says)}</small></button>`).join('') + '</div>').join(''); }
+  function openWorlds() { drawWorlds(); $('worlds').showModal(); $('worlds').scrollTop = 0; }
+  function startPreset(p) { if ($('worlds').open) $('worlds').close(); if (!(w && w.preset)) arrivalsWas = $('arrivals').checked; newWorld((Math.random() * 1e9) | 0, p); syncWeather(); running = true; sync(); drawMatch(); drawBeast(); document.querySelector('.stage').scrollIntoView({ block: 'nearest' }); say(`${p.name}. ${p.says}`, 9); }
+  $('toworlds').onclick = $('toworlds2').onclick = openWorlds; $('worldsclose').onclick = () => $('worlds').close(); $('worlds').onclick = e => { if (e.target === $('worlds')) return $('worlds').close(); const b = e.target.closest('.worldcard'); if (b) startPreset(EcoPresets.LIST[+b.dataset.k]); };
+  $('surprise').onclick = () => startPreset(EcoPresets.surprise(Math.random));
+  $('matchbar').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.do === 'again') startPreset(w.preset); else if (b.dataset.do === 'surprise') startPreset(EcoPresets.surprise(Math.random)); else openWorlds(); };
+  // Who is left, under the map. The bar is the share of the most there ever were on that side.
+  function drawMatch() {
+    const box = $('matchbar'), m = w.match, p = w.preset; let h = '';
+    if (p) { const n = m && m.now || []; h = `<b class="matchname">${esc(p.name)}</b>` + (m ? '<div class="sides">' + m.sides.map((q, k) => { const beast = q.startsWith('vorrgash') ? w.beasts.find(b => (b.side === 2) === (q === 'vorrgash:2')) : null, f = beast ? beast.health : q === 'sweetmaw' ? (w.maw ? Math.min(1, w.maw.kg / (m.kg = Math.max(m.kg || 1, w.maw.kg))) : 0) : n[k] / Math.max(1, m.most[k]); return `<div class="side${n[k] ? '' : ' gone'}"><span class="pic">${sidePic(q, 24)}</span><span>${esc(EcoPresets.sideName(q))}</span><b>${q.startsWith('vorrgash') ? beast ? num(100 * beast.health) + '% health' : m.left === q ? 'won, then left' : 'gone' : q === 'sweetmaw' ? w.maw ? w.maw.kg ? num(w.maw.kg) + ' kg' : 'alive' : 'gone' : num(n[k])}</b><i><em style="width:${num(100 * f)}%"></em></i></div>`; }).join('') + '</div>' : '') + (m && m.over ? `<p>${m.left ? `<b>${esc(EcoPresets.sideName(m.left))}</b> ${/^(people|kind)|s$/.test(m.left) || !/maw|vorr/.test(m.left) ? 'are' : 'is'} the last side left.` : 'Nobody is left.'}</p>` : '') + '<div class="row"><button class="btn" data-do="again">Play it again</button><button class="btn" data-do="surprise">Surprise me</button><button class="btn" data-do="list">Other worlds</button></div>'; }
+    box.hidden = !h; if (h !== box.was) box.innerHTML = box.was = h;
+  }
   $('fresh').onclick = () => { newWorld((Math.random() * 1e9) | 0); say('A new world with 16 random species'); };
   GENES.forEach((g, k) => { for (const s of ['ax', 'ay']) $(s).add(new Option(g.name, k)); }); $('ax').value = 0; $('ay').value = 3; $('ax').onchange = $('ay').onchange = () => drawCharts();
   ['c-pop', 'c-pool', 'c-space'].forEach(id => hover($(id)));

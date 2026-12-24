@@ -19,7 +19,7 @@
       if (w.beasts.length >= most) return null; const b = { x, y, px: x, py: y, m: LEAN, got: LEAN * E_WET, spent: 0, kills: 0, people: 0, since: w.day, kinds: {}, last: 0, trail: [], health: 1, target, rage: 0, ready: 0, fight: false, waits, way: 6.2832 * rnd() };
       w.beasts.push(b); w.added += DRY * b.m; weigh(); w.tell && w.tell(waits ? `${NAME} is here, and waits for you to choose what it hunts.` : `${NAME} is here. It hunts ${target ? 'only ' + w.targetName(target) : 'everything, people too'}.`, x, y); return b;
     };
-    w.targetName = t => !t ? 'everything' : t.type === 'people' ? 'people' : t.type === 'kind' ? 'the ' + t.id.toLowerCase() : t.type === 'species' ? 'the ' + (w.species[t.id] ? w.species[t.id].name : 'species') : t.type === 'camp' ? 'one settlement' : 'one animal';
+    w.targetName = t => !t ? 'everything' : t.type === 'people' ? 'people' : t.type === 'kind' ? 'the ' + t.id.toLowerCase() : t.type === 'species' ? 'the ' + (w.species[t.id] ? w.species[t.id].name : 'species') : t.type === 'maw' ? 'the deadly plant' : t.type === 'camp' ? 'one settlement' : 'one animal';
     const wants = (b, i) => { const t = b.target; return !t || (t.type === 'species' ? a.sp[i] === t.id : t.type === 'animal' && a.id[i] === t.id); };
     const wantsP = (b, p) => { const t = b.target; return !t || t.type === 'people' || (t.type === 'kind' ? !!p.tr && p.tr.kind === t.id : t.type === 'camp' && p.camp.id === t.id); };
     const lives = b => { for (let i = 0; i < w.n; i++) if (!a.dead[i] && wants(b, i)) return true; return !!w.people && w.people.list.some(p => !p.dead && wantsP(b, p)); };
@@ -78,13 +78,23 @@
     }
     const GUT = Eco.uptake(0.5)[1];           // the share of meat a pure hunter here can use
     function eat(b, c, most) { const room = Math.max(0, LEAN * FAT - b.m) / GUT, kg = Math.min(w.flesh[c], DRY * Math.min(most, room)); if (kg <= 0) return; w.flesh[c] -= kg; b.m += kg / DRY * GUT; b.got += kg / DRY * GUT * E_WET; w.litter[c] += kg * (1 - GUT); }
+    /* Two of them, or one and Sweetmaw. MADE UP, all of it. Two Vorrgashes smell each other from anywhere and fight to the end: each day together costs both 2 to 10% of their health, by chance.
+       Sweetmaw draws a Vorrgash that hunts everything from 24 squares away. It costs it up to 10% of its health a day, more when more of it stands around it, and the beast tramples and tears the plant. */
+    // The thickest part of the plant, a little less so the further away.
+    const thickest = (b, maw) => { let best = 0, at = maw; for (let i = 0; i < w.N; i++) if (w.kindS[i] === maw.id && w.shrub[i] > 0) { const x = i % W + 0.5, y = ((i / W) | 0) + 0.5, v = w.shrub[i] / (6 + far(b, { x, y })); if (v > best) { best = v; at = { x, y }; } } return at; };
+    function rivals(b) {
+      const foe = w.beasts.find(q => q !== b), maw = w.maw && (!b.target || b.target.type === 'maw') ? w.maw : null, o = foe || (maw && (b.target || far(b, maw) < 24) ? thickest(b, maw) : null); if (!o || b.waits) return false;
+      b.px = b.x; b.py = b.y; b.trail = [[b.x, b.y]]; const dx = w.apart(b.x, o.x, W), dy = w.apart(b.y, o.y, H), d = Math.hypot(dx, dy); if (d > 2) go(b, dx / d, dy / d, Math.min(ROAM, d - 1.5)); if (d > ROAM + 2) return true;
+      if (foe) { b.health -= (0.02 + 0.08 * rnd()) * foe.m / LEAN; b.fight = true; if (b.health <= 0) { foe.won = (foe.won || 0) + 1; end(b, 'beaten', ' by the other one'); return 'over'; } return true; }
+      b.fight = true; let around = 0; w.cellsNear(b.x, b.y, 4, i => { if (w.kindS[i] === maw.id) around += w.shrub[i]; }); b.health -= 0.1 * rnd() * Math.min(1, around / 150); w.cellsNear(b.x, b.y, 2.5, i => { const v = 0.85 * w.shrub[i]; w.shrub[i] -= v; w.litter[i] += v; if (w.kindS[i] === maw.id) maw.torn = w.day; }); if (b.health <= 0) { w.sorts[maw.id].kills++; maw.beast = (maw.beast || 0) + 1; end(b, 'beaten', ` by ${root.EcoPlants ? root.EcoPlants.NAME : 'the plant'}`); return 'over'; } return true;
+    }
     w.extras.push(() => {
       if (!w.beasts.length) return;
       for (const b of w.beasts.slice()) {
-        const f = battle(b); if (f === 'over') continue; if (!f) b.health = Math.min(1, b.health + HEAL);
+        const r = w.beasts.includes(b) ? rivals(b) : 'over'; if (r === 'over') continue; const f = r || battle(b); if (f === 'over') continue; if (!f) b.health = Math.min(1, b.health + HEAL);
         const run = f ? ROAM : b.waits ? 0 : hunt(b), cost = (Eco.resting(b.m) + Eco.walkCost(b.m, run * Eco.CELL)) * (b.rage > 0 ? BURN : 1), lost = Math.min(b.m, cost / E_WET); b.m -= lost; b.spent += lost * E_WET; w.soil[w.cellOf(b.x, b.y)] += DRY * lost; weigh();
         if (b.rage > 0 && --b.rage === 0) { b.ready = w.day + REST; const n = b.kills + b.people - b.before; w.tell && w.tell(`The rampage is over. ${NAME} killed ${n} in ${RAGE} days.`, b.x, b.y); }
-        if (b.m < Eco.STARVE * LEAN) end(b, 'hunger'); else if (b.target && !lives(b)) end(b, 'done');
+        if (b.m < Eco.STARVE * LEAN) end(b, 'hunger'); else if (b.target && b.target.type === 'maw' ? !w.maw : b.target && !lives(b)) end(b, 'done');
       }
     });
     w.hunger = b => Math.max(0, Math.min(1, (LEAN * FAT - b.m) / (LEAN * (FAT - Eco.STARVE))));       // 0 full, 1 dead
