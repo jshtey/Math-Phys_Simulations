@@ -24,7 +24,7 @@
 </header>
 <main class="band app">
 <section class="stage" aria-label="Simulation">
-  <div class="cv"><canvas id="view" width="240" height="160" role="img" aria-label="Water surface seen from above. Crests are gold, troughs are blue and walls are grey"></canvas><div id="ring" hidden></div></div>
+  <div class="cv"><canvas id="view" width="240" height="160" role="img" aria-label="Water surface seen from above. Crests are gold, troughs are blue and walls are gray"></canvas><div id="ring" hidden></div></div>
   <div class="bar">
     <button class="ib pri" id="play" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="pico" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
     <span class="seg" id="tool" role="group" aria-label="What dragging does"><button data-v="up" aria-pressed="true">Push up</button><button data-v="down" aria-pressed="false">Push down</button><button data-v="wall" aria-pressed="false">Wall</button><button data-v="erase" aria-pressed="false">Erase</button></span>
@@ -43,9 +43,9 @@
 </div>
 </main>
 <section class="band notes">
-<p>The surface is a 240 by 160 grid that follows the wave equation, <i>u<sub>tt</sub></i> = <i>c</i>²(<i>u<sub>xx</sub></i> + <i>u<sub>yy</sub></i>). Each cell accelerates in proportion to how far it sits from the average of its neighbours. Walls hold the surface at zero, so waves reflect from them upside down.</p>
+<p>The surface is a 240 by 160 grid that follows the wave equation, <i>u<sub>tt</sub></i> = <i>c</i>²(<i>u<sub>xx</sub></i> + <i>u<sub>yy</sub></i>). Each cell accelerates in proportion to how far it sits from the average of its neighbors. Walls hold the surface at zero, so waves reflect from them upside down.</p>
 </section>
 <script src="wave-physics.js"></script>
-<script src="wave.js?v=3"></script>
+<script src="wave.js?v=4"></script>
 </body>
 </html>

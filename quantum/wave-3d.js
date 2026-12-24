@@ -16,7 +16,7 @@ const W3 = (() => {
   }
 
   /* o: box {l, r, t, b}, yaw, pitch, xv (range of x on show), ends (walls of the box), psi(x) -> [re, im], big (|psi|^2 at full height),
-   *    parts, empty, T (colours), hue(re, im), tint(re, im), ReCol, ImCol, txt, FM, FU, tick (spacing in x), num (tick -> text) */
+   *    parts, empty, T (colors), hue(re, im), tint(re, im), ReCol, ImCol, txt, FM, FU, tick (spacing in x), num (tick -> text) */
   function draw(c, o) {
     const { T, txt, FM, FU, xv } = o, A = clamp(1.25 * (o.box.r - o.box.l) / (o.box.b - o.box.t), 1.6, 3.2), cam = camera(o.yaw, o.pitch, A, o.box), P = cam.at;
     const X = (x) => A * (2 * (x - xv[0]) / (xv[1] - xv[0]) - 1), zb = cam.back, zf = -zb, xf = cam.far * A, xn = -xf, s = 1 / Math.sqrt(o.big);
@@ -37,7 +37,7 @@ const W3 = (() => {
 
     if (o.parts) { // the shadows on the wall and the floor are Re psi and Im psi
       stroke((e) => [e.X, e.a * s, zb], o.ReCol, 1.8); stroke((e) => [e.X, -1, e.b * s], o.ImCol, 1.8);
-    } else { // the PDF stands on the back wall, coloured by phase
+    } else { // the PDF stands on the back wall, colored by phase
       const top = (e) => 2 * e.p / o.big - 1;
       for (let i = 0; i < n; i++) {
         const e = q[i], f = q[i + 1]; if (Math.max(e.p, f.p) < 0.002 * o.big) continue;
@@ -56,7 +56,7 @@ const W3 = (() => {
       c.globalAlpha = 1;
       const at = q.map((e) => P(e.X, e.a * s, e.b * s)), M = 5, order = Array.from({ length: Math.ceil(n / M) }, (_, i) => i * M), deep = (i) => at[i][2] + at[Math.min(n, i + M)][2]; order.sort((i, j) => deep(i) - deep(j));
       const run = (i, j, w, k) => { c.beginPath(); c.moveTo(at[i][0], at[i][1]); while (i < j) { i++; c.lineTo(at[i][0], at[i][1]); } c.strokeStyle = k; c.lineWidth = w; c.stroke(); };
-      for (const i of order) { // a rim in the page colour under each short piece shows which part passes in front
+      for (const i of order) { // a rim in the page color under each short piece shows which part passes in front
         const j = Math.min(n, i + M); c.lineCap = "butt"; run(i, j, 5.4, T.bg);
         c.lineCap = "round"; for (let m = Math.max(0, i - 1); m < Math.min(n, j + 1); m++) run(m, m + 1, 2.6, col(q[m]));
       }

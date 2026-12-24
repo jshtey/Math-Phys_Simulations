@@ -88,7 +88,7 @@
     let top = 0; const { u, prev } = sim, { pos, val } = skin;
     for (let i = 0; i < mesh.n; i++) { const v = val[i] = prev[i] + (u[i] - prev[i]) * owed + (held ? held.now * held.f[i] : 0); if (v > top) top = v; else if (-v > top) top = -v; }
     if (playing) top = TALL;   // a standing wave keeps one scale all the way through its swing
-    amp += (Math.max(0.3, 0.6 * top) - amp) * 0.15;   // colours follow the biggest wave slowly, so that they don't flicker
+    amp += (Math.max(0.3, 0.6 * top) - amp) * 0.15;   // colors follow the biggest wave slowly, so that they don't flicker
     low = Math.max(Math.min(1, top), low + (0.3 - low) * 0.05);   // small waves are drawn taller, up to 3.3 times; tall ones and a pull are drawn as they are
     for (let i = 0; i < mesh.n; i++) { const v = HIGH * Math.max(-MOST, Math.min(MOST, val[i] / low)); pos[3 * i] = mesh.pos[3 * i] + v * still[3 * i]; pos[3 * i + 1] = mesh.pos[3 * i + 1] + v * still[3 * i + 1]; pos[3 * i + 2] = mesh.pos[3 * i + 2] + v * still[3 * i + 2]; }
     W2.normals(pos, mesh.tri, skin.nrm);
@@ -105,7 +105,7 @@
   const place = e => { const r = box.getBoundingClientRect(); return { x: 2 * (e.clientX - r.left) / r.width - 1, y: 1 - 2 * (e.clientY - r.top) / r.height, touch: e.pointerType === 'touch' }; };
   // Take hold of the patch under the pointer. It comes up by 1 (or down, with the other tool), and then follows the
   // hand: dragging up the screen pulls it out of the surface, dragging down pushes it in. It keeps up
-  // with the hand at first, and then rises less and less towards the most it can.
+  // with the hand at first, and then rises less and less toward the most it can.
   function grab(e, sign) {
     const c = lens(), h = brush.hit(W2.ray(c, point.x, point.y), skin.pos); if (!h) return false;
     const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], d = W2.ray(c, 0, 1).dir, i = 3 * h.i;

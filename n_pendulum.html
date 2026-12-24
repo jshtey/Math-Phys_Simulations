@@ -135,7 +135,7 @@ section.part:first-child{padding-top:14px}
 // Newton for bead i, with t[i] the tension of rod i divided by the bead mass and u[i] the unit vector along rod i, away from the pivot:
 //   a[i] = f[i] - t[i] u[i] + t[i+1] u[i+1]
 // A rod keeps its length, so along rod i   u[i].(a[i] - a[i-1]) = -l omega[i]^2.
-// That is one equation per rod, each touching only its neighbours: a tridiagonal system for the tensions, solved in O(N) steps.
+// That is one equation per rod, each touching only its neighbors: a tridiagonal system for the tensions, solved in O(N) steps.
 // Across rod i, theta'' = n[i].(a[i] - a[i-1]) / l with n[i] = du[i]/dtheta[i].
 // These are the same equations as Lagrange's with the N x N mass matrix (tests/physics.test.js checks that).
 class Chain {

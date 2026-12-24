@@ -141,7 +141,7 @@ function placeSpeed(s, m, x, y, mass) {
   const v = Math.sqrt(G * (m[c] + mass) / d); return [s[4 * c + 2] - dy / d * v, s[4 * c + 3] + dx / d * v];
 }
 // A tapped body gets all of the circular speed and the central body none, so a heavy one would carry the whole system
-// off with it. This takes that shared drift out of every body: one velocity subtracted from all of them, so the centre
+// off with it. This takes that shared drift out of every body: one velocity subtracted from all of them, so the center
 // of mass keeps the motion it had and nothing changes in how the bodies move relative to each other.
 function steady(s, m, v, mass) {
   let all = 0, p = 0, q = 0; m.forEach((k, i) => { all += k; p += k * s[4 * i + 2]; q += k * s[4 * i + 3]; });
@@ -369,7 +369,7 @@ for (const t of ['pointerup', 'pointercancel', 'pointerleave']) S.cv.addEventLis
 
 // ---------- simulation controls ----------
 function follow(i) { pick = i; glide = [0, 0]; cast.forEach((b, k) => { b.trail = []; mark(b, k); }); side(); }
-// The side bar: planet names on or off, and which body to keep in the centre.
+// The side bar: planet names on or off, and which body to keep in the center.
 function side() {
   if ($('side').hidden) return;
   $('snames').checked = names;

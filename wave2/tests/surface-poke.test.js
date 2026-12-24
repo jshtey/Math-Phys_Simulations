@@ -31,7 +31,7 @@ function drumSum(p, size, h) {   // coefficients by integrating the dent over th
   }
   return (x, y, t) => { const r = Math.hypot(x, y), a = Math.atan2(y, x) - a0; let u = 0; for (const q of modes) u += q.c * Math.cos(q.k * t) * W.besselJ(q.m, q.k * r) * Math.cos(q.m * a); return u; };
 }
-function sphereSum(p, size, h) {   // a dent is round about its own centre, so only Legendre polynomials enter
+function sphereSum(p, size, h) {   // a dent is round about its own center, so only Legendre polynomials enter
   const L = Math.ceil(6 / size), N = 4000, c = new Float64Array(L + 1), P = x => { const o = [1, x]; for (let l = 2; l <= L; l++) o.push(((2 * l - 1) * x * o[l - 1] - (l - 1) * o[l - 2]) / l); return o; };
   for (let i = 0; i < N; i++) { const a = (i + 0.5) * Math.PI / N, x = Math.cos(a), g = h * Math.exp(-(1 - x) / (size * size)), q = P(x); for (let l = 1; l <= L; l++) c[l] += (2 * l + 1) / 2 * g * q[l] * Math.sin(a) * Math.PI / N; }
   return (x, y, z, t) => { const q = P(Math.max(-1, Math.min(1, x * p[0] + y * p[1] + z * p[2]))); let u = 0; for (let l = 1; l <= L; l++) u += c[l] * Math.cos(Math.sqrt(l * (l + 1)) * t) * q[l]; return u; };

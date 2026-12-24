@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Quantum mechanics sim</title>
-<meta name="claude:search" content="An interactive 1D quantum mechanics simulator. Pick, draw or type a potential V(x, t), see its energy eigenstates, mix them or throw a Gaussian packet, and watch the wave function evolve, coloured by phase. Includes tunnelling, a driven potential with Rabi flopping, and position and energy measurements. A plot of the wave, in 2D or as a curve in 3D that you can turn, sits above a plot of the potential and its levels. Also: Schrodinger equation solver, particle in a box, wave packet sandbox.">
+<meta name="claude:search" content="An interactive 1D quantum mechanics simulator. Pick, draw or type a potential V(x, t), see its energy eigenstates, mix them or throw a Gaussian packet, and watch the wave function evolve, colored by phase. Includes tunneling, a driven potential with Rabi flopping, and position and energy measurements. A plot of the wave, in 2D or as a curve in 3D that you can turn, sits above a plot of the potential and its levels. Also: Schrodinger equation solver, particle in a box, wave packet sandbox.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,500;0,600;1,400;1,500&display=swap">
@@ -20,7 +20,7 @@
 
 <main class="band app">
 <section class="stage" aria-label="Simulation">
-  <div class="cv" id="stagebox"><canvas id="stage" role="img" aria-label="Top: the wave function, coloured by phase. Bottom: the potential with its energy levels and eigenstates."></canvas><div id="turn" tabindex="0" role="application" aria-label="The wave function in 3D: x along, its real part up, its imaginary part toward you, and the probability density on the back wall. Drag or use the arrow keys to turn it." hidden></div></div>
+  <div class="cv" id="stagebox"><canvas id="stage" role="img" aria-label="Top: the wave function, colored by phase. Bottom: the potential with its energy levels and eigenstates."></canvas><div id="turn" tabindex="0" role="application" aria-label="The wave function in 3D: x along, its real part up, its imaginary part toward you, and the probability density on the back wall. Drag or use the arrow keys to turn it." hidden></div></div>
   <div class="dock">
   <div class="bar">
     <button class="ib pri" id="play" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="pico" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
@@ -117,6 +117,6 @@
 <div id="probe" aria-hidden="true"><i data-t="bg" style="color:var(--bg)"></i><i data-t="ink" style="color:var(--ink)"></i><i data-t="mute" style="color:var(--mute)"></i><i data-t="rule" style="color:var(--rule)"></i><i data-t="panel" style="color:var(--panel)"></i><i data-t="acc" style="color:var(--acc)"></i><i data-t="hill" style="color:var(--hill)"></i></div>
 <script src="quantum-solver.js"></script>
 <script src="wave-3d.js"></script>
-<script src="sim.js?v=4"></script>
+<script src="sim.js?v=5"></script>
 </body>
 </html>

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fourth dimension visualizer</title>
-<meta name="claude:search" content="An interactive viewer for four-dimensional shapes: the tesseract, the other regular polychora, a duoprism and the Hopf fibration. You turn a shape in any of the six rotation planes of 4D space and see its 3D shadow in perspective, parallel or stereographic projection, or the 3D cross-section it leaves as it passes through our space. A WebGL model on a plain stage with an instrument panel beside it; colour shows position along the fourth axis. Also called a 4D viewer, hypercube viewer or polytope explorer.">
+<meta name="claude:search" content="An interactive viewer for four-dimensional shapes: the tesseract, the other regular polychora, a duoprism and the Hopf fibration. You turn a shape in any of the six rotation planes of 4D space and see its 3D shadow in perspective, parallel or stereographic projection, or the 3D cross-section it leaves as it passes through our space. A WebGL model on a plain stage with an instrument panel beside it; color shows position along the fourth axis. Also called a 4D viewer, hypercube viewer or polytope explorer.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600&family=Old+Standard+TT:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
@@ -12,7 +12,7 @@
 :root {
   /* Layout: one stage holding the model, captioned like a plate from an 1880s geometry treatise;
      an instrument panel docked right (below, on a phone). Chrome is monochrome ink: the only
-     colour on the page is the fourth coordinate, from kata (blue) through grey to ana (orange). */
+     color on the page is the fourth coordinate, from kata (blue) through gray to ana (orange). */
   --stage: #eceef1;
   --stage-hi: #fbfcfd;
   --panel: #f4f5f7;
@@ -180,7 +180,7 @@ input[type="range"] { width: 100%; margin: 0; height: 18px; accent-color: var(--
     <div class="legend" aria-hidden="true">
       <div class="bar"><span class="mark" id="mark" hidden></span></div>
       <div class="ticks"><span>kata &minus;1</span><span><i>w</i> = 0</span><span>+1 ana</span></div>
-      <div class="cap" id="legend-cap">Colour is position along the fourth axis, <i>w</i>.</div>
+      <div class="cap" id="legend-cap">Color is position along the fourth axis, <i>w</i>.</div>
     </div>
     <p class="hint" id="hint">Drag to orbit. Shift-drag to turn through <i>w</i>. Scroll to zoom.</p>
     <p class="fail" id="fail" hidden>This page draws with WebGL 2, which this browser or device has switched off. Open it in a current Chrome, Edge, Firefox or Safari.</p>
@@ -245,7 +245,7 @@ input[type="range"] { width: 100%; margin: 0; height: 18px; accent-color: var(--
         <div class="seg" role="group" aria-label="Faces">
           <button type="button" id="faces-0" aria-pressed="false">None</button>
           <button type="button" id="faces-1" aria-pressed="true" title="Each face as a sheet of tinted film">Films</button>
-          <button type="button" id="faces-2" aria-pressed="false" title="Each cell as a solid, shrunk toward its own centre so you can see between them">Cells</button>
+          <button type="button" id="faces-2" aria-pressed="false" title="Each cell as a solid, shrunk toward its own center so you can see between them">Cells</button>
         </div>
       </div>
       <div id="cell-rows" hidden>
@@ -319,7 +319,7 @@ function buildPolytope(raw, givenEdges, noCells) {
   const nb = V.map(() => []);
   for (const [i, j] of E) { nb[i].push(j); nb[j].push(i); }
 
-  // cells: a hyperplane through a vertex and three of its neighbours that leaves every vertex on one side
+  // cells: a hyperplane through a vertex and three of its neighbors that leaves every vertex on one side
   const eps = 1e-7, seen = new Set(), cells = shape.cells;
   for (let v = 0; v < n; v++) {
     const N = nb[v], P = V[v];
@@ -388,7 +388,7 @@ const VERTS = {
   cell16: () => orbit([1, 0, 0, 0]),
   cell24: () => orbit([1, 1, 0, 0]),
   cell600: () => [...orbit([1, 0, 0, 0]), ...orbit([.5, .5, .5, .5]), ...orbit([PHI / 2, .5, 1 / (2 * PHI), 0], true)],
-  cell120: () => getShape("cell600").cells.map(c => c.cen),   // the dual: one vertex at the centre of each tetrahedron
+  cell120: () => getShape("cell600").cells.map(c => c.cen),   // the dual: one vertex at the center of each tetrahedron
   duoprism: () => {
     const out = [], n = 16;
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
@@ -398,7 +398,7 @@ const VERTS = {
     return out;
   },
 };
-// circles of the Hopf fibration: the fibres over three circles of latitude on the 2-sphere, each a torus of linked rings
+// circles of the Hopf fibration: the fibers over three circles of latitude on the 2-sphere, each a torus of linked rings
 function hopfCurves() {
   const V = [], E = [], M = 48;
   let rings = 0;
@@ -423,8 +423,8 @@ function getShape(id) {
   return SHAPES.get(id);
 }
 
-// triangles for every face of every cell, as [point(4), cell centre(4), face centre(4), rim] per corner. Each face is fanned
-// from its centre (rim 1 there, 0 on its boundary) and each fan triangle cut N x N, so that a curved projection can bend it.
+// triangles for every face of every cell, as [point(4), cell center(4), face center(4), rim] per corner. Each face is fanned
+// from its center (rim 1 there, 0 on its boundary) and each fan triangle cut N x N, so that a curved projection can bend it.
 function faceMesh(shape, N) {
   let count = 0;
   for (const c of shape.cells) for (const f of c.f) count += shape.faces[f].length * N * N * 3;
@@ -523,7 +523,7 @@ const FS_HEAD = `#version 300 es
 precision highp float;
 uniform vec3 uAna, uKata, uMid;
 uniform vec2 uPZ;
-uniform vec4 uFog;             // rgb: the stage. a: the distance from the centre past which nothing is drawn
+uniform vec4 uFog;             // rgb: the stage. a: the distance from the center past which nothing is drawn
 out vec4 o;
 vec3 fog(vec3 c, float far) { return mix(c, uFog.rgb, smoothstep(0.55 * uFog.a, uFog.a, far)); }
 vec3 ramp(float w) { float k = 1.0 - min(abs(w), 1.0); return mix(uMid, w > 0.0 ? uAna : uKata, 1.0 - k * k); }
@@ -607,7 +607,7 @@ void main() {
   vec3 p = drop(q).xyz;
   vec3 pv = (uView * vec4(p, 1.0)).xyz;
   vW = q.w; vRim = aRim; vPos = pv; vFar = length(p);
-  // Stereographic projection bends a face into part of a sphere. m is at right angles to the face and to the centre
+  // Stereographic projection bends a face into part of a sphere. m is at right angles to the face and to the center
   // of the 3-sphere, and the sphere it becomes is m.w (|x|^2 - 1) + 2 m.xyz . x = 0, whose normal at x is this:
   vec4 f = aFc - aCen;
   vec4 m = uR * (uShrink * dot(f, f) * aCen - dot(aCen, aCen) * f);
@@ -928,7 +928,7 @@ function sync() {
   press("drag-3d", !state.drag4d); press("drag-4d", state.drag4d);
   $("hint").innerHTML = state.drag4d ? "Drag to turn through <i>w</i>. Shift-drag to orbit. Scroll to zoom." : "Drag to orbit. Shift-drag to turn through <i>w</i>. Scroll to zoom.";
   $("mark").hidden = !slicing;
-  if (!slicing) $("legend-cap").innerHTML = "Colour is position along the fourth axis, <i>w</i>.";
+  if (!slicing) $("legend-cap").innerHTML = "Color is position along the fourth axis, <i>w</i>.";
   sliceFaces = -1;
   showW0();
   dirty = true;

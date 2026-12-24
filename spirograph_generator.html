@@ -204,9 +204,9 @@ function sampleCurve(arms, turns) {
 }
 
 // The toy: a wheel of radius inner rolls round a fixed ring of radius outer without slipping, with the pen in a hole.
-// Hole 0 is the wheel's centre and hole 10 its rim. The centre makes one trip per lap. Rolling without slipping sets the spin:
-//   inside the ring:  centre at outer - inner, wheel turns backwards (outer - inner) / inner times per lap
-//   outside the ring: centre at outer + inner, wheel turns forwards (outer + inner) / inner times per lap
+// Hole 0 is the wheel's center and hole 10 its rim. The center makes one trip per lap. Rolling without slipping sets the spin:
+//   inside the ring:  center at outer - inner, wheel turns backwards (outer - inner) / inner times per lap
+//   outside the ring: center at outer + inner, wheel turns forwards (outer + inner) / inner times per lap
 function wheelArms(outer, inner, hole, out) {
   const reach = out ? outer + inner : outer - inner, speed = (out ? 1 : -1) * reach / inner, f = fraction(speed);
   return [
@@ -321,7 +321,7 @@ const LIMITS = {
   deg: [-3600, 3600, 'Start angle needs a number of degrees.'],
   outer: [0.1, OUTER_MAX, 'This radius needs a number from 0.1 to a million.'],
   inner: [0.01, OUTER_MAX, 'This radius needs a number above 0. To roll inside, it also has to be smaller than the outer radius.'],
-  hole: [0, 10, 'The pen hole goes from 0 (the wheel’s centre) to 10 (its rim). In-between numbers work too.'],
+  hole: [0, 10, 'The pen hole goes from 0 (the wheel’s center) to 10 (its rim). In-between numbers work too.'],
   secs: [0.1, 60, 'This needs a number of seconds from 0.1 to 60.'],
 };
 
@@ -400,9 +400,9 @@ function updateText() {
   els.arrowsLabel.textContent = toy ? 'show it as two arrows' : 'show arrows';
   if (toy) {
     const rolls = info.fold, laps = info.turns;
-    els.toyHelp.textContent = (out ? 'The wheel rolls round the outside of the fixed ring' : 'The inner wheel rolls round the inside of the outer one') + ' without slipping, with your pen in a hole: 0 is the wheel’s centre, 10 is its rim. You can also tap a hole in the drawing. '
+    els.toyHelp.textContent = (out ? 'The wheel rolls round the outside of the fixed ring' : 'The inner wheel rolls round the inside of the outer one') + ' without slipping, with your pen in a hole: 0 is the wheel’s center, 10 is its rim. You can also tap a hole in the drawing. '
       + 'The wheel always rolls at the same speed. A bigger ' + (out ? 'ring' : 'outer wheel') + ' only gives it farther to go: here one lap is ' + tidy(outer / inner) + ' rolls, because ' + tidy(outer) + ' / ' + tidy(inner) + ' = ' + tidy(outer / inner) + '. '
-      + (hole === 0 ? 'A pen at the wheel’s centre only draws a circle.' : !laps ? 'No number of laps makes a whole number of rolls, so the pen never gets back to where it started.'
+      + (hole === 0 ? 'A pen at the wheel’s center only draws a circle.' : !laps ? 'No number of laps makes a whole number of rolls, so the pen never gets back to where it started.'
         : 'The pen is back where it started after ' + plural(laps, 'lap') + ', which is ' + plural(rolls, 'roll') + ', and each roll makes one point.');
   }
   els.play.textContent = !state.started ? 'Draw' : state.playing ? 'Pause' : state.done && !info.closes ? 'Draw again' : 'Resume';

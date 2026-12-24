@@ -40,7 +40,7 @@
   }
 
   /* ---- from an equation to triangles ----
-     Space is cut into small cubes. Each cube that the surface crosses gets one point, and points of neighbouring
+     Space is cut into small cubes. Each cube that the surface crosses gets one point, and points of neighboring
      cubes are joined ("surface nets"). The points then slide along the surface until they are evenly spread. */
   function equationMesh(text, points = POINTS) {
     const f = readEquation(text), lim = REACH;
@@ -54,7 +54,7 @@
         for (let d = 0; d < 3; d++) {
           if (at[d] >= dims[d]) continue; const t = v[q + step[d]];
           if (!(s * t < 0) || !isFinite(s * t)) continue;
-          // Halve towards the crossing. Where f blows up its sign flips too, but there it grows instead of shrinking: that is no surface.
+          // Halve toward the crossing. Where f blows up its sign flips too, but there it grows instead of shrinking: that is no surface.
           const p = [X(i), Y(j), Z(k)], from = p[d]; let l = 0, r = 1, vl = s, vr = t; for (let n = 0; n < 9; n++) { const w = (l + r) / 2; p[d] = from + w * h; const m = f(...p); if (m * s > 0) { l = w; vl = m; } else { r = w; vr = m; } }
           if (!(Math.min(Math.abs(vl), Math.abs(vr)) <= Math.max(Math.abs(s), Math.abs(t)))) continue;
           p[d] = from + h * (l + r) / 2; const e = (d + 1) % 3, g = (d + 2) % 3, ring = [];
@@ -83,7 +83,7 @@
     for (let i = 0; i < n; i++) if (wall[i]) for (let d = 0; d < 3; d++) if (wall[i][d]) P[3 * i + d] = Math.sign(P[3 * i + d]) * REACH;
     for (let turn = 0; turn < 14; turn++) for (let i = 0; i < n; i++) {
       const p = [P[3 * i], P[3 * i + 1], P[3 * i + 2]];
-      if (!rim[i] && turn) {   // slide towards the middle of the neighbours, along the surface only
+      if (!rim[i] && turn) {   // slide toward the middle of the neighbors, along the surface only
         const m = [0, 0, 0]; for (const j of near[i]) for (let d = 0; d < 3; d++) m[d] += P[3 * j + d] / near[i].size;
         const s = slope(...p), D = m.map((v, d) => v - p[d]), c = s ? (D[0] * s[0][0] + D[1] * s[0][1] + D[2] * s[0][2]) / s[1] : 0; for (let d = 0; d < 3; d++) p[d] += 0.6 * (D[d] - (s ? c * s[0][d] : 0));
       }

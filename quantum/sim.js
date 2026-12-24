@@ -98,7 +98,7 @@ function adopt() {
 /* Which S.n states to show: the ground state and the ones above it. In the open presets (barrier, lattice, no-echo well)
  * the lowest states crowd together and the wave hardly uses them, so there it is the ground state and the likeliest others. */
 let shown = [], barDrag = null;
-const room = () => (G ? clamp(Math.floor((G.bot - G.top) / 17), 3, NBARS) : NBARS); // as many as can be labelled and tapped at this size
+const room = () => (G ? clamp(Math.floor((G.bot - G.top) / 17), 3, NBARS) : NBARS); // as many as can be labeled and tapped at this size
 const count = () => Math.min(S.n, room(), st.E.length);
 function chooseShown(p) { // p[k] = |c_k|^2; returns true if the choice changed
   const n = count(); if (empty && shown.length === n && shown[n - 1] < st.E.length) return false; // keep the numbers in place so a state can be put back

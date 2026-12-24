@@ -1,9 +1,9 @@
 /* Draws a scene of triangles, lines and points, turned by a camera.
    With WebGL when the browser has it; otherwise the same scene is filled in pixel by pixel
-   in plain JavaScript, with the same colours, on a smaller picture.
+   in plain JavaScript, with the same colors, on a smaller picture.
 
    An item is one of
-     { mesh: true, pos, nrm, val, idx, count }   val is the wave height, which sets the colour
+     { mesh: true, pos, nrm, val, idx, count }   val is the wave height, which sets the color
      { lines: true, pos, count, color }          pairs of points
      { dots: true, pos, count, color, size }
    pos and nrm hold x, y, z for each point. count is how many indices (or points) to draw. */
@@ -117,7 +117,7 @@
           if (!it.count) continue;
           const n = it.idx ? it.pos.length / 3 : it.count, P = it.pos;
           if (S.length < 6 * n) S = new Float32Array(6 * n);
-          // For each point: its place on the picture, 1 / distance, and its colour.
+          // For each point: its place on the picture, 1 / distance, and its color.
           for (let i = 0; i < n; i++) {
             const x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2], o = 6 * i, q = dist - (e[0] * x + e[1] * y + e[2] * z), iz = q > NEAR ? 1 / q : 0;
             S[o] = w / 2 + (r[0] * x + r[1] * y + r[2] * z) * kx * iz; S[o + 1] = h / 2 - (u[0] * x + u[1] * y + u[2] * z) * ky * iz; S[o + 2] = iz;

@@ -6,7 +6,7 @@
   const down = new Map();   // the fingers on the water, or the mouse while its button is down
 
   function draw() {
-    // Scale the colours to the biggest waves, easing so that they don't flicker.
+    // Scale the colors to the biggest waves, easing so that they don't flicker.
     // With wrapped edges and no walls nothing pins the water level, so measure from its mean.
     let top = 0, level = 0;
     if (sim.wrap && !sim.wall.includes(1)) { for (const v of sim.u) level += v; level /= sim.u.length; }

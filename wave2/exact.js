@@ -39,7 +39,7 @@
   }
 
   // The first `count` positive zeros of f, found by walking and then halving.
-  // Neighbouring zeros of J_n and j_l are never closer than about 3, so a step of 0.2 misses none.
+  // Neighboring zeros of J_n and j_l are never closer than about 3, so a step of 0.2 misses none.
   function zeros(f, count, from) {
     const out = [];
     let a = from, fa = f(a);

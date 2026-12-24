@@ -19,7 +19,7 @@
 
   function grid(L, intervals) {
     const n = intervals - 1, h = L / intervals, x = new Float64Array(n);
-    // built from the centre outwards so that x[i] === -x[n-1-i] exactly
+    // built from the center outwards so that x[i] === -x[n-1-i] exactly
     for (let i = 0; i < n; i++) x[i] = (i - (n - 1) / 2) * h;
     return { L, n, h, x };
   }
@@ -45,7 +45,7 @@
 
   /* Lowest K eigenstates. Returns { E: Float64Array(K), psi: [Float64Array(n)] }.
    * Bisection on countBelow isolates each level, then a Rayleigh-type
-   * correction from a twisted factorisation polishes it. */
+   * correction from a twisted factorization polishes it. */
   function eigenstates(V, h, K) {
     const n = V.length, h2 = h * h;
     let vmin = Infinity, vmax = -Infinity;
@@ -91,7 +91,7 @@
 
     for (let k = 0; k < K; k++) {
       const tol = (e) => 4e-15 * (Math.abs(e) + Math.abs(vmin) + 1);
-      // isolate level k from its neighbours
+      // isolate level k from its neighbors
       let guard = 0;
       while (guard++ < 60 && hi[k] - lo[k] > tol(hi[k]) &&
              !(countBelow(V, h, lo[k]) === k && countBelow(V, h, hi[k]) === k + 1 &&
@@ -118,7 +118,7 @@
       }
       scale(v, 1 / Math.sqrt(dot(v, v)));
 
-      // clean up nearly degenerate neighbours
+      // clean up nearly degenerate neighbors
       const near = [];
       for (let j = k - 1; j >= 0 && E[k] - E[j] < 1e-3; j--) near.push(psi[j]);
       if (near.length) {

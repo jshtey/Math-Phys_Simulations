@@ -11,7 +11,7 @@
 :root {
   /* Layout: a stage with a textbook-style plate (symbol + formula) beside or above the 3D view,
      never over it; an instrument panel docked right. Chrome is monochrome ink, so the only
-     colour on the page is the function itself. */
+     color on the page is the function itself. */
   --paper: #e9edf0;
   --paper-hi: #fbfcfd;
   --panel: #f5f6f7;
@@ -123,7 +123,7 @@ button { font: inherit; color: inherit; }
 .stepper button:hover:not(:disabled) { background: var(--line); }
 .stepper button:disabled { opacity: .28; cursor: default; }
 
-/* the triangle of harmonics is drawn on a canvas: up to 1,681 cells, coloured like the figure */
+/* the triangle of harmonics is drawn on a canvas: up to 1,681 cells, colored like the figure */
 /* it runs the full width of the panel, through the padding: at 41 rows that makes a cell 4px and not 3px */
 .pyramid { display: block; width: calc(100% + 40px); height: 172px; margin: 2px -20px 0; cursor: pointer; touch-action: manipulation; }
 .pyramid-cap { display: flex; justify-content: space-between; gap: 8px; color: var(--ink-2); font-size: 11.5px; white-space: nowrap; }
@@ -587,7 +587,7 @@ function sphereMax(acc, apart, coarse) {
   let raw = 0;
   for (let k = 0, n = rows * cols; k < n; k++) if (gridF[k] > raw) raw = gridF[k];
   if (!(raw > 0)) return 0;
-  // local maxima of the grid, ranked by a parabola through their neighbours
+  // local maxima of the grid, ranked by a parabola through their neighbors
   const bump = (a, b, c) => { const curv = a + c - 2 * b; return curv < 0 ? -(a - c) * (a - c) / (8 * curv) : 0; };
   const half = cols / 2, cand = [];                                     // up to four [estimate, row, column], best first
   for (let r = 0; r < rows; r++) for (let j = 0; j < cols; j++) {
@@ -1027,14 +1027,14 @@ void main() {
   // a real function shown in the complex basis has no imaginary part. Measured against the local size
   // and not the peak, the lines stay sharp where a harmonic of high order is itself minute, near the poles.
   float tiny = max(1e-6 * vBand.x, 1e-36);
-  // 2|m| nodal meridians meet at each pole. Where neighbours come within a few pixels of each other they
+  // 2|m| nodal meridians meet at each pole. Where neighbors come within a few pixels of each other they
   // would run together into a blot, so there they fade out. Sums of low order are left alone. A complex
   // value has twice as many, those of its real and of its imaginary part, which must not seem to cross.
   // Only lines that run north-south are thinned: a nodal parallel keeps its full strength.
   vec3 east = vec3(-d.y, d.x, 0.) / max(sth, 1e-6);
   float order = vBand.y / max(vBand.x, 1e-36);               // typical |m| at this latitude
   float perPx = length(vec2(dot(dFdx(vDir), east), dot(dFdy(vDir), east)));
-  float gap = 3.14159265 * sth / max(order * perPx, 1e-9);   // pixels between neighbouring meridians
+  float gap = 3.14159265 * sth / max(order * perPx, 1e-9);   // pixels between neighboring meridians
   float crowd = mix(1., smoothstep(mix(1.5, 5., uCplx), mix(4., 8., uCplx), gap), smoothstep(6., 10., order));
   vec2 across = abs(vGrad.zw) / max(abs(vGrad.xy) + abs(vGrad.zw), 1e-36);   // 1 where a part's lines are meridians, 0 for parallels
   vec2 keep = mix(vec2(1.), vec2(crowd), smoothstep(.25, .6, across));
@@ -1095,9 +1095,9 @@ uniform vec3 uPosC, uNegC, uMidC, uInk;
 uniform float uCplx, uTone, uLevel, uRef, uDens, uFull, uStep, uNodes, uRings, uBound;
 out vec4 frag;
 const float PI = 3.14159265359;
-// Colour by phase, from the phase factor f = ψ/|ψ|: the surface shader's hue circle at lightness uTone,
-// or with real colours the way from the negative to the positive colour, by Re f. A mean of phase factors
-// is shorter than 1 and comes out greyer, which is what the hues along a ray mix to.
+// Color by phase, from the phase factor f = ψ/|ψ|: the surface shader's hue circle at lightness uTone,
+// or with real colors the way from the negative to the positive color, by Re f. A mean of phase factors
+// is shorter than 1 and comes out grayer, which is what the hues along a ray mix to.
 vec3 tint(vec2 f) {
   if (uCplx < .5) return mix(uNegC, uPosC, .5 + .5 * f.x);
   vec2 ab = 0.132 * vec2(f.x * 0.8678192 - f.y * 0.4968801, f.x * 0.4968801 + f.y * 0.8678192);     // turned by 0.52 rad, as on the sphere
@@ -1145,7 +1145,7 @@ void main() {
     vec3 hue = uCplx > .5 ? tint(unit(z)) : (z.x > 0. ? uPosC : uNegC);
     vec3 base = mix(uMidC, hue, pow(min(amp / uFull, 1.), .5));
     // Lines where ψ = 0, as on the sphere. Far out ψ is zero to within rounding and its sign is noise, so
-    // a line needs a slope: one that would carry ψ a few percent of the full colour over the ball's radius.
+    // a line needs a slope: one that would carry ψ a few percent of the full color over the ball's radius.
     float px = length(dFdx(p)) + length(dFdy(p)), tiny = 1e-6 * uFull;
     float slope = (fwidth(z.x) + (uCplx > .5 ? fwidth(z.y) : 0.)) / max(px, 1e-9);
     float node = hair(z.x, .45, 1.25, tiny) * (uCplx > .5 ? hair(z.y, .45, 1.25, tiny) : 1.) * smoothstep(.02, .1, slope / uFull);
@@ -1166,7 +1166,7 @@ void main() {
 
   if (uKind == 0) {
     // A fog whose density follows |ψ|², relative to uRef. Steps shorten toward the nucleus in step with
-    // the lobes, and each ray starts at its own offset so that the steps do not show as bands. The colour
+    // the lobes, and each ray starts at its own offset so that the steps do not show as bands. The color
     // is that of the mean phase factor along the ray, weighted by what each step adds.
     float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
     vec2 mean = vec2(0.);
@@ -1346,7 +1346,7 @@ function project(x, y, z, w, h) {                // world point to CSS pixels
   return [(proj[0] * vx / -vz * .5 + .5) * w, (.5 - (proj[5] * vy / -vz - proj[9]) * .5) * h];
 }
 
-/* ---- colours shared by the shader and the legend ---- */
+/* ---- colors shared by the shader and the legend ---- */
 const toLinear = c => Math.pow(c, 2.2), toSRGB = c => Math.round(255 * Math.pow(Math.min(1, Math.max(0, c)), 1 / 2.2));
 function token(name) {
   const hex = getComputedStyle(document.documentElement).getPropertyValue(name).trim().replace("#", "");
@@ -1364,7 +1364,7 @@ function readPalette() {
     panelCss: css("--panel"), dark: token("--paper")[1] < 0.2 };
 }
 const rgbCss = (c, alpha = 1) => `rgba(${toSRGB(c[0])}, ${toSRGB(c[1])}, ${toSRGB(c[2])}, ${alpha})`;
-// Lightness of the phase colours in the atom's views: a fog on light paper needs more ink than a lit surface.
+// Lightness of the phase colors in the atom's views: a fog on light paper needs more ink than a lit surface.
 const atomTone = () => state.view === "cloud" && !palette.dark ? 0.62 : 0.72;
 /* ================= state and drawing ================= */
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -1475,7 +1475,7 @@ function atomRate(levels) {
   for (let i = 1; i < E.length; i++) gap = Math.min(gap, E[i] - E[i - 1]);
   return Math.min(2 * Math.PI / (3 * gap), 2 * Math.PI / (0.8 * E[E.length - 1]));
 }
-// The atom's retarget. The new coefficients are those of a normalised state, in units that keep ψ of
+// The atom's retarget. The new coefficients are those of a normalized state, in units that keep ψ of
 // order one on the ball. `coarse` lets the probability be measured more quickly, while a slider is dragged.
 function retargetAtom(now, instant, coarse) {
   const e = progress(mixT0, now), bake = !state.time && tau !== 0;
@@ -1714,7 +1714,7 @@ function drawAtom(now, w, h) {
   if (stale) {
     ext = ext0 * Math.pow(ext1 / ext0, e);
     volCount = sheets(e);
-    if (volReal !== legendReal) drawLegend();     // two plain colours for a real ψ, a scale between them once it is complex
+    if (volReal !== legendReal) drawLegend();     // two plain colors for a real ψ, a scale between them once it is complex
     gauge(volCount, e < 1 || state.time || rough ? 6e5 : 2.4e6);
     ceiling(volCount);
     // What the cloud and the slice are inked against: the density that holds half the probability. While
@@ -1776,7 +1776,7 @@ function drawAtom(now, w, h) {
     $("scale-bar").style.width = Math.round(len * perBohr) + "px";
     $("scale-text").innerHTML = `${len} <i>a</i>₀ · ${+(len * 0.529177).toPrecision(3)} Å`;
   }
-  // the slice's legend gives the value at full colour, which is only known once the state has been measured
+  // the slice's legend gives the value at full color, which is only known once the state has been measured
   if (kind === 2 && state.basis === "real" && Math.abs(hFull / gain * Math.pow(ext, -1.5) - fullShown) > 0.004 * fullShown) drawLegend();
   return e < 1;
 }
@@ -1803,7 +1803,7 @@ function draw(now) {
   gl.uniform1f(u.uCplx, mode0.cplx + (mode1.cplx - mode0.cplx) * k);
   gl.uniform3fv(u.uPosC, palette.pos); gl.uniform3fv(u.uNegC, palette.neg);
   gl.uniform3fv(u.uMidC, palette.mid); gl.uniform3fv(u.uInk, palette.ink);
-  gl.uniform1f(u.uGamma, 0.5 - 0.2 * lobes);      // lobes already show size as radius, so they keep more colour
+  gl.uniform1f(u.uGamma, 0.5 - 0.2 * lobes);      // lobes already show size as radius, so they keep more color
   gl.uniform1f(u.uNodes, state.nodes ? 1 - lobes : 0);
   gl.uniform1f(u.uFlat, state.terms.length > ROWS ? 0.002 : 0);       // slope, per radian, of a function whose peak is 1
   gl.uniform1f(u.uGrid, state.grid ? 1 : 0);
@@ -1838,18 +1838,18 @@ const ySymbol = (l, m, basis) => basis === "complex"
 // How a term is written in the list and in a sum: Y with its indices, or ψ with n, ℓ and m in the atom.
 const termSymbol = (t, basis) => t.n ? `<i>ψ</i><sub>${t.n},${t.l},${signed(t.m)}</sub>` : ySymbol(t.l, t.m, basis);
 const NOTES = {
-  "real-cloud": "A fog as dense as |<i>ψ</i>|², the chance of finding the electron there. Colour gives the sign of <i>ψ</i>.",
-  "real-surface": "The surface of constant |<i>ψ</i>|² that holds the chosen share of the probability. Colour gives the sign of <i>ψ</i>.",
+  "real-cloud": "A fog as dense as |<i>ψ</i>|², the chance of finding the electron there. Color gives the sign of <i>ψ</i>.",
+  "real-surface": "The surface of constant |<i>ψ</i>|² that holds the chosen share of the probability. Color gives the sign of <i>ψ</i>.",
   "real-slice": "<i>ψ</i> on a plane through the nucleus that always faces you: turn the atom to cut it elsewhere. Lines mark where <i>ψ</i> = 0.",
   "complex-cloud": "A fog as dense as |<i>ψ</i>|², the chance of finding the electron there. Hue gives the phase of <i>ψ</i>.",
   "complex-surface": "The surface of constant |<i>ψ</i>|² that holds the chosen share of the probability. Hue gives the phase of <i>ψ</i>.",
-  "complex-slice": "<i>ψ</i> on a plane through the nucleus that always faces you: turn the atom to cut it elsewhere. Hue is the phase, and colour fades where |<i>ψ</i>| is small.",
-  "real-lobes": "Distance from the origin is |<i>Y</i>|. Colour gives the sign.",
+  "complex-slice": "<i>ψ</i> on a plane through the nucleus that always faces you: turn the atom to cut it elsewhere. Hue is the phase, and color fades where |<i>ψ</i>| is small.",
+  "real-lobes": "Distance from the origin is |<i>Y</i>|. Color gives the sign.",
   "real-sphere": "The value painted on a sphere. Lines mark where <i>Y</i> = 0.",
   "real-ripple": "The sphere bulges where <i>Y</i> &gt; 0 and dips where <i>Y</i> &lt; 0, as in a vibration mode.",
   "complex-lobes": "Distance from the origin is |<i>Y</i>|, which is the same at every <i>φ</i>. Hue gives the phase.",
-  "complex-sphere": "Hue is the phase of <i>Y</i>. Colour fades where |<i>Y</i>| is small.",
-  "complex-ripple": "The sphere follows Re <i>Y</i> and hue gives the phase. Time evolution turns it into a travelling wave."
+  "complex-sphere": "Hue is the phase of <i>Y</i>. Color fades where |<i>Y</i>| is small.",
+  "complex-ripple": "The sphere follows Re <i>Y</i> and hue gives the phase. Time evolution turns it into a traveling wave."
 };
 // Each term is [l, m, weight].
 const EXAMPLES = {
@@ -1881,7 +1881,7 @@ const FAIL = {
 
 function drawLegend() {
   const c = $("legend-bar"), g = c.getContext("2d"), img = g.createImageData(c.width, 1), cx = state.basis === "complex";
-  const atom = atomic(), flat = atom && state.view !== "slice";      // a cloud or a surface: colour is the phase alone
+  const atom = atomic(), flat = atom && state.view !== "slice";      // a cloud or a surface: color is the phase alone
   legendReal = volReal;
   for (let x = 0; x < c.width; x++) {
     const t = x / (c.width - 1) * 2 - 1;
@@ -1892,7 +1892,7 @@ function drawLegend() {
   }
   for (let y = 0; y < c.height; y++) g.putImageData(img, 0, y);
   let cap = cx ? `Phase arg <i>${symbol}</i>` : `Value of <i>${symbol}</i>`, ticks = cx ? ["−π", "−π/2", "0", "π/2", "π"] : ["−" + scale.toFixed(3), "0", "+" + scale.toFixed(3)];
-  if (atom) fullShown = hFull / Math.pow(2, state.dense) * Math.pow(ext, -1.5);   // ψ at full colour, in a₀^(−3/2)
+  if (atom) fullShown = hFull / Math.pow(2, state.dense) * Math.pow(ext, -1.5);   // ψ at full color, in a₀^(−3/2)
   if (atom && !cx) {
     if (flat && volReal) { cap = `Sign of <i>ψ</i>`; ticks = ["negative", "positive"]; }
     else if (flat) { cap = `Re <i>ψ</i> / |<i>ψ</i>|`; ticks = ["−1", "0", "+1"]; }
@@ -1964,7 +1964,7 @@ function renderTerms() {
     }
   }
   $("term-nav").hidden = !many;
-  $("sum-note").textContent = (atomic() ? "Weights are relative: the sum is normalised to one electron. "
+  $("sum-note").textContent = (atomic() ? "Weights are relative: the sum is normalized to one electron. "
     : "Weights are relative: the figure is rescaled so its largest value fills the view. ")
     + (terms.length > 1 ? "In the triangle, click an empty cell to add it and Shift-click a cell to take it out."
       : "To build a sum, Shift-click cells in the triangle or press Add term.");
@@ -1973,7 +1973,7 @@ function renderTerms() {
   $("add-term").disabled = terms.length >= (atomic() ? NSTATE : NCOEF);
 }
 
-/* ---- the triangle of harmonics: one cell for each (ℓ, m), coloured by its weight in the sum ---- */
+/* ---- the triangle of harmonics: one cell for each (ℓ, m), colored by its weight in the sum ---- */
 const tri = { el: $("pyramid"), top: 8, pitch: 17, x0: 0, y0: 0, hover: null };
 function cellColor(t, wmax, cx) {
   const k = t.w === 0 || !wmax ? 0 : 0.2 + 0.8 * Math.pow(Math.abs(t.w) / wmax, 0.4);       // faint terms stay visible
@@ -2021,8 +2021,8 @@ function drawTriangle() {
   if (tri.hover && tri.hover.l <= top) ring(tri.hover, palette.ink2Css, Math.max(1, Math.round(dpr)));
   ring(terms[sel], palette.inkCss, Math.max(2, Math.round(2 * dpr)));
   const t = terms[sel];
-  c.setAttribute("aria-label", shellN ? `The ${shellN * shellN} states of shell n = ${shellN}, one cell for each ℓ and m, coloured by weight. Selected: ℓ ${t.l}, m ${t.m}.`
-    : `Triangle of harmonics up to degree ${top}, one cell for each ℓ and m, coloured by weight. ${terms.length} in the sum. Selected: degree ${t.l}, order ${t.m}.`);
+  c.setAttribute("aria-label", shellN ? `The ${shellN * shellN} states of shell n = ${shellN}, one cell for each ℓ and m, colored by weight. Selected: ℓ ${t.l}, m ${t.m}.`
+    : `Triangle of harmonics up to degree ${top}, one cell for each ℓ and m, colored by weight. ${terms.length} in the sum. Selected: degree ${t.l}, order ${t.m}.`);
 }
 function cellAt(ev) {
   const r = tri.el.getBoundingClientRect(), k = tri.el.width / r.width;
@@ -2031,7 +2031,7 @@ function cellAt(ev) {
 }
 function triCaption() {
   const h = tri.hover, n = current().n, t = h && state.terms.find(t => t.l === h.l && t.m === h.m && t.n === n);
-  const rows = !n ? `rows <i>ℓ</i> = 0 … ${tri.top} · colour = weight` : n > 1 ? `shell <i>n</i> = ${n} · rows <i>ℓ</i> = 0 … ${n - 1}` : `shell <i>n</i> = 1 · one state`;
+  const rows = !n ? `rows <i>ℓ</i> = 0 … ${tri.top} · color = weight` : n > 1 ? `shell <i>n</i> = ${n} · rows <i>ℓ</i> = 0 … ${n - 1}` : `shell <i>n</i> = 1 · one state`;
   $("pyr-cap").innerHTML = !h ? `<span><i>m</i> = −<i>ℓ</i></span><span>${rows}</span><span><i>m</i> = +<i>ℓ</i></span>`
     : `<span class="read">${n ? `<i>n</i> = ${n}, ` : ""}<i>ℓ</i> = ${h.l}, <i>m</i> = ${signed(h.m)}: ` + (!t ? "not in the sum"
       : "weight " + weightText(t.w).replace("+", "") + (state.basis === "complex" && t.ph ? `, phase ${signed(Math.round(t.ph))}°` : "")) + `</span>`;
@@ -2113,7 +2113,7 @@ function drawRadial() {
   c.setAttribute("aria-label", `Radial function R ${n},${l} and the radial probability r²R², out to ${Math.round(far)} Bohr radii. ${knots} radial nodes; most probable radius ${+s.peak.toPrecision(3)}, mean radius ${s.mean} Bohr radii.`);
 }
 
-const RYDBERG = 13.5984, LIMIT = 91.1763;         // hydrogen: its ionisation energy in eV, and the limit of the Lyman series in nm
+const RYDBERG = 13.5984, LIMIT = 91.1763;         // hydrogen: its ionization energy in eV, and the limit of the Lyman series in nm
 const eV = x => (x < 0 ? "−" : "") + Math.abs(x).toFixed(3) + " eV";
 const lzText = m => `<i>L<sub>z</sub></i> = ${m === 0 ? "0" : (m < 0 ? "−" : "") + (Math.abs(m) === 1 ? "" : Math.abs(m)) + "<i>ħ</i>"}`;
 // The plate, the note under the view control and the rows of Properties: for the atom, and below for the sphere.

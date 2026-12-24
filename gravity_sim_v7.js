@@ -96,7 +96,7 @@ function advance(s, m, time, fine = 0.04, nb = m.length) { while (time > 0) { le
 
 
 // ---------- collisions ----------
-// A sphere pulls on everything outside it exactly as a point of the same mass at its centre would (Newton's shell theorem),
+// A sphere pulls on everything outside it exactly as a point of the same mass at its center would (Newton's shell theorem),
 // so real sizes change nothing in the forces until two surfaces touch. R: the radii in AU, as large as they count.
 // The nearest a pair gets inside one step matters too, so a step in which two bodies turn round each other is searched for it.
 const gap2 = (s, i, j) => (s[4 * j] - s[4 * i]) ** 2 + (s[4 * j + 1] - s[4 * i + 1]) ** 2;
@@ -195,7 +195,7 @@ function stride(s, m, R, time, nb, fine = 0.08, log = null) {
   s.set(big); for (const q of hits) { s[4 * q.j] = s[4 * q.i] + q.x; s[4 * q.j + 1] = s[4 * q.i + 1] + q.y; }   // one that hit stays on the surface until it is merged, right after
   return { used: H, pair: end.pair, hits };
 }
-// Two bodies become one: masses add, momenta add, and it sits at their centre of mass. The energy of their motion relative to
+// Two bodies become one: masses add, momenta add, and it sits at their center of mass. The energy of their motion relative to
 // each other turns to heat; their turning about each other becomes spin, which the simulation does not show.
 // The size: the heavier one's radius, grown along the same curve that gives a body its size from its mass.
 function merge(s, m, i, j) {
@@ -331,7 +331,7 @@ function placeSpeed(s, m, x, y, mass, clear = 0) {   // clear: the two radii tog
   const v = Math.sqrt(G * (m[c] + mass) / d); return [s[4 * c + 2] - dy / d * v, s[4 * c + 3] + dx / d * v];
 }
 // A tapped body gets all of the circular speed and the central body none, so a heavy one would carry the whole system
-// off with it. This takes that shared drift out of every body: one velocity subtracted from all of them, so the centre
+// off with it. This takes that shared drift out of every body: one velocity subtracted from all of them, so the center
 // of mass keeps the motion it had and nothing changes in how the bodies move relative to each other.
 function steady(s, m, v, mass) {
   let all = 0, p = 0, q = 0; m.forEach((k, i) => { all += k; p += k * s[4 * i + 2]; q += k * s[4 * i + 3]; });
@@ -584,7 +584,7 @@ for (const t of ['pointerup', 'pointercancel', 'pointerleave', 'lostpointercaptu
 
 // ---------- simulation controls ----------
 function follow(i) { pick = i; glide = [0, 0]; cast.slice(0, nb).forEach((b, k) => { b.trail = []; mark(b, k); }); side(); }
-// The side bar: planet names on or off, and which body to keep in the centre.
+// The side bar: planet names on or off, and which body to keep in the center.
 function side() {
   if ($('side').hidden) return;
   $('snames').checked = names;

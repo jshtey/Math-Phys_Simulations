@@ -1,12 +1,12 @@
 /* The wave equation u_tt = c^2 (Laplacian of u) on any surface made of triangles.
    Space: linear finite elements. The Laplacian becomes the "cotangent" weights
-   between neighbouring points, and each point carries a third of the area around it.
+   between neighboring points, and each point carries a third of the area around it.
    Time: leapfrog, as in wave-physics.js. The wave speed is 1 here;
    the page only sets how fast this clock runs. */
 (function (root) {
   'use strict';
 
-  // A disc of radius 1: a centre point, then rings of 6, 12, 18 ... points.
+  // A disc of radius 1: a center point, then rings of 6, 12, 18 ... points.
   function discMesh(rings) {
     const pos = [0, 0, 0], tri = [], first = k => (k ? 1 + 3 * k * (k - 1) : 0);
     for (let k = 1; k <= rings; k++) for (let i = 0; i < 6 * k; i++) {
