@@ -668,8 +668,8 @@
     const eats = d < 0.17 ? 'plant eater' : d < 0.35 ? 'eats plants and some meat' : d < 0.65 ? 'hunter' : d < 0.83 ? 'hunter and scavenger' : 'scavenger';
     return `${m < 10 ? m.toFixed(1) : Math.round(m)} kg, ${sp < 0.33 ? 'slow' : sp > 0.67 ? 'fast' : 'medium pace'}, ${eats}`;
   }
-  /* A nickname from what the genes do, such as "Mega pig" or "Turbo bunny". These animals are invented: a "pig" here is only a big plant eater.
-     The animal word is picked by food and size, the word before it by the genes that are furthest from the middle, and size counts double. The marker gene decides between words that fit equally well.
+  /* A nickname from what the genes do, such as "Moseying pig" or "Lone donkey". These animals are invented: a "pig" here is only a big plant eater.
+     The animal word is picked by food and size, the word before it by the genes that are furthest from the middle. The marker gene decides between words that fit equally well.
      No two species in a world share a name. Words that a living species has are left for last, so that names look different. */
   const BEASTS = [
     [['bunny', 'hamster', 'gopher', 'beaver', 'guinea pig', 'marmot', 'squirrel', 'wombat'], ['goat', 'sheep', 'deer', 'llama', 'kangaroo', 'capybara', 'donkey', 'antelope'], ['pig', 'cow', 'moose', 'horse', 'buffalo', 'camel', 'yak', 'hippo', 'rhino', 'elk']],
@@ -678,15 +678,20 @@
     [['jackal', 'mink', 'polecat', 'marten'], ['hyena', 'wolverine', 'wild dog', 'devil'], ['sabertooth', 'grizzly', 'dire wolf', 'fang beast']],
     [['rat', 'shrew', 'mole', 'bone mouse'], ['ghoul dog', 'bone badger', 'grave hog', 'crypt cat'], ['bone bear', 'ghoul ox', 'grave beast', 'crypt lion']]
   ];
-  const WORDS = [[0, ['Mini', 'Pocket', 'Tiny', 'Micro'], ['Mega', 'Jumbo', 'Giant', 'Titan', 'Colossal']], [1, ['Sleepy', 'Lazy', 'Slowpoke'], ['Turbo', 'Rocket', 'Zoom', 'Lightning']], [2, ['Blinky', 'Squinty'], ['Hawk-eye', 'Lookout', 'Laser-eye']], [4, ['Frost', 'Snow', 'Ice', 'Blizzard'], ['Lava', 'Sun', 'Desert', 'Blaze']],
-    [5, ['Party', 'Crowded'], ['Only-child', 'Big-baby']], [6, ['Fearless', 'Brave', 'Bold'], ['Sneaky', 'Jumpy', 'Ninja']], [8, ['Blink', 'Hasty'], ['Grandpa', 'Ancient', 'Elder']], [9, ['Picky', 'Fussy'], ['Tough', 'Rugged']], [10, ['Busy', 'Boom'], ['Patient', 'Calm']],
-    [11, ['Skinny', 'Noodle'], ['Chonky', 'Chubby', 'Tubby']], [12, ['Late', 'Bonsai'], ['Sprout', 'Beanstalk']], [13, ['Lone', 'Hermit'], ['Gang', 'Squad', 'Buddy']], [14, ['Squishy', 'Jelly'], ['Tank', 'Iron', 'Armour']], [16, ['Bald', 'Smooth'], ['Fluffy', 'Shaggy', 'Woolly']], [17, [], ['Thrifty', 'Camel-belly']]];
+  // [gene, words for a low value, words for a high one]. The body size has no word, because the animal word shows it already.
+  const WORDS = [[1, ['Dawdling', 'Moseying', 'Snoozy', 'Tea-break', 'Pottering', 'Sunday'], ['Skittering', 'Whizzing', 'Bolting', 'Windborne', 'Runaway', 'Quicksilver']], [2, ['Lost', 'Bumbling', 'Squinting', 'Foggy', 'Whiskery'], ['Moonwatch', 'Stargazing', 'Lantern-eyed', 'Watchtower', 'Beady']],
+    [4, ['Icicle', 'Frostbitten', 'Snowdrift', 'Midwinter', 'Mitten', 'Aurora'], ['Ember', 'Saffron', 'Sunbaked', 'Cinnamon', 'Mirage', 'Noonday']], [5, ['Rowdy', 'Nursery', 'Confetti', 'Bustling'], ['Doting', 'Heirloom', 'Cradle', 'Careful']],
+    [6, ['Reckless', 'Daydreaming', 'Swaggering', 'Unbothered', 'Cheeky'], ['Suspicious', 'Tiptoe', 'Whispering', 'Twitchy', 'Shy']], [8, ['Mayfly', 'Fleeting', 'Candle', 'Firework'], ['Mossy', 'Old-timer', 'Weathered', 'Timeless', 'Fossil']],
+    [9, ['Homesick', 'Dainty', 'Hothouse', 'Grumbling'], ['Vagabond', 'Easygoing', 'Weatherproof', 'Wayfaring']], [10, ['Restless', 'Springtime', 'Impatient'], ['Unhurried', 'Brooding', 'Pondering', 'Leap-year']],
+    [11, ['Lanky', 'Hollow', 'Wispy', 'Twiggy'], ['Dumpling', 'Buttery', 'Pudding', 'Well-fed', 'Wobbling']], [12, ['Slow-blooming', 'Dawdle-grown', 'Late-spring'], ['Mushroom', 'Bramble', 'Overnight', 'Weedy']],
+    [13, ['Lone', 'Hermit', 'Solitary', 'Drifting', 'Wandering', 'Exiled'], ['Gossiping', 'Choir', 'Parade', 'Huddling', 'Marching']], [14, ['Velvet', 'Marshmallow', 'Paper', 'Tender'], ['Thimble', 'Cobblestone', 'Barnacled', 'Copperplate', 'Knobbly']],
+    [15, ['Meadow', 'Clover', 'Prairie'], ['Hedgerow', 'Thicket', 'Orchard']], [16, ['Bare-kneed', 'Polished', 'Shorn', 'Pebble'], ['Scruffy', 'Tousled', 'Thistledown', 'Tangled', 'Mophead']], [17, ['Spendthrift', 'Gluttonous'], ['Hoarding', 'Rationing', 'Penny-wise', 'Drowsing']]];
   function nameSpecies(genes, all = [], living = []) {
     const g = genes, d = g[3], size = g[0] < 0.33 ? 0 : g[0] < 0.67 ? 1 : 2, pick = Math.floor(g[7] * 997), turn = l => l.map((_, k) => l[(k + pick) % l.length]), used = new Set(all), busy = living.map(t => t.toLowerCase());
     const beasts = turn(BEASTS[d < 0.17 ? 0 : d < 0.35 ? 1 : d < 0.65 ? 2 : d < 0.83 ? 3 : 4][size]);
-    const words = WORDS.map(([k, low, high]) => [Math.abs(g[k] - 0.5) * (k ? 1 : 2), turn(g[k] < 0.5 ? low : high)]).sort((a, b) => b[0] - a[0]);
-    const freeB = b => !busy.some(t => t.endsWith(' ' + b)), freeW = v => !busy.some(t => t.startsWith(v.toLowerCase() + ' '));
-    for (const strict of [2, 1, 0]) for (const [, list] of words.slice(0, 5)) for (const v of list) for (const b of beasts) if ((strict < 1 || freeB(b)) && (strict < 2 || freeW(v)) && !used.has(v + ' ' + b)) return v + ' ' + b;
+    const words = WORDS.filter(([k]) => k !== 15 || d < 0.35).map(([k, low, high]) => [Math.abs(g[k] - 0.5), turn(g[k] < 0.5 ? low : high)]).sort((a, b) => b[0] - a[0]);
+    const freeB = b => !busy.some(t => t.endsWith(' ' + b)), freeW = v => !busy.some(t => t.startsWith(v.toLowerCase() + ' ')), top = words.slice(0, 3).filter(v => v[0] > 0.6 * words[0][0]), list5 = [...turn(top), ...words.slice(top.length, 6)];
+    for (const strict of [2, 1, 0]) for (const [, list] of list5) for (const v of list) for (const b of beasts) if ((strict < 1 || freeB(b)) && (strict < 2 || freeW(v)) && !used.has(v + ' ' + b)) return v + ' ' + b;
     for (let k = 2; ; k++) { const t = words[0][1][0] + ' ' + beasts[0] + ' ' + k; if (!used.has(t)) return t; }
   }
 

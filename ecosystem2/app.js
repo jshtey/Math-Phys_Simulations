@@ -138,10 +138,12 @@
   }
   function drawPeople(f) {
     const P = w.people, hs = px * Math.pow(cam.z, 0.75) * (small ? 0.95 : 0.85);
+    const wreck = h => { const k = ART.RUINS[h.how] ? h.how : 'rubble'; return ART.stamp(ART.RUINS[k], 'r' + k, hs); };
+    for (const r of P.ruins) { ctx.globalAlpha = Math.max(0.25, 1 - (w.day - r.day) / (5 * YEAR)); for (const h of r.houses) { const s = wreck(h); ctx.drawImage(s, Math.round(SX(r.x + h.x) - s.width / 2), Math.round(SY(r.y + h.y) - s.height * 0.55)); } } ctx.globalAlpha = 1;
     for (const c of P.camps) {
       const L = Math.floor(c.level), all = c.houses.map(h => [((c.x + h.x) % w.W + w.W) % w.W, ((c.y + h.y) % w.H + w.H) % w.H, h]).sort((a, b) => a[1] - b[1]);
       for (const [x, y, h] of all) {
-        const old = L > 2 && h.kind % 4 === 3 ? L - 1 : L, s = ART.stamp(ART.HOMES[old], 'h' + old, hs); ctx.globalAlpha = h.down > 0 ? 0.3 : 1; ctx.drawImage(s, Math.round(SX(x) - s.width / 2), Math.round(SY(y) - s.height * 0.55)); }
+        const old = L > 2 && h.kind % 4 === 3 ? L - 1 : L, s = h.down > 0 ? wreck(h) : ART.stamp(ART.HOMES[old], 'h' + old, hs); ctx.drawImage(s, Math.round(SX(x) - s.width / 2), Math.round(SY(y) - s.height * 0.55)); }
       ctx.globalAlpha = 1;
     }
     // Zoomed out, the people at home are one figure with a number. Those who are out are drawn one by one.
@@ -599,9 +601,11 @@
     const P = w.people, D = P.deaths, L = P.camps.length ? P.camps.reduce((a, c) => c.level > a.level ? c : a) : null, k = L ? Math.floor(L.level) : -1, one = P.list.find(p => p.id === pickedPerson);
     let h = '';
     if (one) { const y = one.age / YEAR; h += `<div class="card"><h2>${ART.svg(ART.PEOPLE[Math.floor(one.camp.level)])}One person</h2><p>${num(y)} years old, ${num(one.m)} kg${one.sick > 0 ? ', sick' : ''}${one.kids ? ', has had ' + one.kids + (one.kids > 1 ? ' children' : ' child') : ''}. They took in ${num(one.got)} MJ in their life and used ${num(one.spent)} MJ.</p></div>`; }
-    h += L ? `<p><b>${num(P.list.length)} people</b> in ${P.camps.length} camp${P.camps.length > 1 ? 's' : ''}. ${num(P.births)} were born. ${Object.entries({ hunger: 'starved', illness: 'died of illness or accidents', animals: 'were killed by animals', age: 'died of old age', plague: 'died of plague' }).filter(([q]) => D[q]).map(([q, t]) => num(D[q]) + ' ' + t).join(', ')}${['hunger', 'illness', 'animals', 'age', 'plague'].some(q => D[q]) ? '.' : ''}</p>` : '<p>There are no people. Bring some to start.</p>';
+    h += L ? `<p><b>${num(P.list.length)} people</b> in ${P.camps.length} camp${P.camps.length > 1 ? 's' : ''}. ${num(P.births)} were born.${L.level >= 2 ? ` This year's harvest is ${Math.round(100 * P.harvest)}% of a normal one.` : ''}</p>` : '<p>There are no people. Bring some to start.</p>';
+    const lost = Object.entries({ illness: 'Illness and accidents', fever: 'Fevers', hunger: 'Hunger', childbirth: 'Giving birth', age: 'Old age', animals: 'Animals', plague: 'Plague', fire: 'Fire', flood: 'Flood', tornado: 'Tornado', quake: 'Earthquake', volcano: 'Volcano', meteor: 'Meteor', you: 'Kill all' }).filter(([q]) => D[q]).sort((p, q) => D[q[0]] - D[p[0]]);
+    if (lost.length) h += `<h3>What people died of</h3><p>${lost.map(([q, t]) => `${t} <b>${num(D[q])}</b>`).join(' · ')}</p>`;
     h += `<ol class="ages">${AGES.map((a, i) => `<li class="${i < k ? 'past' : i === k ? 'now' : 'next'}">${ART.svg(ART.PEOPLE[i])}${ART.svg(ART.HOMES[i])}<div><b>${a.name}</b> <small>from ${a.from < 0 ? -a.from + ' BC' : 'AD ' + a.from}</small>${i === k ? (k === AGES.length - 1 ? '' : `<div class="t"><div style="width:${Math.min(100, 100 * (L.level - k))}%"></div></div>`) + `<i>They ${a.does}.</i>` : ''}</div></li>`).join('')}</ol>`;
-    if (P.camps.length) h += `<h3>Camps</h3>` + P.camps.map(c => `<p>${AGES[Math.floor(c.level)].name}: ${c.n} people, food for ${num(Math.min(999, c.store / Math.max(1e-9, c.need || 1)))} days${c.fields.length ? ', ' + num(c.fields.length) + ' field squares' : ''}${c.herd ? ', ' + c.herd + (c.herd > 1 ? ' tame animals' : ' tame animal') : ''}.</p>`).join('');
+    if (P.camps.length) h += `<h3>Camps</h3>` + P.camps.map(c => `<p>${AGES[Math.floor(c.level)].name}: ${c.n} people, food for ${num(Math.min(999, c.store / Math.max(1e-9, c.need || 1)))} days${c.fields.length ? ', ' + num(c.fields.length) + ' field squares' : ''}${c.herd ? ', ' + c.herd + (c.herd > 1 ? ' tame animals' : ' tame animal') : ''}${c.fever ? ', a fever is going round' : ''}${c.houses.some(h => h.down) ? ', ' + c.houses.filter(h => h.down).length + ' of ' + c.houses.length + ' homes wrecked' : ''}.</p>`).join('');
     if (h !== folkWas) { folkWas = h; $('folk').innerHTML = h; }
     $('bring').textContent = P.list.length ? 'Bring more people' : 'Bring people'; $('skip').disabled = !L || k >= AGES.length - 1;
   }

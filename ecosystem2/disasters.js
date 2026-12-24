@@ -37,7 +37,7 @@
       for (let k = 0; k < 6 && w.burning.size; k++) {
         const next = new Set();
         for (const i of w.burning) {
-          const x = i % W, y = (i / W) | 0; burn(i);
+          const x = i % W, y = (i / W) | 0; burn(i); if (w.people && w.people.field[i]) w.people.spoil(x + 0.5, y + 0.5, 0.5, 0.8);
           if (w.people) fireDead += w.people.strike(x + 0.5, y + 0.5, 1, 'fire', () => 0.02, 0.25);
           for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1]]) {
             const j = wy(y + dy) * W + wx(x + dx); if (w.burning.has(j) || fuel(j) < 0.08) continue;
@@ -68,20 +68,22 @@
     w.disaster = (kind, size = 0.5, x, y) => {
       const u = Math.max(0, Math.min(1, size)), here = x !== undefined; if (!here) { x = rnd() * W; y = rnd() * H; }
       const mark = (R, days) => w.marks.push({ kind, x, y, R, from: w.day, days });
-      let dead = 0;
+      let dead = 0; const homes0 = w.people ? w.people.wrecked : 0, folk0 = w.people ? w.people.list.length : 0;
       if (kind === 'fire') {
         if (!here) for (let k = 0; k < 40 && dryness(w.cellOf(x, y)) * fuel(w.cellOf(x, y)) <= 0.01; k++) { x = rnd() * W; y = rnd() * H; }
-        light(x, y, 1 + 3 * u);
-        tell(w.burning.size ? 'A wildfire has started.' : 'It is too wet or bare for a fire to catch. A drought or heat wave dries the land.', x, y); if (w.burning.size) mark(2, 1);
+        light(x, y, 1 + 3 * u); if (w.people && (w.now ? w.now.rain : 0) < 8) dead = w.people.strike(x, y, 3 + 4 * u, 'fire', () => 0, 0.35 + 0.6 * u);      // CHOSEN: thatch and hides burn, even on damp ground
+        tell(w.burning.size || w.people && w.people.wrecked > homes0 ? 'A fire has started.' : 'It is too wet or bare for a fire to catch. A drought or heat wave dries the land.', x, y); if (w.burning.size) mark(2, 1);
       } else if (kind === 'flood') {
         const R = 14 + 30 * u, top = 0.03 + 0.12 * u, base = height[w.cellOf(x, y)];
         w.cellsNear(x, y, R, i => { if (height[i] < base + top * 0.5) { const add = Math.max(0, Eco.BUCKET + Eco.POND_MAX - water[i]); water[i] += add; w.waterIn += add; } });
-        dead = strike(x, y, R, 'flood', (d, i) => { const c = i === null ? 0 : w.cellOf(a.x[i], a.y[i]); return i === null ? 0.04 : water[c] > Eco.BUCKET + 200 ? 0.35 / (1 + a.m[i] / 40) : 0; }, 0.3);
+        dead = strike(x, y, R, 'flood', (d, i) => { const c = i === null ? 0 : w.cellOf(a.x[i], a.y[i]); return i === null ? 0.02 + 0.06 * u : water[c] > Eco.BUCKET + 200 ? 0.35 / (1 + a.m[i] / 40) : 0; }, 0.3 + 0.65 * u);
+        if (w.people) w.people.spoil(x, y, R, 0.4 + 0.5 * u);
+        if (w.people) for (const c of w.people.camps) for (const f of c.fields) if (water[f] > Eco.BUCKET + 100) { const g = 0.9 * Math.max(0, grass[f] - Eco.STUB); grass[f] -= g; litter[f] += g; }       // a flood spoils the crop
         tell(`A flood has covered the low ground. ${dead} drowned.`, x, y); mark(R, 3);
       } else if (kind === 'tornado') {
         const R = 2 + 4 * u; let dir = rnd() * 2 * Math.PI; const path = [];
         for (let k = 0; k < 30 + 60 * u; k++) {
-          path.push([x, y]); dead += strike(x, y, R, 'tornado', () => 0.06, 0.35);
+          path.push([x, y]); dead += strike(x, y, R, 'tornado', () => 0.03, 0.2 + 0.3 * u);
           w.cellsNear(x, y, R, i => { const s = 0.35 * shrub[i], g = 0.1 * grass[i]; shrub[i] -= s; grass[i] -= g; litter[i] += s + g; });
           dir += 0.25 * rnd.normal(); x = wx(x + Math.cos(dir) * 1.5); y = wy(y + Math.sin(dir) * 1.5);
         }
@@ -89,7 +91,7 @@
       } else if (kind === 'quake') {
         for (let i = 0; i < N; i++) { const s = 0.3 * u * shrub[i]; shrub[i] -= s; litter[i] += s; }
         for (let i = 0; i < w.n; i++) if (!a.dead[i] && rnd() < 0.02 * u) { w.kill(i, 'quake'); dead++; }        // in the open there is little to fall on you
-        if (w.people) dead += w.people.strike(W / 2, H / 2, W, 'quake', () => 0.12 * u, 0.15 + 0.7 * u);
+        if (w.people) dead += w.people.strike(W / 2, H / 2, W, 'quake', () => 0, 0.15 + 0.8 * u);
         w.marks.push({ kind, from: w.day, days: 2 }); tell(`An earthquake shook the land and killed ${dead}. Most of the danger is to people in houses.`);
       } else if (kind === 'volcano') {
         const R = 5 + 12 * u, ash = R * 2.6;
@@ -102,6 +104,7 @@
         w.reliefChanged = true; w.heights();
         // MEASURED: Pinatubo (1991) cooled the ground by about 0.5 °C, and its haze faded by about 63% in a year (Parker and others 1996; Robock 2000).
         // CHOSEN: a bigger size cools up to six times as much, and dims the sun by 4% for each 0.5 °C.
+        if (w.people) w.people.spoil(x, y, ash, 0.8);
         const cool = 0.5 + 2.5 * u; w.chill += cool; w.haze += 0.08 * cool;
         tell(`A volcano has erupted and killed ${dead}. Its haze cools the land by ${cool.toFixed(1)} °C at first.`, x, y); mark(ash, 25);
       } else if (kind === 'meteor') {
@@ -128,13 +131,14 @@
         const crowd = []; for (let i = 0; i < w.n; i++) if (a.sp[i] === sp && a.sick[i] === 0) crowd.push(i);
         crowd.sort((i, j) => Math.hypot(w.apart(x, a.x[i], W), w.apart(y, a.y[i], H)) - Math.hypot(w.apart(x, a.x[j], W), w.apart(y, a.y[j], H)));
         for (const i of crowd.slice(0, want)) { a.sick[i] = ILL; got++; }
-        const ill = w.people ? w.people.infect(u) : 0;
+        const ill = w.people ? (here && w.people.infectNear(x, y, u)) || w.people.infect(u) : 0;
         tell(got || ill ? `A plague has broken out among ${[got ? w.species[sp].name : '', ill ? 'the people' : ''].filter(Boolean).join(' and ')}.` : 'There is nobody to fall ill.', got ? a.x[crowd[0]] : undefined, got ? a.y[crowd[0]] : undefined);
       } else if (kind === 'locusts') {
         const R = 5 + 9 * u, dir = rnd() * 2 * Math.PI, path = [];
-        for (let k = 0; k < 40 + 60 * u; k++) { path.push([x, y]); w.cellsNear(x, y, R, i => { const g = 0.12 * Math.max(0, grass[i] - Eco.STUB), s = 0.03 * shrub[i]; grass[i] -= g; shrub[i] -= s; litter[i] += g + s; }); x = wx(x + 2 * Math.cos(dir)); y = wy(y + 2 * Math.sin(dir)); }
+        for (let k = 0; k < 40 + 60 * u; k++) { path.push([x, y]); if (w.people) w.people.spoil(x, y, R, 0.15 + 0.15 * u); w.cellsNear(x, y, R, i => { const g = 0.12 * Math.max(0, grass[i] - Eco.STUB), s = 0.03 * shrub[i]; grass[i] -= g; shrub[i] -= s; litter[i] += g + s; }); x = wx(x + 2 * Math.cos(dir)); y = wy(y + 2 * Math.sin(dir)); }
         w.marks.push({ kind, path, R, from: w.day, days: 5 }); tell('Locusts have eaten a path through the plants.', x, y);
       }
+      if (w.people) { const homes = w.people.wrecked - homes0, lost = folk0 - w.people.list.filter(p => !p.dead).length; if (homes || lost) w.news[w.news.length - 1].text += ` ${homes ? `${homes} home${homes > 1 ? 's' : ''} wrecked` : 'No homes wrecked'}, ${lost} ${lost === 1 ? 'person' : 'people'} killed.`; }
       return dead;
     };
     // Weather for some days. Kinds are in Eco.SKY.

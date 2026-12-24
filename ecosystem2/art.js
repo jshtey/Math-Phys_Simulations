@@ -22,6 +22,10 @@
     [['M-2.3 .1h4.6V2h-4.6z', '#c9bda6'], ['M-2.9 .4Q-1.2 -.5 0 -2.5Q1.2 -.5 2.9 .4z', '#8f7a45'], ['M-.45 .8h.9V2h-.9z', '#3d2a1c']],
     [['M-2.1 -.6h4.2V2h-4.2z', '#efe6d2'], ['M-2.6 -.4L0 -2.8L2.6 -.4z', '#b5523c'], ['M-2.1 -.6h.3V2h-.3zM1.8 -.6h.3V2h-.3zM-2.1 .5h4.2v.25h-4.2zM-.9 -.6h.25v1.2h-.25zM.65 -.6h.25v1.2h-.25z', '#5a3b22'], ['M-.45 .9h.9V2h-.9z', '#5a3b22']]
   ];
+  // What is left of a home, by what hit it.
+  const POSTS = ['M-2.4 2L-1.9 -.6L-1.5 -.5L-1.8 2zM1.2 2L1.9 .1L2.3 .3L1.8 2z', '#6b4a30'], HEAP = c => ['M-3 2L-2 .9L-1 1.2L-.2 .5L.9 1.1L1.8 .7L3 2z', c], PLANKS = ['M-2.6 1.5L.8 .1L1 .5L-2.4 1.9zM-.6 .4L2.6 1.5L2.4 1.9L-.8 .8z', '#a5794c'];
+  const RUINS = { fire: [HEAP('#25222a'), ['M-2.4 2L-1.9 -.9L-1.5 -.8L-1.8 2zM1.2 2L1.9 -.3L2.3 -.1L1.8 2z', '#17151b'], ['M-1.2 1.9Q-1.1 .9 -.6 .5Q-.2 1.1 -.1 1.9zM.5 1.9Q.6 1.3 .9 1Q1.2 1.4 1.2 1.9z', '#ff8a2a']], flood: [['M-3.2 1.4Q0 .4 3.2 1.4Q3 2.2 0 2.3Q-3 2.2 -3.2 1.4z', '#3f7fc4'], POSTS], volcano: [HEAP('#4a4650'), ['M-1.6 1.6L-.2 .9L1.2 1.6L-.2 1.9z', '#e0562a']], rubble: [HEAP('#8d8578'), POSTS, PLANKS] };
+  RUINS.meteor = RUINS.fire;
   const cache = new Map();
   function stamp(layers, key, s) {       // drawn once for each size, then copied
     const q = Math.max(3, Math.round(s * 4)), id = key + '/' + q; let c = cache.get(id); if (c) return c;
@@ -32,5 +36,5 @@
     cache.set(id, c); return c;
   }
   const svg = (layers, h = 30) => `<svg class="mark" width="${h}" height="${h}" viewBox="-3.6 -4.9 7.2 7.4" aria-hidden="true"><g stroke="#0b0e18" stroke-width=".35" stroke-linejoin="round" paint-order="stroke">${layers.map(([p, f]) => `<path d="${p}" fill="${f}"/>`).join('')}</g></svg>`;
-  window.EcoArt = { PEOPLE, HOMES, stamp, svg };
+  window.EcoArt = { PEOPLE, HOMES, RUINS, stamp, svg };
 })();

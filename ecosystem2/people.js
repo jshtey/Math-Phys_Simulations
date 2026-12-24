@@ -10,6 +10,11 @@
   const PAL = 2.02;                         // MEASURED: a day's energy as a multiple of resting, mean of Hadza women (1.78) and men (2.26) (Pontzer and others 2012)
   const BAND = 30;                          // CHOSEN: people who arrive together, about 6 to a camp. Fewer come where little grows. Foraging bands are often given as 25 to 50, so one camp here is more like a few families
   const WOMB = 18, LAST = 42;               // CHOSEN: years of age between which women have children
+  /* What a home that is hit does to the people in it. LETHAL: share of those inside who die when it falls. CHOSEN: the rest. LOSS: share of its food that is lost. Half the people are at home. WORK: days one person needs to build a home again. */
+  const LETHAL = { quake: 0.1, tornado: 0.1, fire: 0.05, flood: 0.05, volcano: 0.3, meteor: 0.3 }, LOSS = { quake: 0.3, tornado: 0.6, fire: 0.9, flood: 0.8, volcano: 0.9, meteor: 0.9 }, INSIDE = 0.5, WORK = 60;
+  const BIRTH = 0.012;                      // MEASURED: about 1.2 mothers died in 100 births in England before 1800 (Cambridge Group for the History of Population)
+  const HARVEST = 0.3, SPARE = 1.2, WILD = 0.27;        // CHOSEN: spread of harvests from year to year, as a share of a normal one, and how much more than a year's food a normal one gives. WILD: farmers have little time to gather, so they bring this share of what foragers do. Two bad years in a row are what brings famine, as in medieval England (Campbell and Ó Gráda 2011)
+  const FEVER = [0.02, 0.02, 0.05, 0.06, 0.07, 0.08, 0.1], DEADLY = 0.18;   // CHOSEN: chance of an outbreak in a camp of 10 in a year, by age, and the share it kills. That crowded, settled people have more of it is well known; the numbers are mine
   const RARE = 25;                          // CHOSEN: hunters leave a species alone when fewer than this are left. Real hunters often did not
   /* The ages, with real dates for Britain, in years (BC below zero). MEASURED: when each began. Hunters after the ice 9500 BC, Mesolithic 8500 BC, farming 4000 BC and Iron Age (Wessex Archaeology; English Heritage for the Iron Age, 800 BC),
      first copper about 2450 BC, tin bronze about 2200 BC, end of Roman rule AD 410. The Roman years count as Iron Age here. Other lands had other dates.
@@ -38,7 +43,7 @@
 
   function add(w, opt) {
     const { W, H, N, rnd, a, grass, shrub, litter, flesh, soil, water, snow, height } = w, wx = x => (x % W + W) % W, wy = y => (y % H + H) % H;
-    const P = { rare: RARE, list: [], camps: [], cap: (opt && opt.cap) || 800, learn: 1, hunting: 1, join: 1, land: 0.1, back: 0, returns: 0, births: 0, deaths: {}, best: 0, blocked: 0, onDeath: null, field: new Uint8Array(N), peak: 0 };
+    const P = { rare: RARE, list: [], camps: [], cap: (opt && opt.cap) || 800, learn: 1, hunting: 1, join: 1, land: 0.1, back: 0, returns: 0, births: 0, deaths: {}, best: 0, blocked: 0, onDeath: null, ruins: [], wrecked: 0, harvest: 1, field: new Uint8Array(N), peak: 0 };
     const MOST = Math.max(4, Math.round(N / 1300));       // CHOSEN: camps on the map at most, 12 on the large map and 8 on the small one
     w.people = P; let nextId = 1, nextCamp = 1;
     P.ids = v => { if (v) [nextId, nextCamp] = v; return [nextId, nextCamp]; };
@@ -68,15 +73,27 @@
       flesh[w.cellOf(p.x, p.y)] += DRY * p.m; w.peopleMass -= DRY * p.m; P.deaths[why] = (P.deaths[why] || 0) + 1; p.camp.n--;
     }
     const sweep = () => { if (P.list.some(p => p.dead)) P.list = P.list.filter(p => !p.dead); if (!P.list.length) w.peopleMass = 0; };
-    function abandon(c) { litter[w.cellOf(c.x, c.y)] += c.store; w.store -= c.store; c.store = 0; P.camps.splice(P.camps.indexOf(c), 1); if (!P.camps.length) w.store = 0; markFields(); w.tell && w.tell('A camp stands empty. Its people are gone.', c.x, c.y); }
+    function abandon(c) { litter[w.cellOf(c.x, c.y)] += c.store; w.store -= c.store; c.store = 0; if (c.houses.some(h => h.down)) ruin(c); P.camps.splice(P.camps.indexOf(c), 1); if (!P.camps.length) w.store = 0; markFields(); w.tell && w.tell('A camp stands empty. Its people are gone.', c.x, c.y); }
 
     // What disasters do. chance gets the distance as a share of R, and null in place of an animal.
     P.strike = (x, y, R, why, chance, houses) => {
       let n = 0;
       for (const p of P.list) { const d = Math.hypot(w.apart(x, p.x, W), w.apart(y, p.y, H)); if (!p.dead && d <= R && rnd() < chance(d / R, null)) { bury(p, why); n++; } }
-      for (const c of P.camps) for (const h of c.houses) if (!h.down && Math.hypot(w.apart(x, c.x + h.x, W), w.apart(y, c.y + h.y, H)) <= R && rnd() < houses) h.down = 60 + 200 * rnd();
+      for (const c of P.camps) for (const h of c.houses) if (!h.down && Math.hypot(w.apart(x, c.x + h.x, W), w.apart(y, c.y + h.y, H)) <= R && rnd() < houses) n += wreck(c, h, why);
       return n;
     };
+    // One home falls. Some of the people in it die, and its part of the food is lost. Burnt food becomes nutrients, the rest lies on the ground.
+    function wreck(c, h, why) {
+      const up = c.houses.filter(q => !q.down).length, k = w.cellOf(wx(c.x + h.x), wy(c.y + h.y)), lost = c.store / up * (LOSS[why] || 0.5), live = P.list.filter(p => p.camp === c && !p.dead); let n = 0;
+      h.down = WORK; h.how = why; P.wrecked++; c.hurt = w.day; put(c, -lost); (why === 'fire' ? soil : litter)[k] += lost;
+      for (let q = Math.round(live.length / up); q > 0 && live.length; q--) { const p = live.splice((rnd() * live.length) | 0, 1)[0]; if (rnd() < INSIDE * (LETHAL[why] || 0)) { bury(p, why); n++; } }
+      return n;
+    }
+    /* After a hit, the living build again, or leave. CHOSEN: they leave when most homes are down and there is food for less than 20 days, or when their ground is under water, lava or a crater. */
+    function ruin(c) { P.ruins.push({ x: c.x, y: c.y, level: Math.floor(c.level), day: w.day, houses: c.houses.filter(h => h.down).map(h => ({ ...h })) }); if (P.ruins.length > 30) P.ruins.shift(); c.houses = c.houses.filter(h => !h.down); }
+    // Part of the crop within R cells is lost. The plants themselves are moved by whoever calls this.
+    P.spoil = (x, y, R, part) => { for (const c of P.camps) if (c.crop > 0 && c.fields.length) { let k = 0; for (const f of c.fields) if (Math.hypot(w.apart(x, f % W + 0.5, W), w.apart(y, ((f / W) | 0) + 0.5, H)) <= R) k++; c.crop *= 1 - part * k / c.fields.length; } };
+    P.infectNear = (x, y, u) => { const c = P.camps.slice().sort((p, q) => Math.hypot(w.apart(x, p.x, W), w.apart(y, p.y, H)) - Math.hypot(w.apart(x, q.x, W), w.apart(y, q.y, H)))[0]; if (!c || Math.hypot(w.apart(x, c.x, W), w.apart(y, c.y, H)) > 12) return 0; let n = 0; for (const p of P.list) if (p.camp === c && !p.sick && rnd() < 0.3 + 0.6 * u) { p.sick = 12; n++; } return n; };
     P.killAll = () => { let n = 0; for (const p of P.list) if (!p.dead) { bury(p, 'you'); n++; } sweep(); for (const c of P.camps.slice()) abandon(c); P.back = 0; return n; };
     P.infect = u => { const well = P.list.filter(p => !p.sick); let n = 0; for (let k = 0; k < Math.ceil(2 + 6 * u) && well.length; k++) { well.splice((rnd() * well.length) | 0, 1)[0].sick = 12; n++; } return n; };
 
@@ -84,7 +101,7 @@
     function build(c) {
       const want = Math.max(1, Math.ceil(c.n / 5)), dry = c.houses.length;
       while (c.houses.length < want) { const k = c.houses.length, r = k ? 1.5 * Math.sqrt(k) + 0.6 : 0, t = k * 2.39996; c.houses.push({ x: r * Math.cos(t), y: r * Math.sin(t), down: 0, kind: k }); }       // DESIGN: a spiral, so that homes do not overlap
-      if (dry > want + 2) c.houses.length = want;
+      if (dry > want + 2 && !c.houses.some(h => h.down)) c.houses.length = want;
     }
     function markFields() { P.field.fill(0); for (const c of P.camps) for (const f of c.fields) P.field[f] = 1; }
     // CHOSEN: gardens begin over the last 135 years before farming, so that it does not start overnight.
@@ -115,7 +132,7 @@
     P.leap = (years, fit) => {
       const n0 = P.list.length; if (!n0 && !(P.back && P.join > 0)) return { n: 0, level: 0 };
       const l0 = P.camps.reduce((m, c) => Math.max(m, c.level), P.best), level = later(l0, P.learn * years);
-      const [m1, s1, m2, s2, stay, near, tau] = garden({ level: 3 }) > 0 ? fit.farm : fit.wild, mean = level < 3 ? m1 : m2, sd = level < 3 ? s1 : s2, k = stay + (near - stay) * Math.exp(-years / tau), z = Math.max(-2.5, Math.min(2.5, (n0 / P.roomFor({ level: l0 }) - mean) / sd));
+      const [m1, s1, m2, s2, stay, near, tau] = garden({ level: 3 }) > 0 ? fit.farm : fit.wild, mean = level < 3 ? m1 : m2, sd = level < 3 ? s1 : s2, k = stay + (near - stay) * Math.exp(-years / tau), z = Math.max(-6, Math.min(2.5, (n0 / P.roomFor({ level: l0 }) - mean) / sd));
       return { n: Math.max(6, Math.min(P.cap, Math.round(P.roomFor({ level }) * Math.max(0.15, Math.min(1.02, mean + sd * (z * k + Math.sqrt(1 - k * k) * rnd.normal())))))), level };
     };
     // Everyone alive then is new. Their ages follow from the risk of dying at each age, for a group that neither grows nor shrinks.
@@ -134,7 +151,7 @@
     function campDay(c) {
       const A = ageOf(c), g = garden(c), farm = g > 0; let need = 0, workers = 0;
       const mine = P.list.filter(p => p.camp === c && !p.dead);
-      const T = w.tempAt(w.cellOf(c.x, c.y)), cold = Eco.heatFactor(T, 24, A.half);
+      const T = w.tempAt(w.cellOf(c.x, c.y)), bare = c.houses.length ? c.houses.filter(h => h.down).length / c.houses.length : 0, cold = Eco.heatFactor(T, 24, A.half * (1 - 0.4 * bare));       // CHOSEN: without homes, clothes and fires cover 40% less
       for (const p of mine) { const y = p.age / YEAR; if (y >= 12 && y < 65 && p.sick <= 0) workers++; need += Eco.resting(p.m) * PAL * cold / (E_DRY * A.cook); }
       // What each one did today, for the map.
       const able = mine.filter(p => { const y = p.age / YEAR; return y >= 12 && y < 65 && p.sick <= 0; }); for (const p of mine) p.job = p.sick > 0 ? 'sick' : p.age < 6 * YEAR ? 'playing' : p.age < 12 * YEAR ? 'learning' : 'resting';
@@ -143,9 +160,9 @@
 
       // Gather wild plants.
       if (c.store < keep) for (let k = 0; k < workers; k++) {
-        let got = 0; for (let q = 0; q < 45 && got < A.gather; q++) {
+        const most = A.gather * (farm ? WILD : 1); let got = 0; for (let q = 0; q < 45 && got < most; q++) {
           const r = A.range * Math.sqrt(rnd()), t = 2 * Math.PI * rnd(), i = w.cellOf(wx(c.x + r * Math.cos(t)), wy(c.y + r * Math.sin(t))); if (P.field[i]) continue;
-          const open = 1 - Math.min(1, snow[i] / Eco.SNOW_DIG), g = Math.min(A.gather - got, A.share * open * Math.max(0, grass[i] - Eco.STUB)), s = Math.min(A.gather - got - g, A.share * open * shrub[i]);
+          const open = 1 - Math.min(1, snow[i] / Eco.SNOW_DIG), g = Math.min(most - got, A.share * open * Math.max(0, grass[i] - Eco.STUB)), s = Math.min(most - got - g, A.share * open * shrub[i]);
           grass[i] -= g; shrub[i] -= s; got += g + s;
         }
         put(c, got); if (got > 0) able[k].job = 'gathering';
@@ -172,10 +189,11 @@
       }
       // Farm: a tenth of the fields each day.
       if (farm) {
+        if (c.crop === undefined) c.crop = need * YEAR * SPARE * P.harvest * (1 - (w.day % YEAR) / YEAR);
         const n = c.fields.length; if (n) for (const p of able) if (p.job === 'resting') p.job = 'farming';
         for (let k = (w.day + c.id) % 10; k < n; k += 10) {
           const i = c.fields[k], s = 0.25 * shrub[i]; shrub[i] -= s; litter[i] += s;
-          const cut = 0.22 * Math.max(0, grass[i] - 2 * Eco.STUB), food = c.store < keep ? cut * (A.crop || 0.3) : 0; if (food > 0) { grass[i] -= cut; put(c, food); litter[i] += cut - food; }
+          const cut = 0.22 * Math.max(0, grass[i] - 2 * Eco.STUB), food = c.store < keep ? Math.min(c.crop, cut * (A.crop || 0.3)) : 0; if (food > 0) { c.crop -= food; grass[i] -= cut; put(c, food); litter[i] += cut - food; }
         }
       }
       // Eat, burn, grow. What is burned or not digested goes back to the ground near the camp.
@@ -187,7 +205,8 @@
         const k = w.cellOf(wx(c.x + 6 * rnd.normal()), wy(c.y + 6 * rnd.normal())); soil[k] += cost / E_DRY; litter[k] += kg * (1 - A.cook);
         p.age++;
         if (p.m < Eco.STARVE * target(y)) { bury(p, 'hunger'); continue; }
-        if (rnd() < risk(y, A.ill) / YEAR) { bury(p, y > 60 ? 'age' : 'illness'); continue; }
+        if (c.fever && rnd() < DEADLY / 30 * (y < 5 || y > 55 ? 2 : 0.7)) { bury(p, 'fever'); continue; }
+        if (rnd() < risk(y, A.ill) * (1 + bare) / YEAR) { bury(p, y > 60 ? 'age' : 'illness'); continue; }
         if (p.sick > 0) { if (rnd() < 0.03 * c.n / (c.n + 20)) { const q = mine[(rnd() * mine.length) | 0]; if (!q.dead && q.sick === 0) q.sick = 12; }
           for (let z = 0; z < 2; z++) { const q = mine[(rnd() * mine.length) | 0]; if (!q.dead && q.sick === 0 && rnd() < 0.12) q.sick = 12; }
           if (--p.sick === 0) { if (rnd() < 0.4) { bury(p, 'plague'); continue; } p.sick = -1; } }
@@ -195,7 +214,7 @@
         if (p.wait > 0) p.wait--;
         else if (p.sex === 0 && y >= WOMB && y < LAST && c.store > need * (farm ? 120 : 3) && p.m > 0.95 * target(y) + BABY) {
           if (P.list.length >= P.cap) P.blocked++;
-          else if (rnd() < 0.01 * spare(c)) { const b = person(c, 0, rnd() < 0.5 ? 0 : 1); p.m -= BABY; p.given += BABY * E_WET; w.peopleMass -= DRY * BABY; p.kids++; P.births++; p.wait = Math.max(300, (LAST - WOMB) * YEAR / A.kids - 100) * (0.7 + 0.6 * rnd()); b.x = b.px = p.x; b.y = b.py = p.y; }
+          else if (rnd() < 0.01 * spare(c)) { const b = person(c, 0, rnd() < 0.5 ? 0 : 1); p.m -= BABY; p.given += BABY * E_WET; w.peopleMass -= DRY * BABY; p.kids++; P.births++; p.wait = Math.max(300, (LAST - WOMB) * YEAR / A.kids - 100) * (0.7 + 0.6 * rnd()); b.x = b.px = p.x; b.y = b.py = p.y; if (rnd() < BIRTH) { bury(p, 'childbirth'); continue; } }
         }
       }
       // Old food rots. CHOSEN: 0.2% a day
@@ -203,6 +222,8 @@
 
       // Learning. At speed 1 each age lasts as long as it really did in Britain. CHOSEN: camps that are behind catch up with the others within some years.
       const n = mine.length; if (!n) return;
+      // Fevers. More people living close together make them more likely.
+      if (c.fever) c.fever--; else if (rnd() < FEVER[Math.floor(c.level)] * n / 10 / YEAR) { c.fever = 30; w.tell && w.tell('A fever is going round a camp.', c.x, c.y); }
       // Tame animals. CHOSEN: every number here. Only plant eaters that live in herds, one for each person at most. They graze by themselves, their young are tame too, and some are eaten when the store runs low.
       if (farm) {
         const herd = [], wild = []; w.near(c.x, c.y, 14, (i, d) => { if (a.tame[i] === c.id) herd.push(i); else if (!a.tame[i] && d < 10 && w.gene(i, 3) < 0.35 && a.herd[i] > 0.2 && a.adult[i] > 8 && a.adult[i] < 700 && w.species[a.sp[i]].n >= P.rare) wild.push(i); });
@@ -218,11 +239,15 @@
       if (Math.floor(c.level) > c.told) { c.told = Math.floor(c.level); w.tell && w.tell(`A new age: ${AGES[c.told].name}. They ${AGES[c.told].does}.`, c.x, c.y); c.newAge = w.day; }
       P.best = Math.max(P.best, c.level);
       // Wanderers join a camp that has food. CHOSEN. Their bodies are new matter, which w.added records.
-      if (P.join > 0 && c.store > need * (farm ? 200 : 4) && n < A.camp && (c.level >= 2 || P.list.length < 70) && rnd() < P.join * spare(c) * Math.sqrt(n / BAND) / (farm ? 70 : 150) && P.list.length + 3 <= P.cap)
+      if (P.join > 0 && c.store > need * (farm ? 200 : 4) && n < A.camp && !c.fever && !(w.day - c.hurt < 2 * YEAR) && (c.level >= 2 || P.list.length < 70) && rnd() < P.join * spare(c) * Math.sqrt(n / BAND) / (P.list.length < 10 ? 60 : farm ? 300 : 350) && P.list.length + 3 <= P.cap)
         for (let k = 0; k < 3; k++) { const p = person(c, k < 2 ? 18 + 14 * rnd() : 8 * rnd(), k & 1); w.added += DRY * p.m; p.wait = 500 * rnd(); }
 
       // Move on, or split.
       c.hungry = part < 1 || c.store < need * 0.5 ? c.hungry + 1 : Math.max(0, c.hungry - 1);
+      const down = c.houses.filter(h => h.down), here = w.cellOf(c.x, c.y);
+      if (down.length && !c.goal && ((down.length > 0.6 * c.houses.length && c.store < 20 * need) || w.lava[here] > 0 || water[here] > Eco.BUCKET + 200)) {
+        const s = place(A, c.x, c.y, 14); if (s) { ruin(c); c.goal = s; c.fields = []; markFields(); c.hungry = 0; w.tell && w.tell('A camp was wrecked. The people who lived have left it.', c.x, c.y); }
+      }
       if (c.goal) {
         const dx = w.apart(c.x, c.goal[0], W), dy = w.apart(c.y, c.goal[1], H), d = Math.hypot(dx, dy), f = Math.min(1, 4 / d); c.x = wx(c.x + dx * f); c.y = wy(c.y + dy * f); if (d <= 4) c.goal = null;
       } else if (c.hungry > (farm ? 150 : 3)) { c.goal = place(A, c.x, c.y, 12); c.hungry = 0; if (farm) { c.fields = []; markFields(); } }
@@ -231,7 +256,7 @@
         if (s) { const d = P.found(c.x, c.y, 0, c.level, c); d.goal = s; const go = mine.filter(p => !p.dead); for (let k = 0; k < go.length * 0.5; k++) go[k].camp = d; const share = 0.5 * c.store; c.store -= share; d.store += share; count(); w.tell && w.tell('Some people set off to found a new camp.', c.x, c.y); }
       }
       if (w.day % 5 === 0) { build(c); sow(c); }
-      for (const h of c.houses) if (h.down > 0) h.down--; if (homeWet > 1e9) c.goal = null;
+      { let left = 0.5 * workers; for (const h of c.houses) if (h.down && left > 0) { const q = Math.min(left, h.down); h.down -= q; left -= q; if (h.down < 1e-9) h.down = 0; } if (down.length) for (let k = 0; k < workers / 2; k++) if (able[k].job === 'resting' || able[k].job === 'farming') able[k].job = 'building'; } if (homeWet > 1e9) c.goal = null;
     }
 
     // Where each person walks is only for show: food is gathered by the camp as a whole.
@@ -259,6 +284,11 @@
       if (!P.list.length && !P.camps.length) {        // CHOSEN: if they die out, others come after a year, unless you killed them or turned newcomers off
         if (P.back && P.join > 0 && w.day - P.back > YEAR) { P.back = 0; const c = P.arrive(); P.returns++; w.tell && w.tell('New people have come to the empty land.', c.x, c.y); }
         return;
+      }
+      if (w.day % YEAR === 0) {
+        P.harvest = Math.max(0.2, Math.min(1.5, 1 + HARVEST * rnd.normal())); if (P.harvest < 0.7 && P.camps.some(c => c.fields.length)) w.tell && w.tell(`A bad harvest: only ${Math.round(100 * P.harvest)}% of a normal one.`);
+        for (const c of P.camps) if (c.need) c.crop = c.need * YEAR * SPARE * P.harvest;
+        P.ruins = P.ruins.filter(r => w.day - r.day < 5 * YEAR);
       }
       const today = P.list; for (const p of today) stroll(p);
       for (const c of P.camps.slice()) campDay(c);
