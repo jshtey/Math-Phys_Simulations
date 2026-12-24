@@ -4,10 +4,10 @@ One set of files for every terrain sim: land over millions of years, water over 
 
 | File | What it does |
 |---|---|
-| `land/` | The land: `plates.js` and `mountain.js` of Mountain simulator V2, page version 1798099381-9ceb, copied as they are. They belong to that simulator. To swap in newer ones, copy both files here and run `node engine/tests/all.js land.js`. |
+| `land/` | The land: `plates.js` and `mountain.js` of Mountain simulator V2, page version 1798137750-54d4, copied as they are. They belong to that simulator. To swap in newer ones, copy both files here and run `node engine/tests/all.js land.js`. |
 | `water.js` | The water: shallow water over any ground, any cell size. Also mud and gravel moved by a flood. |
 | `water-gpu.js` | The same steps on the graphics card (WebGPU), or `water.js` when there is none. |
-| `rivers.js` | An add-on for mountain.js: rivers that also drop what they carry, over years to millions of years. |
+| `rivers.js` | An add-on for V1 of mountain.js: rivers that also drop what they carry, over years to millions of years. |
 | `flood.js` | Opens a saved mountain and floods it, whole or a finer piece. |
 | `tests/` | `node engine/tests/all.js` runs everything. |
 | `test-page/` | The test page. |
@@ -119,19 +119,20 @@ Land tests use the V2 files in `land/`. For V1: `MOUNTAIN=mountain/mountain.js`.
 
 | Land | V1 | V2 |
 |---|---|---|
-| Settled river slopes against U(1+G)/(K√Q), middle cell, G 0.5, 1, 2 | 4e-6, 2e-5, 6e-4 | 4e-6, 1e-5, 7e-4 |
-| Mean height against Landlab 2.12.0 | within 0.14% | within 0.17% |
-| Cell by cell against Landlab after 6 million years | 2.1 to 3.2% | up to 4.0% |
-| Rock unaccounted for | 6e-8 | 8e-8 |
-| Map turned 7 ways, mean and worst cell, of 595 m | 0.03 and 7.6 m | 0.41 and 180 m |
+| Settled river slopes against U(1+G)/(K√Q), middle cell, G 0.5, 1, 2 | 4e-6, 2e-5, 6e-4 | not tested here: V2 has its own river law |
+| Mean height against Landlab 2.12.0 | within 0.14% | within 0.08% (G = 0 only) |
+| Cell by cell against Landlab after 6 million years | 2.1 to 3.2% | 2.1% |
+| Rock unaccounted for | 6e-8 | 1.3e-7 |
+| Map turned 7 ways, mean and worst cell, of about 590 m | 0.03 and 7.6 m | 0.0005 and 0.25 m |
+| Lakes split in two, 60 maps | not tested | none |
 | G = 0 against mountain.js alone, mean | 0.0002 m | runs V2's own code |
-| Opened lakes, 20 minutes without rain, worst change | 0.00002 m | 0.31 m (the file rounds to 0.3 m) |
+| Opened lakes, 20 minutes without rain, worst change | 0.00002 m | 0.38 m (the file rounds to 0.3 m) |
 
 ## Still wrong or missing
 
 - **Speed on a real graphics card is not measured.** Only a software card was available. The plain engine takes about 0.5 millionths of a second per cell and step.
-- **V2 and sediment.** V2 settles rock in lakes itself, so with G above 0 it gets the rivers' load one step late. V2 is also sensitive: a nudge of 1 mm grows to meters in a million years in the colliding and hotspot ranges. Compare V2 maps as a whole, not cell by cell.
-- **V2's final files are not in yet.** Version 1798103478-621b drops river sediment itself; there `rivers.js` adds nothing and only sets V2's own G, so no rock counts twice. Two land tests fail with it, both inside V2's own code, so `land/` keeps 9ceb. Lakes silted to the brim in one cell split into pieces: 3 of 12 'collide' maps at n = 96, 4 of 24 at n = 48. And a map with x and y swapped grows differently: 0.3 to 6 m on average on 8 test maps, against 0.15 to 0.5 m with 9ceb.
+- **V2 drops river sediment itself.** There `rivers.js` adds nothing and only sets V2's own G, so no rock counts twice. The add-on's own law is for V1.
+- **V2 is sensitive.** A nudge of 1 mm can move a river, and that changes the mean height by up to 1.7 m in a million years. Compare V2 maps as a whole, not cell by cell.
 - **Waves fade on their own.** The scheme takes energy out of them: a wave twice as long as a pool of 40 cells loses about 4% of its energy each swing with no friction at all. Shorter waves fade faster.
 - **V2 cells are wide**, 0.6 to 2.7 km. Flood a finer piece; the test page uses 250 m or less.
 - **V2 files do not say which sides are closed.** `flood.js` finds them the way V2 does, from the seed. If V2 changes that rule, saved files should carry `wall`.

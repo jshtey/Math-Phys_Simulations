@@ -7,7 +7,7 @@
      Hotspot  lava on a plate that moves over a fixed source of magma
      Stretch  crust pulled apart along sloping faults (Weissel & Karner 1989: slip on the fault, then bending)
 
-   UNITS: metres, years, kg, Pa. Grids run row by row. `a` is the index step along the range, `d` the step across it. */
+   UNITS: meters, years, kg, Pa. Grids run row by row. `a` is the index step along the range, `d` the step across it. */
 (function (root) {
 'use strict';
 const YEAR = 365.25 * 86400, G = 9.81;
@@ -80,7 +80,7 @@ function carry(f, n, cell, dt, vA, vB, a, d, from, keep, out) {
       else if (u > 0) F = u * (f[i] + 0.5 * (1 - u) * (p > 1 ? lim(f[i] - f[i - s], f[i + s] - f[i]) : 0));
       else if (u < 0) F = u * (f[i + s] - 0.5 * (1 + u) * (p < n - 3 ? lim(f[i + s] - f[i], f[i + 2 * s] - f[i + s]) : 0));
       if (p > 0) out[i] += back - F + (keep ? 0 : f[i] * (u - vb)); else net += F; if (p === n - 2) net -= F; back = F; vb = u; } }
-  return net; }                                      // came in over the edges, in cell-metres
+  return net; }                                      // came in over the edges, in cell-meters
 
 /* ---------- two plates close in on a weak zone ----------
    The plate is one sheet, the same speed from top to bottom. Its stress balance, with strength eta summed over its thickness:
@@ -119,7 +119,7 @@ class Collide {
         if (now < ref) break; this.sweeps++; const b = k ? now / old : 0; old = now; for (let i = 0; i < nu; i++) pu[i] = su[i] + b * pu[i]; for (let i = 0; i < nv; i++) pv[i] = sv[i] + b * pv[i];
         apply(pu, pv, au, av); const al = now / dot(pu, au, pv, av); for (let i = 0; i < nu; i++) { u[i] += al * pu[i]; ru[i] -= al * au[i]; } for (let i = 0; i < nv; i++) { v[i] += al * pv[i]; rv[i] -= al * av[i]; } }
       change = 0; for (let i = 0; i < nv; i++) change = Math.max(change, Math.abs(v[i] - v0[i])); change /= V || 1; if (change < 0.004) break; }
-    this.change = change; this.force = (() => { let s = 0; for (let x = 0; x < m; x++) s -= 2 * eta[x] * ((u[x + 1] - u[x]) / h + 2 * (v[x + m] - v[x]) / h); return s / m; })();   // squeeze per metre of plate edge, N/m
+    this.change = change; this.force = (() => { let s = 0; for (let x = 0; x < m; x++) s -= 2 * eta[x] * ((u[x + 1] - u[x]) / h + 2 * (v[x + m] - v[x]) / h); return s / m; })();   // squeeze per meter of plate edge, N/m
     // speeds through the faces of the map's own cells, m/yr
     const f = m / n, get = (F, w, hgt, X, Y) => { const x = Math.max(0, Math.min(w - 1.0001, X)), y = Math.max(0, Math.min(hgt - 1.0001, Y)), i = x | 0, j = y | 0, s = x - i, t = y - j, p = j * w + i; return ((F[p] * (1 - s) + F[p + 1] * s) * (1 - t) + (F[p + w] * (1 - s) + F[p + w + 1] * s) * t) * YEAR; };
     // the map's outer ring is not land, so the edges of the sheet are put at the ring's inner side
@@ -131,6 +131,7 @@ class Collide {
     for (let y = 1; y < n - 1; y++) for (let x = 1; x < n - 1; x++) { const i = y * n + x; rise[i] = -this.C[i] * (this.vA[i] - this.vA[i - a] + this.vB[i] - this.vB[i - d]) * c; X[i] = t[i] - P.thick; }
     for (const [f, e] of [[this.hold, 0], [M.soft, 1]]) { const o = this.o || (this.o = new Float64Array(N)); carry(f, n, cell, dt, this.vA, this.vB, a, d, e, false, o); for (let y = 1; y < n - 1; y++) for (let x = 1; x < n - 1; x++) f[y * n + x] = o[y * n + x]; }
     carry(M.cut, n, cell, dt, this.vA, this.vB, a, d, 0, true, t); for (let y = 1; y < n - 1; y++) for (let x = 1; x < n - 1; x++) M.cut[y * n + x] = t[y * n + x];
+    carry(M.loose, n, cell, dt, this.vA, this.vB, a, d, 0, true, t); for (let y = 1; y < n - 1; y++) for (let x = 1; x < n - 1; x++) M.loose[y * n + x] = t[y * n + x];
     return net; }
 }
 
@@ -162,7 +163,7 @@ class Hotspot {
       let base = -1e9; for (const [i, r] of v.line) base = Math.max(base, z[i] + P.rift * r); let lo = -1e9; for (const [i, r] of v.line) lo = Math.max(lo, z[i]); lo = base = Math.min(base, lo); let up = 20, hi = base + up; while (this.pile(z, v, hi) < want && up < 8000) { lo = hi; up *= 2; hi = base + up; }
       for (let t = 0; t < 12; t++) { const q = (lo + hi) / 2, vol = this.pile(z, v, q); if (Math.abs(vol / want - 1) < 0.02) { lo = hi = q; break; } if (vol < want) lo = q; else hi = q; }
       const H = (lo + hi) / 2, vol = this.pile(z, v, H), f = want / vol; this.pile(z, v, H, (i, t) => { M.lava[i] += t * f; });   // the last few percent: thicken evenly, so the volume is exact
-      for (const i of this.mark) if (this.seen[i] === 2) { const t = (this.top[i] - z[i]) * f; X[i] += t; z[i] += t; put += t; } });
+      for (const i of this.mark) if (this.seen[i] === 2) { const t = (this.top[i] - z[i]) * f; X[i] += t; z[i] += t; put += t; if (t > 0) M.loose[i] = 0; } });
     at[0] += dir[0] * go; at[1] += dir[1] * go; if (at[0] < -P.reach || at[1] < -P.reach || at[0] > L + P.reach || at[1] > L + P.reach) this.live = false;
     return put; }
 }
@@ -187,7 +188,7 @@ class Stretch {
     const move = (f, from, g) => { carry(f, n, cell, dt, vA, vB, a, d, from, false, o); for (let y = 1; y < n - 1; y++) for (let x = 1; x < n - 1; x++) g(y * n + x, o[y * n + x]); };
     // the ground's own height rides along; what leaves over the edges is part of the stretching
     move(X, 250, (i, v) => { net += v - X[i]; X[i] = v; }); for (let i = 0; i < N; i++) if (T[i]) { X[i] -= T[i] * dt; net -= T[i] * dt; M.rise[i] = -T[i]; } else M.rise[i] = 0;
-    move(M.soft, 1, (i, v) => { M.soft[i] = v; }); move(M.cut, 0, (i, v) => { M.cut[i] = v; }); for (const f of faults) for (let x = 1; x < n - 1; x++) f.y[x] += f.go[x] * dt; this.total += V * dt; return net; }
+    move(M.soft, 1, (i, v) => { M.soft[i] = v; }); move(M.cut, 0, (i, v) => { M.cut[i] = v; }); move(M.loose, 0, (i, v) => { M.loose[i] = v; }); for (const f of faults) for (let x = 1; x < n - 1; x++) f.y[x] += f.go[x] * dt; this.total += V * dt; return net; }
 }
 const Plates = { P, Bend, Collide, Hotspot, Stretch, carry, coarse, shares, fft };
 if (typeof module !== 'undefined' && module.exports) module.exports = Plates; else root.Plates = Plates;
