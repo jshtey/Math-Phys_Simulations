@@ -547,6 +547,20 @@
     w.near = (x, y, R, f) => { for (let i = 0; i < w.n; i++) if (!A.dead[i]) { const dx = apart(x, A.x[i], W), dy = apart(y, A.y[i], H); if (dx * dx + dy * dy <= R * R) f(i, Math.hypot(dx, dy)); } };
     w.cellsNear = (x, y, R, f) => { for (let a = -Math.ceil(R); a <= R; a++) for (let b = -Math.ceil(R); b <= R; b++) { const d = Math.hypot(a, b); if (d <= R) f(cellOf(((x + b) % W + W) % W, ((y + a) % H + H) % H), d); } };
     w.apart = apart; w.bury = () => { for (let i = w.n - 1; i >= 0; i--) if (A.dead[i]) remove(i); recount(); };
+    // For the jump (jump.js). bare: weather, and plants if asked, with no animals but with kg of plants eaten evenly each day. settle: new animals from index i0 on, with their genes moved and any age.
+    w.bare = (days, kg, plants) => {
+      for (let d = 0; d < days; d++) {
+        w.day++; weather(); if (!plants) continue; grow(); if (kg <= 0) continue;
+        let g = 0; for (let i = 0; i < N; i++) g += Math.max(0, grass[i] - STUB); if (g <= 0) continue; const f = Math.min(0.05, kg / g);
+        for (let i = 0; i < N; i++) if (grass[i] > STUB) { const v = f * (grass[i] - STUB); grass[i] -= v; soil[i] += 0.5 * v; litter[i] += 0.5 * v; }
+      }
+    };
+    w.settle = (i0, shift) => {
+      for (let i = i0; i < w.n; i++) {
+        for (let g = 0; g < 2 * NG; g++) A.genes[2 * NG * i + g] = reflect(A.genes[2 * NG * i + g] + shift[g >> 1]);
+        const part = A.lean[i] / A.adult[i]; express(i); A.lean[i] = part * A.adult[i]; A.m[i] = A.lean[i] * (1 + 0.8 * (A.fat[i] - 1)); A.age[i] = 0.75 * A.life[i] * rnd(); A.got[i] = A.m[i] * E_WET;
+      }
+    };
     w.start = kinds => { for (let k = 0; k < kinds; k++) { const g = w.randomGenes(); w.release(g, w.groupSize(g), rnd() * W, rnd() * H); } };
     weather(); w.waterIn = w.waterOut = 0;
 
@@ -602,6 +616,6 @@
     return a + b + c + ' ' + p(['agilis', 'borea', 'campi', 'dulcis', 'errans', 'fusca', 'gracilis', 'lenta', 'minor', 'nivea', 'pallida', 'robusta', 'silva', 'tarda', 'vaga', 'viridis']);
   }
 
-  root.Eco = { World, BUCKET, POND_MAX, SNOW_DIG, STARVE, PLAIN, resting, longest, SKY, STUB, AREA, GENES, NG, Random, survival, budget, bestClimate, needs, describe, nameSpecies, heatFactor, walkCost, uptake, evaporation, clearSun, cloudDim, catchChance, YEAR, BUCKET, SNOW_FULL, E_WET, E_DRY, DRY, CELL, MATURE };
+  root.Eco = { World, ARRIVE, BUCKET, POND_MAX, SNOW_DIG, STARVE, PLAIN, resting, longest, SKY, STUB, AREA, GENES, NG, Random, survival, budget, bestClimate, needs, describe, nameSpecies, heatFactor, walkCost, uptake, evaporation, clearSun, cloudDim, catchChance, YEAR, BUCKET, SNOW_FULL, E_WET, E_DRY, DRY, CELL, MATURE };
   if (typeof module !== 'undefined') module.exports = root.Eco;
 })(typeof window === 'undefined' ? globalThis : window);

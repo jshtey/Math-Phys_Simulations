@@ -506,29 +506,32 @@
   // ---- Fast forward, restart, kill all
   const SPANS = [7, 30, 91, 182, 365, 730, 1825, 3650, 7300, 18250, 36500], spanName = d => d < 30 ? '1 week' : d < 365 ? Math.round(d / 30.4) + (d < 60 ? ' month' : ' months') : d / 365 + (d < 700 ? ' year' : ' years');
   $('ff').oninput = () => { const d = SPANS[$('ff').value]; $('ffout').textContent = spanName(d); };
-  /* The jump runs in a background thread (ahead.js), with the same daily steps. If the browser allows no such thread, it runs here in short slices. */
+  /* Beyond one year, fast forward is a jump in one step (jump.js), unless you ask for every day. Shorter spans always run day by day. Both work in a background thread (ahead.js). If the browser allows no such thread, it runs here in short slices. */
+  let warm = null; const heat = () => { try { warm = new Worker('ahead.js'); warm.onerror = e => { e.preventDefault(); warm = null; }; } catch (e) { warm = null; } }; setTimeout(heat, 1500);       // a thread that has already loaded its files
   const census = () => ({ day: w.day, n: w.n, people: w.people.list.length, kinds: new Set(w.species.filter(s => s.n).map(s => s.id)), level: w.people.camps.reduce((m, c) => Math.max(m, Math.floor(c.level)), -1), news: w.news.length ? w.news[w.news.length - 1] : null });
   function lock(on) { for (const q of ['.bar', '.tools', '#panels', '#side', '#atlas', '#under']) document.querySelectorAll(q).forEach(e => { e.inert = on; }); $('cv').classList.toggle('skip', on); $('ffbox').hidden = !on; }
   $('ffgo').onclick = () => {
-    if (ahead) return; const days = SPANS[$('ff').value], gap = Math.max(1, Math.round(days / 240));
+    if (ahead) return; const days = SPANS[$('ff').value], jump = days > YEAR && !$('daily').checked, gap = Math.max(1, Math.round(days / 240));
     if (placing) setPlacing(false); if (aim) setAim(null); note = ''; $('hint').hidden = $('ffsum').hidden = true;
-    const job = ahead = { all: days, left: days, from: performance.now(), marks: [[performance.now(), days]], was: census(), line: [[w.day, w.n, w.people.list.length]], stop: false, worker: null };
+    const job = ahead = { all: days, left: days, from: performance.now(), marks: [[performance.now(), days]], was: census(), line: [[w.day, w.n, w.people.list.length]], stop: false, worker: null, jump };
+    $('ffbox').classList.toggle('jump', jump);
     lock(true); progress(job, { left: days, day: w.day, n: w.n, people: w.people.list.length, recs: [] }); $('ffstop').focus({ preventScroll: true });
     const here = () => {          // no background thread
-      if (ahead !== job) return; if (job.worker) { job.worker.terminate(); job.worker = null; } job.slices = true; const recs = [];
+      if (ahead !== job) return; if (job.worker) { job.worker.terminate(); job.worker = null; } job.slices = true; if (jump) { EcoJump.leap(w, days); job.left = 0; arrived(job); return; } const recs = [];
       const t0 = performance.now(); while (job.left > 0 && !job.stop && performance.now() - t0 < 12) { w.step(); job.left--; if (w.day % gap === 0) { const n = {}; for (const s of w.species) if (s.n) n[s.id] = s.n; recs.push({ day: w.day, n, p: w.pools(), people: w.people.list.length }); } }
       progress(job, { left: job.left, day: w.day, n: w.n, people: w.people.list.length, recs }); if (job.left <= 0 || job.stop) arrived(job); else setTimeout(here, 4);
     };
     try {
-      const k = job.worker = new Worker('ahead.js'); let ready = false; const slow = setTimeout(() => { if (!ready) here(); }, 6000);
+      const k = job.worker = warm || new Worker('ahead.js'); warm = null; let ready = false; const slow = setTimeout(() => { if (!ready) here(); }, 6000);
       k.onerror = e => { e.preventDefault(); clearTimeout(slow); if (!job.slices) here(); };      // the page's own world is untouched until the finished one comes back
-      k.onmessage = e => { if (ahead !== job || job.slices) return; const m = e.data; if (m.ready) { ready = true; clearTimeout(slow); return; } job.left = m.left; progress(job, m); if (m.world) { k.terminate(); w.load(m.world); arrived(job); } };
-      k.postMessage({ opt: w.opt, people: w.people.cap, world: w.save(), days, gap });
-    } catch (e) { here(); }
+      k.onmessage = e => { if (ahead !== job || job.slices) return; const m = e.data; if (m.ready) { ready = true; clearTimeout(slow); return; } job.left = m.left; progress(job, m); if (m.world) { k.terminate(); w.load(m.world); arrived(job); heat(); } };
+      k.postMessage({ opt: w.opt, people: w.people.cap, world: w.save(), days, gap, jump });
+    } catch (e) { setTimeout(here, 60); }
   };
   $('ffstop').onclick = () => { if (!ahead) return; ahead.stop = true; $('ffstop').disabled = true; if (ahead.worker) ahead.worker.postMessage({ stop: true }); };
   function progress(job, m) {
     for (const r of m.recs) { job.line.push([r.day, r.n ? Object.values(r.n).reduce((a, b) => a + b, 0) : 0, r.people]); hist.push({ day: r.day, n: r.n, p: r.p }); }
+    if (job.jump) { $('ffyear').textContent = `Jumping ${spanName(job.all)} ahead`; return; }
     const now = performance.now(), done = 1 - m.left / job.all, q = job.marks; q.push([now, m.left]); while (q.length > 2 && now - q[0][0] > 6000) q.shift();
     const pace = (q[0][1] - m.left) / Math.max(1, now - q[0][0]), rest = m.left / pace / 1000;
     $('ffyear').textContent = when(m.day); $('ffbar').value = done;
@@ -545,10 +548,11 @@
   }
   function arrived(job) {
     ahead = null; lock(false); $('ffstop').disabled = false; owed = 0; lastBlocked = w.blocked; fullUntil = 0;
+    if (job.jump) { hist = []; every = 5; record(); }          // nothing is known of the years between, so the charts start again
     while (hist.length > 500) { hist = hist.filter((_, i) => i % 2 === 0); every *= 2; }
     const a = job.was, b = census(), gone = [...a.kinds].filter(id => !b.kinds.has(id)), come = [...b.kinds].filter(id => !a.kinds.has(id)), names = l => l.slice(0, 3).map(id => esc(w.species[id].name)).join(', ') + (l.length > 3 ? ` and ${l.length - 3} more` : ''), change = (x, y) => `${num(x)} → <b>${num(y)}</b>`;
-    const from = a.news ? w.news.lastIndexOf(a.news) + 1 : 0, big = w.news.slice(from).filter(n => !/arrived|set off|stands empty|new age/i.test(n.text)), years = (b.day - a.day) / YEAR;
-    $('ffsum').innerHTML = `<b>${job.stop ? 'You stopped after' : 'You skipped'} ${years < 1 ? num(b.day - a.day) + ' days' : num(years, years % 1 > 0.05 ? 1 : 0) + (Math.abs(years - 1) < 0.05 ? ' year' : ' years')}</b><ul><li>Animals: ${change(a.n, b.n)}</li><li>People: ${change(a.people, b.people)}${b.level > a.level && b.level >= 0 ? ', now ' + AGES[b.level].name.toLowerCase() : ''}</li>${come.length ? `<li>New here: ${names(come)}</li>` : ''}${gone.length ? `<li>Died out: ${names(gone)}</li>` : ''}${big.length ? `<li>${esc(big[big.length - 1].text)}</li>` : ''}</ul><button class="btn" id="ffok">OK</button>`;
+    const from = a.news ? w.news.lastIndexOf(a.news) + 1 : 0, big = w.news.slice(from).filter(n => !/arrived|set off|stands empty|new age|jumped ahead/i.test(n.text)), years = (b.day - a.day) / YEAR;
+    $('ffsum').innerHTML = `<b>${job.stop ? 'You stopped after' : job.jump ? 'You jumped' : 'You skipped'} ${years < 1 ? num(b.day - a.day) + ' days' : num(years, years % 1 > 0.05 ? 1 : 0) + (Math.abs(years - 1) < 0.05 ? ' year' : ' years')}</b><ul><li>Animals: ${change(a.n, b.n)}</li><li>People: ${change(a.people, b.people)}${b.level > a.level && b.level >= 0 ? ', now ' + AGES[b.level].name.toLowerCase() : ''}</li>${come.length ? `<li>New here: ${names(come)}</li>` : ''}${gone.length ? `<li>Died out: ${names(gone)}</li>` : ''}${big.length ? `<li>${esc(big[big.length - 1].text)}</li>` : ''}</ul>${job.jump ? '<p>This is an estimate, one way it could have gone.</p>' : ''}<button class="btn" id="ffok">OK</button>`;
     $('ffsum').hidden = false; $('ffok').onclick = () => { $('ffsum').hidden = true; }; $('ffok').focus({ preventScroll: true });
     w.reliefChanged = true; painted = -1; refresh();
   }

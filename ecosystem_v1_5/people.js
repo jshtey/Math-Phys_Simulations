@@ -97,6 +97,25 @@
     // How much food lies in reach of a place.
     const worth = (x, y, A) => { let t = 0; for (let k = 0; k < 40; k++) { const r = A.range * Math.sqrt(rnd()), q = 2 * Math.PI * rnd(), i = w.cellOf(wx(x + r * Math.cos(q)), wy(y + r * Math.sin(q))); t += (Math.max(0, grass[i] - Eco.STUB) + shrub[i]) * (water[i] > Eco.BUCKET + 20 ? 0 : 1) * (1 - Math.min(1, snow[i] / Eco.SNOW_DIG)); } return t; };
     const place = (A, x0, y0, far) => { let best = null, bv = -1; for (let k = 0; k < 14; k++) { const x = rnd() * W, y = rnd() * H, d = x0 === undefined ? 0 : Math.hypot(w.apart(x0, x, W), w.apart(y0, y, H)); if (d < far) continue; const crowd = P.camps.some(c => Math.hypot(w.apart(c.x, x, W), w.apart(c.y, y, H)) < 24), wet = water[w.cellOf(x, y)] > Eco.BUCKET + 5, v = worth(x, y, A) * (crowd ? 0.2 : 1) * (wet ? 0.3 : 1); if (v > bv) { bv = v; best = [x, y]; } } return best; };
+    /* For the jump. The number of people after so many years, and how far they have come. FITTED: the share of the room that they fill, and its spread, from the exact runs.
+       If nobody lives here now, nobody will, unless a group was on its way. */
+    P.leap = (years, fit) => {
+      const n0 = P.list.length; if (!n0 && !(P.back && P.join > 0)) return { n: 0, level: 0 };
+      const l0 = P.camps.reduce((m, c) => Math.max(m, c.level), Math.floor(P.best)), level = Math.min(AGES.length - 1, l0 + P.learn * years * Math.sqrt(Math.max(10, n0) / BAND) / 9);
+      const [m1, s1, m2, s2, stay, near, tau] = garden({ level: 3 }) > 0 ? fit.farm : fit.wild, mean = level < 3 ? m1 : m2, sd = level < 3 ? s1 : s2, k = stay + (near - stay) * Math.exp(-years / tau), z = Math.max(-2.5, Math.min(2.5, (n0 / P.roomFor({ level: l0 }) - mean) / sd));
+      return { n: Math.max(6, Math.min(P.cap, Math.round(P.roomFor({ level }) * Math.max(0.15, Math.min(1.02, mean + sd * (z * k + Math.sqrt(1 - k * k) * rnd.normal())))))), level };
+    };
+    // Everyone alive then is new. Their ages follow from the risk of dying at each age, for a group that neither grows nor shrinks.
+    P.renew = (n, level) => {
+      for (const c of P.camps) { litter[w.cellOf(c.x, c.y)] += c.store; w.store -= c.store; } for (const p of P.list) litter[w.cellOf(p.x, p.y)] += DRY * p.m;
+      P.list = []; P.camps = []; P.field.fill(0); w.peopleMass = 0; w.store = 0; P.back = 0; if (!n) return;
+      const A = AGES[Math.min(AGES.length - 1, Math.floor(level))], groups = n > 0.8 * A.camp ? 2 : 1, alive = []; let l = 1, all = 0; for (let y = 0; y < 90; y++) { all += l; alive.push(all); l *= Math.exp(-risk(y + 0.5, A.ill)); }
+      for (let g = 0; g < groups; g++) {
+        const s = place(A, ...(g ? [P.camps[0].x, P.camps[0].y, 25] : [])) || place(A), c = P.found(s[0], s[1], g ? n - Math.ceil(n / 2) : Math.ceil(n / groups), level), mine = P.list.filter(p => p.camp === c);
+        for (const p of mine) { const u = rnd() * all, y = alive.findIndex(v => v >= u) + rnd(), m = target(y); w.peopleMass += DRY * (m - p.m); p.age = Math.round(y * YEAR); p.m = m; p.got = m * E_WET; }
+        const need = mine.reduce((t, p) => t + Eco.resting(p.m) * PAL / (E_DRY * A.cook), 0), keep = need * (garden(c) > 0 ? 220 : 20); put(c, keep - c.store); sow(c);
+      }
+    };
     P.arrive = (x, y) => { const s = x === undefined ? place(AGES[0]) : [x, y]; const c = P.found(s[0], s[1]); w.tell && w.tell(`${c.n} cave people have arrived.`, c.x, c.y); return c; };
 
     function campDay(c) {

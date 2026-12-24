@@ -33,7 +33,7 @@
 <div class="tools">
   <div id="mini"></div>
   <div class="bar big">
-    <div class="ff"><label for="ff">Fast forward</label><input type="range" id="ff" min="0" max="10" step="1" value="4"><output id="ffout"></output><button class="btn pri" id="ffgo">Go</button></div>
+    <div class="ff"><label for="ff">Fast forward</label><input type="range" id="ff" min="0" max="10" step="1" value="4"><output id="ffout"></output><button class="btn pri" id="ffgo">Go</button><label class="ck" id="ffdaily"><input type="checkbox" id="daily"> Work out every day (slow)</label></div>
     <button class="btn" id="restart">Restart ecosystem</button><button class="btn bad" id="killall">Kill all</button>
   </div>
 </div>
@@ -161,7 +161,9 @@
 </ul></details>
 <details><summary>Fast forward, restart and kill all</summary><ul>
 <li>Clouds only cross the map from west to east, so some bands of land stay wetter and others drier. That is a choice, and it leaves some green places in a drought. Rain is a little too tidy because of it.</li>
-<li>Fast forward works out every single day with the same rules, in the background. Nothing is skipped or guessed, so a long jump still takes a while. You can stop at any time and keep the world as it is then.</li>
+<li>Fast forward up to 1 year works out every day. From 2 years on it jumps there in one step and does not work out the years between. So it is an estimate: one world that could be there, not the one that would have come. Tick “Work out every day” for the slow, exact way.</li>
+<li>The jump draws who survives, who arrives, how many animals and people there are and how the plants stand. The shape of its formulas is known maths (steady chance of loss, Poisson arrivals, random walks pulled back to a mean, Kleiber's law for food by size). Its numbers are fitted to 150 worlds of this same simulator, each run day by day for up to 60 years. Matter stays exactly the same.</li>
+<li>How good is the jump? In 28 other worlds, the usual number of animals after 50 years was 76 in the jumps and 105 day by day. For a single world it is often off: by about 2.5 times after 10 years and 3.4 times after 50. Two day-by-day runs of the same world with different luck already differ by 1.6 and 2.5 times. The jump leaves a bit too much grass and too little soil food. Past 60 years nothing could be checked, and the climate and land are held as they are. Random disasters are left out.</li>
 <li>Restart ecosystem lets go three plant eaters whose genes are set from the climate. A hunter follows once there are 600 animals. I tried it in 12 worlds, two for each climate. Animals still lived in all 12 after five years, but the hunters only in 6, and in one of those just one was left. In 43 more random worlds with people, none was empty after three years, though two had fewer than 100 animals.</li>
 <li>People: in 8 worlds over 47 to 60 years they mostly numbered 20 to 40, and they died out once, in the drought. In the cold climates few animals were left beside them.</li>
 <li>Kill all ends every animal and person. Their matter is not lost: bodies stay as remains, fungi break them down and plants grow from them.</li>
@@ -180,6 +182,7 @@
 <script src="world.js"></script>
 <script src="disasters.js"></script>
 <script src="people.js"></script>
+<script src="jump.js"></script>
 <script src="art.js"></script>
 <script src="app.js"></script>
 </body>
