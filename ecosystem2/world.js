@@ -175,17 +175,19 @@
   const FINE = 1024, EXP = Float64Array.from({ length: 16 * FINE + 2 }, (_, k) => Math.exp(-k / FINE));
   const fade = x => { if (x >= 16) return 0; const q = x * FINE, k = q | 0, a = EXP[k]; return a + (EXP[k + 1] - a) * (q - k); };
 
-  const tally = () => ({ hunger: 0, eaten: 0, age: 0, fire: 0, flood: 0, quake: 0, volcano: 0, meteor: 0, tornado: 0, plague: 0, people: 0, you: 0 });
-  // Weather you can call up. Each one changes today's weather c and returns today's temperature. CHOSEN amounts.
+  const tally = () => ({ hunger: 0, eaten: 0, age: 0, fire: 0, flood: 0, quake: 0, volcano: 0, meteor: 0, tornado: 0, plague: 0, storm: 0, lightning: 0, hail: 0, cold: 0, heat: 0, thirst: 0, people: 0, you: 0 });
+  /* Weather you can call up. Each one changes today's weather c and returns today's temperature. s is how strong it is, from 0 to 1. CHOSEN amounts: the first number is at a strength of a quarter, the second at full strength.
+     The full strengths are near the worst that is known: about 70 m/s of wind as in the strongest hurricanes, and 300 mm of rain in a day. */
+  const upTo = (now, top, s) => s <= 0.25 ? now * s * 4 : now * Math.pow(top / now, (s - 0.25) / 0.75);
   const SKY = {
-    rain: (c, T) => { c.rain = Math.max(c.rain, 15); c.cloud = Math.max(c.cloud, 0.85); return Math.max(T, 5); },
-    snow: (c, T) => { c.rain = Math.max(c.rain, 10); c.cloud = Math.max(c.cloud, 0.85); return Math.min(T, -4); },
-    storm: (c, T) => { c.rain = Math.max(c.rain, 30); c.cloud = 1; c.wind = Math.max(c.wind, 90); return T; },
-    blizzard: (c, T) => { c.rain = Math.max(c.rain, 15); c.cloud = 1; c.wind = Math.max(c.wind, 80); return Math.min(T, -10); },
+    rain: (c, T, s = 0.25) => { c.rain = Math.max(c.rain, upTo(15, 300, s)); c.cloud = Math.max(c.cloud, 0.85); return Math.max(T, 5); },
+    snow: (c, T, s = 0.25) => { c.rain = Math.max(c.rain, upTo(10, 60, s)); c.cloud = Math.max(c.cloud, 0.85); return Math.min(T, -upTo(4, 20, s)); },
+    storm: (c, T, s = 0.25) => { c.rain = Math.max(c.rain, upTo(30, 200, s)); c.cloud = 1; c.wind = Math.max(c.wind, s < 0.25 ? 60 + 120 * s : upTo(90, 250, s)); c.bolts = upTo(2, 60, s); c.hail = s < 0.4 ? 0 : 1 + 15 * (s - 0.4); return T; },
+    blizzard: (c, T, s = 0.25) => { c.rain = Math.max(c.rain, upTo(15, 60, s)); c.cloud = 1; c.wind = Math.max(c.wind, s < 0.25 ? 50 + 120 * s : upTo(80, 170, s)); return Math.min(T, -upTo(10, 45, s)); },
     clear: (c, T) => { c.rain = 0; c.cloud = 0; return T; },
-    heat: (c, T) => { c.rain = 0; c.cloud = Math.min(c.cloud, 0.1); return T + 12; },
-    cold: (c, T) => T - 15,
-    drought: (c, T) => { c.rain = 0; c.cloud = Math.min(c.cloud, 0.1); return T; }
+    heat: (c, T, s = 0.25) => { c.rain = 0; c.cloud = Math.min(c.cloud, 0.1); return T + upTo(12, 32, s); },
+    cold: (c, T, s = 0.25) => T - upTo(15, 50, s),
+    drought: (c, T, s = 0.25) => { c.rain = 0; c.cloud = Math.min(c.cloud, 0.1); return T + 12 * Math.max(0, s - 0.25); }
   };
   function World(opt) {
     const o = Object.assign({ W: 160, H: 100, seed: 1, cap: 5000, matter: 1.05, mutation: 0.012, neutral: false, arrivals: true }, opt);
@@ -194,7 +196,7 @@
     const w = {
       W, H, N, cap, rnd, opt: o, day: 90, n: 0, T: 0, sun: 0,
       climate: { temp: 11, swing: 9, rain: 2.2, cloud: 0.45, sun: 1, wind: 15 },
-      homes: new Map(), events: [], haze: 0, dust: 0, chill: 0, now: null, extras: [], peopleMass: 0, store: 0,
+      homes: new Map(), events: [], sky3: [], dT: null, dR: null, haze: 0, dust: 0, chill: 0, now: null, extras: [], peopleMass: 0, store: 0,
       mutation: o.mutation, neutral: o.neutral, arrivals: o.arrivals, still: false,       // still: after Kill all nothing comes by itself, until Restart
      
       height: f64(), soil: f64(), grass: f64(), shrub: f64(), litter: f64(), flesh: f64(), fungi: f64(), water: f64(), snow: f64(), sky: f64(),
@@ -234,7 +236,7 @@
     const fold = (v, L) => { v = Math.abs(v); if (v >= L) v = 2 * L - v; return v < 0 ? 0 : v > L - 1e-6 ? L - 1e-6 : v; }, foldX = w.foldX = x => fold(x, W), foldY = w.foldY = y => fold(y, H);
     const cellOf = (x, y) => Math.min(H - 1, y | 0) * W + Math.min(W - 1, x | 0);
     w.cellOf = cellOf; w.skyMap = skyMap;
-    w.tempAt = i => w.T - LAPSE * height[i];
+    w.tempAt = i => w.T - LAPSE * height[i] + (w.dT ? w.dT[i] : 0);
 
     w.matter = () => {
       let t = 0;
@@ -329,8 +331,19 @@
     function weather() {
       const c = w.now = Object.assign({ sun: 1, wind: 15 }, w.climate), d = w.day % YEAR;
       w.T = c.temp + c.swing * Math.cos(2 * Math.PI * (d - 200) / YEAR) - w.chill;       // CHOSEN: warmest in the middle of July
-      for (const e of w.events) { const f = SKY[e.kind]; if (f) w.T = f(c, w.T); e.days--; }       // weather that you call up, for some days
-      w.events = w.events.filter(e => e.days > 0);
+      /* Weather that you call up, for some days. With R it is only within R cells of x and y, and it may travel. What you set by hand under More goes over the rest. sky3 says what each one is like, for danger.js. */
+      w.sky3 = []; w.dT = w.dR = null; const normal = w.usual = w.T;
+      for (const e of w.events) {
+        const f = SKY[e.kind]; if (!f) { e.days--; continue; } const s = e.s === undefined ? 0.25 : e.s, o = e.set || {}, here = e.R ? Object.assign({ sun: 1, wind: 15 }, w.climate) : c; let T = f(here, e.R ? normal : w.T, s);
+        if (o.wind !== undefined) here.wind = o.wind; if (o.rain !== undefined) { here.rain = o.rain; if (o.rain > 0) here.cloud = Math.max(here.cloud, 0.5); } if (o.temp !== undefined) T += o.temp; if (o.hail !== undefined) here.hail = o.hail; if (o.bolts !== undefined) here.bolts = o.bolts;
+        e.age = (e.age || 0) + 1; e.days--;
+        if (e.kind !== 'clear') w.sky3.push({ kind: e.kind, s, age: e.age, x: e.x, y: e.y, R: e.R, wind: here.wind, rain: T > 0 ? here.rain : 0, hail: here.hail || 0, bolts: here.bolts || 0, temp: o.temp });
+        if (e.R) {
+          if (!w.dT) { w.dT = f64(); w.dR = f64(); } const more = here.rain - w.climate.rain; w.cellsNear(e.x, e.y, e.R, i => { w.dT[i] += T - normal; w.dR[i] = more > 0 ? Math.max(0, w.dR[i]) + more : Math.min(w.dR[i], more); });
+          if (e.go) { e.x += e.go * Math.cos(e.dir || 0); e.y += e.go * Math.sin(e.dir || 0); if (e.x < -e.R || e.y < -e.R || e.x > W + e.R || e.y > H + e.R) e.days = 0; }
+        } else { w.T = T; c.hail = c.bolts = 0; }
+      }
+      w.events = w.events.filter(e => e.days > 0); const { dT, dR } = w;
       w.dust = 1 - Math.exp(-w.haze);                   // Beer-Lambert law again: the haze is an optical depth
       w.sun = clearSun(d) * cloudDim(c.cloud) * c.sun * (1 - w.dust);
       w.haze *= Math.exp(-1 / YEAR); w.chill *= Math.exp(-1 / YEAR); if (w.haze < 1e-4) w.haze = 0;      // MEASURED: volcanic haze falls to 37% in about a year (Robock 2000)
@@ -341,11 +354,12 @@
       for (let y = 0, i = 0; y < H; y++) {
         const row = y * W;
         for (let x = 0; x < W; x++, i++) {
-          const T = w.T - LAPSE * height[i];
+          const T = w.T - LAPSE * height[i] + (dT ? dT[i] : 0);
           let q = x - sx; if (q < 0) q += W;
           const over = skyMap[row + q] < cover;
           w.sky[i] = over ? Math.min(1, 0.15 + (cover - skyMap[row + q]) * 5) : 0;     // how thick the cloud looks
-          if (over && amount) { if (T > 0) water[i] += amount; else snow[i] += amount; rained += amount; }
+          if (over && amount && !(dR && dR[i] < 0)) { if (T > 0) water[i] += amount; else snow[i] += amount; rained += amount; }
+          if (dR && dR[i] > 0) { if (T > 0) water[i] += dR[i]; else snow[i] += dR[i]; rained += dR[i]; w.sky[i] = 1; }
           let white = 0;
           if (snow[i] > 0) {
             if (T > 0) { const melt = Math.min(snow[i], MELT * T); snow[i] -= melt; water[i] += melt; }
@@ -393,12 +407,12 @@
     function grow() {
       const spread = w.day % 4 === 0, dayQ = Math.pow(Q10, (w.T - 15) / 10), dayW = Math.exp(1.315 - 0.119 * w.T), kS = K_SHRUB * LEAF_S / AREA, kG = K_LIGHT * LEAF_G / AREA, light = RUE * w.sun * AREA;
       for (let i = 0; i < N; i++) {
-        const T = w.T - LAPSE * height[i], wet = Math.min(1, water[i] / (BUCKET_DRY * BUCKET)), age = dayQ * coolQ[i];
+        const off = w.dT ? w.dT[i] : 0, T = w.T - LAPSE * height[i] + off, wet = Math.min(1, water[i] / (BUCKET_DRY * BUCKET)), age = off ? dayQ * coolQ[i] * Math.pow(Q10, off / 10) : dayQ * coolQ[i];
         if (T > 0) {
           const white = Math.min(1, snow[i] / SNOW_FULL), pond = Math.max(0, 1 - Math.max(0, water[i] - BUCKET) / 100);
           const shade = CANOPY * (1 - fade(kS * shrub[i])), sunG = 1 - fade(kG * grass[i]);
           // Liebig's law of the minimum: water or nutrients, whichever is shorter.
-          const best = light * (1 - white) * pond / (1 + dayW * coolW[i]) * Math.min(wet, soil[i] / (soil[i] + N_HALF));
+          const best = light * (1 - white) * pond / (1 + dayW * coolW[i] * (off ? Math.exp(-0.119 * off) : 1)) * Math.min(wet, soil[i] / (soil[i] + N_HALF));
           let gs = best * shade * SHRUB_RUE, gg = best * (1 - shade) * sunG;
           const want = gs + gg;
           if (want > 0.5 * soil[i]) { const k = 0.5 * soil[i] / want; gs *= k; gg *= k; }
@@ -450,7 +464,7 @@
     const kill = w.kill = (i, why) => { A.dead[i] = 1; w.deaths[why]++; w.species[A.sp[i]].deaths[why]++; if (w.onDeath) w.onDeath(i, why); };
 
     function live(i) {
-      const s = w.species[A.sp[i]], m = A.m[i], cell0 = cellOf(A.x[i], A.y[i]), T = w.T - LAPSE * height[cell0], rest = resting(m), x0 = A.x[i], y0 = A.y[i];
+      const s = w.species[A.sp[i]], m = A.m[i], cell0 = cellOf(A.x[i], A.y[i]), T = w.tempAt(cell0), rest = resting(m), x0 = A.x[i], y0 = A.y[i];
       A.px[i] = x0; A.py[i] = y0;
       const full = A.fat[i] * A.lean[i], readyM = readyAt(A.fat[i]) * A.lean[i], hungry = m < 0.98 * full, adult = A.lean[i] >= MATURE * A.adult[i], ready = adult && A.wait[i] <= 0 && m >= readyM;
       const room = Math.max(0, (full - m) * E_WET) + rest, r = A.sight[i], hunter = A.em[i] > 0.2, bite = Math.pow(m / 10, 0.75);

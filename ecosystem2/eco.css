@@ -202,3 +202,4 @@ input[type=range]::-webkit-slider-thumb{background:radial-gradient(circle at 35%
 .kind:hover,.sp:hover{background:linear-gradient(90deg,#1f2844,#171d3100)}
 @media (prefers-reduced-motion:no-preference){.btn,.chip,.haz,.ib{transition:background .15s,border-color .15s,transform .08s}}
 .pic{gap:5px;padding:0 11px 0 8px}@media (max-width:1099px){body{background:#0b0e18}}
+.more{margin-top:8px}.more .btn{margin:8px 0 4px}.chip.aiming{outline:2px solid #ffd23a;outline-offset:1px}#callmore .sl,#hazmore .sl{margin:2px 0}#callmore output,#hazmore output{font-size:13px}

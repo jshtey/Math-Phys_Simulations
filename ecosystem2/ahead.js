@@ -1,7 +1,7 @@
 /* Fast forward, in a background thread, so that the page stays smooth. With m.jump it goes there in one step (jump.js). Otherwise it runs the same daily steps as the page.
    The page sends the world as it is. This sends back a short report a few times a second, and the finished world at the end or on Stop. */
 'use strict';
-importScripts('world.js', 'disasters.js', 'people.js', 'beast.js', 'jump.js');
+importScripts('world.js', 'danger.js', 'disasters.js', 'people.js', 'beast.js', 'jump.js');
 let w, left = 0, gap = 5, recs = [], asked = 0, stop = false;
 const pipe = new MessageChannel(); pipe.port1.onmessage = work;         // lets a Stop message in between slices, without a timer's delay
 function work() {

@@ -71,6 +71,7 @@
         else if (field[i]) { const k = ((i / w.W | 0) & 1 ? 0.62 : 0.4) * (0.4 + 0.6 * gr); r = mix(r, 214, k); g = mix(g, 176, k); b = mix(b, 74, k); }
         const shore = pond > 0.12 ? Math.max(0, 1 - Math.abs(pond - 0.3) / 0.2) * 0.75 : 0, deep = Math.min(1, Math.max(0, w.water[i] - Eco.BUCKET - 60) / 500); r = mix(r, 34 - 16 * deep, pond); g = mix(g, 104 - 46 * deep, pond); b = mix(b, 150 - 44 * deep, pond); r = mix(r, 196, shore); g = mix(g, 182, shore); b = mix(b, 138, shore);        // a sandy edge where the water gets shallow
         r = mix(r, 205 * Math.min(1.15, l), sn); g = mix(g, 214 * Math.min(1.15, l), sn); b = mix(b, 228 * Math.min(1.1, l), sn);
+        if (w.scorch[i] > 0) { const q = 0.82 * w.scorch[i] * (1 - 0.6 * gr); r = mix(r, 30, q); g = mix(g, 24, q); b = mix(b, 22, q); } if (w.ash[i] > 0) { const q = Math.min(0.88, w.ash[i] * 9); r = mix(r, 126 * l, q); g = mix(g, 122 * l, q); b = mix(b, 124 * l, q); }
         if (lava[i] > 0) { const h = Math.max(0, (lava[i] - 60) / 300); r = mix(38, 255, h); g = mix(32, 96, h * h); b = 34; }
         if (w.burning.has(i)) { r = 255; g = 120 + 90 * ((i * 7) % 5) / 5; b = 30; }
       } else {
@@ -109,7 +110,7 @@
     const ox = ((SX(0) % 256) + 256) % 256, oy = ((SY(0) % 256) + 256) % 256; for (let x = ox - 256; x < cover.width; x += 256) for (let y = oy - 256; y < cover.height; y += 256) cctx.drawImage(grain, x, y);
     const z = cam.z * px, A = Eco.CELL * Eco.CELL, field = w.people.field, big = Math.pow(cam.z, -0.25) * z;
     for (const [x, y, u] of spots) {
-      const X = SX(x), Y = SY(y); if (X < -20 || Y < -20 || X > cover.width + 20 || Y > cover.height + 20) continue; const i = w.cellOf(x, y); if (w.lava[i] > 0 || field[i] === 2) continue;
+      const X = SX(x), Y = SY(y); if (X < -20 || Y < -20 || X > cover.width + 20 || Y > cover.height + 20) continue; const i = w.cellOf(x, y); if (w.lava[i] > 0 || field[i] === 2 || w.ash[i] > 0.12 || w.scorch[i] > 0.6 && !w.burning.has(i)) continue;
       const deep = w.water[i] - Eco.BUCKET, snow = Math.min(1, w.snow[i] / Eco.SNOW_FULL), sh = w.shrub[i] / A, gr = w.grass[i] / A, dry = w.water[i] < 0.3 * Eco.BUCKET; let k = '', r = 0;
       if (w.burning.has(i)) { k = 'flame'; r = 1.3; } else if (field[i]) { if (gr > 0.05 || u < 0.6) { k = 'crop'; r = 0.95; } } else if (deep > 60) { if (u < 0.35) { k = 'ripple'; r = 1.1; } }
       else if (sh > 0.09 && u < 0.35 + 2.2 * sh) { k = snow > 0.4 ? 'white' : dry ? 'dry' : 'bush'; r = 0.7 + Math.min(0.75, 1.6 * sh) + 0.25 * u; } else if (snow > 0.7) { if (u < 0.22) { k = 'drift'; r = 0.9 + u; } }
@@ -130,6 +131,7 @@
   }
   const cloudAt = (x, y) => thick((y | 0) * w.W + (((x - skyAt) % w.W + w.W) % w.W | 0));
   const SX = x => (x - cam.x) * cam.z * px + cv.width / 2, SY = y => (y - cam.y) * cam.z * px + cv.height / 2;
+  const HURT = { storm: 'storm wind', lightning: 'lightning', hail: 'hail', cold: 'cold', heat: 'heat', thirst: 'thirst', fire: 'fire', flood: 'flood', tornado: 'tornado', quake: 'earthquake', volcano: 'volcano', meteor: 'meteor', plague: 'plague' };
   const sizeOf = m => (1.4 + 0.75 * Math.cbrt(m)) * px * Math.pow(cam.z, 0.62) * 0.29;       // half the height on the map is 1.25 of these, so that weight shows
   const icon = EcoFauna.icon, stamp = (l, r, left) => EcoFauna.stamp(l, r * 3.1, left);
   // People of a ready-made kind wear its color.
@@ -216,16 +218,56 @@
     if (w.sickNow) { ctx.fillStyle = '#b6f04a'; for (let i = 0; i < w.n; i++) if (w.a.sick[i] > 0) { const [x, y] = placeOf(i); ctx.beginPath(); ctx.arc(SX(x), SY(y) - iconSize(w.a.m[i]) * 1.9, Math.max(2, px * 0.35), 0, 6.2832); ctx.fill(); } }
   }
   const MARK = { flood: '#5fb4ff', tornado: '#e6ecf7', volcano: '#ff7a3a', meteor: '#ffd23a', fire: '#ff9d2e', locusts: '#c6d84a' };
+  /* What a disaster looks like, for some seconds of real time, whatever the speed. DESIGN, but the fireball, the reach of the wind that flattens homes, and the path and width of a tornado are as large as in the simulation. */
+  const met = new WeakSet(), fx = []; let boltDay = -1, bolts = [], boltAt = 0;
+  const glow = (x, y, r, stops, a = 1) => { if (r < 1) return; const g = ctx.createRadialGradient(x, y, 0, x, y, r); stops.forEach(([p, c]) => g.addColorStop(p, c)); ctx.globalAlpha = a; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.fill(); };
+  const puffs = (x, y, r, t, n, dark) => { for (let k = 0; k < n; k++) { const u = (t * 0.45 + k / n) % 1, a = chance(k) * 6.28, q = r * (0.25 + 0.55 * u); ctx.globalAlpha = 0.5 * (1 - u); ctx.fillStyle = k & 1 ? dark : '#8a8488'; ctx.beginPath(); ctx.arc(x + Math.cos(a) * r * 0.35 * (0.3 + u) + r * 0.5 * u, y - r * 1.7 * u, q, 0, 6.2832); ctx.fill(); } };
+  function drawFx(z) {
+    const now = performance.now(), k = cv.width / cv.getBoundingClientRect().width;
+    for (const m of w.marks) if (!met.has(m)) { met.add(m); if (fx.length < 14) fx.push({ m, t0: now }); }
+    if (show !== 'land') return; let shakeBy = 0;
+    ctx.save(); ctx.beginPath(); ctx.rect(SX(0), SY(0), w.W * z, w.H * z); ctx.clip();
+    for (let n = fx.length - 1; n >= 0; n--) {
+      const { m, t0 } = fx[n], t = (now - t0) / 1000, X = SX(m.x), Y = SY(m.y); if (t > (m.kind === 'tornado' ? 4.5 : 7)) { fx.splice(n, 1); continue; }
+      if (m.kind === 'meteor') {
+        const R = Math.max(m.core * z, 9 * k), far = Math.max(m.reach, m.core * 3) * z; if (t < 0.35) { ctx.globalAlpha = 1; ctx.lineCap = 'round'; ctx.strokeStyle = '#fff3c4'; ctx.lineWidth = 5 * k; const q = 1 - t / 0.35, D = 260 * k; ctx.beginPath(); ctx.moveTo(X + D * q, Y - D * q); ctx.lineTo(X + D * (q + 0.4), Y - D * (q + 0.4)); ctx.stroke(); continue; }
+        const s = t - 0.35; if (s < 0.5 && !calm) { ctx.globalAlpha = 0.85 * (1 - s / 0.5); ctx.fillStyle = '#fff6dc'; ctx.fillRect(0, 0, cv.width, cv.height); } if (s < 1.2) shakeBy = Math.max(shakeBy, 5 * (1 - s / 1.2));
+        if (s < 5) puffs(X, Y, R * 1.1, s, 12, '#3a3236'); ctx.globalCompositeOperation = 'lighter'; if (s < 4) glow(X, Y, R * 2.6 * Math.min(1, 0.4 + s * 2), [[0, '#fffbe6'], [0.25, '#ffd46a'], [0.55, 'rgba(255,90,20,.7)'], [1, 'rgba(255,40,0,0)']], Math.max(0, 1 - s / 4)); ctx.globalCompositeOperation = 'source-over';
+        if (s < 1.8) { const q = far * 1.4 * (s / 1.8); for (const [d, a, l] of [[0, 0.9, 5], [-10, 0.35, 12]]) { ctx.globalAlpha = a * (1 - s / 1.8); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = l * k; ctx.beginPath(); ctx.arc(X, Y, Math.max(0, q + d * k), 0, 6.2832); ctx.stroke(); } }
+      } else if (m.kind === 'volcano') {
+        if (t < 1.4) shakeBy = Math.max(shakeBy, 3 * (1 - t / 1.4)); const R = m.core * z; puffs(X, Y, R * 1.3, t, 16, '#4a4448'); ctx.globalCompositeOperation = 'lighter'; glow(X, Y, R * 2.2, [[0, 'rgba(255,230,140,.95)'], [0.35, 'rgba(255,110,30,.75)'], [1, 'rgba(255,40,0,0)']], Math.max(0, 1 - t / 7) * (0.8 + 0.2 * Math.sin(t * 9))); 
+        ctx.fillStyle = '#ffb347'; for (let j = 0; j < 22; j++) { const u = (t * 0.7 + chance(j)) % 1, a = -1.57 + (chance(j + 0.3) - 0.5) * 1.7; ctx.globalAlpha = (1 - u) * Math.max(0, 1 - t / 6); ctx.beginPath(); ctx.arc(X + Math.cos(a) * R * 2.6 * u, Y + Math.sin(a) * R * 2.6 * u + R * 2.2 * u * u, 2.2 * k, 0, 6.2832); ctx.fill(); } ctx.globalCompositeOperation = 'source-over';
+      } else if (m.kind === 'tornado') {
+        const p = m.path[Math.min(m.path.length - 1, Math.floor(t / 4.5 * m.path.length))], x = SX(p[0]), y = SY(p[1]), R = Math.max(m.R * z, 7 * k), tall = Math.max(R * 3.2, 46 * k); ctx.globalAlpha = 0.35; ctx.fillStyle = '#0d1018'; ctx.beginPath(); ctx.ellipse(x, y, R * 1.3, R * 0.5, 0, 0, 6.2832); ctx.fill();
+        for (let j = 0; j < 15; j++) { const u = j / 14, a = calm ? 0 : Math.sin(t * 5 + u * 4) * R * 0.35 * u; ctx.globalAlpha = 0.5; ctx.fillStyle = j & 1 ? '#5d6474' : '#9aa3b5'; ctx.beginPath(); ctx.ellipse(x + a, y - tall * u, R * (0.32 + 1.1 * u * u), R * (0.12 + 0.28 * u), 0.08, 0, 6.2832); ctx.fill(); }
+        ctx.fillStyle = '#3a2d22'; for (let j = 0; j < 18; j++) { const a = t * 7 + j * 2.4, q = R * (0.7 + 0.9 * chance(j)); ctx.globalAlpha = 0.9; ctx.fillRect(x + Math.cos(a) * q, y + Math.sin(a) * q * 0.4 - tall * 0.35 * chance(j + 0.6), 3 * k, 3 * k); }
+      } else if (m.kind === 'quake') { if (t < 1.6) shakeBy = Math.max(shakeBy, (m.M - 3.5) * 1.3 * (1 - t / 1.6)); }
+      else if (m.kind === 'flood') { if (t < 3) for (const d of [0, 0.25, 0.5]) { const q = t / 3 - d * 0.4; if (q <= 0) continue; ctx.globalAlpha = 0.6 * (1 - q); ctx.strokeStyle = '#a9dcff'; ctx.lineWidth = 4 * k; ctx.beginPath(); ctx.arc(X, Y, m.R * z * q, 0, 6.2832); ctx.stroke(); } }
+      else if (m.kind === 'locusts') { ctx.fillStyle = '#2f3310'; const p = m.path[Math.min(m.path.length - 1, Math.floor(t / 7 * m.path.length))]; for (let j = 0; j < 130; j++) { const a = chance(j) * 6.28 + t * (0.6 + chance(j + 0.2)), q = m.R * z * Math.sqrt(chance(j + 0.7)); ctx.globalAlpha = 0.85; ctx.fillRect(SX(p[0]) + Math.cos(a) * q, SY(p[1]) + Math.sin(a) * q, 2.4 * k, 1.6 * k); } }
+    }
+    // the weather that you called up: a tint and an edge, lightning where it struck, hail
+    for (const e of w.sky3) {
+      const hot = e.kind === 'heat' || e.kind === 'drought', cold = e.kind === 'cold' || e.kind === 'blizzard' || e.kind === 'snow', c = hot ? '255,120,20' : cold ? '150,200,255' : '40,50,80', a = 0.05 + 0.2 * e.s; ctx.globalAlpha = 1; ctx.fillStyle = `rgba(${c},${a})`;
+      if (e.R) { ctx.beginPath(); ctx.arc(SX(e.x), SY(e.y), e.R * z, 0, 6.2832); ctx.fill(); ctx.strokeStyle = `rgba(${c === '40,50,80' ? '190,205,235' : c},.75)`; ctx.lineWidth = 2 * k; ctx.setLineDash([8 * k, 7 * k]); ctx.stroke(); ctx.setLineDash([]); } else ctx.fillRect(0, 0, cv.width, cv.height);
+      if (calm || !running) continue; ctx.save(); if (e.R) { ctx.beginPath(); ctx.arc(SX(e.x), SY(e.y), e.R * z, 0, 6.2832); ctx.clip(); }
+      if (e.hail >= 1) { ctx.fillStyle = '#f3f8ff'; const r = (1 + e.hail * 0.18) * k; for (let j = 0; j < 70; j++) { ctx.beginPath(); ctx.arc(chance(j) * cv.width, ((chance(j + 0.4) + now / 500) % 1) * cv.height, r, 0, 6.2832); ctx.fill(); } }
+      if (e.wind > 70) { ctx.strokeStyle = 'rgba(225,235,250,.38)'; ctx.lineWidth = 1.5 * k; ctx.beginPath(); for (let j = 0; j < e.wind / 5; j++) { const x = ((chance(j) + now / 1000 * e.wind / 150) % 1.2 - 0.1) * cv.width, y = chance(j + 0.5) * cv.height; ctx.moveTo(x, y); ctx.lineTo(x + e.wind * 0.35 * k, y + 5 * k); } ctx.stroke(); } ctx.restore();
+    }
+    if (w.day !== boltDay && w.bolts.length && now - boltAt > 260) { boltDay = w.day; bolts = w.bolts.slice(0, 7); boltAt = now; } const age = now - boltAt;
+    if (bolts.length && age < 240 && !calm) { ctx.globalAlpha = 1 - age / 240; ctx.lineJoin = 'round'; for (const [bx, by] of bolts) { const x = SX(bx), y = SY(by); ctx.beginPath(); ctx.moveTo(x, y); for (let j = 1; j < 9; j++) ctx.lineTo(x + (chance(bx + j) - 0.5) * 26 * k, y - j * 17 * k); ctx.strokeStyle = 'rgba(150,180,255,.6)'; ctx.lineWidth = 6 * k; ctx.stroke(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2 * k; ctx.stroke(); glow(x, y, 16 * k, [[0, 'rgba(255,255,230,.9)'], [1, 'rgba(160,190,255,0)']], 1 - age / 240); } }
+    ctx.restore(); ctx.globalAlpha = 1; const tr = shakeBy > 0.1 && !calm ? `translate(${((Math.random() - 0.5) * 2 * shakeBy).toFixed(1)}px,${((Math.random() - 0.5) * 2 * shakeBy).toFixed(1)}px)` : ''; if (cv.style.transform !== tr) cv.style.transform = tr;
+  }
   function drawMarks(z) {
+    drawFx(z);
     for (const m of w.marks) {
-      const c = MARK[m.kind], k = (w.day - m.from) / (m.days + 1); if (!c) continue; ctx.globalAlpha = 0.9 * (1 - k); ctx.strokeStyle = c; ctx.lineWidth = Math.max(2, px * 0.4); ctx.beginPath();
+      const c = MARK[m.kind], k = (w.day - m.from) / (m.days + 1); if (!c || m.kind === 'meteor' || m.kind === 'volcano') continue; ctx.globalAlpha = 0.9 * (1 - k); ctx.strokeStyle = c; ctx.lineWidth = Math.max(2, px * 0.4); ctx.beginPath();
       if (m.path) { let was = null; for (const [x, y] of m.path) { if (was && Math.hypot(x - was[0], y - was[1]) < 9) ctx.lineTo(SX(x), SY(y)); else ctx.moveTo(SX(x), SY(y)); was = [x, y]; } ctx.lineWidth = Math.max(3, m.R * z * 0.5); ctx.globalAlpha *= 0.5; ctx.lineCap = ctx.lineJoin = 'round'; ctx.stroke(); }
       else { ctx.arc(SX(m.x), SY(m.y), m.R * z, 0, 6.2832); ctx.stroke(); }
     }
     ctx.globalAlpha = 1;
     if (w.dust > 0.03) { ctx.fillStyle = `rgba(12,10,16,${Math.min(0.55, w.dust * 0.6)})`; ctx.fillRect(0, 0, cv.width, cv.height); }
-    if (show === 'land' && !calm && running && w.now.wind > 60 && w.now.rain > 15 && Math.random() < 0.012) { ctx.fillStyle = 'rgba(235,240,255,.35)'; ctx.fillRect(0, 0, cv.width, cv.height); }
-    if (aim && hover0) { const k = EcoDisasters.KINDS[aim]; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(SX(hover0[0]), SY(hover0[1]), 3 * z, 0, 6.2832); ctx.stroke(); }
+    if (show === 'land' && !calm && running && w.bolts.length && Math.random() < 0.012) { ctx.fillStyle = 'rgba(235,240,255,.35)'; ctx.fillRect(0, 0, cv.width, cv.height); }
+    if (aim && hover0) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(SX(hover0[0]), SY(hover0[1]), (aim.startsWith('w:') ? callRadius() : 3) * z, 0, 6.2832); ctx.stroke(); }
   }
   let hover0 = null;
   // Vorrgash: always large, whatever the zoom, with a glow that beats. Its last run is a fading trail.
@@ -490,7 +532,7 @@
     }
     if (chosen !== null && w.species[chosen]) {
       const s = w.species[chosen], q = S[chosen];
-      html += `<div class="card"><h2>${icon(lookOf(chosen), 24)}${esc(s.name)}</h2><p>${s.n ? num(s.n) + ' alive' : 'Died out'}. Arrived in ${when(s.since)}. ${num(s.deaths.hunger)} starved, ${num(s.deaths.eaten)} were eaten, ${num(s.deaths.age)} died of old age.</p>
+      html += `<div class="card"><h2>${icon(lookOf(chosen), 24)}${esc(s.name)}</h2><p>${s.n ? num(s.n) + ' alive' : 'Died out'}. Arrived in ${when(s.since)}. ${num(s.deaths.hunger)} starved, ${num(s.deaths.eaten)} were eaten, ${num(s.deaths.age)} died of old age.${(t => t.length ? ' Weather and disasters: ' + t.map(([q, n]) => `${HURT[q]} ${num(s.deaths[q])}`).join(', ') + '.' : '')(Object.entries(HURT).filter(([q]) => s.deaths[q]))}</p>
         ${care(Array.from(q.m))}
         ${s.real ? `<p>The first ones were set to be like a real ${esc(s.real.toLowerCase())}. They evolve like the rest. If they change too much to breed with the first ones, they get a new name.</p>` : s.was ? `<p>These come from ${esc(s.was.toLowerCase())} that changed too much to breed with the first ones.</p>` : ''}
         <h3>Genes then and now</h3>${GENES.map((g, k) => { const wide = Math.min(q.m[k], s.genes[k]) < 0 || Math.max(q.m[k], s.genes[k]) > 1, [lo, hi] = wide ? g.reach : [0, 1], at = v => 100 * Math.max(0, Math.min(1, (v - lo) / (hi - lo))); return `<div class="g"><span>${g.name}</span><div class="t"><div class="r" style="left:${at(q.m[k] - q.v[k])}%;width:${at(q.m[k] + q.v[k]) - at(q.m[k] - q.v[k])}%"></div><div class="n" style="left:${at(q.m[k])}%"></div><div class="f" style="left:${at(s.genes[k])}%"></div></div><output>${trait(k, q.m[k])}</output></div>`; }).join('')}
@@ -690,14 +732,35 @@
   const CALLS = { rain: 'Rain', storm: 'Thunderstorm', snow: 'Snow', blizzard: 'Blizzard', clear: 'Clear sky', heat: 'Heat wave', cold: 'Cold snap', drought: 'Drought' };
   for (const b of $('brushes').querySelectorAll('button')) { b.classList.add('pic'); b.insertAdjacentHTML('afterbegin', ART.glyph('b-' + b.dataset.brush)); }
   $('calls').innerHTML = Object.entries(CALLS).map(([k, t]) => `<button class="chip pic" data-call="${k}" aria-pressed="false">${ART.glyph(k)}<span>${t}</span></button>`).join('');
-  $('calls').onclick = e => { const b = e.target.closest('[data-call]'), k = b && b.dataset.call; if (!k) return; const on = w.events.some(v => v.kind === k); if (on) w.events = w.events.filter(v => v.kind !== k); else { w.callWeather(k, +$('calldays').value); say(`${CALLS[k]} for ${$('calldays').value} days`); } drawCalled(); if (!running) sync(); };
+  /* Sliders under More. Each has one step more at its left end, which means automatic: then the strength decides. name, from, to, step, what it says, what it means for the world. */
+  const POINTS = ['east', 'southeast', 'south', 'southwest', 'west', 'northwest', 'north', 'northeast'], toward = v => 'to ' + POINTS[v], angle = v => v * Math.PI / 4, kmh = v => num(v) + ' km/h';
+  const CALLSET = { wind: ['Wind', 0, 300, 5, kmh], temp: ['Warmer or colder', -50, 40, 1, v => (v > 0 ? '+' : '') + num(v) + ' °C'], rain: ['Rain or snow', 0, 400, 5, v => num(v) + ' mm/day'], bolts: ['Lightning', 0, 150, 1, v => num(v) + ' /km²·day'], hail: ['Hailstones', 0, 15, 0.5, v => v ? num(v, 1) + ' cm' : 'none'], go: ['Moves', 0, 20, 1, v => v ? num(v * Eco.CELL) + ' m/day' : 'stays'], dir: ['Moves which way', 0, 7, 1, toward] };
+  const HAZSET = { 'fire.wind': ['Wildfire: wind', 0, 120, 5, kmh], 'fire.dir': ['Wildfire: goes', 0, 7, 1, toward], 'flood.deep': ['Flood: depth', 0.5, 10, 0.5, v => num(v, 1) + ' m'], 'tornado.wind': ['Tornado: wind', 110, 450, 10, kmh], 'tornado.dir': ['Tornado: goes', 0, 7, 1, toward], 'quake.M': ['Earthquake', 4, 9.5, 0.1, v => 'magnitude ' + num(v, 1)], 'volcano.dir': ['Ash blows', 0, 7, 1, toward], 'meteor.wide': ['Meteor: width', 0.5, 12, 0.5, v => num(v, 1) + ' m'], 'meteor.fast': ['Meteor: speed', 5, 40, 1, v => num(v) + ' km/s'], 'locusts.dir': ['Locusts: go', 0, 7, 1, toward] };
+  const more = (box, set, then) => {
+    $(box).innerHTML = Object.entries(set).map(([k, [t, a, b, q]]) => `<div class="sl"><label for="${box}-${k}">${t}</label><input type="range" id="${box}-${k}" data-set="${k}" min="${a - q}" max="${b}" step="${q}" value="${a - q}"><output>auto</output></div>`).join('');
+    const show = i => { const [, a, , , f] = set[i.dataset.set]; i.nextElementSibling.textContent = +i.value < a - 1e-9 ? 'auto' : f(+i.value); };
+    $(box).oninput = e => { show(e.target); then(); }; return { clear: () => { for (const i of $(box).querySelectorAll('input')) { i.value = i.min; show(i); } then(); }, get: k => { const i = $(box + '-' + k); return +i.value < set[k][1] - 1e-9 ? undefined : +i.value; } };
+  };
+  const strengthSays = u => u < 0.15 ? 'mild' : u < 0.35 ? 'normal' : u < 0.6 ? 'strong' : u < 0.85 ? 'very strong' : 'deadly';
+  const callMore = more('callmore', CALLSET, () => retune()), hazMore = more('hazmore', HAZSET, () => {}); $('callauto').onclick = () => callMore.clear(); $('hazauto').onclick = () => hazMore.clear();
+  const everywhere = () => +$('callsize').value >= 100, callRadius = () => +$('callsize').value / 100 * w.H * 0.6;
+  // What the sliders say now, for a new weather or for one that is running. With a place it can travel.
+  function callOptions(x, y) { const set = {}; for (const k of ['wind', 'temp', 'rain', 'bolts', 'hail']) { const v = callMore.get(k); if (v !== undefined) set[k] = v; } const o = { s: $('callpower').value / 100, set }; if (!everywhere()) { const d = callMore.get('dir'); Object.assign(o, { x, y, R: callRadius(), go: callMore.get('go') || 0, dir: d === undefined ? 0 : angle(d) }); } return o; }
+  function retune() { for (const e of w.events) { const o = callOptions(e.x === undefined ? w.W / 2 : e.x, e.y === undefined ? w.H / 2 : e.y); delete e.R; Object.assign(e, o); } painted = -1; }
+  function callUp(k, x, y) { w.callWeather(k, +$('calldays').value, callOptions(x === undefined ? Math.random() * w.W : x, y === undefined ? Math.random() * w.H : y)); setAim(null); say(`${CALLS[k]} for ${$('calldays').value} days${everywhere() ? '' : ' here'}`); drawCalled(); if (!running) sync(); }
+  $('calls').onclick = e => { const b = e.target.closest('[data-call]'), k = b && b.dataset.call; if (!k) return; const on = w.events.some(v => v.kind === k); if (on) { w.events = w.events.filter(v => v.kind !== k); drawCalled(); if (!running) sync(); } else if (aim === 'w:' + k) setAim(null); else if (!everywhere() && $('callplace').checked) setAim('w:' + k); else callUp(k); };
+  $('callpower').oninput = e => { $('callpowerout').textContent = strengthSays(e.target.value / 100); retune(); }; $('callsize').oninput = () => { $('callsizeout').textContent = everywhere() ? 'everywhere' : num(2 * callRadius() * Eco.CELL) + ' m wide'; $('callaim').hidden = everywhere(); retune(); };
   $('calldays').oninput = e => { $('calldaysout').textContent = e.target.value + (e.target.value === '1' ? ' day' : ' days'); };
   function drawCalled() { for (const b of $('calls').children) { const v = w.events.find(v => v.kind === b.dataset.call), t = CALLS[b.dataset.call] + (v ? ` · ${v.days} days left` : ''); b.setAttribute('aria-pressed', String(!!v)); const o = b.lastElementChild; if (o.textContent !== t) o.textContent = t; } }
 
   // ---- Disasters
-  const SAY = { fire: 'Burns dry plants. Wet ground stops it.', flood: 'Water covers low ground. Small animals drown.', tornado: 'Tears a path and flattens homes.', quake: 'Homes fall. Animals outside mostly live.', volcano: 'Lava, ash and a cooler world for years.', meteor: 'A crater, a blast and fires.', winter: 'A huge one lands far away and hides the sun.', plague: 'A sickness that spreads.', locusts: 'They eat a path through the plants.' };
+  const SAY = { fire: 'Burns dry plants and homes. Wet ground stops it.', flood: 'Deep water covers low ground.', tornado: 'Tears a path and flattens homes.', quake: 'Homes fall and steep hills slide.', volcano: 'Lava, ash and a cooler world for years.', meteor: 'A fireball, a shock wave, a crater and fires.', winter: 'A huge one lands far away and hides the sun.', plague: 'A sickness that spreads.', locusts: 'They eat a path through the plants.' };
   $('hazards').innerHTML = Object.entries(EcoDisasters.KINDS).map(([k, v]) => `<button class="haz" data-haz="${k}"><b>${ART.glyph(k)}${v[0]}</b><i>${SAY[k]}</i></button>`).join('');
-  function strike(k, x, y) { w.disaster(k, +$('power').value / 100, x, y); setAim(null); say(w.news[w.news.length - 1].text, 7); w.bury(); painted = -1; refresh(); }
+  function strike(k, x, y) {
+    if (k.startsWith('w:')) return callUp(k.slice(2), x, y);
+    const o = { strong: $('force').value / 100, days: +$('hazdays').value }; for (const q in HAZSET) { const [kind, name] = q.split('.'), v = kind === k ? hazMore.get(q) : undefined; if (v !== undefined) o[name] = name === 'dir' ? angle(v) : v; }
+    for (let n = +$('howmany').value; n > 0; n--) { const first = n === +$('howmany').value; w.disaster(k, +$('power').value / 100, first ? x : undefined, first ? y : undefined, o); } setAim(null); say(w.news[w.news.length - 1].text, 7); w.bury(); painted = -1; refresh();
+  }
   // ---- Brushes: put water and plants on the map by tapping or dragging
   let brush = null, brushAt = null;
   function setBrush(k) { brush = k; brushAt = null; if (k && placing) setPlacing(false); if (k && aim) setAim(null); for (const b of $('brushes').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.brush === k)); $('brushbox').hidden = !k; cv.style.cursor = k ? 'crosshair' : ''; if (k) say(wide.matches ? 'Tap or drag on the map. Tap the button again to stop' : 'Tap or drag on the map', 4); }
@@ -706,9 +769,10 @@
     const [x, y] = at(cx, cy), R = +$('brush').value; if (x < 0 || y < 0 || x >= w.W || y >= w.H) { brushAt = null; return; } if (brushAt && Math.hypot(brushAt[0] - x, brushAt[1] - y) < Math.max(1, R * 0.4)) return;
     brushAt = [x, y]; w.paint(brush, x, y, R); if (brush === 'lake' || brush === 'clear') shadeLand(); painted = -1;
   }
-  function setAim(k) { if (k && brush) setBrush(null); aim = k; for (const b of $('hazards').children) b.setAttribute('aria-pressed', String(b.dataset.haz === k)); cv.style.cursor = k ? 'crosshair' : ''; if (k) { say('Tap the map to choose where', 60); } else { note = ''; $('hint').hidden = true; } }
+  function setAim(k) { if (k && brush) setBrush(null); aim = k; for (const b of $('hazards').children) b.setAttribute('aria-pressed', String(b.dataset.haz === k)); for (const b of $('calls').children) b.classList.toggle('aiming', 'w:' + b.dataset.call === k); if (k) cv.scrollIntoView({ block: 'nearest' }); cv.style.cursor = k ? 'crosshair' : ''; if (k) { say('Tap the map to choose where', 60); } else { note = ''; $('hint').hidden = true; } }
   $('hazards').onclick = e => { const b = e.target.closest('button'); if (!b) return; const k = b.dataset.haz; if (placing) setPlacing(false); if (aim === k) setAim(null); else if ($('aimed').checked && EcoDisasters.KINDS[k][1]) setAim(k); else strike(k); };
   $('power').oninput = e => { const u = e.target.value / 100; $('powerout').textContent = u < 0.25 ? 'small' : u < 0.6 ? 'medium' : u < 0.9 ? 'big' : 'huge'; };
+  $('force').oninput = e => { $('forceout').textContent = strengthSays(e.target.value / 100); }; $('hazdays').oninput = e => { $('hazdaysout').textContent = e.target.value === '1' ? '1 day' : e.target.value + ' days'; }; $('howmany').oninput = e => { $('howmanyout').textContent = e.target.value; };
   $('auto').onchange = e => { w.auto = e.target.checked; };
 
   // ---- People
@@ -724,7 +788,7 @@
       const u = P.used(), e = P.era, wild = w.n - P.camps.reduce((t, c) => t + (c.herd || 0), 0), row = (t, a, b) => `<tr><th>${t}</th><td>${a}</td><td>${b}</td></tr>`, pc = v => num(100 * v) + '%';
       h += `<h3>Since this age began</h3><table class="era"><tr><th></th><td>then</td><td>now</td></tr>${row('People', num(e.people), num(P.list.length))}${row('Wild animals', num(e.wild), num(wild))}${row('Land they use', pc(e.used), pc(u[0] + u[1]))}${row('Animals killed', '', num(P.killed() - e.killed))}</table><p>A newborn of this age can expect to live ${num(EcoPeople.expect(0, AGES[k].ill, AGES[k].old))} years.${AGES[k].brought ? ` ${pc(AGES[k].brought)} of the food comes from outside the valley.` : ''}</p>`;
     }
-    const lost = Object.entries({ illness: 'Illness and accidents', fever: 'Fevers', hunger: 'Hunger', childbirth: 'Giving birth', age: 'Old age', animals: 'Animals', vorrgash: EcoBeast.NAME, plague: 'Plague', fire: 'Fire', flood: 'Flood', tornado: 'Tornado', quake: 'Earthquake', volcano: 'Volcano', meteor: 'Meteor', you: 'Kill all' }).filter(([q]) => D[q]).sort((p, q) => D[q[0]] - D[p[0]]);
+    const lost = Object.entries({ illness: 'Illness and accidents', fever: 'Fevers', hunger: 'Hunger', childbirth: 'Giving birth', age: 'Old age', animals: 'Animals', vorrgash: EcoBeast.NAME, plague: 'Plague', fire: 'Fire', flood: 'Flood', tornado: 'Tornado', quake: 'Earthquake', volcano: 'Volcano', meteor: 'Meteor', storm: 'Storm wind', lightning: 'Lightning', hail: 'Hail', cold: 'Cold', heat: 'Heat', you: 'Kill all' }).filter(([q]) => D[q]).sort((p, q) => D[q[0]] - D[p[0]]);
     if (lost.length) h += `<h3>What people died of</h3><p>${lost.map(([q, t]) => `${t} <b>${num(D[q])}</b>`).join(' · ')}</p>`;
     h += `<h3>The ages</h3><ol class="ages">${AGES.map((a, i) => !allAges && (i < k - 1 || i > Math.max(k, 0) + 2) ? '' : `<li class="${i < k ? 'past' : i === k ? 'now' : 'next'}">${ART.svg(ART.PEOPLE[i])}${ART.svg(ART.HOMES[i])}<div><b>${a.name}</b> <small>from ${a.from < 0 ? -a.from + ' BC' : 'AD ' + a.from}</small>${i === k ? (k === AGES.length - 1 ? '' : `<div class="t"><div style="width:${Math.min(100, 100 * (L.level - k))}%"></div></div>`) + `<i>They ${a.does}.</i>` : ''}</div></li>`).join('')}</ol><button class="link" data-ages>${allAges ? 'Show fewer' : 'Show all ' + AGES.length}</button>`;
     if (P.camps.length) h += `<h3>${k >= EcoPeople.ROADS ? 'Towns and villages' : 'Camps'}</h3>` + P.camps.map(c => `<p>${AGES[Math.floor(c.level)].name}: ${c.n} people, food for ${num(Math.min(999, c.store / Math.max(1e-9, c.need || 1)))} days${c.fields.length ? ', ' + num(c.fields.length) + ' field squares' : ''}${c.herd ? ', ' + c.herd + (c.herd > 1 ? ' tame animals' : ' tame animal') : ''}${c.fever ? ', a fever is going round' : ''}${c.houses.some(h => h.down) ? ', ' + c.houses.filter(h => h.down).length + ' of ' + c.houses.length + ' homes wrecked' : ''}.</p>`).join('');
@@ -926,6 +990,13 @@
     ['People: shape of the risk of dying', 'dangerous first years, a steady risk, then old age', 'Siler 1979'],
     ['Crater', '1.161 (ρi/ρt)^(1/3) L^0.78 v^0.44 g^−0.22 sin^(1/3)θ × 1.25', 'Collins, Melosh and Marcus 2005'],
     ['Volcano haze', 'cools by about 0.5 °C after an eruption like Pinatubo and fades over about a year. Simplified: here it is coldest at once. Really the cooling peaks about a year after the eruption and lasts 2 to 3 years', 'Parker and others 1996; Robock 2000'],
+    ['Wind and people', 'the share who die at each tornado class, outdoors and in ordinary homes, and that a warning cuts it about three times', 'Rumpf, Lewis and Atkinson 2017; Simmons and Sutter 2005'],
+    ['Meteor blast', 'pressure falls with distance from the energy of the fall, with 75,000 Pa at 290 m for a thousand tons of TNT', 'Collins, Melosh and Marcus 2005'],
+    ['Meteor heat', '0.3% of the energy leaves as heat rays. Dry grass burns at 0.38 MJ/m² for a million tons of TNT', 'Collins, Melosh and Marcus 2005, after Glasstone and Dolan 1977'],
+    ['Earthquake deaths', 'the share who die at each step of the Mercalli scale, from Chinese earthquakes. The biggest aftershock is about 1.2 magnitudes weaker', 'Wu, Jin and Pan 2015, in Rumpf and others 2017; Båth 1965'],
+    ['Deep water', 'the share who die levels off at 34% above about 4 m', 'Boyd and others 2005, in Jonkman and others 2009'],
+    ['Ash on roofs', '10 cm of wet ash presses with 1 to 2 kPa, and 1 in 10 people under a fallen roof die', 'US Geological Survey; Pomonis and others 1999, in Rumpf and others 2017'],
+    ['Wind chill', 'how cold a wind feels', 'United States and Canada, 2001'],
     ['Asteroid winter', 'land up to 28 °C colder, and over a year too dark for plants', 'Bardeen and others 2017'],
     ['Plague', 'can catch it, has it, had it', 'the scheme of Kermack and McKendrick 1927'],
     ['Inheritance', 'one copy of each gene from each parent, at random', 'Mendel']
@@ -934,7 +1005,7 @@
   function begin(d) {
     newWorld(1);
     if (d && d.climate) w.climate = d.climate; if (d && d.lab && d.lab.length === NG) lab = d.lab;
-    typed = !!(d && d.name); $('labname').value = (d && d.name) || Eco.nameSpecies(lab); syncWeather(); syncLab(); howTo(); rules(); $('ff').oninput(); $('power').oninput({ target: $('power') });
+    typed = !!(d && d.name); $('labname').value = (d && d.name) || Eco.nameSpecies(lab); syncWeather(); syncLab(); howTo(); rules(); for (const q of ['callpower', 'callsize', 'force', 'hazdays', 'howmany']) $(q).oninput({ target: $(q) }); $('ff').oninput(); $('power').oninput({ target: $('power') });
     $('mini').innerHTML = `<ul>${icoRow({}, 'eats plants')}${icoRow({ shape: 2 }, 'hunts')}${icoRow({ shape: 4 }, 'eats the dead')}<li>${ART.svg(ART.PEOPLE[0], 24)}<span>person</span></li><li><em class="many">×5</em><span>people at home</span></li></ul><div>Color: likes <i style="background:${BANDS[0][0]}"></i>cold <i style="background:${BANDS[2][0]}"></i>mild <i style="background:${BANDS[4][0]}"></i>hot</div>`; tab = (d && d.tab) || 'key'; place(); sync(); requestAnimationFrame(t => { last = t; frame(t); });
   }
   const hot = window.claude && window.claude.hot;       // on claude.ai, keep your settings when a new version loads

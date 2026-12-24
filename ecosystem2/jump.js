@@ -68,7 +68,7 @@
     for (let i = 0; i < w.n; i++) { const o = at.get(A.sp[i]); o.e += Math.pow(A.m[i], 0.75); for (let k = 0; k < NG; k++) o.genes[k] += w.gene(i, k) / o.n; }
 
     // Weather that was called up is over. Haze and cold from eruptions fade as they do each day.
-    w.events = []; w.marks = []; w.burning && w.burning.clear(); w.lava && w.lava.fill(0); w.sickNow = 0; w.later = null; w.haze *= Math.exp(-years); w.chill *= Math.exp(-years);
+    w.events = []; w.sky3 = []; w.dT = w.dR = null; w.going = []; if (w.ash) { w.ash.fill(0); w.scorch.fill(0); w.bolts = []; } w.marks = []; w.burning && w.burning.clear(); w.lava && w.lava.fill(0); w.sickNow = 0; w.later = null; w.haze *= Math.exp(-years); w.chill *= Math.exp(-years);
 
     // People. Learning goes on at its daily pace. Their number swings about the room there is.
     const folk = P && P.leap(years, FIT.folk), X = climateOf(w, folk && folk.n > 0);

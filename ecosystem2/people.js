@@ -4,14 +4,14 @@
    MEASURED marks a published law or number, with its source. CHOSEN marks a number picked for this model. */
 (function (root) {
   'use strict';
-  const Eco = root.Eco || require('./world.js'), { E_WET, E_DRY, DRY, YEAR } = Eco;
+  const Eco = root.Eco || require('./world.js'), DANGER = root.EcoDanger || require('./danger.js'), { E_WET, E_DRY, DRY, YEAR } = Eco;
 
   const GROWN = 55, BABY = 3.3;             // CHOSEN: kg of an adult and of a newborn
   const PAL = 2.02;                         // MEASURED: a day's energy as a multiple of resting, mean of Hadza women (1.78) and men (2.26) (Pontzer and others 2012)
   const BAND = 30;                          // CHOSEN: people who arrive together, about 6 to a camp. Fewer come where little grows. Foraging bands are often given as 25 to 50, so one camp here is more like a few families
   const WOMB = 18, LAST = 42;               // CHOSEN: years of age between which women have children
   /* What a home that is hit does to the people in it. LETHAL: share of those inside who die when it falls. CHOSEN: the rest. LOSS: share of its food that is lost. Half the people are at home. WORK: days one person needs to build a home again. */
-  const LETHAL = { quake: 0.1, tornado: 0.1, fire: 0.05, flood: 0.05, volcano: 0.3, meteor: 0.3 }, LOSS = { quake: 0.3, tornado: 0.6, fire: 0.9, flood: 0.8, volcano: 0.9, meteor: 0.9 }, INSIDE = 0.5, WORK = 60;
+  const LETHAL = { quake: 0.1, tornado: 0.1, fire: 0.05, flood: 0.05, volcano: 0.3, meteor: 0.3 }, LOSS = { storm: 0.5, lightning: 0.4, hail: 0.2, quake: 0.3, tornado: 0.6, fire: 0.9, flood: 0.8, volcano: 0.9, meteor: 0.9 }, INSIDE = 0.5, WORK = 60;
   const BIRTH = 0.012;                      // MEASURED: about 1.2 mothers died in 100 births in England before 1800 (Cambridge Group for the History of Population)
   const HARVEST = 0.3, SPARE = 1.2, WILD = 0.27;        // CHOSEN: spread of harvests from year to year, as a share of a normal one, and how much more than a year's food a normal one gives. WILD: farmers have little time to gather, so they bring this share of what foragers do. Two bad years in a row are what brings famine, as in medieval England (Campbell and Ó Gráda 2011)
   const DEADLY = 0.18;                      // CHOSEN: the share of a camp that a fever kills. How often one comes is in the ages, below. That crowded, settled people have more of it is well known; the numbers are mine
@@ -153,17 +153,35 @@
     function abandon(c) { litter[w.cellOf(c.x, c.y)] += c.store; w.store -= c.store; c.store = 0; if (c.houses.some(h => h.down)) ruin(c); P.camps.splice(P.camps.indexOf(c), 1); if (!P.camps.length) w.store = 0; markFields(); w.tell && w.tell('A camp stands empty. Its people are gone.', c.x, c.y); }
 
     // What disasters do. chance gets the distance as a share of R, and null in place of an animal.
-    P.strike = (x, y, R, why, chance, houses) => {
+    P.strike = (x, y, R, why, chance, houses, open) => {        // houses: a number, or a function of the camp. open: chance to die outdoors, from what the age has
       let n = 0;
-      for (const p of P.list) { const d = Math.hypot(w.apart(x, p.x, W), w.apart(y, p.y, H)); if (!p.dead && d <= R && rnd() < chance(d / R, null)) { bury(p, why); n++; } }
-      for (const c of P.camps) for (const h of c.houses) if (!h.down && Math.hypot(w.apart(x, c.x + h.x, W), w.apart(y, c.y + h.y, H)) <= R && rnd() < houses) n += wreck(c, h, why);
+      for (const p of P.list) { const d = Math.hypot(w.apart(x, p.x, W), w.apart(y, p.y, H)); if (!p.dead && d <= R && rnd() < (open ? open(DANGER.homeOf(p.camp.level)) : chance(d / R, null))) { bury(p, why); n++; } }
+      for (const c of P.camps) for (const h of c.houses) if (!h.down && Math.hypot(w.apart(x, c.x + h.x, W), w.apart(y, c.y + h.y, H)) <= R && rnd() < (typeof houses === 'function' ? houses(c) : houses)) n += wreck(c, h, why);
       return n;
     };
     // One home falls. Some of the people in it die, and its part of the food is lost. Burned food becomes nutrients, the rest lies on the ground.
-    function wreck(c, h, why) {
+    /* One danger hits every home and everybody. L is a row of LAWS in danger.js, at(x, y) says how bad it is at one place. First homes fall, then each person lives or dies by where they were.
+       Children under 5 and people over 60 die 1.5 times as often. CHOSEN */
+    P.face = (L, why, at, part = 1) => {
+      let n = 0; const fell = new Set();
+      for (const c of P.camps) { const H1 = DANGER.homeOf(c.level); for (const h of c.houses) { if (h.down) continue; const s = at(wx(c.x + h.x), wy(c.y + h.y)); if (s && rnd() < (part < 1 ? 0.2 : 1) * L.fall(H1, s)) { wreck(c, h, why, false); fell.add(h); } } }
+      for (const p of P.list) {
+        if (p.dead) continue; const c = p.camp, H1 = DANGER.homeOf(c.level), out = !c.houses.length || rnd() < DANGER.outside(H1, L.worth), h = out ? null : c.houses[(rnd() * c.houses.length) | 0], s = out ? at(p.x, p.y) : at(wx(c.x + h.x), wy(c.y + h.y)); if (!s) continue;
+        const y = p.age / YEAR, q = part * (s.hot ? 1 : DANGER.warned(H1, L.worth) * DANGER.saved(H1) * (y < 5 || y > 60 ? 1.5 : 1)) * (out ? L.open(H1, s) : L.home(H1, s, fell.has(h) || h.down > 0)); if (q > 0 && rnd() < q) { bury(p, why); n++; }
+      }
+      return n;
+    };
+    // Cold and heat. Clothes, fires and later heating and cooling widen what people can stand, and wrecked homes narrow it, as in their daily food. CHOSEN: now and then someone is caught outdoors, and has only 60% of that.
+    P.weatherKills = (inside, chance) => {
+      let n = 0; for (const p of P.list) {
+        if (p.dead) continue; const c = p.camp, e = inside(c.x, c.y); if (!e) continue; const A = ageOf(c), H1 = DANGER.homeOf(c.level), T0 = w.tempAt(w.cellOf(c.x, c.y)), bare = c.houses.length ? c.houses.filter(h => h.down).length / c.houses.length : 1, T = T0 + (0.3 + 0.7 * bare) * (DANGER.chill(T0, e.wind) - T0), f = Eco.heatFactor(T, 24, Math.max(2, A.half * (1 - 0.4 * bare) * (rnd() < 0.1 * DANGER.outside(H1, 1) ? 0.6 : 1) + (p.tr ? p.tr.cold : 0))), y = p.age / YEAR;
+        const q = chance(f, T < 24) * DANGER.saved(H1) * (y < 5 || y > 60 ? 1.5 : 1); if (q > 0 && rnd() < q) { bury(p, T < 24 ? 'cold' : 'heat'); n++; }
+      } return n;
+    };
+    function wreck(c, h, why, kills = true) {
       const up = c.houses.filter(q => !q.down).length, k = w.cellOf(wx(c.x + h.x), wy(c.y + h.y)), lost = c.store / up * (LOSS[why] || 0.5), live = P.list.filter(p => p.camp === c && !p.dead); let n = 0;
       h.down = WORK; h.how = why; P.wrecked++; c.hurt = w.day; put(c, -lost); (why === 'fire' ? soil : litter)[k] += lost;
-      for (let q = Math.round(live.length / up); q > 0 && live.length; q--) { const p = live.splice((rnd() * live.length) | 0, 1)[0]; if (rnd() < INSIDE * (LETHAL[why] || 0)) { bury(p, why); n++; } }
+      for (let q = kills ? Math.round(live.length / up) : 0; q > 0 && live.length; q--) { const p = live.splice((rnd() * live.length) | 0, 1)[0]; if (rnd() < INSIDE * (LETHAL[why] || 0)) { bury(p, why); n++; } }
       return n;
     }
     /* After a hit, the living build again, or leave. CHOSEN: they leave when most homes are down and there is food for less than 20 days, or when their ground is under water, lava or a crater. */
@@ -358,7 +376,8 @@
         if (s) { const d = P.found(c.x, c.y, 0, c.level, c); d.goal = s; const go = mine.filter(p => !p.dead); for (let k = 0; k < go.length * 0.5; k++) go[k].camp = d; const share = 0.5 * c.store; c.store -= share; d.store += share; count(); w.tell && w.tell('Some people set off to found a new camp.', c.x, c.y); }
       }
       if (w.day % 5 === 0) { build(c); sow(c); }
-      { let left = 0.5 * workers; for (const h of c.houses) if (h.down && left > 0) { const q = Math.min(left, h.down); h.down -= q; left -= q; if (h.down < 1e-9) h.down = 0; } if (down.length) for (let k = 0; k < workers / 2; k++) if (able[k].job === 'resting' || able[k].job === 'farming') able[k].job = 'building'; } if (homeWet > 1e9) c.goal = null;
+      { let left = 0.5 * workers * (1 + 2 * DANGER.homeOf(c.level).help);        // CHOSEN: later ages build up to three times as fast
+        for (const h of c.houses) if (h.down && left > 0) { const q = Math.min(left, h.down); h.down -= q; left -= q; if (h.down < 1e-9) h.down = 0; } if (down.length) for (let k = 0; k < workers / 2; k++) if (able[k].job === 'resting' || able[k].job === 'farming') able[k].job = 'building'; } if (homeWet > 1e9) c.goal = null;
     }
 
     // Where each person walks is only for show: food is gathered by the camp as a whole.
