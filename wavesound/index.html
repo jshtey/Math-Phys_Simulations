@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wave Sound</title>
+<meta name="claude:search" content="A wave sim that makes sound. In Drum, tap the water and hear the height of the wave at glowing dots you can drag. In Melody, dots ride a moving curve and their height sets the pitch, like the graph sounds in Instagram reels. Dark 2D wave equation sandbox with gold crests and blue troughs, function sonification, graph music, synthesizer toy.">
+<meta name="description" content="A wave sim that makes sound: tap the water like a drum, or let glowing dots ride a curve and play a melody.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="band top"><a href="https://jshtey.github.io/Math-Phys_Simulations/">&#8592; All simulations</a><a href="https://jshtey.github.io/Math-Phys_Simulations/wave.html">2D Wave Sandbox</a></nav>
+<header class="band simhead">
+<h1>Wave Sound</h1>
+<p id="lead"></p>
+</header>
+<main class="band app">
+<section class="stage" id="stage" aria-label="Simulation">
+  <div class="cv" id="cv"><canvas id="view" role="img"></canvas><div id="hint">Tap the water to turn on the sound</div></div>
+  <div class="bar">
+    <button class="ib pri" id="play" aria-label="Turn on the sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="pico" d="M8 5v14l11-7z"/></svg></button>
+    <span class="seg" id="mode" role="group" aria-label="How the sound is made"><button data-v="drum">Drum</button><button data-v="melody">Melody</button></span>
+    <button class="btn" id="calm">Calm the water</button>
+    <label class="grow"><svg viewBox="0 0 24 24" role="img" aria-label="Volume"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></svg><input type="range" id="vol" min="0" max="1" step="0.01" value="0.7" aria-label="Volume"></label>
+    <button class="ib" id="big" aria-label="Show only the picture" aria-pressed="false"><svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path id="bico" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+  </div>
+</section>
+<div class="ctl">
+<section id="drumctl"><h2>Drum</h2>
+  <div class="row"><span>Listening dots</span><span class="seg" id="ddots" role="group" aria-label="Listening dots"></span></div>
+  <div class="sl"><label for="low">Lowest pitch</label><input type="range" id="low" min="60" max="440" step="1" value="150"><output id="lowout"></output></div>
+  <div class="sl"><label for="ring">Ring time</label><input type="range" id="ring" min="0.3" max="12" step="0.1" value="4"><output id="ringout"></output></div>
+  <div class="sl"><label for="tone">Gong to drum</label><input type="range" id="tone" min="0" max="0.2" step="0.005" value="0.04"><output id="toneout"></output></div>
+  <div class="sl"><label for="finger">Finger size</label><input type="range" id="finger" min="0.05" max="0.2" step="0.005" value="0.08"><output id="fingerout"></output></div>
+  <p class="hint">Play one standing wave of the box:</p>
+  <div class="chips" id="modes"></div>
+</section>
+<section id="melodyctl" hidden><h2>Melody</h2>
+  <div class="chips" id="curves" role="group" aria-label="Curve"></div>
+  <form id="typed"><input type="text" id="fn" aria-label="Your own function of x and t" value="sin(x - t) + 0.5 sin(3x + t)" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn">Play it</button></form>
+  <p id="error" role="alert" hidden></p>
+  <p class="hint" id="curvehint"></p>
+  <div class="row"><span>Pitch steps</span></div>
+  <div class="chips" id="scales" role="group" aria-label="Pitch steps"></div>
+  <div class="row"><span>Dots</span><span class="seg" id="mdots" role="group" aria-label="Dots"></span></div>
+  <div class="row"><span>Voice</span><span class="seg" id="voice" role="group" aria-label="Voice"><button data-v="0">Soft</button><button data-v="1">Bright</button></span></div>
+  <div class="sl"><label for="base">Lowest note</label><input type="range" id="base" min="36" max="72" step="1" value="57"><output id="baseout"></output></div>
+  <div class="sl"><label for="oct">Range</label><input type="range" id="oct" min="1" max="4" step="1" value="2"><output id="octout"></output></div>
+  <div class="sl"><label for="speed">Dot speed</label><input type="range" id="speed" min="0" max="0.5" step="0.01" value="0.12"><output id="speedout"></output></div>
+</section>
+<section><h2>Extras</h2>
+  <div class="sl"><label for="echo">Echo</label><input type="range" id="echo" min="0" max="1" step="0.01" value="0"><output id="echoout"></output></div>
+  <label class="tick"><input type="checkbox" id="rain">Raindrops keep hitting the water</label>
+</section>
+</div>
+</main>
+<section class="band notes">
+<div>
+<h2>Solved from the wave equation</h2>
+<p>The water is a box that follows <i>u<sub>tt</sub></i> = <i>c</i>²(<i>u<sub>xx</sub></i> + <i>u<sub>yy</sub></i>) with some fading added, and its edges are held at zero, as in the 2D Wave Sandbox. An empty box has an exact answer: a sum of standing waves, each ringing at its own frequency <i>f</i> = (<i>c</i>/2)√((<i>m</i>/<i>A</i>)² + (<i>n</i>/<i>B</i>)²) for a box <i>A</i> by <i>B</i>. The page adds up 645 of them.</p>
+<p>In Drum, the sound is the height of that surface at the dots, calculated at full audio speed. No recordings are used. A tap gives a round patch a sudden upward speed.</p>
+<h2>Fits</h2>
+<p>Nothing is fitted to measurements. The fading has two standard terms, one equal for all waves and one that grows with frequency squared. How strong they are is set by ear with Ring time and Gong to drum, not taken from a real drum.</p>
+</div>
+<div>
+<h2>Simplified</h2>
+<p>This is an ideal stretched skin, colored like water. Real water waves follow other laws and don't ring like this. You hear the skin's height directly, without the air between a real drum and your ear.</p>
+<p>A wave that rings <span id="slowhz">150</span> times a second is too fast to see, so the picture runs <b id="slow">600</b> times slower than the sound. The picture fades in step with the lowest note, and all its ripples fade together. In the sound, small ripples can fade faster. Because of the slow motion, waves from two taps meet at different moments in the picture and in the sound.</p>
+<h2>Chosen, not physics</h2>
+<p>In Melody, height sets the pitch. That is a choice, like in the reels: nothing in nature makes a curve sound this way. Equal steps up are equal musical steps, and a scale snaps the pitch to the nearest note. A typed function is stretched to fill the picture. The waves under the dots in Water still follow the equation.</p>
+<p>The left and right placement of the dots, the voices, the echo, the timing of the raindrops and the limiter that stops sudden loud sounds are also choices.</p>
+</div>
+</section>
+<script src="physics.js"></script>
+<script src="engine.js"></script>
+<script src="melody.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
