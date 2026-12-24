@@ -17,8 +17,8 @@
   const LAT = 45 * Math.PI / 180; // CHOSEN: 45° north
   const LAPSE = 6.5;              // MEASURED: °C lost per km of height (standard atmosphere; FAO-56 eq. 7 uses the same)
   const RELIEF = 0.5;             // CHOSEN: km from the valley floor to the highest top
-  const BUCKET = 150;             // MEASURED: mm of water that soil holds (Manabe 1969)
-  const BUCKET_DRY = 0.75;        // MEASURED: below this share of the bucket, evaporation falls in proportion (Manabe 1969)
+  const BUCKET = 150;             // CHOSEN, by Manabe (1969): mm of water that soil holds. One round value for all land, not a measurement
+  const BUCKET_DRY = 0.75;        // CHOSEN, by Manabe (1969): below this share of the bucket, evaporation falls in proportion
   const MELT = 2.7;               // MEASURED: mm of snow melted per day per °C, middle of 1.8 to 3.7 (US Army Corps of Engineers EM 1110-2-1406)
   const SNOW_FULL = 20;           // CHOSEN: mm of water lying as snow that covers a cell completely
   const SNOW_DIG = 250;           // CHOSEN: mm of water lying as snow that is too deep to dig through for food. No measured cutoff was found; caribou use snow up to about 50 cm deep
@@ -40,7 +40,7 @@
   const ROT = 0.16, ROT_HALF = 0.06 * AREA, DIE_F = 0.012;   // CHOSEN: how fast fungi feed at 15 °C, when litter is scarce for them, how fast they die
 
   // ---- Animals
-  const E_WET = 7, E_DRY = 20;    // MEASURED: MJ per kg of live and of dry tissue (Cummins & Wuychek 1967; rounded)
+  const E_WET = 7, E_DRY = 20;    // CHOSEN: MJ per kg of live and of dry tissue, round numbers. Cummins and Wuycheck (1971) collected measured values, but I could not check these two against it
   const DRY = E_WET / E_DRY;      // so 35% of an animal is dry matter
   const KLEIBER = 3.4 * 0.0864;   // MEASURED: resting heat 3.4 M^0.75 watts (Kleiber 1961), here in MJ a day
   const STRIDE = 10.7e-6, STRIDE_P = 0.684;  // MEASURED: cost of walking 10.7 M^-0.316 J per kg per m (Taylor, Heglund & Maloiy 1982)
@@ -55,7 +55,7 @@
   const GROW = 0.25 / Math.pow(1000, 0.25);  // MEASURED: growth dm/dt = a m^0.75 (1 - (m/M)^0.25), a about 0.25 g^0.25 a day (West, Brown & Enquist 2001)
   const FAT = 1.3, STARVE = 0.6;  // CHOSEN: heaviest and lightest body, as multiples of lean mass
   const MATURE = 0.8, READY = 1.2;           // CHOSEN: share of adult mass, and fatness, needed to breed
-  const BROOD = 150;              // CHOSEN: days between litters for a 1 kg animal. MEASURED: it grows as about M^0.25
+  const BROOD = 150;              // CHOSEN: days between litters for a 1 kg animal. CHOSEN: it grows as M^0.25, the turned-over form of birth rates that fall as M^-0.25, the power that theory expects for mammals (Walker and others 2008)
   const CATCH = 0.5;              // CHOSEN: how often an attack works against prey that is much slower and smaller
   const ARRIVE = 0.4;             // CHOSEN: years between arrivals of a new random species, on average
   const KIN = 0.15;               // CHOSEN: two animals can breed if their genes differ by less than this on average
@@ -130,7 +130,7 @@
     return 0.75 * 1440 / Math.PI * 0.082 * dr * (ws * Math.sin(LAT) * Math.sin(dec) + Math.cos(LAT) * Math.cos(dec) * Math.sin(ws));
   }
   const cloudDim = n => 1 - 0.75 * Math.pow(n, 3.4);      // MEASURED: Kasten & Czeplak 1980, n is the share of sky covered
-  // Water a well-watered meadow gives off, mm a day (Makkink 1957, as used by the Dutch weather service). MEASURED
+  // Water a well-watered meadow gives off, mm a day (the idea is Makkink's, 1957; this form with 0.65 is De Bruin's, 1987, as used by the Dutch weather service. Makkink himself had 0.61 and took off 0.12 mm a day). MEASURED
   function evaporation(T, sun) {
     const e = 0.6108 * Math.exp(17.27 * T / (T + 237.3)), slope = 4098 * e / ((T + 237.3) * (T + 237.3));
     return 0.65 * slope / (slope + 0.0665) * sun / (2.501 - 0.00238 * T);

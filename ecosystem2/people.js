@@ -25,20 +25,20 @@
      camp: people before a camp splits. */
   const AGES = [
     { name: 'Cave people', from: -9500, gather: 1.9, share: 0.02, hunt: 0.012, guard: 0, big: 150, range: 26, cook: 0.72, half: 22, field: 0, crop: 0, ill: 1, kids: 5.6, camp: 9, does: 'live in caves, keep a fire, gather plants and hunt with stone and spear' },
-    { name: 'Stone Age hunters', from: -8500, gather: 2, share: 0.022, hunt: 0.014, guard: 0.01, big: 800, range: 30, cook: 0.8, half: 27, field: 0, crop: 0, ill: 1, kids: 5.6, camp: 9, does: 'have bows, tents and sewn clothes, and hunt big animals' },
-    { name: 'First farmers', from: -4000, gather: 1.8, share: 0.02, hunt: 0.01, guard: 0.015, big: 800, range: 26, cook: 0.85, half: 29, field: 24, crop: 0.32, ill: 1, kids: 6.6, camp: 10, does: 'clear shrubs, sow fields, store the harvest and keep tame animals' },
-    { name: 'Copper Age', from: -2450, gather: 1.8, share: 0.02, hunt: 0.008, guard: 0.02, big: 800, range: 26, cook: 0.86, half: 30, field: 22, crop: 0.35, ill: 1, kids: 6.6, camp: 11, does: 'make their first metal tools, from copper' },
-    { name: 'Bronze Age', from: -2200, gather: 1.8, share: 0.02, hunt: 0.007, guard: 0.025, big: 800, range: 24, cook: 0.87, half: 31, field: 20, crop: 0.38, ill: 1, kids: 6.6, camp: 12, does: 'mix copper and tin into bronze, and live in round houses' },
-    { name: 'Iron Age', from: -800, gather: 1.8, share: 0.02, hunt: 0.006, guard: 0.035, big: 800, range: 22, cook: 0.88, half: 32, field: 17, crop: 0.45, ill: 1, kids: 6.6, camp: 13, does: 'plow with iron, so each field gives more' },
-    { name: 'Medieval', from: 410, gather: 1.8, share: 0.02, hunt: 0.005, guard: 0.05, big: 800, range: 20, cook: 0.89, half: 33, field: 14, crop: 0.55, ill: 1, kids: 6.6, camp: 15, does: 'live in villages and farm more of what they clear. This is as far as they go' }
+    { name: 'Stone Age hunters', from: -8500, gather: 2, share: 0.022, hunt: 0.014, guard: 0.04, big: 800, range: 30, cook: 0.8, half: 27, field: 0, crop: 0, ill: 1, kids: 5.6, camp: 9, does: 'have bows, tents and sewn clothes, and hunt big animals' },
+    { name: 'First farmers', from: -4000, gather: 1.8, share: 0.02, hunt: 0.01, guard: 0.05, big: 800, range: 26, cook: 0.85, half: 29, field: 24, crop: 0.32, ill: 1, kids: 6.6, camp: 10, does: 'clear shrubs, sow fields, store the harvest and keep tame animals' },
+    { name: 'Copper Age', from: -2450, gather: 1.8, share: 0.02, hunt: 0.008, guard: 0.065, big: 800, range: 26, cook: 0.86, half: 30, field: 22, crop: 0.35, ill: 1, kids: 6.6, camp: 11, does: 'make their first metal tools, from copper' },
+    { name: 'Bronze Age', from: -2200, gather: 1.8, share: 0.02, hunt: 0.007, guard: 0.08, big: 800, range: 24, cook: 0.87, half: 31, field: 20, crop: 0.38, ill: 1, kids: 6.6, camp: 12, does: 'mix copper and tin into bronze, and live in round houses' },
+    { name: 'Iron Age', from: -800, gather: 1.8, share: 0.02, hunt: 0.006, guard: 0.1, big: 800, range: 22, cook: 0.88, half: 32, field: 17, crop: 0.45, ill: 1, kids: 6.6, camp: 13, does: 'plow with iron, so each field gives more' },
+    { name: 'Medieval', from: 410, gather: 1.8, share: 0.02, hunt: 0.005, guard: 0.14, big: 800, range: 20, cook: 0.89, half: 33, field: 14, crop: 0.55, ill: 1, kids: 6.6, camp: 15, does: 'live in villages and farm more of what they clear. This is as far as they go' }
   ];
   // One age is one level. The last one runs to AD 1500 and stays there. There was no year 0, so the years from BC to AD are one fewer.
   const TOP = AGES.length - 0.001, END = 1500, start = k => k < AGES.length ? AGES[k].from : END, span = k => start(k + 1) - start(k) - (start(k) < 0 && start(k + 1) > 0 ? 1 : 0);
   const dateOf = level => { const k = Math.min(AGES.length - 1, Math.floor(level)); let y = Math.round(start(k) + (level - k) * span(k)); if (start(k) < 0 && y >= 0) y++; return y; };
   const later = (level, years) => { while (years > 0 && level < TOP) { const k = Math.floor(level), left = (k + 1 - level) * span(k); if (years < left) return level + years / span(k); years -= left; level = k + 1; } return Math.min(TOP, level); };
-  /* Chance of dying in a year at age y, in three parts (the shape is Siler's, 1979): dangerous first years, a steady risk, and old age that doubles about every 7.5 years.
-     FITTED: the steady risk, so that a forager aged 15 has 37.7 more years on average (Gurven and Kaplan 2007). See test2.js. */
-  const risk = (y, ill) => ill * (0.22 * Math.exp(-y / 1.4) + 0.0174) + 0.00004 * Math.exp(0.092 * y);
+  /* Chance of dying in a year at age y, in three parts (the shape is Siler's, 1979): dangerous first years, a steady risk, and old age that doubles every 8.1 years. MEASURED: the 8.1.
+     FITTED: the other numbers, so that 57% live to 15, and foragers have 37.7 years left at 15 and 20.7 at 45 (Gurven and Kaplan 2007, Table 2). As a check, 36% then live to 45, as in the paper. See test2.js. */
+  const risk = (y, ill) => ill * (0.2661 * Math.exp(-y / 1.4) + 0.01231) + 0.00016216 * Math.exp(Math.LN2 / 8.1 * y);
   function expect(from, ill) { let l = 1, t = 0; for (let y = from; y < 115; y += 0.05) { t += l * 0.05; l *= Math.exp(-risk(y, ill) * 0.05); } return t; }
 
   function add(w, opt) {

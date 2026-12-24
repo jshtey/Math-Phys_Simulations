@@ -31,6 +31,7 @@
       const g = 0.85 * grass[i], s = 0.5 * shrub[i], l = 0.7 * litter[i], f = 0.3 * flesh[i];
       grass[i] -= g; shrub[i] -= s; litter[i] -= l; flesh[i] -= f; soil[i] += g + s + l + f;
     };
+    const AROUND = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 0.5], [1, -1, 0.5], [-1, 1, 0.5], [-1, -1, 0.5]];       // the same on all sides, so only wind (from the west) gives a fire a direction. CHOSEN: corners catch half as easily
     let fireDead = 0, fireDays = 0;
     function spreadFire() {
       const wind = Math.min(1, (w.now ? w.now.wind : 15) / 80), rain = w.now ? w.now.rain : 0; fireDays++;
@@ -39,9 +40,9 @@
         for (const i of w.burning) {
           const x = i % W, y = (i / W) | 0; burn(i); if (w.people && w.people.field[i]) w.people.spoil(x + 0.5, y + 0.5, 0.5, 0.8);
           if (w.people) fireDead += w.people.strike(x + 0.5, y + 0.5, 1, 'fire', () => 0.02, 0.25);
-          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1]]) {
+          for (const [dx, dy, near] of AROUND) {
             const j = wy(y + dy) * W + wx(x + dx); if (w.burning.has(j) || fuel(j) < 0.08) continue;
-            const p = (0.12 + 0.75 * dryness(j)) * Math.min(1, fuel(j) / 0.3) * (1 + wind * dx) * (rain > 8 ? 0.35 : 1) * (dryness(j) > 0 ? 1 : 0);
+            const p = (0.12 + 0.75 * dryness(j)) * Math.min(1, fuel(j) / 0.3) * near * (1 + wind * dx) * (rain > 8 ? 0.35 : 1) * (dryness(j) > 0 ? 1 : 0);
             if (rnd() < p) next.add(j);
           }
         }
