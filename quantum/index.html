@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Quantum mechanics sim</title>
-<meta name="claude:search" content="An interactive 1D quantum mechanics simulator. Pick, draw or type a potential V(x, t), see its energy eigenstates, mix them or throw a Gaussian packet, and watch the wave function evolve, colored by phase. Includes tunneling, a driven potential with Rabi flopping, and position and energy measurements. A plot of the wave, in 2D or as a curve in 3D that you can turn, sits above a plot of the potential and its levels. Also: Schrodinger equation solver, particle in a box, wave packet sandbox.">
+<meta name="claude:search" content="An interactive 1D quantum mechanics simulator. Pick, draw or type a potential V(x, t), see its energy eigenstates, mix them or throw a Gaussian packet, and watch the wave function evolve, colored by phase. Includes tunneling, a driven potential with Rabi flopping, and position and energy measurements. A scattering mode sends a packet at a barrier, a well, a step, two barriers or a reflectionless well, counts how much gets through and how much bounces back, and compares it with the exact transmission. A plot of the wave, in 2D or as a curve in 3D that you can turn, sits above a plot of the potential and its levels. Also: Schrodinger equation solver, particle in a box, wave packet sandbox.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,500;0,600;1,400;1,500&display=swap">
-<link rel="stylesheet" href="sim.css?v=4">
+<link rel="stylesheet" href="sim.css?v=7">
 <style>.home{width:100%;margin:-8px 0 0}.home a{display:inline-block;padding:8px 0;color:inherit;font-size:14px;font-weight:600;line-height:20px;text-decoration:none}.home a:hover{text-decoration:underline}.home{margin-bottom:-8px}@media(min-width:961px){.cv{height:clamp(340px,calc(100vh - 174px),720px)}}</style>
 </head>
 <body>
@@ -26,6 +26,7 @@
     <button class="ib pri" id="play" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="pico" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
     <button class="ib" id="restart" aria-label="Replay this setup from t = 0"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2.6v14H6zM19 5v14L9.5 12z"/></svg></button>
     <span class="seg" id="tool" role="group" aria-label="What touching the plot does"><button data-v="look" aria-pressed="true">Levels</button><button data-v="draw" aria-pressed="false">Draw <i>V</i></button><button data-v="throw" aria-pressed="false">Throw</button></span>
+    <button class="btn pri" id="again" hidden>Throw it again</button>
     <button class="ib" id="undo" aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 9.5 9 15v-3.7h5a3.2 3.2 0 0 1 0 6.4H8V21h6a6.5 6.5 0 0 0 0-13H9z"/></svg></button>
   </div>
   <div class="under"><span class="seg" id="count" role="group" aria-label="How many states to show"><button id="fewer" aria-label="Show fewer states">−</button><output id="howmany">6 states</output><button id="more" aria-label="Show more states">+</button></span><span class="seg" id="dim" role="group" aria-label="Show the wave in 2D or 3D"><button data-v="2" aria-pressed="true">2D</button><button data-v="3" aria-pressed="false">3D</button></span><button class="btn" id="reset">Reset</button></div>
@@ -65,9 +66,11 @@
     <div class="sl"><label for="ps">Width Δ<i>x</i></label><input type="range" id="ps" min="0.25" max="3" step="0.05"><output id="psout"></output></div>
     <button class="btn pri" id="launch">Throw it</button>
   </div>
+  <div id="showbox">
   <div class="lab">Show</div>
   <span class="seg" id="view" role="group" aria-label="What to plot"><button data-v="prob" aria-pressed="true">|<i>ψ</i>|² and phase</button><button data-v="parts" aria-pressed="false">Re, Im <i>ψ</i></button></span>
   <div class="sl"><label for="speed">Time units per second</label><input type="range" id="speed" min="-1.3" max="1.7" step="0.02"><output id="speedout"></output></div>
+  </div>
 </section>
 
 <section id="s-drive">
@@ -87,6 +90,26 @@
   <p class="hint" id="mout">Each measurement picks one outcome at random with the right odds, then collapses the wave.</p>
   <dl class="facts" id="facts"></dl>
 </section>
+
+<section id="s-more">
+  <h2>Scattering</h2>
+  <p class="hint">Throw a packet at a target and count how much gets through and how much bounces back.</p>
+  <button class="btn pri" id="toscat">Open scattering</button>
+</section>
+
+<section id="s-scat" hidden>
+  <button class="btn" id="toplay">&#8592; Back to states and packets</button>
+  <h2>Scattering</h2>
+  <div class="chips pics" id="targets"></div>
+  <p class="note" id="scnote"></p>
+  <div id="scparams"></div>
+  <div class="lab">The packet</div>
+  <div class="sl"><label for="sce">Energy <i>E</i></label><input type="range" id="sce" min="0.3" max="25" step="0.1"><output id="sceout"></output></div>
+  <div class="sl"><label for="scs">Width Δ<i>x</i></label><input type="range" id="scs" min="0.8" max="5" step="0.1"><output id="scsout"></output></div>
+  <table class="odds"><thead><tr><td></td><th scope="col">This run</th><th scope="col">Exact</th></tr></thead><tbody id="odds"></tbody></table>
+  <p class="hint" id="schint"></p>
+  <p class="hint">In the plot, <i>T</i>(<i>E</i>) is the exact share that gets through at each energy, from 0 to 1. The shaded shape beside it shows the energies in your packet.</p>
+</section>
 </div>
 </main>
 
@@ -97,10 +120,11 @@
 <p class="eq"><i>i</i> ∂<i>ψ</i>/∂<i>t</i> = −½ ∂²<i>ψ</i>/∂<i>x</i>² + <i>V</i>(<i>x</i>, <i>t</i>) <i>ψ</i></p>
 <p><b>Units.</b> <i>ħ</i> = <i>m</i> = 1. If you call one length unit 1 nm and the particle an electron, one energy unit is 0.0762 eV and one time unit is 8.64 fs.</p>
 <p><b>Walls.</b> The particle lives in a box from −10 to 10 with <i>ψ</i> = 0 at both ends (for the infinite well, the box is the well). The plot shows the part of it where the states are. Packets bounce off those walls, and levels above an open well are the box's version of the continuum, not true bound states.</p>
+<p><b>Scattering.</b> The packet comes from the left. The sim solves the same equation as everywhere else on this page and counts the probability on each side of the target. “Exact” is worked out separately: the textbook share <i>T</i>(<i>E</i>) for each energy, averaged over the energies in the packet. No walls or absorbing edges take part, because the line is extended before the wave gets near its end.</p>
 <p><b>Levels.</b> States count from <i>n</i> = 0, the ground state. While the potential is driven, levels and bars refer to the potential at <i>t</i> = 0 with the drive off.</p>
 </div>
 <div>
-<p><b>Method.</b> 999 grid points with Numerov's fourth-order scheme, and the lowest 80 eigenstates. With a fixed potential each state just turns at its own rate, so time adds no error. If the potential is driven, or a packet needs more than 80 states, it steps with Crank and Nicolson's scheme, which conserves the norm.</p>
+<p><b>Method.</b> 999 grid points with Numerov's fourth-order scheme, and the lowest 80 eigenstates. With a fixed potential each state just turns at its own rate, so time adds no error. If the potential is driven, or a packet needs more than 80 states, it steps with Crank and Nicolson's scheme, which conserves the norm. Scattering always steps, with the same 0.02 spacing.</p>
 <p><b>States shown.</b> The plot shows the ground state and the next 5 unless you ask for more. In the barrier, lattice and no-echo well the lowest states crowd together, so there it shows the ground state and the likeliest others. All 80 still take part in the motion.</p>
 <p><b>3D view.</b> At each <i>x</i> the wave function is a complex number, so 3D draws it as a curve: Re <i>ψ</i> up, Im <i>ψ</i> toward you. Its distance from the middle line is |<i>ψ</i>| and the angle around that line is the phase. |<i>ψ</i>|² stands on the back wall with its own height scale, or choose “Re, Im <i>ψ</i>” to see those two as shadows. It draws the same numbers as 2D. Only the angle and the perspective are added. Drag to turn it, and double-tap to put the angle back.</p>
 <p><b>Limits.</b> Sharp edges in <i>V</i> are averaged over one grid cell, which costs about 0.001 in energy for a well of depth 10. Momenta above about 25 are not reliable. <i>V</i> is cut off at ±1000. The position detector has a resolution of 0.35.</p>
@@ -110,13 +134,15 @@
 <li>Harmonic oscillator: first 10 levels within 10⁻⁶</li>
 <li>Pöschl–Teller, Morse and linear potentials: within 10⁻⁶</li>
 <li>Driven oscillator: ⟨<i>x</i>⟩ follows the classical solution within 0.0005 up to <i>t</i> = 100, and the norm holds to 10⁻¹²</li>
+<li>Scattering: the share that gets through is within 0.2 percentage points of the exact one in 18 test cases, and the shares add up to 1 within 10⁻⁹</li>
 </ul>
 </div>
 </div>
 </section>
 <div id="probe" aria-hidden="true"><i data-t="bg" style="color:var(--bg)"></i><i data-t="ink" style="color:var(--ink)"></i><i data-t="mute" style="color:var(--mute)"></i><i data-t="rule" style="color:var(--rule)"></i><i data-t="panel" style="color:var(--panel)"></i><i data-t="acc" style="color:var(--acc)"></i><i data-t="hill" style="color:var(--hill)"></i></div>
-<script src="quantum-solver.js"></script>
+<script src="quantum-solver.js?v=2"></script>
 <script src="wave-3d.js"></script>
-<script src="sim.js?v=5"></script>
+<script src="scattering.js"></script>
+<script src="sim.js?v=8"></script>
 </body>
 </html>

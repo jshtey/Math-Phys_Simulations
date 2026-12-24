@@ -168,6 +168,7 @@
    * back as an exact phase, which shrinks the time error. */
   function makeStepper(n, h) {
     const cr = new Float64Array(n), ci = new Float64Array(n), dr = new Float64Array(n), di = new Float64Array(n);
+    const Z = 1e-30; // adding and taking away 1e-30 turns anything below about 1e-46 into 0; numbers near 1e-310 make a processor 100 times slower
     return function step(re, im, V, dt, Eref) {
       Eref = Eref || 0;
       // [M + i dt/2 (K + M V)] psi' = [M - i dt/2 (K + M V)] psi
@@ -188,12 +189,12 @@
         }
         const m = 1 / (qr * qr + qi * qi);
         cr[i] = (od * qr + ui * qi) * m; ci[i] = (ui * qr - od * qi) * m;
-        dr[i] = pr = (rr * qr + ri * qi) * m; di[i] = pi = (ri * qr - rr * qi) * m;
+        dr[i] = pr = (rr * qr + ri * qi) * m + Z - Z; di[i] = pi = (ri * qr - rr * qi) * m + Z - Z;
       }
       re[n - 1] = dr[n - 1]; im[n - 1] = di[n - 1];
       for (let i = n - 2; i >= 0; i--) {
-        re[i] = dr[i] - (cr[i] * re[i + 1] - ci[i] * im[i + 1]);
-        im[i] = di[i] - (cr[i] * im[i + 1] + ci[i] * re[i + 1]);
+        re[i] = dr[i] - (cr[i] * re[i + 1] - ci[i] * im[i + 1]) + Z - Z;
+        im[i] = di[i] - (cr[i] * im[i + 1] + ci[i] * re[i + 1]) + Z - Z;
       }
       if (Eref) {
         const c = Math.cos(Eref * dt), s = -Math.sin(Eref * dt);

@@ -1,4 +1,4 @@
-/* sim.js: the page around quantum-solver.js (global QM). Physics lives there. */
+/* sim.js: the page around quantum-solver.js (global QM) and scattering.js (global SC). Physics lives there. */
 {
 const $ = (s) => document.querySelector(s), TAU = 2 * Math.PI;
 const K = 80, KLIVE = 24, NBARS = 24, INTERVALS = 1000, XMAX = 10, VCAP = 1000, DETECTOR = 0.35;
@@ -44,11 +44,15 @@ const PRESETS = [
 const EXAMPLES = ["0.5x^2 + 3exp(-4x^2)", "0.5(x - 2sin(0.7t))^2", "6step(|x|-1)step(2-|x|)", "4cos(pi x)^2 + 0.4x"];
 const MIXES = [["Ground state", { 0: 1 }], ["0 + 1", { 0: 1, 1: 1 }], ["0 + 2", { 0: 1, 2: 1 }], ["First five", { 0: 1, 1: 1, 2: 1, 3: 1, 4: 1 }], ["Random", null], ["None", {}]];
 
+const scTarget = (id) => SC.TARGETS.find((q) => q.id === id);
+function scDefault(id) { const q = scTarget(id); return { id, p: Object.fromEntries(q.q.map((v) => [v.k, v.def])), E: q.E, s: q.s }; }
+
 /* ---------- state ----------
  * S is plain JSON: everything needed to rebuild the scene.
- * wave: {mix: {n: [probability, phase]}} or {x0, k, s} */
+ * wave: {mix: {n: [probability, phase]}} or {x0, k, s}
+ * mode: "play" is everything the sim did before; "scatter" throws the packet in S.sc at a target */
 let dim = 2, cam = [0, 0], turned = W3.HOME.slice(); // 2D or 3D, the angle on show, and the angle it eases to. View only, so Undo leaves them alone.
-let S = { v: 3, pot: null, wave: null, drive: { type: "off", A: 0.3, w: 1 }, speed: 1, keep: "reset", view: "prob", packet: { x0: -4, k: 2.5, s: 0.8 }, n: 6 };
+let S = { v: 3, pot: null, wave: null, drive: { type: "off", A: 0.3, w: 1 }, speed: 1, keep: "reset", view: "prob", packet: { x0: -4, k: 2.5, s: 0.8 }, n: 6, mode: "play", sc: scDefault("barrier") };
 const BLANK = JSON.stringify(S);
 let tool = "look", playing = true, sel = 0, wtab = "mix";
 let g, V0, Vt, st, fn = null, cr, ci, share = 1, re, im, step, t = 0, engine = "modes", dt = 0.005, Eref = 0, obs = null, slow = false, fresh = false; // fresh: S.wave still describes the running wave
@@ -139,11 +143,11 @@ function pushUndo(key) {
   const now = performance.now(); if (key && key === hist.key && now - histAt < 900) { histAt = now; return; }
   hist.key = key; histAt = now; hist.push(JSON.stringify(S)); if (hist.length > 40) hist.shift();
 }
-function restore(json) { S = JSON.parse(json); if (S.pot.V) S.pot.V = Array.from(S.pot.V); buildV(); st = QM.eigenstates(V0, g.h, K); startWave(); target(); syncAll(); }
+function restore(json) { S = JSON.parse(json); const back = showMode(); if (scat()) return scEnter(); if (S.pot.V) S.pot.V = Array.from(S.pot.V); buildV(); st = QM.eigenstates(V0, g.h, K); startWave(); target(); syncAll(); if (back) { view = goal.slice(); xv = xgoal.slice(); } }
 
 /* ---------- time ---------- */
 function advance(sec) {
-  let left = sec * S.speed; slow = false; if (empty) return;
+  let left = sec * S.speed; slow = false; if (scat()) return scAdvance(left); if (empty) return;
   if (engine === "modes") { t += left; QM.superpose({ E: st.E, psi: st.psi }, cr, ci, t, re, im); return; }
   const t0 = performance.now();
   while (left > 1e-9) {
@@ -199,10 +203,10 @@ function draw() {
   if (W < 40 || H < 40) return;
   if (canvas.width !== Math.round(W * D) || canvas.height !== Math.round(H * D)) { canvas.width = Math.round(W * D); canvas.height = Math.round(H * D); }
   const c = canvas.getContext("2d"); c.setTransform(D, 0, 0, D, 0, 0); c.clearRect(0, 0, W, H);
-  const three = dim === 3, l = W < 520 ? 34 : 44, wide = W >= 640, r = W - (wide ? 104 : 50), y0 = 24, mid = Math.round(H * (three ? (wide ? 0.56 : 0.5) : wide ? 0.44 : 0.38)), top = mid + 24, bot = H - 24;
+  const three = dim === 3, sc = scat(), l = W < 520 ? 34 : 44, wide = W >= 640, r = W - (sc ? (wide ? 236 : 122) : wide ? 104 : 50), y0 = 24, mid = Math.round(H * (three ? (wide ? 0.56 : 0.5) : wide ? 0.44 : 0.38)), top = mid + 24, bot = H - 24;
   const sized = G && G.H === H && G.W === W && G.dim === dim; G = { l, r, y0, mid, top, bot, W, H, dim, pills: [] };
   if (!sized) turn.style.height = mid + 4 + "px";
-  if (!sized) { syncCount(); if (shown.length !== count() && !barDrag) { currentC(); chooseShown(chances({ cr, ci })); target(); } } // the plot changed size, so another number of states may fit
+  if (!sized && !sc) { syncCount(); if (shown.length !== count() && !barDrag) { currentC(); chooseShown(chances({ cr, ci })); target(); } } // the plot changed size, so another number of states may fit
   const X = (x) => l + (r - l) * (x - xv[0]) / (xv[1] - xv[0]), xAt = (u) => xv[0] + (u - l) / (r - l) * (xv[1] - xv[0]), Y = (e) => bot - (bot - top) * (e - view[0]) / (view[1] - view[0]);
   const at = (x) => (x + g.L / 2) / g.h - 1, xl = X(-g.L / 2), xr = X(g.L / 2);
   const line = (a, b, d, e) => { c.beginPath(); c.moveTo(a, b); c.lineTo(d, e); c.stroke(); };
@@ -210,7 +214,7 @@ function draw() {
   // shared x axis
   c.lineWidth = 1; c.strokeStyle = T.rule;
   const xq = nice(xv[1] - xv[0], 4.4); for (let x = Math.ceil(xv[0] / xq - 1e-6) * xq; x <= xv[1] + 1e-6; x += xq) { const u = Math.round(X(x)) + 0.5; if (!three) line(u, y0, u, mid); line(u, top, u, bot); txt(c, minus(+x.toFixed(3)), u, H - 10, FU(13), T.mute, "center"); }
-  txt(c, "x", r + 12, H - 10, FM(16), T.mute);
+  txt(c, "x", r + (sc && !wide ? 4 : 12), H - 10, FM(16), T.mute);
 
   /* wave */
   const parts = S.view === "parts"; let pk = 0;
@@ -218,9 +222,10 @@ function draw() {
   peak = peak ? Math.max(pk, peak + (pk - peak) * 0.03) : pk;
   const h = mid - y0, base = parts ? y0 + h / 2 : mid, big = (peak || 1) * 1.05, sP = (h - 6) / big, sA = (h / 2 - 4) / Math.sqrt(big);
   if (three) {
-    W3.draw(c, { box: { l: 46, r: W - (wide ? 46 : 24), t: y0 + 2, b: mid - 14 }, yaw: cam[0], pitch: cam[1], xv, ends: [-g.L / 2, g.L / 2], psi: psiAt, big, parts, empty, T, hue, tint, ReCol: HUE[0], ImCol: T.acc, txt, FM, FU, tick: xq, num: (x) => minus(+x.toFixed(3)) });
+    W3.draw(c, { box: { l: 46, r: sc ? r - 22 : W - (wide ? 46 : 24), t: y0 + 2, b: mid - 14 }, yaw: cam[0], pitch: cam[1], xv, ends: [-g.L / 2, g.L / 2], psi: psiAt, big, parts, empty, T, hue, tint, ReCol: HUE[0], ImCol: T.acc, txt, FM, FU, tick: xq, num: (x) => minus(+x.toFixed(3)) });
     txt(c, "ψ", l + 2, 10, FM(17), T.ink); phaseBar(c, l + 20, W, 1 / D);
   } else {
+  if (sc) { const a = Math.max(l, X(scat.a)), b = Math.min(r, X(scat.b)); c.fillStyle = T.hill; c.globalAlpha = 0.55; if (b > a) c.fillRect(a, y0, b - a, mid - y0); c.globalAlpha = 1; } // where the target is
   c.strokeStyle = T.mute; line(l, Math.round(base) + 0.5, r, Math.round(base) + 0.5);
   c.save(); c.beginPath(); c.rect(l, y0 - 4, r - l, mid - y0 + 6); c.clip();
   const a0 = Math.max(Math.ceil(xl), Math.floor(l) - 1), a1 = Math.min(Math.floor(xr), Math.ceil(r) + 1), curve = (f) => { c.beginPath(); c.moveTo(xl, f(0, 0)); for (let u = a0; u <= a1; u++) { const q = at(xAt(u)), i = Math.floor(q), w = q - i, A = re[i] || 0, B = im[i] || 0; c.lineTo(u, f(A + ((re[i + 1] || 0) - A) * w, B + ((im[i + 1] || 0) - B) * w)); } c.lineTo(xr, f(0, 0)); };
@@ -237,7 +242,8 @@ function draw() {
     txt(c, "Re ψ", l + 2, 10, FM(17), HUE[0]); txt(c, "Im ψ", l + 50, 10, FM(17), T.acc); txt(c, "±|ψ|", l + 100, 10, FM(17), T.mute);
   }
   }
-  txt(c, `t = ${t < 1000 ? t.toFixed(1) : t.toFixed(0)}`, r, 10, FM(17), T.ink, "right");
+  txt(c, `t = ${t < 1000 ? t.toFixed(1) : t.toFixed(0)}`, sc ? W - 8 : r, 10, FM(17), T.ink, "right");
+  if (sc) return scDraw(c, { l, r, y0, mid, top, bot, W, H, wide, X, Y, line });
   if (empty) ["No states in the wave.", "Tap a number to add one."].forEach((q, i) => txt(c, q, (l + r) / 2, y0 + h * (three ? 0.2 : 0.5) - 11 + 22 * i, FU(14), T.mute, "center"));
   else if (obs.x >= xv[0] && obs.x <= xv[1]) { const u = X(obs.x), side = u > r - 30; c.fillStyle = T.ink; const [tip, foot] = three ? [top - 3, top - 11] : [mid + 2, mid + 10]; c.beginPath(); c.moveTo(u, tip); c.lineTo(u - 5, foot); c.lineTo(u + 5, foot); c.fill(); txt(c, "⟨x⟩", u + (side ? -10 : 10), three ? top - 9 : mid + 9, FM(14), T.mute, side ? "right" : "left"); }
 
@@ -300,6 +306,7 @@ function frame(now) {
   if (view && goal && !held) for (const [a, b] of [[view, goal], [xv, xgoal]]) for (let i = 0; i < 2; i++) { const d = b[i] - a[i]; if (d) { a[i] = Math.abs(d) < 1e-3 * (b[1] - b[0]) ? b[i] : a[i] + d * 0.18; dirty = true; } }
   if (dim === 3 && !spin) for (let i = 0; i < 2; i++) { const d = turned[i] - cam[i]; if (d) { cam[i] = Math.abs(d) < 2e-3 ? turned[i] : cam[i] + d * 0.12; dirty = true; } }
   if (!dirty) return; dirty = false;
+  if (scat()) { scCount(); draw(); if (tick++ % 6 === 0 || !playing) { scTable(); speedOut(); } return; }
   currentC(); look(driven() ? Vt : V0); if (engine === "step" && tick % 20 === 0) tuneStep();
   if (engine === "step" && driven() && !held && !barDrag && tick % 20 === 10) followDrive();
   draw(); bars(); if (tick++ % 6 === 0 || !playing) facts();
@@ -310,7 +317,7 @@ const FACTS = [["⟨<i>E</i>⟩", (o) => fx(o.E)], ["⟨<i>x</i>⟩", (o) => fx(
 $("#facts").innerHTML = FACTS.map(([n]) => `<div><dt>${n}</dt><dd></dd></div>`).join("");
 const dds = [...document.querySelectorAll("#facts dd")];
 function facts() { FACTS.forEach(([, f], i) => (dds[i].textContent = empty ? "–" : f(obs))); if (slow) $("#speedout").textContent = "at limit"; else speedOut(); }
-const speedOut = () => ($("#speedout").textContent = (S.speed < 1 ? S.speed.toFixed(2) : S.speed.toFixed(1)));
+const speedOut = () => ($("#speedout").textContent = scat() && slow ? "at limit" : (S.speed < 1 ? S.speed.toFixed(2) : S.speed.toFixed(1)));
 
 let cols = [];
 function buildStrip() {
@@ -354,7 +361,7 @@ function syncMix() {
 }
 let sayT; const HELP = { look: "Tap a level or its number to add or drop it.", draw: "Drag across the lower plot to draw a potential.", throw: "Press where the packet starts, drag for its momentum, let go." };
 function say(s) { $("#say").textContent = s; clearTimeout(sayT); sayT = setTimeout(() => ($("#say").textContent = help()), 5000); }
-const help = () => (dim === 2 ? HELP[tool] : { look: "Drag the wave to turn it. Tap a level to add or drop it.", draw: HELP.draw, throw: "In the lower plot, press where the packet starts, drag for its momentum, let go." }[tool]);
+const help = () => (scat() ? (dim === 2 ? "Tap a height in the lower plot to throw the packet with that energy." : "Drag the wave to turn it. Tap a height in the lower plot to set the energy.") : dim === 2 ? HELP[tool] : { look: "Drag the wave to turn it. Tap a level to add or drop it.", draw: HELP.draw, throw: "In the lower plot, press where the packet starts, drag for its momentum, let go." }[tool]);
 const press = (id, v) => document.querySelectorAll(id + " button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === v));
 
 $("#presets").innerHTML = PRESETS.map((p) => {
@@ -384,7 +391,7 @@ const isEven = () => { for (let i = 0; i < g.n / 2; i += 7) if (Math.abs(V0[i] -
 function matchLabel() { const [a, b, w] = gap(); $("#match").textContent = `Match the ${a} → ${b} gap, ω = ${fx(w, 3)}`; }
 function syncPacket() { const p = S.packet; $("#px0").value = p.x0; $("#pk").value = p.k; $("#ps").value = p.s; $("#px0out").textContent = fx(p.x0, 1); $("#pkout").textContent = fx(p.k, 1); $("#psout").textContent = fx(p.s); }
 function setTab(v) { wtab = v; press("#wtab", v); $("#mixpane").hidden = v !== "mix"; $("#packpane").hidden = v !== "packet"; dirty = true; }
-function setTool(v) { tool = v; press("#tool", v); canvas.style.touchAction = v === "look" ? "pan-y" : "none"; canvas.style.cursor = v === "look" ? "pointer" : "crosshair"; $("#say").textContent = help(); target(); }
+function setTool(v) { tool = v; press("#tool", v); canvas.style.touchAction = v === "look" ? "pan-y" : "none"; canvas.style.cursor = v === "look" ? "pointer" : "crosshair"; $("#say").textContent = help(); if (!scat()) target(); }
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 function setDim(v) { // 3D starts from the front, where Re psi is up as in 2D, and swings round to its angle
   if (v === 3 && dim !== 3) { turned = W3.HOME.slice(); cam = still.matches ? turned.slice() : [0, 0]; }
@@ -445,9 +452,11 @@ for (const [id, k] of [["#px0", "x0"], ["#pk", "k"], ["#ps", "s"]]) $(id).addEve
 function launch() { S.wave = { ...S.packet }; startWave(); target(); syncPacket(); setTab("packet"); setPlaying(true); }
 $("#launch").addEventListener("click", () => { pushUndo(); launch(); });
 $("#speed").addEventListener("input", (e) => { S.speed = 10 ** +e.target.value; speedOut(); });
-$("#play").addEventListener("click", () => setPlaying(!playing));
+$("#play").addEventListener("click", () => (scat() && scat.done && !playing ? scThrow() : setPlaying(!playing)));
 $("#restart").addEventListener("click", () => { startWave(); currentC(); syncMix(); });
-function resetAll() { // the whole sim back to how it first opens; Undo brings the old setup back
+function resetAll() {
+  if (scat()) { pushUndo(); S.sc = scDefault("barrier"); S.speed = 1; S.view = "prob"; straighten(); scEnter(); return say("Scattering is back to how it opened. Undo brings your setup back."); }
+  // the whole sim back to how it first opens; Undo brings the old setup back
   pushUndo(); held = null; S = JSON.parse(BLANK); pick("double"); view = goal.slice();
   setTool("look"); setPlaying(true); showTab("pot"); straighten(); xv = xgoal.slice(); syncCount(); $("#formula").value = ""; $("#strip").scrollLeft = 0; $("#mout").textContent = MOUT; view = goal.slice();
   say((dim === 3 ? "Everything is back to how it opened, still in 3D." : "Everything is back to how it opened.") + " Undo brings your setup back.");
@@ -475,6 +484,7 @@ const pos = (e) => { const b = canvas.getBoundingClientRect(), x = e.clientX - b
 let lastLive = 0;
 canvas.addEventListener("pointerdown", (e) => {
   if (!G || held) return; const p = pos(e);
+  if (scat()) { held = { kind: "energy", id: e.pointerId, ...p }; return; }
   if (tool === "look") { held = { kind: "look", id: e.pointerId, ...p }; return; }
   e.preventDefault(); try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
   if (tool === "throw") { const m = g.L / 2 - 0.3; held = { kind: "throw", id: e.pointerId, x0: clamp(p.x, -m, m), px: p.px, k: 0 }; dirty = true; return; }
@@ -494,6 +504,10 @@ function strokeTo(p) {
 }
 function letGo(e, cancel) {
   if (!held || e.pointerId !== held.id) return; const h = held; held = null; dirty = true;
+  if (h.kind === "energy" && !cancel) {
+    const p = pos(e); if (Math.hypot(p.px - h.px, p.py - h.py) > 8 || p.py < G.top - 8 || p.py > G.bot + 8) return;
+    pushUndo(); S.sc.E = clamp(+p.e.toFixed(1), ...EPACK); scSync(); scThrow();
+  }
   if (h.kind === "look" && !cancel) {
     const p = pos(e); if (Math.hypot(p.px - h.px, p.py - h.py) > 8 || p.py < G.top - 8) return;
     const Y = (e) => G.bot - (e - view[0]) / (view[1] - view[0]) * (G.bot - G.top), far = (q) => Math.abs((p.px > G.r ? q.y : Y(st.E[q.k])) - p.py); // by number in the margin, by level in the plot
@@ -520,8 +534,113 @@ turn.addEventListener("keydown", (e) => { const d = { ArrowLeft: [-0.1, 0], Arro
 document.addEventListener("keydown", (e) => {
   if (e.target.matches("input[type=text]")) return;
   if ((e.ctrlKey || e.metaKey) && e.key === "z") { e.preventDefault(); $("#undo").click(); }
-  if (e.key === " " && !e.target.matches("button,input")) { e.preventDefault(); setPlaying(!playing); }
+  if (e.key === " " && !e.target.matches("button,input")) { e.preventDefault(); $("#play").click(); }
 });
+
+/* ---------- scattering ----------
+ * The packet runs on the same solver, on a line that grows ahead of it, so it never meets a wall. Nothing absorbs it.
+ * scat() tells whether this mode is on; scat.* holds the run: a, b (target edges), k0, x0, ex (exact shares), left, inside, right, late, done. */
+const EPACK = [0.3, 25], REACH = 400; // energies on offer, and how far out the line may grow
+function scat() { return S.mode === "scatter"; }
+const pct = (p) => { const v = 100 * p; return v >= 99.95 && p < 1 - 1e-6 && p < 0.9999 ? v.toFixed(2) + "%" : v >= 0.1 ? v.toFixed(1) + "%" : v >= 1e-4 ? +v.toPrecision(2) + "%" : v > 1e-9 ? "<0.0001%" : "0%"; };
+$("#targets").innerHTML = SC.TARGETS.map((q) => {
+  const p = scDefault(q.id).p, v = []; for (let i = 0; i <= 90; i++) v.push(SC.V(q, p, (i - 45) / 15 * (q.edge(p) * 0.45 + 0.6), 0.02));
+  const lo = Math.min(...v), hi = Math.max(...v); return `<button class="chip" data-id="${q.id}"><svg viewBox="0 0 56 28" aria-hidden="true"><path d="M${v.map((e, i) => `${(1 + i * 0.6).toFixed(1)} ${(25 - 21 * (e - lo) / (hi - lo)).toFixed(1)}`).join("L")}"/></svg>${q.name}</button>`;
+}).join("");
+const now = (p) => (100 * p).toFixed(1) + "%";
+function showMode() { // returns true when the sim just came back from scattering
+  const on = scat(), was = $("#s-scat").hidden === false; $(".app").classList.toggle("scat", on);
+  for (const id of ["#s-pot", "#s-wave", "#s-drive", "#s-measure", "#tabs", "#tool", "#count", "#restart", "#s-more"]) $(id).hidden = on;
+  $("#s-scat").hidden = !on; $("#again").hidden = !on; $(on ? "#s-scat" : "#s-wave").append($("#showbox"));
+  canvas.setAttribute("aria-label", on ? "Top: the wave function, colored by phase. Bottom: the target, and the share that gets through at each energy." : LABEL);
+  if (was && !on) { g = null; re = im = cr = ci = undefined; peak = 0; held = null; } // the big scattering line is not a sandbox wave to carry over
+  return was && !on;
+}
+const LABEL = canvas.getAttribute("aria-label");
+function scEnter() { empty = false; held = null; tool = "look"; press("#tool", "look"); canvas.style.touchAction = "pan-y"; canvas.style.cursor = "pointer"; scSync(); scThrow(); press("#view", S.view); $("#speed").value = Math.log10(S.speed); view = goal.slice(); xv = xgoal.slice(); clearTimeout(sayT); $("#say").textContent = help(); }
+function scSync() {
+  const d = S.sc, q = scTarget(d.id); document.querySelectorAll("#targets .chip").forEach((b) => b.setAttribute("aria-pressed", b.dataset.id === d.id)); $("#scnote").textContent = q.note;
+  $("#scparams").innerHTML = q.q.map((v) => `<div class="sl"><label for="c-${v.k}">${v.label}</label><input type="range" id="c-${v.k}" data-k="${v.k}" min="${v.min}" max="${v.max}" step="${v.step}" value="${d.p[v.k]}"><output>${fx(d.p[v.k])}</output></div>`).join("");
+  $("#sce").value = d.E; $("#sceout").textContent = fx(d.E, 1); $("#scs").value = d.s; $("#scsout").textContent = fx(d.s, 1);
+}
+/* the line has 2m + 1 points at spacing h, always with x = 0 on it, so growing it adds points and moves none */
+function scLine(m) {
+  const h = 2 * XMAX / INTERVALS, old = g, a = re, b = im, q = scTarget(S.sc.id); g = QM.grid(2 * (m + 1) * h, 2 * (m + 1)); step = QM.makeStepper(g.n, g.h);
+  V0 = Float64Array.from(g.x, (x) => SC.V(q, S.sc.p, x, h)); Vt = V0; re = new Float64Array(g.n); im = new Float64Array(g.n);
+  if (scat.on) { const o = (g.n - old.n) / 2; re.set(a, o); im.set(b, o); }
+}
+function scThrow() {
+  const d = S.sc, q = scTarget(d.id), h = 2 * XMAX / INTERVALS, edge = q.edge(d.p), k0 = Math.sqrt(2 * d.E), x0 = -(edge + 4.5 * d.s + 0.5);
+  scat.on = false; scLine(Math.ceil((-x0 + 9 * d.s) / h)); QM.gaussian(g, x0, d.s, k0, re, im);
+  Object.assign(scat, { on: true, done: false, k0, x0, edge, a: -edge, b: q.right ? Infinity : edge, ex: SC.shares(q, d.p, k0, d.s), dE: SC.spreadE(k0, d.s), one: SC.T(q, d.p, d.E) });
+  t = 0; peak = 0; engine = "step"; const lo = Math.min(0, ...V0), W = Math.max(1, d.E - lo); Eref = d.E; dt = clamp(Math.sqrt(0.06 / W ** 3), 0.002, 0.01);
+  // what to show: the start of the packet on the left and as much on the right; energies from the lowest V to the top of the packet
+  const span = Math.ceil(edge + 7.5 * d.s + 0.5), hi = Math.max(1.35 * Math.max(...V0), d.E + 3 * scat.dE, 1), m = hi - lo; xgoal = [-span, span]; goal = [lo - 0.07 * m, hi + 0.04 * m];
+  scat.key = ""; scCount(); scTable(); setPlaying(true); dirty = true;
+}
+function scAdvance(left) {
+  const t0 = performance.now(), far = Math.round(2 / g.h), hot = (i) => re[i] * re[i] + im[i] * im[i] > 1e-10; // grow the line before anything that counts gets near its end
+  if (scat.done) return;
+  while (left > 1e-9) {
+    if (hot(far) || hot(g.n - 1 - far)) { if (g.L / 2 > REACH) return scEnd(); scLine((g.n - 1) / 2 + Math.max(250, g.n >> 3)); }
+    const d = Math.min(dt, left); step(re, im, V0, d, Eref); t += d; left -= d;
+    if (performance.now() - t0 > 11) { slow = left > 0.05 * S.speed / 60; break; }
+  }
+  scCount(); if (scat.late < 1e-3 && scat.seen < 0.01) scEnd();
+}
+function scEnd() { scat.done = true; setPlaying(false); scCount(); scTable(); say(`${pct(scat.right)} got through and ${pct(scat.left)} bounced back.` + (scat.late > 0.002 ? ` ${pct(scat.late)} is still slowly on its way.` : "")); }
+/* where the particle would be found now: left of the target, on it, right of it. Cells cut by an edge are shared out. */
+function scCount() {
+  let L = 0, R = 0, M = 0, v = 0; const { h, x, n } = g, e = scat.edge;
+  for (let i = 0; i < n; i++) { const p = (re[i] * re[i] + im[i] * im[i]) * h, l = clamp((-e - x[i]) / h + 0.5, 0, 1), r = clamp((x[i] - e) / h + 0.5, 0, 1); L += p * l; R += p * r; M += p * (1 - l - r); if (x[i] > xgoal[0] && x[i] < xgoal[1]) v += p; }
+  Object.assign(scat, { left: L, right: R, inside: Math.max(0, M), seen: v }); // seen: still inside the plot
+  scat.late = scat.inside + Math.max(0, SC.notYet(-e, scat.x0, scat.k0, S.sc.s, t) - scat.ex.away); // not yet decided: on the target or still coming
+}
+const settled = () => scat.late < 0.005;
+function scRows() { const s = settled(), e = scat.ex; return [[s ? "Got through" : "Right of it", scat.right, e.right], [s ? "Bounced back" : "Left of it", scat.left, e.left], ...(scat.edge ? [[s ? "Still on it" : "On the target", scat.inside, 0]] : [])]; } // name, this run, exact in the end
+function scTable() {
+  $("#odds").innerHTML = scRows().map(([n, p, e], i) => `<tr><th scope="row">${n}</th><td>${i < 2 ? pct(p) : now(p)}</td><td>${pct(e)}</td></tr>`).join("");
+  const key = JSON.stringify(S.sc); if (key === scat.key) return; scat.key = key;
+  $("#schint").innerHTML = `Exact is the average of <i>T</i>(<i>E</i>) over the packet's energies, ${fx(S.sc.E, 1)} give or take ${fx(scat.dE)}. A wave with exactly <i>E</i> = ${fx(S.sc.E, 1)} would get ${pct(scat.one)} through.` + (scat.ex.away > 0.001 ? ` ${pct(scat.ex.away)} of this packet starts out moving left, so it never meets the target and counts as left.` : "");
+}
+/* T(E) sampled finely, with each resonance peak pinned down so the line reaches its true height */
+function scCurve(lo, hi) {
+  const key = JSON.stringify([S.sc.id, S.sc.p, Math.round(hi * 50)]); if (scat.ck === key) return scat.cv; const q = scTarget(S.sc.id), f = (E) => SC.T(q, S.sc.p, E), N = 1500, v = [];
+  for (let i = 1; i <= N; i++) { const E = hi * (i / N) ** 2; v.push([E, f(E)]); }
+  for (let i = v.length - 2; i > 0; i--) if (v[i][1] > v[i - 1][1] && v[i][1] > v[i + 1][1]) { let a = v[i - 1][0], b = v[i + 1][0]; for (let j = 0; j < 40; j++) { const m = a + (b - a) * 0.382, n = a + (b - a) * 0.618; f(m) > f(n) ? (b = n) : (a = m); } v[i] = [(a + b) / 2, f((a + b) / 2)]; }
+  scat.ck = key; return (scat.cv = v);
+}
+function scDraw(c, o) {
+  const { l, r, y0, mid, top, bot, W, wide, X, Y, line } = o, d = S.sc, p0 = r + (wide ? 40 : 28), p1 = W - (wide ? 22 : 12), U = (v) => p0 + (p1 - p0) * v;
+  // the numbers, beside the wave
+  const all = scRows(), rows = (mid - y0) / all.length < 50 ? all.slice(0, 2) : all, ph = Math.min(wide ? 62 : 64, (mid - y0) / rows.length), big = clamp(ph * 0.42, 14, wide ? 26 : 20), x = r + (wide ? 24 : 12);
+  rows.forEach(([n, p, e], i) => { const y = y0 + 6 + i * ph; txt(c, n, x, y + 6, FU(13), T.mute); txt(c, i < 2 ? pct(p) : now(p), x, y + 8 + big * 0.95, `600 ${big}px Inter, system-ui, sans-serif`, T.ink); const after = c.measureText(pct(p)).width + 10; if (i < 2) txt(c, "exact " + pct(e), wide ? x + Math.max(92, after) : x, wide ? y + 9 + big * 0.95 : y + 14 + big * 1.65, FU(wide ? 14 : 12), T.mute); });
+  // the target
+  c.save(); c.beginPath(); c.rect(l, top - 2, r - l, bot - top + 2); c.clip(); c.beginPath(); c.moveTo(l, bot + 9); c.lineTo(l, Y(SC.V(scTarget(d.id), d.p, xv[0], g.h)));
+  const i0 = clamp(Math.floor((xv[0] + g.L / 2) / g.h) - 1, 0, g.n - 1), i1 = clamp(Math.ceil((xv[1] + g.L / 2) / g.h), 0, g.n - 1); for (let i = i0; i <= i1; i++) c.lineTo(X(g.x[i]), Y(V0[i]));
+  c.lineTo(r, bot + 9); c.closePath(); c.fillStyle = T.hill; c.fill(); c.strokeStyle = T.ink; c.lineWidth = 1.8; c.stroke();
+  c.restore(); c.strokeStyle = T.acc; c.lineWidth = 1.4; c.setLineDash([5, 4]); line(l, Y(d.E), p1, Y(d.E)); c.setLineDash([]); txt(c, `E = ${fx(d.E, 1)}`, l + 6, Y(d.E) - 10, FM(15), T.acc);
+  // T(E) and the packet's energies, on the same energy axis
+  c.save(); c.beginPath(); c.rect(p0 - 1, top - 2, p1 - p0 + 3, bot - top + 2); c.clip();
+  const n = 160, E = (i) => view[1] * (i + 0.5) / n, w = (e) => { const k = Math.sqrt(2 * e); return SC.phi2(k, scat.k0, d.s) / k; }; let m = 0; for (let i = 0; i < n; i++) if (Math.abs(E(i) - d.E) < 3 * scat.dE) m = Math.max(m, w(E(i)));
+  c.beginPath(); c.moveTo(p0, Y(0)); for (let i = 0; i < n; i++) c.lineTo(U(0.92 * Math.min(1, w(E(i)) / m)), Y(E(i))); c.lineTo(p0, Y(view[1])); c.closePath(); c.fillStyle = T.acc; c.globalAlpha = 0.22; c.fill(); c.globalAlpha = 1;
+  c.beginPath(); scCurve(0, view[1]).forEach(([e, v], i) => (i ? c.lineTo(U(v), Y(e)) : c.moveTo(p0, Y(0)))); c.strokeStyle = T.ink; c.lineWidth = 2; c.lineJoin = "round"; c.stroke(); c.restore();
+  c.fillStyle = T.acc; c.beginPath(); c.arc(U(scat.one), Y(d.E), 4, 0, TAU); c.fill();
+  c.strokeStyle = T.mute; c.lineWidth = 1; line(p0 - 0.5, top - 2, p0 - 0.5, bot); c.strokeStyle = T.rule; line(p1 + 0.5, top - 2, p1 + 0.5, bot); c.strokeStyle = T.mute; line(p0, bot + 0.5, p1, bot + 0.5);
+  txt(c, "0", p0, bot + 14, FU(13), T.mute, "center"); txt(c, "1", p1, bot + 14, FU(13), T.mute, "center"); txt(c, "T(E)", p0, top - 10, FM(16), T.ink); if (wide) txt(c, "packet", p1, top - 10, FU(13), T.acc, "right");
+  txt(c, "V(x)", l + 2, top - 10, FM(16), T.ink);
+  const q = nice(view[1] - view[0], (bot - top) / 42); for (let e = Math.ceil(view[0] / q) * q; e <= view[1]; e += q) { const y = Y(e); if (y < top + 6 || y > bot - 2) continue; c.strokeStyle = T.mute; line(l - 4, y, l, y); txt(c, minus(+e.toFixed(6)), l - 7, y, FU(13), T.mute, "right"); }
+}
+function setMode(v) {
+  pushUndo(); S.mode = v; const n = hist.length; if (v === "scatter") { showMode(); scEnter(); } else { restore(JSON.stringify(S)); $("#say").textContent = help(); } setPlaying(true); hist.length = n;
+  const app = $(".app"); if (app.getBoundingClientRect().top < 0 && app.scrollIntoView) app.scrollIntoView(); // the button sits low on the page: bring the plot and the new controls into view
+  $(v === "scatter" ? "#toplay" : "#toscat").focus({ preventScroll: true });
+}
+$("#toscat").addEventListener("click", () => setMode("scatter")); $("#toplay").addEventListener("click", () => setMode("play"));
+$("#targets").addEventListener("click", (e) => { const b = e.target.closest(".chip"); if (b) { pushUndo(); S.sc = scDefault(b.dataset.id); scSync(); scThrow(); } });
+$("#scparams").addEventListener("input", (e) => { const k = e.target.dataset.k; pushUndo("c" + k); S.sc.p[k] = +e.target.value; e.target.nextElementSibling.textContent = fx(S.sc.p[k]); scThrow(); });
+for (const [id, k] of [["#sce", "E"], ["#scs", "s"]]) $(id).addEventListener("input", (e) => { pushUndo("c" + k); S.sc[k] = +e.target.value; $(id + "out").textContent = fx(S.sc[k], 1); scThrow(); });
+$("#again").addEventListener("click", scThrow);
 
 /* ---------- theme, start ---------- */
 function theme() { document.querySelectorAll("#probe i").forEach((e) => (T[e.dataset.t] = getComputedStyle(e).color)); const n = (s) => (s.match(/[\d.]+/g) || [128, 128, 128]).slice(0, 3).map(Number), b = n(T.panel); TINT = HUE.map((s) => `rgb(${n(s).map((v, i) => Math.round(v * 0.55 + b[i] * 0.45)).join()})`); dirty = true; }
@@ -531,7 +650,7 @@ const sizeWatch = new ResizeObserver(() => (dirty = true)); sizeWatch.observe(ca
 if (document.fonts) document.fonts.ready.then(() => (dirty = true));
 function start(data) { // always opens on the double well; data is only there when a new version of the page replaces an open one
   theme(); if (data) { if (data.dim === 3) setDim(3); delete data.dim; } const old = data && data.pot && data.wave && data.v === 3;
-  try { if (!old) throw 0; restore(JSON.stringify({ ...S, ...data })); } catch (_) { S = JSON.parse(BLANK); pick("double"); }
+  try { if (!old) throw 0; restore(JSON.stringify({ ...S, ...data })); } catch (_) { S = JSON.parse(BLANK); showMode(); pick("double"); }
   setTool("look"); setPlaying(!still.matches); requestAnimationFrame(frame);
 }
 const hot = window.claude && window.claude.hot;
