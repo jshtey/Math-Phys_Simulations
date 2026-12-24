@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Classical mechanics sim</title>
+<meta name="claude:search" content="A 2D sandbox for building machines out of springs, pendulums, rods, ropes, pulleys, sliders, slots, wheels and motors, drawn like textbook figures in black ink. Drag parts on, join them, press play, and grab the machine while it runs. Has a gallery from a pendulum to whirling linkages, random machines, trails, energy plots, degrees of freedom, and a twin started a hair apart to show chaos. Also: physics simulator, linkage builder, double pendulum, Atwood machine, Lagrangian mechanics playground.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=STIX+Two+Text:ital,wght@0,600;1,400&display=swap">
+<link rel="stylesheet" href="mechanics.css">
+</head>
+<body>
+<header class="band"><a id="home" href="../index.html" hidden>&#8592; All simulations</a><h1>Classical mechanics sim</h1><p>Drag parts on, join them, let it rip.</p></header>
+<main class="band">
+<div class="app">
+<div>
+  <div id="parts" role="group" aria-label="Parts: drag one onto the figure, or tap it"></div>
+  <div class="stage"><canvas id="cv" tabindex="0" role="application" aria-label="The machine. Drag to move or grab parts, tap one to change it. Space plays and pauses."></canvas><div id="hint" role="status"></div>
+    <button class="ib" id="fit" aria-label="Fit the machine in view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v2H6v4H4zM14 4h6v6h-2V6h-4zM4 14h2v4h4v2H4zM18 14h2v6h-6v-2h4z"/></svg></button></div>
+  <div class="dock">
+    <button class="ib pri" id="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="pico" d=""/></svg><span id="plab">Play</span></button>
+    <button class="btn" id="reset">Reset</button>
+    <span class="seg" id="speed" role="group" aria-label="Speed"><button data-v="1">1×</button><button data-v="0.5">½</button><button data-v="0.1">⅒</button></span>
+    <button class="btn" id="trails">Trails</button>
+    <button class="btn" id="twin">Twin</button>
+    <span class="gap"></span>
+    <button class="ib" id="undo" aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 9.5 9 15v-3.7h5a3.2 3.2 0 0 1 0 6.4H8V21h6a6.5 6.5 0 0 0 0-13H9z"/></svg></button>
+    <button class="ib" id="redo" aria-label="Redo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 4 6 5.500L15 15v-3.700h-5a3.200 3.200 0 0 0 0 6.400h6V21h-6a6.500 6.500 0 0 1 0-13h5z"/></svg></button>
+    <button class="btn" id="blank">New</button>
+    <button class="btn" id="share">Save or share</button>
+    <button class="btn" id="surprise">Surprise me</button>
+  </div>
+<div class="shelfbar"><h2>Ready-made machines</h2><span><button class="ib" id="left" aria-label="Previous machines"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7 1.500-1.500L11 12l5.500-5.500z"/></svg></button><button class="ib" id="right" aria-label="Next machines"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7-1.500-1.500L13 12 7.500 6.500z"/></svg></button></span></div>
+<div id="shelf"></div>
+</div>
+<aside>
+  <section id="edit" hidden></section>
+  <section><p id="name"></p><p id="about"></p><p id="dof"></p><ul id="notes"></ul></section>
+  <section id="gap" hidden><h2>Twin</h2><div class="plot"><canvas id="gapcv" role="img" aria-label="Distance between the two copies over time, on a log scale"></canvas></div><p class="fine" id="gapsay"></p></section>
+  <section><h2>Energy</h2><div id="legend"></div><div class="plot"><canvas id="ecv" role="img" aria-label="Energies over the last 20 seconds; the current values are listed above"></canvas></div><p class="fine" id="esay"></p></section>
+</aside>
+</div>
+<div class="how"><h2>What it solves</h2><div class="cols">
+<section><h2>From laws</h2><p>Newton’s laws for every part at once. Rods, pins, slots, rails and taut ropes are exact constraints. The forces that keep them are solved with the motion (Lagrange multipliers), and after each step the machine is set back onto its constraints to 10⁻¹¹ m. Nothing is a stiff spring standing in for a rod.</p><p>Steps are Runge–Kutta of order 5(4), sized by their error. When a rope snaps taut or a block starts to slide, the step is cut at that moment.</p><p>Bars and wheels have their real, evenly spread mass. The energy plot adds up what each law gives and takes. The small mismatch under the plot is the numerical error.</p></section>
+<section><h2>Laws that are stated</h2><p>These describe materials and devices, and you set their numbers:</p><ul><li>Springs pull with <i>k</i> times their stretch (Hooke). Dampers push back with <i>c</i> times the speed.</li><li>Dry friction (Coulomb): up to <i>μ</i><sub>s</sub><i>N</i> it sticks, and sliding it takes <i>μN</i>.</li><li>A motor’s torque falls in a straight line from its starting torque to zero at its top speed, like a simple DC motor. Or it can hold one speed exactly, with whatever torque that takes.</li><li>A rope that snaps taut doesn’t rebound. A block that hits the end of its slot leaves at half its speed (Newton’s impact rule). The rest counts as lost energy.</li></ul><p>None of the numbers is a fit to a real machine.</p></section>
+<section><h2>Left out in this version</h2><ul><li>Parts pass through each other. Only slot ends and knots at pulleys stop anything.</li><li>Ropes weigh nothing and don’t stretch. Pulley wheels turn freely and weigh nothing, though you can give their center mass.</li><li>No air, and no friction kick during an impact.</li><li>A loose joint that nothing gives mass to gets 10 grams. The page says when.</li><li>Your hand is a damped spring from the pointer to the part.</li><li>When a linkage lies perfectly flat, the laws can allow two ways on. It takes one of them.</li><li>If a machine is too much for your device, its clock slows down and the physics stays the same.</li></ul></section>
+<section><h2>Sources</h2><ul><li>Coordinates that keep the mass matrix constant: <a href="https://arxiv.org/abs/2206.06221">Luo and others 2023</a>.</li><li>Runge–Kutta 5(4) with a projection back onto the constraints: <a href="https://arxiv.org/abs/math/0611078">Tuomela, Arponen and Normi 2006</a>.</li><li>Newton’s impact rule and its limits: <a href="https://arxiv.org/abs/2109.00333">Aghili 2021</a>. Switching at exact times: <a href="https://arxiv.org/abs/1506.01849">Schoeder, Ulbrich and Schindler 2015</a>.</li><li>The Runge–Kutta numbers come from this site’s differential equation solver.</li></ul><p>The rope geometry and the friction solve were worked out for this sim and checked in its tests. The idea for the look: a reel by olidoesmath on Instagram.</p></section>
+</div></div>
+</main>
+<dialog id="box"><h2>Save or share</h2><label for="title">Name</label><div class="two"><input id="title" type="text" maxlength="60" autocomplete="off"><button class="btn" id="keep">Save here</button></div><label for="link">Link to this machine</label><div class="two"><input id="link" type="text" readonly><button class="btn" id="copy">Copy</button></div><label for="paste">Open a link someone sent you</label><div class="two"><input id="paste" type="text" autocomplete="off" placeholder="Paste it here"><button class="btn" id="open">Open</button></div><p class="fine" id="boxsay" role="status">“Save here” keeps it in this browser only.</p><div class="acts"><button class="btn" id="shut">Close</button></div></dialog>
+<script src="machine-solver.js"></script><script src="machines.js"></script><script src="draw.js"></script><script src="app.js"></script>
+</body>
+</html>

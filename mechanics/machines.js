@@ -36,10 +36,10 @@ add('carts', 'Carts and pendulums', 'Two carts on one rail, tied by springs, eac
 add('chain', 'Whip', 'Ten links and a heavy head. The free end snaps round.', s => { let a = s.fix(0, 0), x = 0; for (let i = 0; i < 10; i++) { const m = i === 9 ? .05 : .4 * .72 ** i, b = s.mass(x += .28, .02 * i, m, i === 9 ? { trail: 1 } : {}); s.bar(a, b); a = b; } });
 add('locked', 'A frame that can’t move', 'Six rods where five would do. It carries weight, but the forces inside aren’t unique.', s => { const a = s.fix(-.8, 0), b = s.fix(.8, 0), c = s.mass(-.8, -1.4, 1), d = s.mass(.8, -1.4, 1), e = s.pin(0, -2.2); s.bar(a, c); s.bar(b, d); s.bar(c, d); s.bar(a, d); s.bar(b, c); s.bar(c, e); s.bar(d, e); });
 add('center', 'Dead center', 'Two rods in one straight line. On paper the middle pin could move, but only by nothing at all.', s => { const a = s.fix(-1.2, 0), b = s.mass(0, 0, 1), c = s.fix(1.2, 0); s.bar(a, b); s.bar(b, c); });
-add('carousel', 'Whirling slot', 'A turning slotted beam throws two sliders out. One is tied by rope to a weight in the middle, the other drags a tail.', s => {
+add('carousel', 'Whirling slot', 'A turning slotted beam throws two sliders out. One tugs a hanging weight through a spring, the other drags a tail.', s => {
   const o = s.fix(0, 0), a = s.pin(-1.7, 0), b = s.pin(1.7, 0), p = s.mass(-.75, 0, .5), q = s.mass(.8, 0, .4), r = s.mass(.8, -.55, .25), t = s.mass(1.2, -.9, .2, { trail: 1 }), c = s.mass(-.5, -1.5, 1.1), d = s.fix(-1.1, 1.75, { r: .15 });
-  s.bar(a, b, 1.4, { slot: 1 }); s.on(o, a, b, .5); s.slide(p, a, b, { mu: .05, mus: .08 }); s.slide(q, a, b, { mu: .05, mus: .08 }); s.spring(p, o, 45, { L0: .7 }); s.spring(o, q, 45, { L0: .7 }); s.bar(q, r); s.bar(r, t); s.motor([a, b], null, 2.6, 25); const e = s.fix(-1.9, 1.75), w = s.mass(-1.25, .3, .3); s.parts.length; s.spring(p, w, 25, { L0: .6 }); s.rope([w, d, e]); s.nodes[c].x = 1.9; s.nodes[c].y = -1.9; s.spring(t, c, 6, { L0: 1.1 }); s.bar(s.fix(2.4, -.8), c); });
-add('loom', 'The loom', 'A crank shakes a cart, the cart hauls a weight over two pulleys, and a slotted arm whips a bead about.', s => {
+  s.bar(a, b, 1.4, { slot: 1 }); s.on(o, a, b, .5); s.slide(p, a, b, { mu: .05, mus: .08 }); s.slide(q, a, b, { mu: .05, mus: .08 }); s.spring(p, o, 45, { L0: .7 }); s.spring(o, q, 45, { L0: .7 }); s.bar(q, r); s.bar(r, t); s.motor([a, b], null, 2.6, 25); const e = s.fix(-1.9, 1.75), w = s.mass(-1.25, .3, .3); s.spring(p, w, 25, { L0: .6 }); s.rope([w, d, e]); s.nodes[c].x = 1.9; s.nodes[c].y = -1.9; s.spring(t, c, 6, { L0: 1.1 }); s.bar(s.fix(2.4, -.8), c); });
+add('loom', 'The loom', 'A crank shakes a cart, the cart hauls a weight over a pulley, and a slotted arm whips a bead about.', s => {
   const o = s.fix(-2.2, .2), r = s.pin(-1.9, .5), ra = s.fix(-1.35, .2), rb = s.fix(1.3, .2), q = s.mass(-.35, .2, .7), p1 = s.fix(1.65, .42, { r: .22 }), w = s.mass(1.87, -.9, .9), e = s.pin(-.35, -1.5), bead = s.mass(-.35, -.75, .4, { trail: 1 }), h = s.mass(.35, -1.2, .3, { trail: 1 }), z = s.fix(1.87, -2.5);
   s.disc(o, r, 4); s.motor([o, r], null, 4.2, 25); s.rail(ra, rb); s.slide(q, ra, rb, { mu: .06, mus: .1 }); s.bar(r, q, .3); s.rope([q, p1, w]); s.spring(w, z, 25, { L0: 1.5 }); s.damper(w, z, .5); s.bar(q, e, .6, { slot: 1 }); s.slide(bead, q, e, { mu: .02, mus: .02 }); s.spring(q, bead, 28, { L0: .6 }); s.bar(bead, h); });
 add('clockwork', 'Clockwork trouble', 'A linkage rocks a beam, the beam pumps two weights, and a double pendulum rides along.', s => {
@@ -91,7 +91,7 @@ function random(seed, Machine, secs = 6) {
   return null;
 }
 function trial(spec, Machine, secs) {
-  const m = new Machine(spec, { tol: 1e-6 }); if (m.stop) return m.stop; const a = m.analyze(); if (!a.mobile || a.dof > 9) return 'freedom'; let late = 0;
+  const m = new Machine(spec, { tol: 1e-6 }); if (m.stop) return m.stop; const a = m.analyze(); if (!a.mobile || a.dof < 3 || a.dof > 9) return 'freedom'; let late = 0;
   for (let i = 0; i < secs * 20; i++) { m.advance(.05); if (m.stop) return m.stop; if (m.steps > 1500 * secs) return 'slow'; for (let j = 0; j < 2 * m.n; j++) if (Math.abs(m.y[j]) > 5.5) return 'far'; if (i > secs * 14) late = Math.max(late, m.energy().K); }
   const e = m.energy(); if (Math.abs(e.error) > 1e-2 * (1 + e.lost + e.put)) return 'energy'; return late < .15 ? 'still' : null;
 }

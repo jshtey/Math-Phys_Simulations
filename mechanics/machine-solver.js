@@ -22,7 +22,7 @@
      impact    Newton's rule, rebound speed = e x approach speed. e = 0 for a rope snapping taut, `bounce` for slot ends
 
    LIMITS  Flat. Parts pass through each other. Ropes are weightless and don't stretch; pulleys are weightless and frictionless
-   (their center can have mass). No dry-friction impulse during an impact. Dense linear algebra: fine to about 150 constraints.
+   (their center can have mass). No dry-friction impulse during an impact. Endless tiny bounces are cut off (see gather). Dense linear algebra: fine to about 150 constraints.
    Springs much stiffer than k/m = 1e7 1/s^2 make the steps very short: this is an explicit method.
 
    SPEC (plain JSON)
@@ -145,7 +145,7 @@ class Machine {
   reset() {
     const P = this.spec.nodes, n = this.n, y = this.y = new Float64Array(this.D);
     P.forEach((p, i) => { y[2 * i] = p.x; y[2 * i + 1] = p.y; if (!this.held[i]) { y[2 * n + 2 * i] = p.vx || 0; y[2 * n + 2 * i + 1] = p.vy || 0; } });
-    this.t = 0; this.h = 1e-3; this.jerk = 0; this.grab = null; this.events = 0; this.steps = 0; this.evals = 0; this.stop = null; this.fight = 0; this.log = null;
+    this.t = 0; this.h = 1e-3; this.jerk = 0; this.grab = null; this.events = 0; this.steps = 0; this.evals = 0; this.stop = null; this.fight = 0; this.log = null; this.recent = [];
     for (const r of this.rows) { r.on = !r.one && !r.stick; r.lam = 0; if (r.type === 'angle') { r.ref = 0; const a = this.angleOf(y, r.idx); r.ref = a; r.at = a; } }
     for (const w of this.twists) { w.ref = 0; w.ref = this.angleOf(y, w.b ? [...w.a, ...w.b] : w.a); w.th0 = w.rest ?? w.ref; if (w.rest != null) { w.ref = near(w.ref, w.rest); } }
     for (const R of this.ropes) {
@@ -368,14 +368,21 @@ class Machine {
     for (const R of this.ropes) { this.path(R, y); for (let i = 1; i < R.via.length - 1; i++) if (R.r[i] > 0) { if (R.on[i]) out.push([R, 'lift' + i, R.now[i], 1e-10]); else if (!R.shut[i]) out.push([R, 'land' + i, this.clear(R, i, y), 1e-10]); } }
     return out;
   }
+  /* Two contacts can knock each other loose by ever smaller amounts, endlessly often in a finite time. After 12 switches within
+     3 ms, every contact with a gap under 0.03 mm and a speed under 5 cm/s is closed at once. The energy goes into `jerk`. */
+  gather(y) {
+    for (const r of this.rows) if (r.one && !r.on) { this.evalRow(r, y, this.t); if (r.g > -3e-5 && abs(this.rate(r, y)) < 0.05) r.on = true; }
+    const H0 = this.energy(); this.list(); this.fixPosition(y); this.fixSpeed(y); const H1 = this.energy(); this.jerk += H0.E - H1.E; this.gathered = (this.gathered || 0) + 1; this.recent.length = 0; this.settle();
+  }
   flip(who, what, y) {
-    const before = this.jerk; this.events++;
+    const before = this.jerk; this.events++; const q = this.recent; q.push(this.t); if (q.length > 12) q.shift();
     if (what === 'let go') { who.on = false; this.settle(); }
     else if (what === 'catch') { who.on = true; this.meet(who); this.list(); if (this.project) { this.fixPosition(y); } this.settle(); }
     else if (what === 'stop') { who.mode = 0; who.along.on = true; this.list(); this.fixSpeed(y); this.settle(); }
     else if (what === 'slip') { this.settle(); if (!who.mode) { who.mode = sign(who.along.lam) || 1; who.along.on = false; this.list(); this.rhs(this.t, y, this.K[0]); } }
     else if (what.startsWith('lift')) { who.on[+what.slice(4)] = false; who.wrap[+what.slice(4)] = 0; this.settle(); }
     else { const i = +what.slice(4), c = this.clear(who, i, y); if (abs(c) < 1e-6 * who.r[i] + 1e-8) { who.on[i] = true; who.side[i] = who.off[i]; who.wrap[i] = 0; } else who.shut[i] = true; this.settle(); }
+    if (q.length === 12 && this.t - q[0] < 3e-3) this.gather(y);
     if (this.log) this.log.push({ t: this.t, what, part: who.part, lost: this.jerk - before });
   }
 
