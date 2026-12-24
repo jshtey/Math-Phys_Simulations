@@ -1,0 +1,317 @@
+/* Gas solver for the cloud sandbox. Plain C, compiled to WebAssembly with SIMD:
+     clang --target=wasm32 -O3 -ffast-math -msimd128 -mbulk-memory -nostdlib -Wl,--no-entry -Wl,--export-dynamic -Wl,--allow-undefined -o gas.wasm gas.c
+   Units: parsec, Sun masses, km/s. So one time unit is 0.9778 million years and G = 0.0043009.
+   Equations: the Euler equations of a gas (gamma = 5/3) + Poisson's equation for gravity + heating and cooling.
+   Method: second-order Godunov (MUSCL-Hancock, van Leer limiter, HLLC Riemann solver), one direction at a time;
+   gravity by multigrid, with the potential on the box walls summed directly from 8^3 blocks of the box. */
+#define EX(n) __attribute__((export_name(#n)))
+typedef float v4 __attribute__((vector_size(16), aligned(4)));
+typedef int i4 __attribute__((vector_size(16), aligned(4)));
+typedef unsigned char u8; typedef unsigned int u32;
+#include <wasm_simd128.h>
+static inline v4 vsqrt(v4 a) { return (v4)wasm_f32x4_sqrt((v128_t)a); }
+static inline v4 vmax(v4 a, v4 b) { return (v4)wasm_f32x4_pmax((v128_t)a, (v128_t)b); }
+static inline v4 vmin(v4 a, v4 b) { return (v4)wasm_f32x4_pmin((v128_t)a, (v128_t)b); }
+static inline v4 vsel(i4 m, v4 a, v4 b) { return (v4)wasm_v128_bitselect((v128_t)a, (v128_t)b, (v128_t)m); }
+static inline v4 S(float x) { return (v4){x, x, x, x}; }
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+static inline float fsqrt(float x) { return __builtin_sqrtf(x); }
+static inline float fabs1(float x) { return __builtin_fabsf(x); }
+
+__attribute__((no_builtin)) void *memset(void *d, int c, unsigned long n) { volatile u8 *p = d; while (n--) *p++ = c; return d; }
+__attribute__((no_builtin)) void *memcpy(void *d, const void *s, unsigned long n) { volatile u8 *p = d; const u8 *q = s; while (n--) *p++ = *q++; return d; }
+#define GAM (5.0f / 3.0f)
+#define G0 0.0043009f
+#define NH 28.89f            /* hydrogen nuclei per cm3 for 1 Sun/pc3, with 1.4 hydrogen masses per nucleus */
+#define RMIN 3.5e-5f         /* thinnest gas allowed, Suns/pc3: 0.001 atoms per cm3, as in the hottest gas between stars */
+
+extern u8 __heap_base; static u32 brk;
+static void *get(u32 bytes) {
+  u32 p = (brk + 63) & ~63u; brk = p + bytes; u32 need = (brk + 65535) >> 16, have = __builtin_wasm_memory_size(0);
+  if (need > have && __builtin_wasm_memory_grow(0, need - have) == (unsigned long)-1) return 0; return (void *)p;
+}
+static int N, NN, NC, periodic; static float dx, L;
+static float *U[5], *ion, *rad[3], *dust;        /* density, momentum, energy; ionized share; push of light; dust temperature^4 */
+#define ML 8
+static int nl, ln[ML]; static float *ph[ML], *rh[ML], *rs[ML]; static float *pb[6]; /* multigrid levels, wall potential */
+static float *lamT, *teqT, *muT, *mix; static u8 *tex; static int *cand; static float *col, *sum, *flux[8], *all;
+#define TB 1088              /* tables: 32 bins per factor of two */
+static float floorTheta = 0.012f;
+
+EX(init) int init(int n, float size, int per) {
+  brk = (u32)&__heap_base; N = n; NN = n * n; NC = n * n * n; L = size; dx = size / n; periodic = per;
+  for (int i = 0; i < 5; i++) if (!(U[i] = get(4 * NC))) return 0;
+  ion = get(4 * NC); for (int i = 0; i < 3; i++) rad[i] = get(4 * NC); dust = get(4 * NC); col = get(4 * NC); sum = get(4 * NC);
+  nl = 0; for (int m = n; ; m /= 2) { int p = (m + 2) * (m + 2) * (m + 2); ln[nl] = m; ph[nl] = get(4 * p); rh[nl] = get(4 * p); rs[nl] = get(4 * p); if (!rs[nl]) return 0;
+    for (int i = 0; i < p; i++) ph[nl][i] = rh[nl][i] = rs[nl][i] = 0; nl++; if (m & 1 || m <= 2 || nl == ML) break; }
+  for (int i = 0; i < 6; i++) { pb[i] = get(4 * NN); for (int j = 0; j < NN; j++) pb[i][j] = 0; }
+  lamT = get(4 * TB); teqT = get(4 * TB); muT = get(4 * TB); tex = get(4 * NC); cand = get(4 * 4096); mix = get(4 * NC);
+  for (int i = 0; i < 8; i++) flux[i] = get(4 * NC); all = get(4 * NC);
+  if (!all) return 0;
+  for (int i = 0; i < NC; i++) { all[i] = 0; for (int q = 0; q < 8; q++) flux[q][i] = 0; }
+  for (int i = 0; i < NC; i++) { for (int q = 0; q < 3; q++) rad[q][i] = 0; ion[i] = dust[i] = mix[i] = 0; }
+  return 1;
+}
+EX(ptr) void *ptr(int w) { switch (w) { case 0: case 1: case 2: case 3: case 4: return U[w]; case 5: return ion; case 6: case 7: case 8: return rad[w - 6]; case 9: return dust;
+  case 10: return ph[0]; case 11: return rh[0]; case 12: return lamT; case 13: return teqT; case 14: return muT; case 15: return tex; case 16: return cand; case 17: return mix; case 18: return col; } return 0; }
+
+/* Table lookup on the bits of a float: index grows as log2(x), 32 bins an octave, starting at 2^-16. */
+static inline float look(const float *t, float x) {
+  union { float f; u32 u; } c = {x}; int k = (int)(c.u >> 18) - ((127 - 16) << 5); if (k < 0) return t[0]; if (k >= TB - 1) return t[TB - 1];
+  float w = (c.u & 0x3ffff) * (1.0f / 262144.0f); return t[k] + w * (t[k + 1] - t[k]);
+}
+static inline float fexp(float x) { /* e^x for x <= 0 */
+  if (x < -40) return 0; float y = x * 1.442695f; int k = (int)y - 1; float f = (y - k) * 0.6931472f;
+  union { u32 u; float f; } c = {(u32)(k + 127) << 23}; return c.f * (1 + f * (1 + f * (0.5f + f * (0.1666667f + f * (0.0416667f + f * (0.0083333f + f * 0.0013889f))))));
+}
+
+/* ---- Gas motion: one direction, four rows of cells at a time ---- */
+#define GH 2
+typedef struct { v4 r, u, v, w, p; } P5;
+static P5 q[160], ql[160], qr[160]; static v4 F[160][5];
+static inline v4 slope(v4 a, v4 b) { v4 ab = a * b; return vsel(ab > 0, 2 * ab / (a + b + vsel(a > 0, S(1e-30f), S(-1e-30f))), S(0)); } /* van Leer */
+static void row(v4 (*c)[5], int n, v4 k, v4 fl) {       /* c: cells with GH ghosts each side, components already turned so 1 is along the row */
+  int M = n + 2 * GH; v4 g1 = S(GAM - 1);
+  for (int i = 0; i < M; i++) {
+    v4 r = vmax(c[i][0], S(RMIN)), o = 1 / r, u = c[i][1] * o, v = c[i][2] * o, w = c[i][3] * o;
+    q[i] = (P5){r, u, v, w, vmax(g1 * (c[i][4] - 0.5f * r * (u * u + v * v + w * w)), r * fl)};
+  }
+  for (int i = 1; i < M - 1; i++) {
+    P5 *a = q + i - 1, *b = q + i, *d = q + i + 1; P5 s = {slope(b->r - a->r, d->r - b->r), slope(b->u - a->u, d->u - b->u), slope(b->v - a->v, d->v - b->v), slope(b->w - a->w, d->w - b->w), slope(b->p - a->p, d->p - b->p)};
+    v4 h = 0.5f * k, u = b->u; v4 dr = -h * (u * s.r + b->r * s.u), du = -h * (u * s.u + s.p / b->r), dv = -h * u * s.v, dw = -h * u * s.w, dp = -h * (u * s.p + S(GAM) * b->p * s.u);
+    v4 lo = 0.1f * b->r, lp = 0.1f * b->p;
+    ql[i] = (P5){vmax(b->r + dr + 0.5f * s.r, lo), u + du + 0.5f * s.u, b->v + dv + 0.5f * s.v, b->w + dw + 0.5f * s.w, vmax(b->p + dp + 0.5f * s.p, lp)};
+    qr[i] = (P5){vmax(b->r + dr - 0.5f * s.r, lo), u + du - 0.5f * s.u, b->v + dv - 0.5f * s.v, b->w + dw - 0.5f * s.w, vmax(b->p + dp - 0.5f * s.p, lp)};
+  }
+  for (int i = GH - 1; i < GH + n; i++) {               /* HLLC flux between cells i and i+1 (Toro 1994; Einfeldt 1988 speeds) */
+    P5 l = ql[i], r = qr[i + 1]; v4 gg = S(GAM), cl = vsqrt(gg * l.p / l.r), cr = vsqrt(gg * r.p / r.r);
+    v4 a = vsqrt(l.r), b = vsqrt(r.r), t = 1 / (a + b), El = l.p / g1 + 0.5f * l.r * (l.u * l.u + l.v * l.v + l.w * l.w), Er = r.p / g1 + 0.5f * r.r * (r.u * r.u + r.v * r.v + r.w * r.w);
+    /* mean sound speed as in Einfeldt (1988): no difference of large numbers, so 32-bit floats survive very fast, very cold gas */
+    v4 um = (a * l.u + b * r.u) * t, du = r.u - l.u, cm = vsqrt((a * cl * cl + b * cr * cr) * t + 0.5f * a * b * t * t * du * du);
+    v4 sl = vmin(l.u - cl, um - cm), sr = vmax(r.u + cr, um + cm), ml = l.r * (sl - l.u), mr = r.r * (sr - r.u), sm = l.u + (r.p - l.p - mr * (r.u - l.u)) / (ml - mr);
+    v4 gap = 1e-3f * (sr - sl); sm = vmin(vmax(sm, sl + gap), sr - gap);   /* very cold, very fast gas: keep the middle wave between the outer two */
+    i4 L_ = sm > 0; v4 sk = vsel(L_, sl, sr), mk = vsel(L_, ml, mr), rk = vsel(L_, l.r, r.r), uk = vsel(L_, l.u, r.u), vk = vsel(L_, l.v, r.v), wk = vsel(L_, l.w, r.w), pk = vsel(L_, l.p, r.p), Ek = vsel(L_, El, Er);
+    v4 f0 = rk * uk, z = 1 / (sk - sm), rs_ = mk * z, ps = pk + mk * (sm - uk); i4 star = vsel(L_, sl, -sr) < 0; v4 st = vsel(star, sk, S(0));
+    F[i][0] = f0 + st * (rs_ - rk); F[i][1] = f0 * uk + pk + st * (rs_ * sm - rk * uk); F[i][2] = f0 * vk + st * (rs_ - rk) * vk; F[i][3] = f0 * wk + st * (rs_ - rk) * wk;
+    F[i][4] = uk * (Ek + pk) + st * (((sk - uk) * Ek - pk * uk + ps * sm) * z - Ek);
+  }
+  for (int i = GH; i < GH + n; i++) for (int m = 0; m < 5; m++) c[i][m] += k * (F[i - 1][m] - F[i][m]);
+}
+static v4 T4[4][136][5]; static double lost;
+static void ghosts(v4 (*c)[5], int n) {
+  for (int g = 0; g < GH; g++) for (int m = 0; m < 5; m++) { c[g][m] = periodic ? c[n + g][m] : c[GH][m]; c[GH + n + g][m] = periodic ? c[GH + g][m] : c[GH + n - 1][m]; }
+  if (!periodic) for (int g = 0; g < GH; g++) {         /* open walls: gas may leave, none may come in */
+    v4 a = c[g][1], b = c[GH + n + g][1]; c[g][1] = vmin(a, S(0)); c[g][4] -= 0.5f * (a * a - c[g][1] * c[g][1]) / c[g][0]; c[GH + n + g][1] = vmax(b, S(0)); c[GH + n + g][4] -= 0.5f * (b * b - c[GH + n + g][1] * c[GH + n + g][1]) / c[GH + n + g][0]; }
+}
+EX(sweep) void sweep(int d, float dt) {
+  v4 k = S(dt / dx), fl = S(floorTheta); int a = d + 1, b = (d + 1) % 3 + 1, e = (d + 2) % 3 + 1; float *W[5] = {U[0], U[a], U[b], U[e], U[4]};
+  if (d == 0) {
+    for (int o = 0; o < NN; o += 4) {
+      v4 (*c)[5] = T4[0];
+      for (int m = 0; m < 5; m++) { float *p = W[m] + o * N; for (int i = 0; i < N; i++) c[GH + i][m] = (v4){p[i], p[i + N], p[i + 2 * N], p[i + 3 * N]}; }
+      ghosts(c, N); row(c, N, k, fl); for (int z = 0; z < 4; z++) lost += dx * dx * dt * (F[GH + N - 1][0][z] - F[GH - 1][0][z]);
+      for (int m = 0; m < 5; m++) { float *p = W[m] + o * N; for (int i = 0; i < N; i++) { v4 x = c[GH + i][m]; p[i] = x[0]; p[i + N] = x[1]; p[i + 2 * N] = x[2]; p[i + 3 * N] = x[3]; } }
+    } return;
+  }
+  int s = d == 1 ? N : NN, t = d == 1 ? NN : N;
+  for (int o = 0; o < N; o++) for (int x = 0; x < N; x += 16) {
+    int w = MIN(4, (N - x) / 4);
+    for (int m = 0; m < 5; m++) { float *p = W[m] + o * t + x; for (int i = 0; i < N; i++, p += s) for (int z = 0; z < w; z++) T4[z][GH + i][m] = *(v4 *)(p + 4 * z); }
+    for (int z = 0; z < w; z++) { ghosts(T4[z], N); row(T4[z], N, k, fl); for (int y = 0; y < 4; y++) lost += dx * dx * dt * (F[GH + N - 1][0][y] - F[GH - 1][0][y]); }
+    for (int m = 0; m < 5; m++) { float *p = W[m] + o * t + x; for (int i = 0; i < N; i++, p += s) for (int z = 0; z < w; z++) *(v4 *)(p + 4 * z) = T4[z][GH + i][m]; }
+  }
+}
+EX(lostMass) double lostMass(void) { return periodic ? 0 : lost; }
+static double made;
+EX(clearLost) void clearLost(void) { lost = 0; made = 0; }
+EX(speed) float speed(void) {                            /* fastest signal, km/s */
+  v4 m = S(1e-9f); for (int i = 0; i < NC; i += 4) {
+    v4 r = vmax(*(v4 *)(U[0] + i), S(RMIN)), o = 1 / r, u = *(v4 *)(U[1] + i) * o, v = *(v4 *)(U[2] + i) * o, w = *(v4 *)(U[3] + i) * o, p = vmax((GAM - 1) * (*(v4 *)(U[4] + i) * o - 0.5f * (u * u + v * v + w * w)), S(floorTheta));
+    m = vmax(m, vmax(vmax(u, -u), vmax(vmax(v, -v), vmax(w, -w))) + vsqrt(GAM * p)); }
+  return MAX(MAX(m[0], m[1]), MAX(m[2], m[3]));
+}
+
+/* ---- Heating and cooling ----
+   dTheta/dt = (gamma-1) * HC * (Gamma - n Lambda(T)), Theta = P/rho in (km/s)^2. Relaxes exponentially to balance (Vazquez-Semadeni et al. 2007). */
+#define HC 1.3170e27f
+#define GAMMA0 2.0e-26f
+EX(madeMass) double madeMass(void) { return made * dx * dx * dx; }
+EX(cool) void cool(float dt, int on, float iso) {
+  for (int i = 0; i < NC; i++) {
+    float r = U[0][i], a = U[1][i], b = U[2][i], c = U[3][i];
+    if (!(r >= RMIN)) { /* emptied cell: top it up with gas at rest, so no energy is made */
+      float o = r > 0 ? r : 0, e = o > 0 ? U[4][i] : 0; if (o > 0) { float k = 0.5f * (a * a + b * b + c * c), h = MAX(e - k / o, 0); e = k / RMIN + h; } else a = b = c = 0; made += RMIN - r; r = U[0][i] = RMIN; U[1][i] = a; U[2][i] = b; U[3][i] = c; U[4][i] = e; }
+    float ek = 0.5f * (a * a + b * b + c * c) / r, th = MAX((GAM - 1) * (U[4][i] - ek) / r, floorTheta);
+    if (iso > 0) th = iso; else if (on) {
+      float n = r * NH, te = look(teqT, n), f = ion[i];                 /* te: Theta where heating = cooling, from the table */
+      /* CHOSEN: warm dust takes over the gas temperature half way at 3e4 atoms/cm3. The cooling fit above has no such limit, and sources put it anywhere from
+         1e4 (Goldsmith 2001, abstract) to 1e6 (Goldsmith & Langer 1978, as cited by STARFORGE). It only acts near stars. */
+      if (dust[i] > 1e4f) { float w = n / (n + 3e4f), td = fsqrt(fsqrt(dust[i])) * (1 / (121.14f * 2.33f)); if (td > te) te += w * (td - te); }
+      /* CHOSEN: ionized gas at 8000 K. Balser et al. (2011) measured 8,813 +- 1,114 K on average in 16 glowing clouds. */
+      if (f > 0) { float hot = f * (8000.0f / (121.14f * 0.61f)); if (hot > te) te = hot; if (th < te) th = te; }
+      float T = th * 121.14f * look(muT, th), net = (GAM - 1) * HC * (GAMMA0 - n * 1e-20f * look(lamT, T)), del = th - te;
+      if (f > 0 && net > 0) net = 0;
+      if (del > 1e-4f * te || del < -1e-4f * te) { float x = -net / del; if (x > 0) th = te + del * fexp(-x * dt); else if (dust[i] > 1e4f || f > 0) th = th < te ? te : th; }
+      if (th < floorTheta) th = floorTheta;
+    }
+    U[4][i] = ek + 1.5f * r * th;
+  }
+}
+
+/* ---- Gravity ---- */
+#define PI4G (4 * 3.14159265f * G0)
+static void edges(float *p, int m, int fine) {           /* ghost cells round a level */
+  int s = m + 2, ss = s * s;
+  for (int j = 0; j < s; j++) for (int i = 0; i < s; i++) {
+    int a[3] = {j * ss + i * s, j * ss + i, j * s + i}, st[3] = {1, s, ss};
+    for (int d = 0; d < 3; d++) { float *lo = p + a[d], *hi = lo + (m + 1) * st[d]; int o = st[d];
+      if (periodic) { *lo = hi[-o]; *hi = lo[o]; }
+      else { float bl = 0, bh = 0; if (fine) { int I = MIN(MAX(i - 1, 0), m - 1), J = MIN(MAX(j - 1, 0), m - 1); bl = 2 * pb[2 * d][J * m + I]; bh = 2 * pb[2 * d + 1][J * m + I]; } *lo = bl - lo[o]; *hi = bh - hi[-o]; } } }
+}
+static void smooth(int l, int times) {                   /* red-black Gauss-Seidel */
+  int m = ln[l], s = m + 2, ss = s * s; float *p = ph[l], *r = rh[l]; float h = L / m, hh = h * h;
+  for (int t = 0; t < 2 * times; t++) { edges(p, m, l == 0);
+    for (int k = 1; k <= m; k++) for (int j = 1; j <= m; j++) { float *c = p + k * ss + j * s, *f = r + k * ss + j * s; int o = (k + j + t) & 1, i = 1;
+      i4 mk = o ? (i4){-1, 0, -1, 0} : (i4){0, -1, 0, -1};
+      for (; i + 3 <= m; i += 4) { v4 x = (*(v4 *)(c + i - 1) + *(v4 *)(c + i + 1) + *(v4 *)(c + i - s) + *(v4 *)(c + i + s) + *(v4 *)(c + i - ss) + *(v4 *)(c + i + ss) - hh * *(v4 *)(f + i)) * (1 / 6.0f); *(v4 *)(c + i) = vsel(mk, x, *(v4 *)(c + i)); }
+      for (; i <= m; i++) if ((i + k + j + t) & 1 ? 0 : 1) c[i] = (c[i - 1] + c[i + 1] + c[i - s] + c[i + s] + c[i - ss] + c[i + ss] - hh * f[i]) * (1 / 6.0f); } }
+}
+static float residual(int l) {
+  int m = ln[l], s = m + 2, ss = s * s; float *p = ph[l], *r = rh[l], *o = rs[l]; float h = L / m, ih = 1 / (h * h); double e = 0; edges(p, m, l == 0);
+  for (int k = 1; k <= m; k++) for (int j = 1; j <= m; j++) { int c = k * ss + j * s; float q_ = 0; for (int i = c + 1; i <= c + m; i++) { float x = r[i] - (p[i - 1] + p[i + 1] + p[i - s] + p[i + s] + p[i - ss] + p[i + ss] - 6 * p[i]) * ih; o[i] = x; q_ += x * x; } e += q_; }
+  return fsqrt(e / ((float)m * m * m));
+}
+static void vcycle(int l) {
+  if (l == nl - 1) { smooth(l, 12); return; }
+  smooth(l, 2); residual(l); int m = ln[l + 1], s = m + 2, S_ = ln[l] + 2; float *o = rs[l], *r = rh[l + 1], *c = ph[l + 1], *p = ph[l];
+  for (int k = 1; k <= m; k++) for (int j = 1; j <= m; j++) for (int i = 1; i <= m; i++) { int a = ((2 * k - 1) * S_ + 2 * j - 1) * S_ + 2 * i - 1; r[(k * s + j) * s + i] = 0.125f * (o[a] + o[a + 1] + o[a + S_] + o[a + S_ + 1] + o[a + S_ * S_] + o[a + S_ * S_ + 1] + o[a + S_ * S_ + S_] + o[a + S_ * S_ + S_ + 1]); }
+  for (int i = 0; i < s * s * s; i++) c[i] = 0;
+  vcycle(l + 1); edges(c, m, 0);
+  for (int k = 1; k <= 2 * m; k++) for (int j = 1; j <= 2 * m; j++) { int K = (k + 1) / 2, J = (j + 1) / 2, dk = k & 1 ? -1 : 1, dj = j & 1 ? -1 : 1; float *a = c + (K * s + J) * s, *b = c + (K * s + J + dj) * s, *d = c + ((K + dk) * s + J) * s, *e = c + ((K + dk) * s + J + dj) * s, *t = p + (k * S_ + j) * S_;
+    for (int i = 1; i <= m; i++) {
+#define Z(q) (9 * a[q] + 3 * b[q] + 3 * d[q] + e[q])
+      float z = Z(i), y = Z(i - 1), w = Z(i + 1); t[2 * i - 1] += (3 * z + y) * (1 / 64.0f); t[2 * i] += (3 * z + w) * (1 / 64.0f); } }
+  smooth(l, 2);
+}
+static float bm[4][512]; static float fg[19][19];
+static void walls(void) {                                /* potential on the six walls from 8^3 blocks: mass and center of mass of each */
+  int B = N / 8, s = N + 2, c = 0; float V = dx * dx * dx / PI4G;
+  for (int K = 0; K < 8; K++) for (int J = 0; J < 8; J++) for (int I = 0; I < 8; I++) { float m = 0, x = 0, y = 0, z = 0;
+    for (int k = 0; k < B; k++) for (int j = 0; j < B; j++) { float *r = rh[0] + ((K * B + k + 1) * s + J * B + j + 1) * s + I * B + 1, a = 0, b = 0; for (int i = 0; i < B; i++) { a += r[i]; b += r[i] * i; } m += a; x += b; y += a * j; z += a * k; }
+    if (m > 0) { bm[0][c] = m * V * G0; bm[1][c] = (I * B + x / m + 0.5f) * dx; bm[2][c] = (J * B + y / m + 0.5f) * dx; bm[3][c] = (K * B + z / m + 0.5f) * dx; c++; } }
+  while (c & 3) { bm[0][c] = 0; bm[1][c] = bm[2][c] = bm[3][c] = 0.5f * L; c++; }
+  float h = L / 16;
+  for (int f = 0; f < 6; f++) { int d = f / 2;
+    for (int b = 0; b < 19; b++) for (int a = 0; a < 19; a++) { float w = f & 1 ? L : 0, A = (a - 1) * h, B_ = (b - 1) * h, x, y, z; if (d == 0) x = w, y = A, z = B_; else if (d == 1) x = A, y = w, z = B_; else x = A, y = B_, z = w;
+      v4 t = S(0); for (int i = 0; i < c; i += 4) { v4 X = *(v4 *)(bm[1] + i) - x, Y = *(v4 *)(bm[2] + i) - y, Z_ = *(v4 *)(bm[3] + i) - z; t += *(v4 *)(bm[0] + i) / vsqrt(X * X + Y * Y + Z_ * Z_ + 0.25f * dx * dx); } fg[b][a] = -(t[0] + t[1] + t[2] + t[3]); }
+    for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) { float a = (i + 0.5f) * 16 / N, b = (j + 0.5f) * 16 / N; int I = (int)a, J = (int)b; a -= I; b -= J;
+      float wa[4] = {-0.5f * a * (1 - a) * (1 - a), 1 + a * a * (1.5f * a - 2.5f), a * (0.5f + a * (2 - 1.5f * a)), 0.5f * a * a * (a - 1)}, wb[4] = {-0.5f * b * (1 - b) * (1 - b), 1 + b * b * (1.5f * b - 2.5f), b * (0.5f + b * (2 - 1.5f * b)), 0.5f * b * b * (b - 1)}, t = 0;
+      for (int y = 0; y < 4; y++) { float u = 0; for (int x = 0; x < 4; x++) u += wa[x] * fg[J + y][I + x]; t += wb[y] * u; } pb[f][j * N + i] = t; } }
+}
+EX(source) void source(void) {                           /* right-hand side from the gas; stars are added after this */
+  int s = N + 2; for (int k = 0; k < N; k++) for (int j = 0; j < N; j++) { float *a = rh[0] + ((k + 1) * s + j + 1) * s + 1, *b = U[0] + (k * N + j) * N; for (int i = 0; i < N; i++) a[i] = PI4G * b[i]; }
+}
+/* A star is spread over the 8 nearest cells (cloud-in-cell), and feels gravity read back from the same 8. */
+static int near(float x, float *w) { x = x / dx - 0.5f; int i = (int)x; if (x < 0) i = 0, x = 0; if (i > N - 2) i = N - 2, x = N - 1; *w = x - i; return i; }
+EX(addStar) void addStar(float m, float x, float y, float z) {
+  float a, b, c; int i = near(x, &a), j = near(y, &b), k = near(z, &c), s = N + 2; float r = PI4G * m / (dx * dx * dx);
+  for (int q_ = 0; q_ < 8; q_++) rh[0][((k + 1 + (q_ >> 2)) * s + j + 1 + (q_ >> 1 & 1)) * s + i + 1 + (q_ & 1)] += r * (q_ & 1 ? a : 1 - a) * (q_ & 2 ? b : 1 - b) * (q_ & 4 ? c : 1 - c);
+}
+EX(solve) float solve(int cycles, float tol) {
+  if (periodic) { double t = 0; int s = N + 2; for (int k = 1; k <= N; k++) for (int j = 1; j <= N; j++) for (int i = 1; i <= N; i++) t += rh[0][(k * s + j) * s + i]; float m = t / NC; for (int k = 1; k <= N; k++) for (int j = 1; j <= N; j++) for (int i = 1; i <= N; i++) rh[0][(k * s + j) * s + i] -= m; }
+  else walls();
+  double t = 0; int s = N + 2; for (int k = 1; k <= N; k++) for (int j = 1; j <= N; j++) { float u = 0, *r = rh[0] + (k * s + j) * s; for (int i = 1; i <= N; i++) u += r[i] * r[i]; t += u; } float n = fsqrt(t / NC) + 1e-30f, e = 1;
+  for (int c = 0; c < cycles; c++) { vcycle(0); if (tol > 0 && (e = residual(0) / n) < tol) break; } edges(ph[0], N, 1); return e;
+}
+EX(kick) float kick(float dt, int light) {               /* gravity (and light) push the gas; returns the strongest pull */
+  int s = N + 2, ss = s * s; float h = 0.5f / dx, big = 0; v4 bg = S(0);
+  for (int k = 0; k < N; k++) for (int j = 0; j < N; j++) { float *p = ph[0] + ((k + 1) * s + j + 1) * s + 1; int c = (k * N + j) * N;
+    for (int i = 0; i < N; i += 4, p += 4, c += 4) {
+      v4 gx = (*(v4 *)(p - 1) - *(v4 *)(p + 1)) * h, gy = (*(v4 *)(p - s) - *(v4 *)(p + s)) * h, gz = (*(v4 *)(p - ss) - *(v4 *)(p + ss)) * h;
+      if (light) { gx += *(v4 *)(rad[0] + c); gy += *(v4 *)(rad[1] + c); gz += *(v4 *)(rad[2] + c); }
+      bg = vmax(bg, gx * gx + gy * gy + gz * gz);
+      v4 r = *(v4 *)(U[0] + c), a = *(v4 *)(U[1] + c), b = *(v4 *)(U[2] + c), d = *(v4 *)(U[3] + c), x = r * gx * dt, y = r * gy * dt, z = r * gz * dt;
+      *(v4 *)(U[4] + c) += ((a + 0.5f * x) * x + (b + 0.5f * y) * y + (d + 0.5f * z) * z) / r; *(v4 *)(U[1] + c) = a + x; *(v4 *)(U[2] + c) = b + y; *(v4 *)(U[3] + c) = d + z; } }
+  for (int i = 0; i < 4; i++) big = MAX(big, bg[i]); return fsqrt(big);
+}
+static float gs[3];
+EX(pull) float *pull(float x, float y, float z) {        /* gravity at a star */
+  float a, b, c; int i = near(x, &a), j = near(y, &b), k = near(z, &c), s = N + 2, ss = s * s; float h = 0.5f / dx; gs[0] = gs[1] = gs[2] = 0;
+  for (int q_ = 0; q_ < 8; q_++) { float *p = ph[0] + ((k + 1 + (q_ >> 2)) * s + j + 1 + (q_ >> 1 & 1)) * s + i + 1 + (q_ & 1), w = h * (q_ & 1 ? a : 1 - a) * (q_ & 2 ? b : 1 - b) * (q_ & 4 ? c : 1 - c);
+    gs[0] += w * (p[-1] - p[1]); gs[1] += w * (p[-s] - p[s]); gs[2] += w * (p[-ss] - p[ss]); } return gs;
+}
+
+/* ---- Starlight ----
+   Rays from one hot star, cell by cell outward (short characteristics). Along each ray, photons Q above 13.6 eV obey
+     dQ/dr = -4 pi r^2 alpha_B n^2 w - n sigma_d Q     (w = 1: Draine 2011, eq. 2; the balance itself: Stromgren 1939)
+   Several hot stars: a cell's recombinations are paid for by all the stars that reach it, each in proportion to the photons it brings there,
+   w = F / (sum of F), F = photons a second through a unit area. Every photon is used once. F depends on w, so the stars are gone round a few times.
+   Where Q survives the gas is ionized. The momentum rate pd (light L/c plus wind) is absorbed by dust, sigma_d = 1e-21 cm^2 per H (Draine 2011). */
+#define PC 3.0857e18f
+#define SIGD (1.0e-21f * PC)                             /* times n in cm^-3 and length in pc */
+EX(dropStar) void dropStar(int slot) { for (int i = 0; i < NC; i++) { all[i] = MAX(all[i] - flux[slot][i], 0); flux[slot][i] = 0; } }  /* a star that went out */
+EX(clearRad) void clearRad(void) { for (int i = 0; i < NC; i++) { ion[i] = 0; rad[0][i] = rad[1][i] = rad[2][i] = 0; dust[i] = 0; } }
+static double gone;
+EX(shine) double shine(float sx, float sy, float sz, float q50, float pd, int slot) { /* q50: photons per second / 1e50; pd in Sun km/s per time unit */
+  int c0[3] = {MIN(MAX((int)(sx / dx), 0), N - 1), MIN(MAX((int)(sy / dx), 0), N - 1), MIN(MAX((int)(sz / dx), 0), N - 1)}; float s0[3] = {sx / dx - 0.5f, sy / dx - 0.5f, sz / dx - 0.5f}; double got = 0;
+  float qq = q50 / (4 * 3.14159265f), K = 3.1e-13f * PC * 1e-25f * PC * 1e-25f * PC, fp = pd / (4 * 3.14159265f);  /* alpha_B at 8000 K: Draine (2011), sec. 2 */
+  for (int oc = 0; oc < 8; oc++) { int dir[3] = {oc & 1 ? -1 : 1, oc & 2 ? -1 : 1, oc & 4 ? -1 : 1};
+    int nk = dir[2] > 0 ? N - c0[2] : c0[2] + 1, nj = dir[1] > 0 ? N - c0[1] : c0[1] + 1, ni = dir[0] > 0 ? N - c0[0] : c0[0] + 1;
+    for (int k = dir[2] > 0 ? 0 : 1; k < nk; k++) for (int j = dir[1] > 0 ? 0 : 1; j < nj; j++) for (int i = dir[0] > 0 ? 0 : 1; i < ni; i++) {
+      int I = c0[0] + dir[0] * i, J = c0[1] + dir[1] * j, Kk = c0[2] + dir[2] * k, c = (Kk * N + J) * N + I; float X = I - s0[0], Y = J - s0[1], Z_ = Kk - s0[2], ax = fabs1(X), ay = fabs1(Y), az = fabs1(Z_);
+      float r2 = X * X + Y * Y + Z_ * Z_, r = fsqrt(r2), ds, ci = 0, si = 0, n = U[0][c] * NH;
+      if (i + j + k == 0) { r2 = MAX(r2, 0.0625f); ds = 0.62f; r = fsqrt(r2); }
+      else {                                             /* where the ray crossed the plane one cell closer in */
+        int a, b, d; float u, v; int m[3] = {i, j, k}, st[3] = {dir[0], dir[1] * N, dir[2] * NN}; float A[3] = {ax, ay, az};
+        if (i >= j && i >= k) a = 0, b = 1, d = 2; else if (j >= k) a = 1, b = 0, d = 2; else a = 2, b = 0, d = 1;
+        float t = MAX(A[a], 0.5f); u = m[b] ? A[b] / t : 0; v = m[d] ? A[d] / t : 0; u = MIN(u, 1); v = MIN(v, 1); ds = MIN(r / t, 1.7321f); int p = c - st[a]; int pu = m[b] ? p - st[b] : p, pv = m[d] ? p - st[d] : p, pw = m[b] ? pv - st[b] : pv;
+        float w0 = (1 - u) * (1 - v), w1 = u * (1 - v), w2 = (1 - u) * v, w3 = u * v;
+        ci = w0 * col[p] + w1 * col[pu] + w2 * col[pv] + w3 * col[pw]; si = w0 * sum[p] + w1 * sum[pu] + w2 * sum[pv] + w3 * sum[pw]; }
+      float dt_ = SIGD * n * ds * dx, tau = ci + dt_; col[c] = tau; float T = MIN(ci + 0.5f * dt_, 60.0f), at = fexp(-T);
+      float fl = si < qq && ci < 60 ? (qq - si) * fexp(-ci) / (r2 * dx * dx) : 0, oth = MAX(all[c] - flux[slot][c], 0), w = oth > 0 && fl > 0 ? fl / (fl + oth) : 1; all[c] = oth + fl; flux[slot][c] = fl;
+      float dS = w * K * n * n * r2 * ds * dx * dx * dx / MAX(at, 1e-20f); sum[c] = MIN(si + dS, 1e30f);
+      float f = si >= qq ? 0 : si + dS <= qq ? 1 : (qq - si) / dS; ion[c] = MIN(ion[c] + w * f, 1);
+      if (ci < 30) { float ab = fexp(-ci) * (dt_ > 1e-3f ? 1 - fexp(-dt_) : dt_), g = fp * ab / (r2 * ds * dx * dx * dx * U[0][c]); got += g * U[0][c]; g /= r; rad[0][c] += g * X; rad[1][c] += g * Y; rad[2][c] += g * Z_; }
+    } }
+  /* share of the light that leaves through the walls */
+  double esc = 0; for (int f = 0; f < 6; f++) { int d = f / 2, st[3] = {1, N, NN}, a = st[(d + 1) % 3], b = st[(d + 2) % 3], base = f & 1 ? (N - 1) * st[d] : 0; float D = fabs1((f & 1 ? N - 0.5f : -0.5f) - s0[d]);
+    for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) { float X = i - s0[(d + 1) % 3], Y = j - s0[(d + 2) % 3], r2 = X * X + Y * Y + D * D; esc += D / (r2 * fsqrt(r2)) * fexp(-MIN(col[base + i * a + j * b], 60.0f)); } }
+  gone = esc / (4 * 3.14159265); if (gone > 1) gone = 1; return got * dx * dx * dx;
+}
+EX(escaped) double escaped(void) { return gone; }
+EX(warm) void warm(float sx, float sy, float sz, float lum) { /* dust temperature from starlight: T^4 = L / (16 pi sigma r^2), black grains */
+  float k = lum * 0.1410f, R = MIN(fsqrt(k / 1e4f), 0.3f * L); int r = (int)(R / dx) + 1, a = (int)(sx / dx), b = (int)(sy / dx), c = (int)(sz / dx);
+  for (int z = MAX(0, c - r); z <= MIN(N - 1, c + r); z++) for (int y = MAX(0, b - r); y <= MIN(N - 1, b + r); y++) for (int x = MAX(0, a - r); x <= MIN(N - 1, a + r); x++) { float X = (x + 0.5f) * dx - sx, Y = (y + 0.5f) * dx - sy, Z_ = (z + 0.5f) * dx - sz, d = MAX(X * X + Y * Y + Z_ * Z_, 0.25f * dx * dx); dust[(z * N + y) * N + x] += k / d; }
+}
+
+/* ---- Where a clump is too small to follow: density above rho_J = pi c^2 / (16 G dx^2) (Truelove et al. 1997), and the densest within 2 cells ---- */
+EX(peaks) int peaks(void) {
+  int n = 0; float k = 3.14159265f / (16 * G0 * dx * dx);
+  for (int z = 3; z < N - 3; z++) for (int y = 3; y < N - 3; y++) for (int x = 3; x < N - 3; x++) { int c = (z * N + y) * N + x; float r = U[0][c]; if (r < k * floorTheta) continue;
+    float th = (GAM - 1) * (U[4][c] / r - 0.5f * (U[1][c] * U[1][c] + U[2][c] * U[2][c] + U[3][c] * U[3][c]) / (r * r)); if (r < k * th) continue; int ok = 1;
+    for (int a = -2; a <= 2 && ok; a++) for (int b = -2; b <= 2 && ok; b++) for (int d = -2; d <= 2; d++) if (U[0][c + (a * N + b) * N + d] > r) { ok = 0; break; }
+    if (ok && n < 4096) cand[n++] = c; }
+  return n;
+}
+static double out[12];
+EX(stats) double *stats(void) {                          /* mass, momentum, kinetic + heat + gravity energy, hottest, densest, ionized mass */
+  for (int i = 0; i < 12; i++) out[i] = 0; float hot = 0, den = 0; int s = N + 2; double V = (double)dx * dx * dx;
+  for (int k = 0; k < N; k++) for (int j = 0; j < N; j++) { float *p = ph[0] + ((k + 1) * s + j + 1) * s + 1; int c = (k * N + j) * N; double m = 0, a = 0, b = 0, d = 0, e = 0, t = 0, g = 0, h = 0, cd = 0;
+    for (int i = 0; i < N; i++, c++) { float r = U[0][c], ek = 0.5f * (U[1][c] * U[1][c] + U[2][c] * U[2][c] + U[3][c] * U[3][c]) / r, th = (U[4][c] - ek) / r; m += r; a += U[1][c]; b += U[2][c]; d += U[3][c]; e += ek; t += U[4][c] - ek; g += 0.5f * r * p[i]; if (th > hot) hot = th; if (r > den) den = r; h += r * ion[c]; if (r * NH > 30) cd += r; }
+    out[0] += m * V; out[1] += a * V; out[2] += b * V; out[3] += d * V; out[4] += e * V; out[5] += t * V; out[6] += g * V; out[9] += h * V; out[10] += cd * V; }
+  hot *= GAM - 1; out[7] = hot * 121.14 * look(muT, hot); out[8] = den; return out;
+}
+/* Turbulence: add one wave. t holds cos,sin of the phase along x, then y, then z; result in mix. */
+EX(wave) void wave(float *t, float a) {
+  float *cx = t, *sx = t + N, *cy = t + 2 * N, *sy = t + 3 * N, *cz = t + 4 * N, *sz = t + 5 * N;
+  for (int k = 0; k < N; k++) for (int j = 0; j < N; j++) { float c = a * (cz[k] * cy[j] - sz[k] * sy[j]), s = a * (sz[k] * cy[j] + cz[k] * sy[j]), *m = mix + (k * N + j) * N; for (int i = 0; i < N; i++) m[i] += c * cx[i] - s * sx[i]; }
+}
+EX(zeroMix) void zeroMix(void) { for (int i = 0; i < NC; i++) mix[i] = 0; }
+static inline int lg(float x) { union { float f; u32 u; } c = {x}; return (int)(c.u - 0x3f800000u); }   /* about 2^23 log2(x) */
+EX(picture) int picture(void) {                          /* 4 bytes a cell: log density, log temperature, ionized share, 255 */
+  for (int i = 0; i < NC; i++) { float r = U[0][i], th = MAX((GAM - 1) * (U[4][i] - 0.5f * (U[1][i] * U[1][i] + U[2][i] * U[2][i] + U[3][i] * U[3][i]) / r) / r, floorTheta), T = th * 121.14f * look(muT, th);
+    float a = (lg(r * NH) * (1 / 8388608.0f) + 3.33f) * (255 / 26.6f), b = lg(T) * (1 / 8388608.0f) * (255 / 26.6f), c = ion[i]; if (T > 9000 && c < 1) c = MIN(1, (T - 9000) * 1e-4f);
+    tex[4 * i] = a < 0 ? 0 : a > 255 ? 255 : (u8)a; tex[4 * i + 1] = b < 0 ? 0 : b > 255 ? 255 : (u8)b; tex[4 * i + 2] = (u8)(c * 255); tex[4 * i + 3] = 255; }
+  return 4 * NC;
+}

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Rebuilds gas-wasm.js from gas.c (needs clang with the wasm32 target and wasm-ld)
+clang --target=wasm32 -O3 -ffast-math -msimd128 -mbulk-memory -nostdlib -Wl,--no-entry -Wl,--export-dynamic -Wl,--allow-undefined -o gas.wasm gas.c &&
+node -e 'const b=require("fs").readFileSync("gas.wasm").toString("base64");require("fs").writeFileSync("gas-wasm.js","/* gas.c compiled to WebAssembly. Source beside this file as gas.c.txt. */\nvar GAS_WASM = \""+b+"\";\n")'
