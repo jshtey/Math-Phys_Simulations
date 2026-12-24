@@ -189,7 +189,8 @@
       W, H, N, cap, rnd, opt: o, day: 90, n: 0, T: 0, sun: 0,
       climate: { temp: 11, swing: 9, rain: 2.2, cloud: 0.45, sun: 1, wind: 15 },
       homes: new Map(), events: [], haze: 0, dust: 0, chill: 0, now: null, extras: [], peopleMass: 0, store: 0,
-      mutation: o.mutation, neutral: o.neutral, arrivals: o.arrivals,
+      mutation: o.mutation, neutral: o.neutral, arrivals: o.arrivals, still: false,       // still: after Kill all nothing comes by itself, until Restart
+     
       height: f64(), soil: f64(), grass: f64(), shrub: f64(), litter: f64(), flesh: f64(), fungi: f64(), water: f64(), snow: f64(), sky: f64(),
       species: [], added: 0, waterIn: 0, waterOut: 0, blocked: 0, births: 0, deaths: tally(), onBirth: null, onDeath: null
     };
@@ -572,7 +573,7 @@
       for (const f of w.extras) f();             // disasters and people
       w.bury();
       if (w.day % YEAR === 0 && !w.neutral) split();
-      if (w.arrivals && rnd() < 1 / (ARRIVE * YEAR) && w.n < 0.9 * cap) { const from = w.kin(w.species.filter(s => s.n)), g = from ? w.cousin(w.genesOf(from.id)) : w.randomGenes(), s = w.release(g, w.groupSize(g), rnd() * W, rnd() * H); if (from) s.parent = from.id; }
+      if (w.arrivals && !w.still && rnd() < 1 / (ARRIVE * YEAR) && w.n < 0.9 * cap) { const from = w.kin(w.species.filter(s => s.n)), g = from ? w.cousin(w.genesOf(from.id)) : w.randomGenes(), s = w.release(g, w.groupSize(g), rnd() * W, rnd() * H); if (from) s.parent = from.id; }
     };
     function remove(i) {
         const s = w.species[A.sp[i]]; s.died[Math.min(40, (A.age[i] / s.bin) | 0)]++;

@@ -18,11 +18,11 @@
   const kg = v => v < 10 ? num(v, 1) : num(v);
 
   function newWorld(s) {
-    const climate = w && w.climate, arrivals = $('arrivals').checked, neutral = !$('selection').checked;
+    const climate = w && w.climate, arrivals = w && w.still ? w.arrivals : $('arrivals').checked, neutral = !$('selection').checked;
     seed = s; w = Eco.World({ W: small ? 112 : 160, H: small ? 96 : 100, seed, cap: small ? 3500 : 6000, arrivals, neutral });
     EcoDisasters.add(w); EcoPeople.add(w, { cap: small ? 400 : 700 }); w.auto = $('auto').checked; w.mutation = +$('mut').value / 1000; rules();
     if (climate) w.climate = climate;
-    looks = []; hist = []; every = 5; picked = chosen = lit = null; allKinds = false; lastBlocked = 0; cam = { x: w.W / 2, y: w.H / 2, z: 1 };
+    looks = []; hist = []; every = 5; picked = chosen = lit = null; allKinds = false; lastBlocked = 0; $('arrivals').checked = arrivals; tree.z = tree.x = tree.y = 0; shown.clear(); cam = { x: w.W / 2, y: w.H / 2, z: 1 };
     w.start(16); pickedPerson = ahead = aim = null; $('ffsum').hidden = true; if ($('withpeople').checked) w.people.arrive(); shadeLand(); paint(); record(); fit(); refresh();
   }
   const PARTS = [       // name, gene, where its classes split, what each class is called
@@ -111,21 +111,27 @@
   }
   const personSize = p => px * Math.pow(cam.z, 0.7) * (small ? 0.78 : 0.72) * (0.55 + 0.45 * Math.min(1, p.m / 45));
   const wrapped = (x, L, c) => { const d = x - c; return d > L / 2 ? x - L : d < -L / 2 ? x + L : x; };
-  /* A crowd is drawn as one animal with a number, or nothing could be told apart. DESIGN: when 5 or more of one species stand within about 36 pixels of the screen, or 12 when zoomed in far. Zoom in and it opens up.
-     Only the picture changes: every animal still lives its own life. */
-  const CROWD = 5, OPEN = 3.2;
-  let bunched = new Set();
-  // Sorts animals into groups: the fullest square first, then everyone within reach of its middle.
-  function herdsOf(who, X, Y, R, least) {
-    const cells = new Map(), P = []; for (const i of who) { const x = X(i), y = Y(i); if (x < -R || y < -R || x > cv.width + R || y > cv.height + R) continue; const p = { i, x, y, in: false }, key = Math.floor(x / R) * 4096 + Math.floor(y / R); P.push(p); if (!cells.has(key)) cells.set(key, []); cells.get(key).push(p); }
-    const out = [];
-    for (const [key, c] of [...cells].sort((p, q) => q[1].length - p[1].length || p[0] - q[0])) {
-      const left = c.filter(p => !p.in); if (!left.length) continue; let x = 0, y = 0; for (const p of left) { x += p.x / left.length; y += p.y / left.length; }
-      const near = []; for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) for (const p of cells.get(key + a * 4096 + b) || []) if (!p.in && Math.hypot(p.x - x, p.y - y) < R * 1.1) near.push(p);
-      if (near.length < least) continue; x = y = 0; for (const p of near) { p.in = true; x += p.x / near.length; y += p.y / near.length; } out.push({ x, y, who: near.map(p => p.i) });
-    }
-    return out;
+  /* Every animal is drawn as itself. Three things keep a full map readable, and none of them touches how the animals live:
+     the icons get smaller when there are many, animals that stand on one spot are drawn a little apart (at most AWAY pixels), and an icon glides after its animal, because one day can take it far. DESIGN. */
+  const AWAY = 26, GLIDE = 0.22, shown = new Map(); let shrink = 1, drewAt = 0, least = 2;
+  function glide(id, x, y, t) {
+    const s = shown.get(id); if (!s) { const n = [x, y, drewAt]; shown.set(id, n); return n; }
+    const dx = wrapped(x, w.W, s[0]) - s[0], dy = wrapped(y, w.H, s[1]) - s[1]; if (t >= 1 || Math.hypot(dx, dy) > 25) { s[0] = x; s[1] = y; } else { s[0] = (s[0] + dx * t + w.W) % w.W; s[1] = (s[1] + dy * t + w.H) % w.H; } s[2] = drewAt; return s;
   }
+  function settle(f) {            // where every animal is on the picture now
+    const a = w.a, now = performance.now(), t = calm ? 1 : 1 - Math.exp(-Math.min(0.5, (now - drewAt) / 1000) / GLIDE), kpx = cv.width / cv.getBoundingClientRect().width, cell = 20 * kpx / (cam.z * px), here = new Map(); drewAt = now;
+    least = 2 * kpx; shrink = Math.max(0.42, Math.min(1, Math.pow(180 * cam.z * cam.z / Math.max(1, w.n), 0.36)));
+    const key = i => Math.floor(a.x[i] / cell) * 4096 + Math.floor(a.y[i] / cell); for (let i = 0; i < w.n; i++) { const k = key(i); here.set(k, (here.get(k) || 0) + 1); }
+    const at = (u, v, L) => Math.abs(v - u) > L / 2 ? v : u + (v - u) * f, far = AWAY * kpx / (cam.z * px);
+    for (let i = 0; i < w.n; i++) {
+      const n = here.get(key(i)), id = a.id[i], r = n < 2 ? 0 : Math.min(far, 0.75 * iconSize(a.m[i]) / (cam.z * px) * Math.sqrt(n)) * Math.sqrt((id * 0.7548777) % 1), q = (id * 0.5698403 % 1) * 6.2832;
+      glide(id, at(a.px[i], a.x[i], w.W) + r * Math.cos(q), at(a.py[i], a.y[i], w.H) + r * Math.sin(q), t);
+    }
+    for (const p of w.people.list) glide('p' + p.id, at(p.px, p.x, w.W), at(p.py, p.y, w.H), t);
+    if (shown.size > 2 * (w.n + w.people.list.length) + 200) for (const [id, s] of shown) if (s[2] !== drewAt) shown.delete(id);
+  }
+  const iconSize = m => Math.max(sizeOf(m) * shrink, least);
+  const placeOf = i => shown.get(w.a.id[i]) || [w.a.x[i], w.a.y[i]];
   function badge(x, y, n, k) {
     ctx.font = `600 ${11.5 * k}px "Segoe UI",system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const h = 15 * k, wd = ctx.measureText(n).width + 8 * k;
     ctx.fillStyle = 'rgba(11,14,24,.88)'; ctx.beginPath(); ctx.roundRect(x - wd / 2, y - h / 2, wd, h, h / 2); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillText(n, x, y + 0.5 * k);
@@ -143,14 +149,14 @@
     if (shut) for (const p of P.list) { const c = p.camp; if (Math.hypot(w.apart(p.x, c.x, w.W), w.apart(p.y, c.y, w.H)) < 5) { if (!home.has(c)) home.set(c, []); home.get(c).push(p); } }
     for (const p of P.list) {
       const g = home.get(p.camp); if (g && g.length > 2 && g.includes(p) && p !== g[0] && pickedPerson !== p.id) continue;
-      const near = (u, v, L) => Math.abs(v - u) > L / 2 ? v : u + (v - u) * f, x = SX(near(p.px, p.x, w.W)), y = SY(near(p.py, p.y, w.H)); if (x < -40 || y < -40 || x > cv.width + 40 || y > cv.height + 40) continue;
+      const [sx, sy] = shown.get('p' + p.id) || [p.x, p.y], x = SX(sx), y = SY(sy); if (x < -40 || y < -40 || x > cv.width + 40 || y > cv.height + 40) continue;
       const L = Math.floor(p.camp.level), s = ART.stamp(ART.PEOPLE[L], 'p' + L, personSize(p)); if (p.sick > 0) { ctx.fillStyle = '#b6f04a'; ctx.beginPath(); ctx.arc(x, y - s.height * 0.62, Math.max(2, s.width * 0.1), 0, 6.2832); ctx.fill(); }
       ctx.drawImage(s, Math.round(x - s.width / 2), Math.round(y - s.height * 0.55));
       if (pickedPerson === p.id) { ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(2, px * 0.3); ctx.beginPath(); ctx.arc(x, y, s.height * 0.6, 0, 6.2832); ctx.stroke(); }
     }
-    const kk = cv.width / cv.getBoundingClientRect().width; for (const [c, g] of home) if (g.length > 2) badge(SX(c.x), SY(c.y) + hs * 3.2, g.length, kk);
-    if (!shut && P.camps.some(c => c.herd)) { ctx.strokeStyle = '#ffb3e0'; ctx.lineWidth = Math.max(1.5, px * 0.2); for (let i = 0; i < w.n; i++) if (w.a.tame[i] && !bunched.has(i)) { const near = (u, v, L) => Math.abs(v - u) > L / 2 ? v : u + (v - u) * f; ctx.beginPath(); ctx.arc(SX(near(w.a.px[i], w.a.x[i], w.W)), SY(near(w.a.py[i], w.a.y[i], w.H)), sizeOf(w.a.m[i]) * 1.7, 0, 6.2832); ctx.stroke(); } }
-    if (w.sickNow) { ctx.fillStyle = '#b6f04a'; for (let i = 0; i < w.n; i++) if (w.a.sick[i] > 0) { ctx.beginPath(); ctx.arc(SX(w.a.x[i]), SY(w.a.y[i]) - sizeOf(w.a.m[i]) * 1.9, Math.max(2, px * 0.35), 0, 6.2832); ctx.fill(); } }
+    const kk = cv.width / cv.getBoundingClientRect().width; for (const [c, g] of home) if (g.length > 2) badge(SX(c.x), SY(c.y) + hs * 3.2, '×' + g.length, kk);
+    if (!shut && P.camps.some(c => c.herd)) { ctx.strokeStyle = '#ffb3e0'; ctx.lineWidth = Math.max(1.5, px * 0.2); for (let i = 0; i < w.n; i++) if (w.a.tame[i]) { const [x, y] = placeOf(i); ctx.beginPath(); ctx.arc(SX(x), SY(y), iconSize(w.a.m[i]) * 1.7, 0, 6.2832); ctx.stroke(); } }
+    if (w.sickNow) { ctx.fillStyle = '#b6f04a'; for (let i = 0; i < w.n; i++) if (w.a.sick[i] > 0) { const [x, y] = placeOf(i); ctx.beginPath(); ctx.arc(SX(x), SY(y) - iconSize(w.a.m[i]) * 1.9, Math.max(2, px * 0.35), 0, 6.2832); ctx.fill(); } }
   }
   const MARK = { flood: '#5fb4ff', tornado: '#e6ecf7', volcano: '#ff7a3a', meteor: '#ffd23a', fire: '#ff9d2e', locusts: '#c6d84a' };
   function drawMarks(z) {
@@ -168,11 +174,11 @@
   // Zoomed in, a word says what each one did today. Words that would lie on each other are left out.
   function drawActs(f) {
     if (cam.z < 3.2 || show !== 'land') return;
-    const a = w.a, k = cv.width / cv.getBoundingClientRect().width, size = 11.5 * k, taken = [], at = (u, v, L) => Math.abs(v - u) > L / 2 ? v : u + (v - u) * f; let left = 45;
+    const a = w.a, k = cv.width / cv.getBoundingClientRect().width, size = 11.5 * k, taken = []; let left = 45;
     ctx.font = `${size}px "Segoe UI",system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.lineJoin = 'round'; ctx.lineWidth = 3 * k; ctx.strokeStyle = 'rgba(11,14,24,.85)';
     const word = (x, y, t, c) => { if (left <= 0 || x < 0 || y < 0 || x > cv.width || y > cv.height) return; const h = ctx.measureText(t).width / 2 + 3 * k; if (taken.some(q => Math.abs(q[0] - x) < q[2] + h && Math.abs(q[1] - y) < size * 1.25)) return; taken.push([x, y, h]); left--; ctx.strokeText(t, x, y); ctx.fillStyle = c; ctx.fillText(t, x, y); };
-    for (const p of w.people.list) if (p.job) word(SX(at(p.px, p.x, w.W)), SY(at(p.py, p.y, w.H)) + personSize(p) * 2.3, p.job, '#ffe2b0');
-    const order = [4, 3, 2, 9, 8, 6, 7, 1, 5, 0]; for (const q of order) for (let i = 0; i < w.n && left > 0; i++) if (a.act[i] === q && !bunched.has(i)) word(SX(at(a.px[i], a.x[i], w.W)), SY(at(a.py[i], a.y[i], w.H)) + sizeOf(a.m[i]) * 1.5, Eco.ACTS[q], q === 4 ? '#ffb3a6' : q === 2 || q === 3 ? '#ffd27a' : '#ebeef7');
+    for (const p of w.people.list) if (p.job) { const [x, y] = shown.get('p' + p.id) || [p.x, p.y]; word(SX(x), SY(y) + personSize(p) * 2.3, p.job, '#ffe2b0'); }
+    const order = [4, 3, 2, 9, 8, 6, 7, 1, 5, 0]; for (const q of order) for (let i = 0; i < w.n && left > 0; i++) if (a.act[i] === q) { const [x, y] = placeOf(i); word(SX(x), SY(y) + iconSize(a.m[i]) * 1.5, Eco.ACTS[q], q === 4 ? '#ffb3a6' : q === 2 || q === 3 ? '#ffd27a' : '#ebeef7'); }
   }
   const drops = Array.from({ length: 260 }, () => [Math.random(), Math.random(), Math.random()]);
   function draw(f) {
@@ -182,26 +188,17 @@
     if (show === 'land') ctx.drawImage(air, SX(0), SY(0), W * z, H * z);        // clouds lie under the animals, so that colours stay true
     const lists = w.species.map(() => null);
     for (let i = 0; i < w.n; i++) (lists[a.sp[i]] = lists[a.sp[i]] || []).push(i);
-    const at = (i, p, q, L) => { const dx = q[i] - p[i]; return Math.abs(dx) > L / 2 ? q[i] : p[i] + dx * f; };
+    settle(f);
     if (lit !== null && !w.species[lit].n) lit = null;
-    const kpx = cv.width / cv.getBoundingClientRect().width, packs = [], many = new Set(); bunched = many;
     const order = lists.map((l, id) => id).filter(id => lists[id]).sort((p, q) => (p === lit) - (q === lit) || lists[q].length - lists[p].length);
     for (const id of order) {
       const l = lookOf(id); ctx.globalAlpha = lit === null || lit === id ? 1 : 0.18;
-      if (cam.z < 6.5) for (const g of herdsOf(lists[id], i => SX(at(i, a.px, a.x, W)), i => SY(at(i, a.py, a.y, H)), 36 * kpx, cam.z < OPEN ? CROWD : 12)) {
-        let m = 0; for (const i of g.who) { many.add(i); m = Math.max(m, a.m[i]); } packs.push({ x: g.x, y: g.y, n: g.who.length, l, r: Math.max(sizeOf(m) * 1.1, 4.4 * kpx), al: ctx.globalAlpha });
-      }
       for (const i of lists[id]) {
-        if (many.has(i)) continue;
-        const x = SX(at(i, a.px, a.x, W)), y = SY(at(i, a.py, a.y, H)), r = sizeOf(a.m[i]), e = 4 * r;
+        const [u, v] = placeOf(i), x = SX(u), y = SY(v), r = iconSize(a.m[i]), e = 4 * r;
         if (x < -e || y < -e || x > cv.width + e || y > cv.height + e) continue;
         const c = stamp(l, r); ctx.drawImage(c, Math.round(x - c.width / 2), Math.round(y - c.height / 2));
       }
     }
-    // Groups that would lie on each other are moved apart, the small ones around the big ones.
-    packs.sort((p, q) => q.n - p.n); for (const p of packs) { p.w = p.r * 2.2 + 8 * kpx; p.h = p.r * 1.3 + 13 * kpx; }
-    for (let t = 0; t < 12; t++) for (let i = 1; i < packs.length; i++) for (let j = 0; j < i; j++) { const p = packs[i], q = packs[j], dx = p.x - q.x, dy = p.y - q.y, ox = (p.w + q.w) / 2 - Math.abs(dx), oy = (p.h + q.h) / 2 - Math.abs(dy); if (ox > 0 && oy > 0) { if (ox < oy) p.x += (dx < 0 ? -1 : 1) * ox; else p.y += (dy < 0 ? -1 : 1) * oy; } }
-    for (const p of packs.reverse()) { ctx.globalAlpha = p.al; const c = stamp(p.l, p.r); ctx.drawImage(c, Math.round(p.x - c.width / 2), Math.round(p.y - c.height / 2)); badge(p.x, p.y + p.r * 1.3 + 6 * kpx, p.n, kpx); }
     ctx.globalAlpha = 1;
     drawPeople(f); drawActs(f); drawMarks(z);
     if (show === 'land') {
@@ -222,8 +219,8 @@
     if (picked !== null) {
       const i = find(picked);
       if (i >= 0) {
-        const x = SX(at(i, a.px, a.x, W)), y = SY(at(i, a.py, a.y, H)); ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(2, px * 0.3);
-        ctx.beginPath(); ctx.arc(x, y, sizeOf(a.m[i]) * 2.2 + 3 * px * 0.3, 0, 6.2832); ctx.stroke();
+        const [u, v] = placeOf(i), x = SX(u), y = SY(v); ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(2, px * 0.3);
+        ctx.beginPath(); ctx.arc(x, y, iconSize(a.m[i]) * 2.2 + 3 * px * 0.3, 0, 6.2832); ctx.stroke();
         ctx.setLineDash([6, 6]); ctx.lineWidth = Math.max(1, px * 0.2); ctx.beginPath(); ctx.arc(x, y, z * a.sight[i], 0, 6.2832); ctx.stroke(); ctx.setLineDash([]);
       }
     }
@@ -281,7 +278,7 @@
     const L = [...new Set(w.people.camps.map(c => Math.floor(c.level)))].sort();
     return `<h3>What the icons are</h3><ul class="how">${icoRow({}, 'Eats plants')}${icoRow({ shape: 2 }, 'Hunts other animals')}${icoRow({ shape: 4 }, 'Eats the dead')}`
       + L.map(k => `<li>${ART.svg(ART.PEOPLE[k])}<span>Person: ${AGES[k].name.toLowerCase()}</span></li><li>${ART.svg(ART.HOMES[k])}<span>${['Cave', 'Tent', 'Hut', 'Long hut', 'Round house', 'Large round house', 'Timber house'][k]}, where they live</span></li>`).join('')
-      + '<li><em class="many">12</em><span>Number: that many together</span></li>' + (w.people.camps.some(c => c.herd) ? '<li><em class="tame"></em><span>Ring, when you zoom in: tame animal</span></li>' : '') + (w.sickNow || w.people.list.some(p => p.sick > 0) ? '<li><em class="ill"></em><span>Green dot: sick</span></li>' : '') + `</ul>`;
+      + '<li><em class="many">×5</em><span>5 people at home there</span></li>' + (w.people.camps.some(c => c.herd) ? '<li><em class="tame"></em><span>Ring, when you zoom in: tame animal</span></li>' : '') + (w.sickNow || w.people.list.some(p => p.sick > 0) ? '<li><em class="ill"></em><span>Green dot: sick</span></li>' : '') + `</ul>`;
   }
   const icoRow = (o, t) => `<li>${icon(lookWith(Object.assign({ shape: 0, band: 2, long: 0, feel: 0, tail: 0, mark: 0 }, o)))}<span>${t}</span></li>`;
   function drawNews() {
@@ -354,20 +351,56 @@
       <h3>How to keep it going</h3><ul><li>Food: a grown one needs ${food}.</li><li>Warmth: it is comfortable from ${num(c.low)} to ${num(c.high)} °C. Outside that it burns more food.</li><li>Hunger: a fat one lasts about ${num(b.fast)} days without food.</li><li>Young: ${b.litter === 1 ? 'one' : 'up to ' + b.litter} about every ${num(b.brood)} days, and it takes two.${b.total > b.limit ? ' But it uses more energy than it can take in, so it will not last.' : ''}</li></ul>`;
   }
   // The family tree: when each species lived here, and which one it came from.
+  /* The family tree. Its box stays in the page while the lists around it are written again, so that dragging and pinching are not cut off.
+     tree.z = 1 has 30 pixels a species and all of time across the box. Zooming out squeezes the rows until everything fits. */
+  const tree = { z: 0, x: 0, y: 0, rows: [], spots: [], touch: new Map(), moved: 0 }, ROW = 30, MOST = 36;
+  const treeSize = () => { const c = $('tree'), WD = c.clientWidth, n = tree.rows.length, H = Math.min(330, Math.max(120, n * ROW + 12)), fit = Math.min(1, (H - 12) / (n * ROW)); return { WD, H, fit }; };
   function familyTree() {
-    const all = w.species, keep = new Set(), up = s => { for (let q = s, k = 0; q && k < 6; q = all[q.parent], k++) keep.add(q.id); };
-    all.filter(s => s.n).sort((a, b) => b.n - a.n).slice(0, 10).forEach(up); all.filter(s => !s.n && s.gone && (s.parent !== undefined || all.some(o => o.parent === s.id))).sort((a, b) => b.gone - a.gone).slice(0, 6).forEach(s => keep.size < 14 && up(s));
-    const show = [...keep].map(id => all[id]).sort((a, b) => a.since - b.since); if (show.length < 2) return '';
-    const rows = [], put = (s, deep) => { rows.push([s, deep]); show.filter(o => o.parent === s.id).forEach(o => put(o, deep + 1)); }; show.filter(s => s.parent === undefined || !keep.has(s.parent)).forEach(s => put(s, 0));
-    const t0 = Math.min(...show.map(s => s.since)), long = Math.max(1, w.day - t0), WD = 320, RH = 30, X = d => 6 + (WD - 12) * (d - t0) / long, at = new Map(rows.map(([s], i) => [s.id, i * RH + 22]));
-    const svg = rows.map(([s]) => { const y = at.get(s.id), a = X(s.since), b = Math.max(a + 3, X(s.n ? w.day : s.gone || w.day)), p = at.get(s.parent), left = a < WD * 0.55;
-      return (p !== undefined ? `<path d="M${a} ${p}V${y}" class="up"${s.guess || !s.split ? ' stroke-dasharray="3 3"' : ''}/>` : '') + `<path d="M${a} ${y}H${b}" class="${s.n ? 'on' : 'off'}"/><text x="${left ? a : b}" y="${y - 6}" text-anchor="${left ? 'start' : 'end'}">${esc(s.name)}${s.n ? '' : ' †'}</text>`; }).join('');
-    return `<h2>Family tree</h2><svg class="tree" viewBox="0 0 ${WD} ${rows.length * RH + 6}" role="img" aria-label="When each species lived and which species it came from">${svg}</svg><div class="ends"><span>${when(t0)}</span><span>now</span></div><p class="hint">Each bar is the time a species lived here. A dashed line joins it to the species it came from: relatives that changed outside this valley and moved back in. A solid line is a split inside the valley, which is very rare.${show.some(s => s.guess) ? ' After a jump, the lines and dates in between are an estimate.' : ''}</p>`;
+    const all = w.species, keep = new Set(), up = s => { const l = []; for (let q = s, k = 0; q && k < 8; q = all[q.parent], k++) l.push(q.id); if (new Set([...keep, ...l]).size <= MOST) l.forEach(id => keep.add(id)); };
+    all.filter(s => s.n).sort((a, b) => b.n - a.n).forEach(up); all.filter(s => !s.n && s.gone && (s.parent !== undefined || all.some(o => o.parent === s.id))).sort((a, b) => b.gone - a.gone).slice(0, MOST).forEach(up);
+    const show = [...keep].map(id => all[id]).sort((a, b) => a.since - b.since), rows = [], put = s => { rows.push(s); show.filter(o => o.parent === s.id).forEach(put); }; show.filter(s => s.parent === undefined || !keep.has(s.parent)).forEach(put);
+    tree.rows = rows; $('treebox').hidden = rows.length < 2; if (rows.length < 2) return;
+    tree.from = Math.min(...show.map(s => s.since)); $('treeguess').hidden = !show.some(s => s.guess); drawTree();
+  }
+  function drawTree() {
+    const c = $('tree'), { WD, H, fit } = treeSize(); if (!WD || tree.rows.length < 2) return;
+    if (!tree.z) tree.z = Math.max(fit, 0.6); tree.z = Math.max(fit, Math.min(6, tree.z));
+    const z = tree.z, rh = ROW * z, wide1 = WD * Math.max(1, z), high = tree.rows.length * rh + 12, r = Math.min(2, devicePixelRatio || 1);
+    tree.x = Math.max(0, Math.min(wide1 - WD, tree.x)); tree.y = Math.max(0, Math.min(high - H, tree.y)); c.style.height = H + 'px'; c.style.touchAction = high > H + 1 || wide1 > WD + 1 ? 'none' : 'pan-y'; c.width = WD * r; c.height = H * r;
+    const g = c.getContext('2d'), long = Math.max(1, w.day - tree.from), X = d => 8 + (wide1 - 16) * (d - tree.from) / long - tree.x, above = rh >= 24, at = new Map(tree.rows.map((s, i) => [s.id, i * rh + 6 + rh * (above ? 0.75 : 0.5) - tree.y]));
+    g.setTransform(r, 0, 0, r, 0, 0); g.lineCap = 'round'; g.textBaseline = 'middle'; const size = Math.min(12.5, Math.max(9, rh - 1)); tree.spots = [];
+    for (const s of tree.rows) { const y = at.get(s.id), a = X(s.since), p = at.get(s.parent); if (p === undefined) continue; g.strokeStyle = '#a4afc8'; g.lineWidth = 1.5; g.setLineDash(s.guess || !s.split ? [3, 3] : []); g.beginPath(); g.moveTo(a, p); g.lineTo(a, y); g.stroke(); }
+    g.setLineDash([]);
+    for (const s of tree.rows) {
+      const y = at.get(s.id), a = X(s.since), b = Math.max(a + 3, X(s.n ? w.day : s.gone || w.day)); tree.spots.push([s.id, y]); if (y < -20 || y > H + 20) continue;
+      g.strokeStyle = s.id === chosen ? '#ebeef7' : s.n ? '#5fa5ff' : '#56607a'; g.lineWidth = Math.min(5, rh * 0.45); g.beginPath(); g.moveTo(a, y); g.lineTo(b, y); g.stroke();
+      if (rh < 9) continue;                    // too small to read: tap a bar instead
+      const t = s.name + (s.n ? '' : ' \u2020'); g.font = `${s.id === chosen ? 600 : 400} ${size}px "Segoe UI",system-ui,sans-serif`; g.textAlign = 'left'; const tw = g.measureText(t).width; let x, ty = y;
+      if (above) { x = a < WD * 0.55 ? a : b - tw; ty = y - 12; } else x = b + 7 + tw < WD ? b + 7 : a - 7 - tw > 0 ? a - 7 - tw : Math.max(4, Math.min(WD, b) - tw - 7);
+      if (b > 0 && a < WD) x = Math.max(4, Math.min(WD - tw - 4, x));
+      g.strokeStyle = '#0b0e18'; g.lineWidth = 3.5; g.lineJoin = 'round'; g.strokeText(t, x, ty); g.fillStyle = s.n ? '#ebeef7' : '#a4afc8'; g.fillText(t, x, ty);
+    }
+    const day = x => tree.from + long * (x + tree.x - 8) / (wide1 - 16); $('treefrom').textContent = when(Math.max(tree.from, day(0))); $('treeto').textContent = tree.x >= wide1 - WD - 1 ? 'now' : when(day(WD));
+    $('treeout').disabled = z <= fit + 1e-6; $('treein').disabled = z >= 6;
+  }
+  function zoomTree(f, cx, cy) {
+    const { WD, H, fit } = treeSize(), z0 = tree.z, z1 = Math.max(fit, Math.min(6, z0 * f)); if (cx === undefined) { cx = WD / 2; cy = H / 2; }
+    tree.x = (tree.x + cx) * Math.max(1, z1) / Math.max(1, z0) - cx; tree.y = (tree.y + cy) * z1 / z0 - cy; tree.z = z1; drawTree(); return z1 !== z0;
+  }
+  { const c = $('tree'), T = tree.touch, spot = e => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    $('treein').onclick = () => zoomTree(1.5); $('treeout').onclick = () => zoomTree(1 / 1.5); $('treefit').onclick = () => zoomTree(1e-6);
+    c.addEventListener('pointerdown', e => { if (!T.size) tree.moved = 0; T.set(e.pointerId, spot(e)); c.setPointerCapture(e.pointerId); if (T.size > 1) tree.moved = 99; });
+    c.addEventListener('pointermove', e => { const p = T.get(e.pointerId); if (!p) return; const q = spot(e), o = [...T].find(([id]) => id !== e.pointerId), part = T.size > 1 ? 2 : 1; T.set(e.pointerId, q); tree.moved += Math.hypot(q[0] - p[0], q[1] - p[1]); tree.x -= (q[0] - p[0]) / part; tree.y -= (q[1] - p[1]) / part;
+      if (o) { const was = Math.hypot(p[0] - o[1][0], p[1] - o[1][1]); if (was > 10) return void zoomTree(Math.hypot(q[0] - o[1][0], q[1] - o[1][1]) / was, (q[0] + o[1][0]) / 2, (q[1] + o[1][1]) / 2); } drawTree(); });
+    c.addEventListener('pointercancel', e => T.delete(e.pointerId));
+    c.addEventListener('pointerup', e => { if (!T.delete(e.pointerId) || tree.moved > 8) return; const y = spot(e)[1]; let best = null, bd = 18; for (const [id, v] of tree.spots) if (Math.abs(v - y) < bd) { bd = Math.abs(v - y); best = id; } if (best !== null) { chosen = lit = best; picked = null; drawSpecies(); } });
+    c.addEventListener('wheel', e => { const r = spot(e); if (zoomTree(Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0025)), r[0], r[1])) e.preventDefault(); }, { passive: false });      // at either end the wheel scrolls the page
+    addEventListener('resize', () => { if (w && tab === 'species') drawTree(); });
   }
   function drawSpecies() {
     const f = document.activeElement, focus = f && f.dataset && $('species').contains(f) ? ['id', 'lab', 'close', 'best'].filter(k => f.dataset[k]).map(k => `[data-${k}="${f.dataset[k]}"]`)[0] : null;
     const S = stats(), living = w.species.filter(s => s.n).sort((a, b) => b.n - a.n), gone = w.species.filter(s => !s.n).sort((a, b) => b.gone - a.gone);
-    $('list').innerHTML = familyTree() + (living.length ? '' : '<p class="hint">Nobody is alive. A new species may arrive, or you can release one from the lab.</p>')
+    familyTree(); $('list').innerHTML = (living.length ? '<h2>Alive now</h2>' : `<p class="hint">Nobody is alive. ${w.still ? 'Nothing comes back by itself after Kill all. Press Restart ecosystem, or release a creature from the lab.' : 'A new species may arrive, or you can release one from the lab.'}</p>`)
       + living.map(s => `<button class="sp" data-id="${s.id}">${icon(lookOf(s.id))}<b>${esc(s.name)}</b><span>${num(s.n)}</span><i>${Eco.describe(Array.from(S[s.id].m))}</i></button>`).join('')
       + (gone.length ? `<h2>Died out</h2>` + gone.slice(0, 12).map(s => `<button class="sp gone" data-id="${s.id}"><span></span><b>${esc(s.name)}</b><span>${num((s.gone - s.since) / YEAR, 1)} years</span><i>${Eco.describe(Array.from(s.genes))}, at most ${num(s.peak)}</i></button>`).join('') : '');
     const box = $('detail');
@@ -392,6 +425,7 @@
     if ($('c-life')) { hover($('c-life'), tip); drawLife(w.species[chosen]); }
   }
   $('species').addEventListener('click', e => {
+    if (e.target.closest('#treebox')) return;        // the tree has buttons of its own
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.lab) { lab = Array.from(w.species[b.dataset.lab].genes);        // as it arrived, so that the copy has the same icon
       syncLab(); $('labname').value = w.species[b.dataset.lab].name; open('lab'); }
@@ -624,14 +658,14 @@
     $('ffsum').hidden = false; $('ffok').onclick = () => { $('ffsum').hidden = true; }; $('ffok').focus({ preventScroll: true });
     w.reliefChanged = true; painted = -1; refresh();
   }
-  $('restart').onclick = () => { const r = w.restart(); say(r.text, 9); chosen = lit = picked = null; refresh(); };
+  $('restart').onclick = () => { const r = w.restart(); $('arrivals').checked = w.arrivals; say(r.text, 9); chosen = lit = picked = null; refresh(); };
   let sure = 0;
   $('killall').onclick = () => {
     if (!sure) { $('killall').textContent = 'Tap again to kill all'; sure = setTimeout(() => { sure = 0; $('killall').textContent = 'Kill all'; }, 3500); return; }
     clearTimeout(sure); sure = 0; $('killall').textContent = 'Kill all'; const [n, p] = w.killAll(); picked = chosen = lit = pickedPerson = null; w.tell(`You killed all ${num(n)} animals and ${num(p)} people.`);
-    say(`${num(n)} animals and ${num(p)} people died. Their bodies stay on the ground, and fungi turn them into soil.`, 9); painted = -1; refresh();
+    say(`${num(n)} animals and ${num(p)} people died. Their bodies stay on the ground, and fungi turn them into soil. Nothing comes back until you press Restart ecosystem.`, 9); $('arrivals').checked = false; painted = -1; refresh();
   };
-  $('arrivals').onchange = e => { w.arrivals = e.target.checked; };
+  $('arrivals').onchange = e => { w.arrivals = e.target.checked; if (w.arrivals) w.still = false; };
   $('selection').onchange = e => w.setNeutral(!e.target.checked);
 
   // ---- Buttons, tabs and touch
@@ -671,8 +705,8 @@
     if (aim) return strike(aim, x, y);
     if (placing) return release(x, y);
     let best = -1, bd = (18 * cv.width / cv.getBoundingClientRect().width / (cam.z * px)) ** 2;
-    for (let i = 0; i < w.n; i++) { const d = (w.a.x[i] - x) ** 2 + (w.a.y[i] - y) ** 2; if (d < bd) { bd = d; best = i; } }
-    let who = null; for (const p of w.people.list) { const d = (p.x - x) ** 2 + (p.y - y) ** 2; if (d < bd) { bd = d; who = p; } }
+    for (let i = 0; i < w.n; i++) { const [u, v] = placeOf(i), d = (u - x) ** 2 + (v - y) ** 2; if (d < bd) { bd = d; best = i; } }
+    let who = null; for (const p of w.people.list) { const [u, v] = shown.get('p' + p.id) || [p.x, p.y], d = (u - x) ** 2 + (v - y) ** 2; if (d < bd) { bd = d; who = p; } }
     if (who) { pickedPerson = who.id; picked = lit = null; folkWas = ''; open('people'); return; }
     pickedPerson = null;
     if (best >= 0) { picked = w.a.id[best]; chosen = lit = w.a.sp[best]; open('species'); }
@@ -745,7 +779,7 @@
     newWorld(1);
     if (d && d.climate) w.climate = d.climate; if (d && d.lab && d.lab.length === NG) lab = d.lab;
     $('labname').value = (d && d.name) || Eco.nameSpecies(lab); syncWeather(); syncLab(); howTo(); rules(); $('ff').oninput(); $('power').oninput({ target: $('power') });
-    $('mini').innerHTML = `<ul>${icoRow({}, 'eats plants')}${icoRow({ shape: 2 }, 'hunts')}${icoRow({ shape: 4 }, 'eats the dead')}<li>${ART.svg(ART.PEOPLE[0], 24)}<span>person</span></li></ul><div>Colour: likes <i style="background:${BANDS[0][0]}"></i>cold <i style="background:${BANDS[2][0]}"></i>mild <i style="background:${BANDS[4][0]}"></i>hot</div>`; tab = (d && d.tab) || 'key'; place(); sync(); requestAnimationFrame(t => { last = t; frame(t); });
+    $('mini').innerHTML = `<ul>${icoRow({}, 'eats plants')}${icoRow({ shape: 2 }, 'hunts')}${icoRow({ shape: 4 }, 'eats the dead')}<li>${ART.svg(ART.PEOPLE[0], 24)}<span>person</span></li><li><em class="many">×5</em><span>people at home</span></li></ul><div>Colour: likes <i style="background:${BANDS[0][0]}"></i>cold <i style="background:${BANDS[2][0]}"></i>mild <i style="background:${BANDS[4][0]}"></i>hot</div>`; tab = (d && d.tab) || 'key'; place(); sync(); requestAnimationFrame(t => { last = t; frame(t); });
   }
   const hot = window.claude && window.claude.hot;       // on claude.ai, keep your settings when a new version loads
   if (hot && hot.snapshot) hot.snapshot(() => ({ climate: w.climate, lab, name: $('labname').value, tab }));

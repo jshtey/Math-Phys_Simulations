@@ -59,7 +59,7 @@
 
   function leap(w, days, BED = 12) {
     const years = days / YEAR, { W, H, N, rnd, a: A } = w, P = w.people, total = w.matter(), added = w.added, end = w.day + days;
-    const from = { day: w.day, n: w.n }, pool = w.pools(), arrivals = w.arrivals;
+    const from = { day: w.day, n: w.n }, pool = w.pools(), arrivals = w.arrivals, open = arrivals && !w.still;
     // Who is there now.
     const old = w.species.filter(s => s.n).map(s => ({ s, since: s.since, n: s.n, e: 0, genes: new Float64Array(NG) })), at = new Map(old.map(o => [o.s.id, o]));
     for (let i = 0; i < w.n; i++) { const o = at.get(A.sp[i]); o.e += Math.pow(A.m[i], 0.75); for (let k = 0; k < NG; k++) o.genes[k] += w.gene(i, k) / o.n; }
@@ -78,7 +78,7 @@
       const g = Array.from(o.genes, (v, k) => reflect(v + FIT.trend[k] * Math.min(years, 60) / 10 + FIT.drift[k] * Math.sqrt(years / 10) * rnd.normal())), k = Math.exp(-years / FIT.size.tau), diet = g[3] > 0.2 ? FIT.size.meat : FIT.size.plant;
       e1 += o.e; o.gone = Infinity; now.push({ s: o.s, since: o.s.since, gone: Infinity, genes: g, z: diet + (Math.log(o.e) - diet) * k + FIT.size.sd * Math.sqrt(1 - k * k) * rnd.normal() });
     }
-    const crowd = Math.exp(dot(FIT.kinds, X)), come = arrivals && P !== null ? poisson(crowd * (1 - FIT.fresh[0] * Math.exp(-years / FIT.fresh[1])), rnd) : 0;
+    const crowd = Math.exp(dot(FIT.kinds, X)), come = open && P !== null ? poisson(crowd * (1 - FIT.fresh[0] * Math.exp(-years / FIT.fresh[1])), rnd) : 0;
     // When each newcomer came, and from whom. CHOSEN: as in the daily steps, 35% are relatives of a species that lived here at that time. The ones in between are not known.
     const dates = Array.from({ length: come }, () => Math.round(end - Math.min(days, -60 * YEAR * Math.log(1 - rnd()) + 200))).sort((a, b) => a - b), before = old.filter(o => o.gone < Infinity);
     for (const since of dates) {
@@ -124,7 +124,7 @@
     // The last BED days are worked out exactly, so that animals, plants and people find their feet.
     w.arrivals = false; for (let d = 0; d < BED; d++) w.step(); w.arrivals = arrivals;
     w.waterIn = w.waterOut = 0; w.tell && w.tell(`The world jumped ahead ${Math.round(years).toLocaleString("en-US")} years. This is one way it could be.`);
-    return { came: come, left: old.filter(o => o.s.n).length, visitors: arrivals ? years / Eco.ARRIVE : 0 };
+    return { came: come, left: old.filter(o => o.s.n).length, visitors: open ? years / Eco.ARRIVE : 0 };
   }
   root.EcoJump = { leap, usual, lasts, keeps, climateOf, fits, FIT, poisson };
   if (typeof module !== 'undefined') module.exports = root.EcoJump;
