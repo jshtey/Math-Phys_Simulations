@@ -181,3 +181,5 @@ progress{width:100%;height:10px;accent-color:var(--acc)}
 .kinfolk{list-style:none;padding:0;margin:0 0 10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:2px 12px}.kinfolk li{display:flex;align-items:center;gap:8px;min-height:32px}.kinfolk b{margin-left:auto}
 .era{border-collapse:collapse;width:100%;margin:0 0 8px;font-variant-numeric:tabular-nums}.era th{text-align:left;font-weight:400;color:var(--mute)}.era td{text-align:right;padding:3px 0 3px 12px}.era td:last-child{font-weight:600}.era tr:first-child td{font-weight:400;color:var(--mute)}
 #ffrough{grid-column:1/-1;flex-basis:100%;margin:4px 0 0}
+.preybox{display:flex;align-items:center;gap:8px;color:var(--mute);font-size:14px}.preybox select{max-width:200px}#beastinfo .hp i{background:#4bd07a}
+.preybox select{height:40px;width:auto;border-radius:20px;font-size:15px}

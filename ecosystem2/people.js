@@ -85,7 +85,7 @@
     ['Speed runners', 0, { speed: 6, hunt: 2 }, '#ffe14a', 'Made up. They run everywhere and burn a lot of energy.'],
     ['Ice people', 0, { cold: 25, size: 1.2 }, '#bfe6ff', 'Made up. The cold hardly touches them.'],
     ['Long-lived', 0, { life: 4, kids: 0.7 }, '#f2f2f2', 'Made up. They grow old four times as slowly.'],
-    ['Monster hunters', 1, { hunt: 15, speed: 2, size: 1.4 }, '#b04aff', 'Made up. No animal near them is safe.']
+    ['Monster hunters', 1, { hunt: 15, speed: 2, size: 1.4 }, '#b04aff', 'Made up. All grown up. With 30 or more they go after Vorrgash together, and it takes about 300 to win.']
   ].map(([name, level, t, color, does]) => ({ name, level, color, does, tr: Object.assign(Object.fromEntries(TRAITS.map(q => [q.key, q.plain === undefined ? 1 : q.plain])), t) }));
   const plainOf = t => t.plain === undefined ? 1 : t.plain, isPlain = tr => !tr || TRAITS.every(t => tr[t.key] === plainOf(t));
   const chase = tr => tr ? tr.hunt * 2 * tr.speed * tr.speed / (1 + tr.speed * tr.speed) : 1;        // CHOSEN: speed helps a hunter by the same curve as it helps an animal
@@ -126,8 +126,8 @@
       const c = { id: nextCamp++, x, y, level, store: 0, n: 0, since: w.day, houses: [], fields: [], fieldAge: -1, told: Math.floor(level), goal: null, hungry: 0 };
       P.camps.push(c);
       if (!from) {
-        for (let k = 0; k < n; k++) { w.added += DRY * target(0); const p = person(c, rnd() < 0.42 ? 15 * rnd() : 15 + 35 * rnd(), k & 1, tr); w.added += DRY * (p.m - BABY); p.wait = 900 * rnd(); }
-        const food = n * 12; w.added += food; put(c, food);
+        for (let k = 0; k < n; k++) { w.added += DRY * target(0); const p = person(c, tr && tr.hunt >= 8 ? 16 + 29 * rnd() : rnd() < 0.42 ? 15 * rnd() : 15 + 35 * rnd(), k & 1, tr); w.added += DRY * (p.m - BABY); p.wait = 900 * rnd(); }
+        const food = n * (n > 30 ? 90 : 12); w.added += food; put(c, food);
       }
       count(); build(c); return c;
     };
@@ -148,7 +148,7 @@
       if (p.dead) return; p.dead = true; if (P.onDeath) P.onDeath(p, why);
       flesh[w.cellOf(p.x, p.y)] += DRY * p.m; w.peopleMass -= DRY * p.m; P.deaths[why] = (P.deaths[why] || 0) + 1; p.camp.n--;
     }
-    P.slay = (p, why) => bury(p, why); P.sweep = () => { sweep(); count(); };       // for what kills people from outside
+    P.chase = chase; P.slay = (p, why) => bury(p, why); P.sweep = () => { sweep(); count(); };       // for what kills people from outside
     const sweep = () => { if (P.list.some(p => p.dead)) P.list = P.list.filter(p => !p.dead); if (!P.list.length) w.peopleMass = 0; };
     function abandon(c) { litter[w.cellOf(c.x, c.y)] += c.store; w.store -= c.store; c.store = 0; if (c.houses.some(h => h.down)) ruin(c); P.camps.splice(P.camps.indexOf(c), 1); if (!P.camps.length) w.store = 0; markFields(); w.tell && w.tell('A camp stands empty. Its people are gone.', c.x, c.y); }
 

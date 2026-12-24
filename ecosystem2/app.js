@@ -208,14 +208,17 @@
   // Vorrgash: always large, whatever the zoom, with a glow that beats. Its last run is a fading trail.
   const beastAt = new Map();
   function drawMonster() {
+    // Where it vanished: rings and sparks that fade over some days.
+    const v = w.beastEnd; if (v && v.why === 'done' && w.day - v.day < 12) { const t = (w.day - v.day) / 12, k = cv.width / cv.getBoundingClientRect().width; ctx.globalAlpha = 1 - t; ctx.strokeStyle = '#ff5c8a'; ctx.lineWidth = 3 * k; for (const q of [20, 45, 70]) { ctx.beginPath(); ctx.arc(SX(v.x), SY(v.y), (8 + q * t) * k, 0, 6.2832); ctx.stroke(); } ctx.fillStyle = '#ffd6e3'; for (let q = 0; q < 14; q++) { const u = q * 2.4; ctx.beginPath(); ctx.arc(SX(v.x) + Math.cos(u) * (10 + 55 * t * (0.5 + (q % 5) / 5)) * k, SY(v.y) + Math.sin(u) * (10 + 55 * t * (0.5 + (q % 5) / 5)) * k, 2.4 * k, 0, 6.2832); ctx.fill(); } ctx.globalAlpha = 1; }
     for (const b of beastAt.keys()) if (!w.beasts.includes(b)) beastAt.delete(b);
     const k = cv.width / cv.getBoundingClientRect().width;
     for (const b of w.beasts) {
       const s = beastAt.get(b) || [b.x, b.y, 1], dx = wrapped(b.x, w.W, s[0]) - s[0], dy = wrapped(b.y, w.H, s[1]) - s[1], q = calm ? 1 : 0.16; s[0] = (s[0] + dx * q + w.W) % w.W; s[1] = (s[1] + dy * q + w.H) % w.H; if (Math.abs(dx) > 0.3) s[2] = dx < 0 ? -1 : 1; beastAt.set(b, s);
       ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = 'rgba(255,40,90,.5)'; ctx.lineWidth = 4 * k; ctx.lineCap = ctx.lineJoin = 'round'; ctx.beginPath(); let was = null; for (const [x, y] of b.trail) { if (was && Math.hypot(x - was[0], y - was[1]) < w.H / 2) ctx.lineTo(SX(x), SY(y)); else ctx.moveTo(SX(x), SY(y)); was = [x, y]; } ctx.stroke(); ctx.restore();
-      const h = (small ? 40 : 46) * k * Math.pow(cam.z, 0.35), beat = calm ? 1 : 1 + 0.12 * Math.sin(performance.now() / 260), x = Math.max(h * 1.1, Math.min(cv.width - h * 1.1, SX(s[0]))), y = Math.max(h * 0.75 + 34 * k, Math.min(cv.height - h * 0.75, SY(s[1]))); if (Math.abs(x - SX(s[0])) > h * 2 || Math.abs(y - SY(s[1])) > h * 2) continue;
-      const g = ctx.createRadialGradient(x, y, h * 0.2, x, y, h * 1.35 * beat); g.addColorStop(0, 'rgba(255,60,110,.95)'); g.addColorStop(0.45, 'rgba(230,20,90,.6)'); g.addColorStop(1, 'rgba(200,0,90,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, h * 1.35 * beat, 0, 6.2832); ctx.fill();
-      ctx.save(); ctx.translate(x, y); ctx.scale(s[2] * h / 11, h / 11); ctx.lineJoin = 'round'; for (const [p, c, line] of ART.MONSTER) { const P2 = new Path2D(p); if (line) { ctx.strokeStyle = line; ctx.lineWidth = 0.5; ctx.stroke(P2); } ctx.fillStyle = c; ctx.fill(P2); } ctx.restore();
+      const h = (small ? 40 : 46) * k * Math.pow(cam.z, 0.35), beat = (b.rage > 0 ? 1.45 : 1) * (calm ? 1 : 1 + 0.12 * Math.sin(performance.now() / (b.rage > 0 ? 70 : 260))), x = Math.max(h * 1.1, Math.min(cv.width - h * 1.1, SX(s[0]))), y = Math.max(h * 0.75 + 34 * k, Math.min(cv.height - h * 0.75, SY(s[1]))); if (Math.abs(x - SX(s[0])) > h * 2 || Math.abs(y - SY(s[1])) > h * 2) continue;
+      const g = ctx.createRadialGradient(x, y, h * 0.2, x, y, h * 1.35 * beat); const mad = b.rage > 0; g.addColorStop(0, mad ? 'rgba(255,240,120,1)' : 'rgba(255,60,110,.95)'); g.addColorStop(0.45, mad ? 'rgba(255,50,0,.85)' : 'rgba(230,20,90,.6)'); g.addColorStop(1, mad ? 'rgba(255,0,0,0)' : 'rgba(200,0,90,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, h * 1.35 * beat, 0, 6.2832); ctx.fill();
+      ctx.save(); ctx.translate(x, y); ctx.scale(s[2] * h / 11, h / 11); ctx.lineJoin = 'round'; for (const [p, c, line] of ART.MONSTER) {  const P2 = new Path2D(p); if (line) { ctx.strokeStyle = line; ctx.lineWidth = 0.5; ctx.stroke(P2); } ctx.fillStyle = c; ctx.fill(P2); } ctx.restore();
+      if (b.health < 0.999) { const bw = h * 1.3, by = y - h * 0.9; ctx.fillStyle = '#0b0e18'; ctx.fillRect(x - bw / 2 - 2 * k, by - 2 * k, bw + 4 * k, 9 * k); ctx.fillStyle = '#4bd07a'; ctx.fillRect(x - bw / 2, by, bw * b.health, 5 * k); }
     }
   }
   // Zoomed in, a word says what each one did today. Words that would lie on each other are left out.
@@ -623,9 +626,10 @@
   $('folkreset').onclick = () => { folk = ordinary(); syncFolk(); };
   $('folkall').onclick = () => { const n = w.people.list.length; if (!n) return say('There are no people to change. Place a camp instead'); w.people.change(folk); say(EcoPeople.isPlain(folk) ? `All ${num(n)} people are ordinary again` : `Changed all ${num(n)} people`); folkWas = ''; refresh(); };
   $('folkplace').onclick = () => setPlacing(!placing);
-  function releaseFolk(x, y) { setPlacing(false); if (w.people.list.length + 12 > w.people.cap) return say('There is no room for more people'); const c = w.people.release(folk, x, y, 12, folk.kind ? KIND[folk.kind].level : 0); say(`A camp of ${c.n} ${folk.kind ? folk.kind.toLowerCase() : 'people'} has started`); folkWas = ''; refresh(); }
+  let crew = 12; $('crew').oninput = e => { crew = +e.target.value; $('crewout').textContent = crew + ' people'; }; $('crew').max = small ? 350 : 600;
+  function releaseFolk(x, y) { setPlacing(false); const room = w.people.cap - w.people.list.length, many = Math.min(room, crew); if (room < 12) return say('There is no room for more people'); const c = w.people.release(folk, x, y, many, folk.kind ? KIND[folk.kind].level : 0); say(`A camp of ${c.n} ${folk.kind ? folk.kind.toLowerCase() : 'people'} has started${many < crew ? '. There was no room for more' : ''}`); folkWas = ''; refresh(); }
   syncFolk();
-  function setPlacing(on) { if (on && brush) setBrush(null); placing = on; if (on) cv.scrollIntoView({ block: 'nearest' }); $('place').textContent = on ? 'Cancel' : 'Place on the map'; $('folkplace').textContent = on ? 'Cancel' : 'Place a camp on the map'; cv.style.cursor = on ? 'crosshair' : ''; if (on) { $('hint').textContent = kind === 'people' ? 'Tap the map to start a camp of 12 people there' : 'Tap the map to release ' + count() + ' animals there'; $('hint').hidden = false; note = 'x'; } else $('hint').hidden = true; }
+  function setPlacing(on) { if (on && brush) setBrush(null); placing = on; if (on) cv.scrollIntoView({ block: 'nearest' }); $('place').textContent = on ? 'Cancel' : 'Place on the map'; $('folkplace').textContent = on ? 'Cancel' : 'Place a camp on the map'; cv.style.cursor = on ? 'crosshair' : ''; if (on) { $('hint').textContent = kind === 'people' ? `Tap the map to start a camp of ${crew} people there` : 'Tap the map to release ' + count() + ' animals there'; $('hint').hidden = false; note = 'x'; } else $('hint').hidden = true; }
   $('place').onclick = () => setPlacing(!placing);
   function rules() {
     $('mutout').textContent = +$('mut').value ? num($('mut').value / 12, 1) + '×' : 'none'; $('groupout').textContent = num(group, 1) + '×';
@@ -703,12 +707,29 @@
   $('skip').onclick = $('evolve').onclick = () => { const L = w.people.camps, top = AGES.length - 1; if (!L.length) return say('There are no people. Bring some on the People tab.'); if (Math.max(...L.map(c => c.level)) >= top) return say('They are in the Internet Age already. That is as far as they go.'); const A = w.people.evolve(); folkWas = ''; say(`People are now: ${A.name}. They ${A.does.replace(' This is as far as they go', '')}.`, 7); refresh(); };
   $('back').onclick = $('devolve').onclick = () => { if (!w.people.camps.length) return say('There are no people. Bring some on the People tab.'); const A = w.people.devolve(); if (!A) return say('They are cave people already. There is no older age here.'); folkWas = ''; say(`Back to: ${A.name}. They ${A.does}.`, 7); refresh(); };
   $('unleash').textContent = 'Release ' + EcoBeast.NAME; $('slay').textContent = 'Kill ' + EcoBeast.NAME;
-  $('unleash').onclick = () => { let x = Math.random() * w.W, y = Math.random() * w.H; if (w.n) { const i = (Math.random() * w.n) | 0; x = w.a.x[i]; y = w.a.y[i]; } const b = w.unleash(x, y); if (!b) return; if (rate > 6) document.querySelector('#speed [data-v="6"]').click(); if (cam.z > 1) { cam.x = b.x; cam.y = b.y; } say(`${EcoBeast.NAME} is here. The speed is now Slow, so you can watch`, 6); drawBeast(); refresh(); };
+  $('unleash').onclick = () => { let x = Math.random() * w.W, y = Math.random() * w.H; if (w.n) { const i = (Math.random() * w.n) | 0; x = w.a.x[i]; y = w.a.y[i]; } const b = w.unleash(x, y, 1, sent === 'tap' ? null : sent, sent === 'tap'); if (!b) return; if (sent === 'tap') setMark(true); if (rate > 6) document.querySelector('#speed [data-v="6"]').click(); if (cam.z > 1) { cam.x = b.x; cam.y = b.y; } if (sent !== 'tap') say(`${EcoBeast.NAME} is here. The speed is now Slow, so you can watch`, 6); drawBeast(); refresh(); };
   $('slay').onclick = () => { w.slay('you'); say(EcoBeast.NAME + ' is dead'); drawBeast(); refresh(); };
+  $('rampage').onclick = () => { if (w.rampage(w.beasts[0])) say(EcoBeast.NAME + ' is on a rampage!', 6); drawBeast(); refresh(); };
+  /* What it hunts: null is everything, 'tap' waits for a tap on the map. */
+  let sent = null, marking = false, preyWas = '';
+  const keyOf = t => !t ? 'all' : t === 'tap' ? 'tap' : t.type + ':' + (t.id === undefined ? '' : t.id);
+  function setMark(on) { marking = on; if (on) { if (placing) setPlacing(false); if (aim) setAim(null); if (brush) setBrush(null); cv.scrollIntoView({ block: 'nearest' }); say('Tap an animal or a settlement for ' + EcoBeast.NAME, 60); } else { note = ''; $('hint').hidden = true; } cv.style.cursor = on ? 'crosshair' : ''; }
+  function markPrey(x, y) {
+    let best = 5, t = null, name = ''; w.near(x, y, 5, (i, d) => { if (d < best) { best = d; t = { type: 'animal', id: w.a.id[i] }; name = 'one ' + w.species[w.a.sp[i]].name; } });
+    for (const c of w.people.camps) { const d = Math.hypot(w.apart(x, c.x, w.W), w.apart(y, c.y, w.H)) - 3; if (d < best) { best = d; t = { type: 'camp', id: c.id }; name = 'this settlement'; } }
+    if (!t) return say('Nothing there. Tap closer to an animal or a settlement', 60); setMark(false); sent = t; const b = w.beasts[0]; if (b) { b.target = t; b.waits = false; } say(`${EcoBeast.NAME} hunts ${name} now`, 5); drawBeast();
+  }
+  $('prey').onchange = e => { const [t, ...r] = e.target.value.split(':'), id = r.join(':'), b = w.beasts[0]; if (marking) setMark(false); sent = t === 'all' ? null : t === 'tap' ? 'tap' : { type: t, id: t === 'species' ? +id : t === 'people' ? undefined : id }; if (sent === 'tap') { if (b) setMark(true); } else if (b) { b.waits = false; b.target = sent; say(`${EcoBeast.NAME} hunts ${sent ? 'only ' + w.targetName(sent) : 'everything'} now`, 5); } drawBeast(); };
+  function drawPrey() {
+    const b = w.beasts[0]; if (!b && sent && sent !== 'tap' && (sent.type === 'animal' || sent.type === 'camp' || (sent.type === 'species' && !(w.species[sent.id] && w.species[sent.id].n)))) sent = null; if (b && !marking) sent = b.target;
+    if (document.activeElement === $('prey')) return; const at = keyOf(sent), o = (v, t) => `<option value="${esc(v)}"${v === at ? ' selected' : ''}>${esc(t)}</option>`;
+    const h = o('all', 'Everything') + (w.people.list.length ? o('people:', 'All people') + (w.people.mixed ? w.people.kinds().filter(q => q[0]).map(q => o('kind:' + q[0], q[0])).join('') : '') : '') + o('tap', 'Something I tap') + (sent && (sent.type === 'animal' || sent.type === 'camp') ? o(at, sent.type === 'camp' ? 'That settlement' : 'That animal') : '')
+      + w.species.filter(s => s.n || at === 'species:' + s.id).sort((p, q) => q.n - p.n).slice(0, 15).map(s => o('species:' + s.id, s.name)).join(''); if (h !== preyWas) { preyWas = h; $('prey').innerHTML = h; }
+  }
   // How it is doing, under the buttons.
   function drawBeast() {
-    const b = w.beasts[0]; $('unleash').hidden = !!b; $('slay').hidden = !b; $('beastinfo').hidden = !b; if (!b) return;
-    const h = w.hunger(b), t = `<span class="t"><i style="width:${num(100 * h)}%"></i></span><span>${h < 0.35 ? 'Hungry, as always' : h < 0.75 ? 'Very hungry' : 'Starving'}</span><span><b>${num(b.kills)}</b> animals and <b>${num(b.people)}</b> people killed</span><span>${num(w.day - b.since)} days alive</span>`; if ($('beastinfo').innerHTML !== t) $('beastinfo').innerHTML = t;
+    drawPrey(); const b = w.beasts[0]; $('rampage').hidden = !b; if (b) { const wait = b.ready - w.day; $('rampage').disabled = b.rage > 0 || wait > 0; $('rampage').textContent = b.rage > 0 ? `Rampage: ${b.rage} days left` : wait > 0 ? `Rampage in ${wait} days` : 'Rampage'; } $('unleash').hidden = !!b; $('slay').hidden = !b; $('beastinfo').hidden = !b; if (!b) return;
+    const h = w.hunger(b), t = `<span>Health</span><span class="t hp"><i style="width:${num(100 * b.health)}%"></i></span><span>${num(100 * b.health)}%${b.fight ? ', fighting ' + b.army + ' hunters' : ''}</span><span>Hunger</span><span class="t"><i style="width:${num(100 * h)}%"></i></span><span>${h < 0.35 ? 'Hungry, as always' : h < 0.75 ? 'Very hungry' : 'Starving'}</span><span><b>${num(b.kills)}</b> animals and <b>${num(b.people)}</b> people killed</span>${b.target ? `<span>Hunts only ${esc(w.targetName(b.target))}</span>` : ''}<span>${num(w.day - b.since)} days alive</span>`; if ($('beastinfo').innerHTML !== t) $('beastinfo').innerHTML = t;
   }
 
   // ---- Fast forward, restart, kill all
@@ -808,6 +829,7 @@
     if (ahead) { touch.clear(); return; }
     if (!touch.delete(e.pointerId) || e.type === 'pointercancel' || many || travelled > 8 || brush) return;
     const [x, y] = at(e.clientX, e.clientY); if (x < 0 || y < 0 || x >= w.W || y >= w.H) return;
+    if (marking) return markPrey(x, y);
     if (aim) return strike(aim, x, y);
     if (placing) return kind === 'people' ? releaseFolk(x, y) : release(x, y);
     let best = -1, bd = (18 * cv.width / cv.getBoundingClientRect().width / (cam.z * px)) ** 2;
@@ -828,7 +850,7 @@
   addEventListener('keydown', e => {
     if (/INPUT|BUTTON|SELECT|SUMMARY/.test(e.target.tagName)) return;
     if (ahead) return;
-    if (e.code === 'Space') { e.preventDefault(); $('play').click(); } else if (e.key === 'Escape') { if (placing) setPlacing(false); if (aim) setAim(null); if (brush) setBrush(null); }
+    if (e.code === 'Space') { e.preventDefault(); $('play').click(); } else if (e.key === 'Escape') { if (placing) setPlacing(false); if (aim) setAim(null); if (brush) setBrush(null); if (marking) { setMark(false); if (w.beasts[0]) w.beasts[0].waits = false; } }
   });
   // With room, the key stands beside the map. On a phone it is the first tab, right under the map.
   const wide = matchMedia('(min-width:1100px)');

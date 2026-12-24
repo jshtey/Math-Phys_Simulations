@@ -1,37 +1,69 @@
 /* Vorrgash: one mega hunter, let go with a button. No real animal is like it, and that is on purpose.
    LAW, the same as for every animal here: what its body costs in a day (Kleiber; walking: Taylor and others 1982, far past the 260 kg that was measured), the energy in meat, and the matter it eats, burns and leaves.
-   MADE UP: its weight, that it sees the whole map, that it is never tired and hunts even when it is full, that nothing can hurt it, that heat and cold do nothing to it, and how many it catches in a day.
+   MADE UP: its weight, that it sees the whole map, that it is never tired and hunts even when it is full, that heat and cold do nothing to it, how many it catches in a day, that it can be sent after a target and then vanishes, its rampage, and all of the fight with people.
    It starves by the same rule as the others: when its body falls below the same share of its lean weight. */
 (function (root) {
   'use strict';
-  const Eco = root.Eco || require('./world.js'), { E_WET, DRY } = Eco;
+  const Eco = root.Eco || require('./world.js'), { E_WET, DRY, YEAR } = Eco;
   const NAME = 'Vorrgash', LEAN = 20000, FAT = 1.25, KILLS = 5, SURE = 0.9, ROAM = 260;       // kg without fat; how fat it can get; most kills in a day; chance that a leap works; squares it can run in a day
+  /* The fight. Each hunter close by hurts it a little every day, and it kills about SWAT of them. That is Lanchester's square law of combat (1916) with a single fighter on one side: with N hunters it falls when N is above about MATCH, and just above that most of them die.
+     CHOSEN: all the numbers. MATCH: monster hunters it takes, set so that 300 barely win. HEAL: how much of its health comes back in a day without a fight. BAND: an army of fewer than this stays at home. */
+  const MATCH = 293, SWAT = 12, HEAL = 0.01, BAND = 30, NEAR = 12, MARCH = 60, HERO = 8;
+  const RAGE = 15, REST = 60, FURY = 60, BURN = 6;            // CHOSEN: days a rampage lasts, days before the next, most kills in a day of it, and how much faster it burns its body
   function add(w) {
-    const { W, H, rnd, a } = w, wrap = (v, L) => ((v % L) + L) % L;
+    const { W, H, rnd, a } = w, wrap = (v, L) => ((v % L) + L) % L, far = (b, o) => Math.hypot(w.apart(b.x, o.x, W), w.apart(b.y, o.y, H));
     w.beasts = []; w.beastMass = 0;
     const weigh = () => { w.beastMass = w.beasts.reduce((t, b) => t + DRY * b.m, 0); };
-    w.unleash = (x = rnd() * W, y = rnd() * H, most = 1) => {
-      if (w.beasts.length >= most) return null; const b = { x, y, px: x, py: y, m: LEAN, got: LEAN * E_WET, spent: 0, kills: 0, people: 0, since: w.day, kinds: {}, last: 0, trail: [] };
-      w.beasts.push(b); w.added += DRY * b.m; weigh(); w.tell && w.tell(`${NAME} is here. It hunts everything, people too.`, x, y); return b;
+    // target: null for everything, or { type: 'species' | 'animal' | 'people' | 'kind' | 'camp', id }.
+    w.unleash = (x = rnd() * W, y = rnd() * H, most = 1, target = null, waits = false) => {
+      if (w.beasts.length >= most) return null; const b = { x, y, px: x, py: y, m: LEAN, got: LEAN * E_WET, spent: 0, kills: 0, people: 0, since: w.day, kinds: {}, last: 0, trail: [], health: 1, target, rage: 0, ready: 0, fight: false, waits };
+      w.beasts.push(b); w.added += DRY * b.m; weigh(); w.tell && w.tell(waits ? `${NAME} is here, and waits for you to choose what it hunts.` : `${NAME} is here. It hunts ${target ? 'only ' + w.targetName(target) : 'everything, people too'}.`, x, y); return b;
     };
-    function end(b, why) {
-      let cells = 0; w.cellsNear(b.x, b.y, 4, () => cells++); w.cellsNear(b.x, b.y, 4, i => { w.flesh[i] += DRY * b.m / cells; });
-      w.beasts.splice(w.beasts.indexOf(b), 1); weigh(); const days = w.day - b.since; w.beastEnd = { why, days, kills: b.kills, people: b.people };
-      w.tell && w.tell(`${NAME} ${why === 'hunger' ? 'has starved' : 'is dead. You killed it'}. It lived ${days} day${days === 1 ? '' : 's'} and killed ${b.kills} animal${b.kills === 1 ? '' : 's'} and ${b.people} ${b.people === 1 ? 'person' : 'people'}.`, b.x, b.y);
+    w.targetName = t => !t ? 'everything' : t.type === 'people' ? 'people' : t.type === 'kind' ? 'the ' + t.id.toLowerCase() : t.type === 'species' ? 'the ' + (w.species[t.id] ? w.species[t.id].name : 'species') : t.type === 'camp' ? 'one settlement' : 'one animal';
+    const wants = (b, i) => { const t = b.rage > 0 ? null : b.target; return !t || (t.type === 'species' ? a.sp[i] === t.id : t.type === 'animal' && a.id[i] === t.id); };
+    const wantsP = (b, p) => { const t = b.rage > 0 ? null : b.target; return !t || t.type === 'people' || (t.type === 'kind' ? !!p.tr && p.tr.kind === t.id : t.type === 'camp' && p.camp.id === t.id); };
+    const lives = b => { for (let i = 0; i < w.n; i++) if (!a.dead[i] && wants(b, i)) return true; return !!w.people && w.people.list.some(p => !p.dead && wantsP(b, p)); };
+    const HOW = { hunger: 'has starved', you: 'is dead. You killed it', done: 'found every one it was sent for, and vanished', beaten: 'has been beaten' };
+    function end(b, why, more = '') {
+      // Its body stays where it falls. When it vanishes, the matter of it settles over the whole valley as dust.
+      if (why === 'done') { const kg = DRY * b.m / w.N; for (let i = 0; i < w.N; i++) w.soil[i] += kg; }
+      else { let cells = 0; w.cellsNear(b.x, b.y, 4, () => cells++); w.cellsNear(b.x, b.y, 4, i => { w.flesh[i] += DRY * b.m / cells; }); }
+      w.beasts.splice(w.beasts.indexOf(b), 1); weigh(); const days = w.day - b.since; w.beastEnd = { why, days, kills: b.kills, people: b.people, x: b.x, y: b.y, day: w.day };
+      w.tell && w.tell(`${NAME} ${HOW[why]}${more}. It lived ${days} day${days === 1 ? '' : 's'} and killed ${b.kills} animal${b.kills === 1 ? '' : 's'} and ${b.people} ${b.people === 1 ? 'person' : 'people'}.`, b.x, b.y);
     }
     w.slay = why => { const n = w.beasts.length; for (const b of w.beasts.slice()) end(b, why || 'you'); return n; };
+    w.rampage = b => { if (!b || b.rage > 0 || w.day < b.ready) return false; b.rage = RAGE; b.before = b.kills + b.people; w.tell && w.tell(`${NAME} is on a rampage!`, b.x, b.y); return true; };
+    const killP = (b, p) => { w.people.slay(p, 'vorrgash'); b.people++; b.last = w.day; };
+    const smash = b => { w.cellsNear(b.x, b.y, 2, i => { const v = 0.9 * (w.grass[i] + w.shrub[i]); w.litter[i] += v; w.grass[i] *= 0.1; w.shrub[i] *= 0.1; }); if (w.people) w.people.strike(b.x, b.y, 4, 'vorrgash', () => 0, 0.5); };
+    // Those who can fight. A monster hunter is worth 1. Others count by their skill and speed, or by the weapons of their age, whichever is more.
+    const grown = p => !p.dead && p.age >= 12 * YEAR, hero = p => !!p.tr && p.tr.hunt >= HERO, best = 15 * 2 * 4 / 5, worth = p => Math.max(p.tr ? w.people.chase(p.tr) : 1, 0.4 / w.people.ageOf(p.camp).arms) / best;
+    function battle(b) {
+      const P = w.people; b.fight = false; b.army = 0; if (!P || !P.list.length) return false;
+      // Monster hunters from all camps come together and go for it, if there are enough of them.
+      const army = P.mixed ? P.list.filter(p => hero(p) && grown(p)) : [];
+      if (army.length >= BAND || (b.brave && army.length)) { b.brave = true; for (const p of army) { const dx = w.apart(p.x, b.x, W), dy = w.apart(p.y, b.y, H), d = Math.hypot(dx, dy), go = Math.max(0, Math.min(MARCH, d - 3 - 6 * rnd())) / (d || 1); p.x = wrap(p.x + dx * go, W); p.y = wrap(p.y + dy * go, H); p.tx = p.x; p.ty = p.y; p.job = 'fighting ' + NAME; } }
+      const close = P.list.filter(p => grown(p) && far(b, p) < NEAR), heroes = close.filter(hero).length;
+      if (!close.length) return false;
+      b.health -= close.reduce((t, p) => t + worth(p), 0) * 2 * SWAT / (MATCH * MATCH) * (0.7 + 0.6 * rnd());
+      b.army = heroes; if (b.health <= 0) { P.sweep(); end(b, 'beaten', heroes ? `. ${heroes} monster hunters are left` : ' by the people'); return 'over'; }
+      if (heroes < Math.min(20, 0.6 * army.length) || !heroes) return false;
+      // It turns on them.
+      b.fight = true; let k = Math.round(SWAT * (0.7 + 0.6 * rnd()) * (b.rage > 0 ? 3 : 1)); b.px = b.x; b.py = b.y; b.trail = [[b.x, b.y]];
+      while (k-- > 0 && close.length) { const p = close.splice((rnd() * close.length) | 0, 1)[0], c = w.cellOf(p.x, p.y), m = p.m; b.x = p.x; b.y = p.y; b.trail.push([p.x, p.y]); killP(b, p); if (!(b.rage > 0)) eat(b, c, m); }
+      P.sweep(); return true;
+    }
     function hunt(b) {
-      const P = w.people; let run = 0, tries = 0, today = 0; b.px = b.x; b.py = b.y; b.trail = [[b.x, b.y]];
-      while (today < KILLS && tries++ < KILLS + 6 && run < ROAM) {
+      const P = w.people, mad = b.rage > 0, most = mad ? FURY : KILLS, roam = mad ? 4 * ROAM : ROAM; let run = 0, tries = 0, today = 0; b.px = b.x; b.py = b.y; b.trail = [[b.x, b.y]];
+      while (today < most && tries++ < most + 6 && run < roam) {
         // It goes for the most meat for the way there. It sees all of the map.
         let best = 0, prey = -1, person = null, D = 0;
-        for (let i = 0; i < w.n; i++) if (!a.dead[i]) { const d = Math.hypot(w.apart(b.x, a.x[i], W), w.apart(b.y, a.y[i], H)), v = Math.min(a.m[i], 400) / (4 + d); if (v > best) { best = v; prey = i; D = d; } }
-        if (P) for (const p of P.list) if (!p.dead) { const d = Math.hypot(w.apart(b.x, p.x, W), w.apart(b.y, p.y, H)), v = p.m / (4 + d); if (v > best) { best = v; person = p; D = d; } }
+        for (let i = 0; i < w.n; i++) if (!a.dead[i] && wants(b, i)) { const d = Math.hypot(w.apart(b.x, a.x[i], W), w.apart(b.y, a.y[i], H)), v = Math.min(a.m[i], 400) / (4 + d); if (v > best) { best = v; prey = i; D = d; } }
+        if (P) for (const p of P.list) if (!p.dead && wantsP(b, p)) { const d = far(b, p), v = p.m / (4 + d); if (v > best) { best = v; person = p; D = d; } }
         if (!best) break;
-        run += D + 1; b.x = person ? person.x : a.x[prey]; b.y = person ? person.y : a.y[prey]; b.trail.push([b.x, b.y]); if (rnd() > SURE) continue;
+        run += D + 1; b.x = person ? person.x : a.x[prey]; b.y = person ? person.y : a.y[prey]; b.trail.push([b.x, b.y]); if (mad) smash(b); if (rnd() > SURE || (person && person.dead)) continue;
         const c = w.cellOf(b.x, b.y), m = person ? person.m : a.m[prey]; today++; b.last = w.day;
-        if (person) { P.slay(person, 'vorrgash'); b.people++; } else { w.flesh[c] += DRY * m; a.m[prey] = 0; w.kill(prey, 'eaten'); b.kills++; const k = a.sp[prey]; b.kinds[k] = (b.kinds[k] || 0) + 1; }
-        eat(b, c, m);
+        if (person) killP(b, person); else { w.flesh[c] += DRY * m; a.m[prey] = 0; w.kill(prey, 'eaten'); b.kills++; const k = a.sp[prey]; b.kinds[k] = (b.kinds[k] || 0) + 1; }
+        if (!mad) eat(b, c, m);
       }
       if (P) P.sweep();
       return run;
@@ -41,12 +73,14 @@
     w.extras.push(() => {
       if (!w.beasts.length) return;
       for (const b of w.beasts.slice()) {
-        const run = hunt(b), cost = Eco.resting(b.m) + Eco.walkCost(b.m, run * Eco.CELL), lost = Math.min(b.m, cost / E_WET); b.m -= lost; b.spent += lost * E_WET; w.soil[w.cellOf(b.x, b.y)] += DRY * lost; weigh();
-        if (b.m < Eco.STARVE * LEAN) end(b, 'hunger');
+        const f = battle(b); if (f === 'over') continue; if (!f) b.health = Math.min(1, b.health + HEAL);
+        const run = f ? 40 : b.waits ? 0 : hunt(b), cost = (Eco.resting(b.m) + Eco.walkCost(b.m, run * Eco.CELL)) * (b.rage > 0 ? BURN : 1), lost = Math.min(b.m, cost / E_WET); b.m -= lost; b.spent += lost * E_WET; w.soil[w.cellOf(b.x, b.y)] += DRY * lost; weigh();
+        if (b.rage > 0 && --b.rage === 0) { b.ready = w.day + REST; const n = b.kills + b.people - b.before; w.tell && w.tell(`The rampage is over. ${NAME} killed ${n} in ${RAGE} days.`, b.x, b.y); }
+        if (b.m < Eco.STARVE * LEAN) end(b, 'hunger'); else if (b.target && !(b.rage > 0) && !lives(b)) end(b, 'done');
       }
     });
     w.hunger = b => Math.max(0, Math.min(1, (LEAN * FAT - b.m) / (LEAN * (FAT - Eco.STARVE))));       // 0 full, 1 dead
   }
-  root.EcoBeast = { add, NAME, LEAN, KILLS };
+  root.EcoBeast = { add, NAME, LEAN, KILLS, RAGE, REST, HERO };
   if (typeof module !== 'undefined') module.exports = root.EcoBeast;
 })(typeof window !== 'undefined' ? window : globalThis);
