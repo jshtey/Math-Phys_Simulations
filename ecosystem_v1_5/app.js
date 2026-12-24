@@ -23,7 +23,7 @@
     EcoDisasters.add(w); EcoPeople.add(w, { cap: small ? 400 : 700 }); w.auto = $('auto').checked; w.mutation = +$('mut').value / 1000; rules();
     if (climate) w.climate = climate;
     looks = []; hist = []; every = 5; picked = chosen = lit = null; allKinds = false; lastBlocked = 0; cam = { x: w.W / 2, y: w.H / 2, z: 1 };
-    w.start(16); pickedPerson = ahead = aim = null; if ($('withpeople').checked) w.people.arrive(); shadeLand(); paint(); record(); fit(); refresh();
+    w.start(16); pickedPerson = ahead = aim = null; $('ffsum').hidden = true; if ($('withpeople').checked) w.people.arrive(); shadeLand(); paint(); record(); fit(); refresh();
   }
   const PARTS = [       // name, gene, where its classes split, what each class is called
     ['shape', 3, [0.17, 0.35, 0.65, 0.83], ['eats plants', 'eats plants, some meat', 'hunts', 'hunts, eats remains', 'eats remains']],
@@ -192,22 +192,18 @@
   function tick() { w.step(); if (w.day % every === 0) record(); if (w.blocked > lastBlocked) { lastBlocked = w.blocked; fullUntil = w.day + 60; } }
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
-    if (ahead) {          // fast forward: the same daily steps, with the picture drawn only now and then
-      const t0 = performance.now(); while (ahead && ahead.left > 0 && performance.now() - t0 < 45) { tick(); ahead.left--; }
-      const left = ahead.left, done = 1 - left / ahead.all, spent = (now - ahead.from) / 1000; $('ffbar').value = done; $('fftext').textContent = `${num(100 * done)}%${done > 0.03 ? ', about ' + num(Math.max(1, spent / done - spent)) + ' s left' : ''}`;
-      if (left <= 0) stopAhead('Here we are: ' + when(w.day)); else if (now - drawn < 350) { requestAnimationFrame(frame); return; }
-    } else if (running) {
+    if (ahead) { requestAnimationFrame(frame); return; }          // the skip screen is up, and the map rests
+    if (running) {
       owed = Math.min(owed + dt * rate, 40);
       const t0 = performance.now(); let n = 0;
       while (owed >= 1 && (n === 0 || performance.now() - t0 + stepMs < 24)) { const s = performance.now(); tick(); stepMs = mix(stepMs, performance.now() - s, 0.1); owed--; n++; }
       if (owed > 1) owed = 1;            // behind: go on at the speed this device can manage
     }
     if (w.day !== painted) { paint(); label(); painted = w.day; }
-    draw(!ahead && running && rate < 1000 ? Math.min(1, owed) : 1);
+    draw(running && rate < 1000 ? Math.min(1, owed) : 1);
     if (now - drawn > 400) { drawn = now; refresh(); }
     requestAnimationFrame(frame);
   }
-  function stopAhead(t) { running = ahead.was; ahead = null; $('ffbox').hidden = true; $('ffgo').disabled = false; sync(); if (t) say(t); }
   function record() {
     const p = w.pools(), n = {}; for (const s of w.species) if (s.n) n[s.id] = s.n;
     hist.push({ day: w.day, n, p });
@@ -510,8 +506,52 @@
   // ---- Fast forward, restart, kill all
   const SPANS = [7, 30, 91, 182, 365, 730, 1825, 3650, 7300, 18250, 36500], spanName = d => d < 30 ? '1 week' : d < 365 ? Math.round(d / 30.4) + (d < 60 ? ' month' : ' months') : d / 365 + (d < 700 ? ' year' : ' years');
   $('ff').oninput = () => { const d = SPANS[$('ff').value]; $('ffout').textContent = spanName(d); };
-  $('ffgo').onclick = () => { const d = SPANS[$('ff').value]; if (ahead) return; ahead = { left: d, all: d, from: performance.now(), was: running }; $('ffbox').hidden = false; $('ffgo').disabled = true; $('hint').hidden = true; };
-  $('ffstop').onclick = () => { if (ahead) stopAhead('Stopped at ' + when(w.day)); };
+  /* The jump runs in a background thread (ahead.js), with the same daily steps. If the browser allows no such thread, it runs here in short slices. */
+  const census = () => ({ day: w.day, n: w.n, people: w.people.list.length, kinds: new Set(w.species.filter(s => s.n).map(s => s.id)), level: w.people.camps.reduce((m, c) => Math.max(m, Math.floor(c.level)), -1), news: w.news.length ? w.news[w.news.length - 1] : null });
+  function lock(on) { for (const q of ['.bar', '.tools', '#panels', '#side', '#atlas', '#under']) document.querySelectorAll(q).forEach(e => { e.inert = on; }); $('cv').classList.toggle('skip', on); $('ffbox').hidden = !on; }
+  $('ffgo').onclick = () => {
+    if (ahead) return; const days = SPANS[$('ff').value], gap = Math.max(1, Math.round(days / 240));
+    if (placing) setPlacing(false); if (aim) setAim(null); note = ''; $('hint').hidden = $('ffsum').hidden = true;
+    const job = ahead = { all: days, left: days, from: performance.now(), marks: [[performance.now(), days]], was: census(), line: [[w.day, w.n, w.people.list.length]], stop: false, worker: null };
+    lock(true); progress(job, { left: days, day: w.day, n: w.n, people: w.people.list.length, recs: [] }); $('ffstop').focus({ preventScroll: true });
+    const here = () => {          // no background thread
+      if (ahead !== job) return; if (job.worker) { job.worker.terminate(); job.worker = null; } job.slices = true; const recs = [];
+      const t0 = performance.now(); while (job.left > 0 && !job.stop && performance.now() - t0 < 12) { w.step(); job.left--; if (w.day % gap === 0) { const n = {}; for (const s of w.species) if (s.n) n[s.id] = s.n; recs.push({ day: w.day, n, p: w.pools(), people: w.people.list.length }); } }
+      progress(job, { left: job.left, day: w.day, n: w.n, people: w.people.list.length, recs }); if (job.left <= 0 || job.stop) arrived(job); else setTimeout(here, 4);
+    };
+    try {
+      const k = job.worker = new Worker('ahead.js'); let ready = false; const slow = setTimeout(() => { if (!ready) here(); }, 6000);
+      k.onerror = e => { e.preventDefault(); clearTimeout(slow); if (!job.slices) here(); };      // the page's own world is untouched until the finished one comes back
+      k.onmessage = e => { if (ahead !== job || job.slices) return; const m = e.data; if (m.ready) { ready = true; clearTimeout(slow); return; } job.left = m.left; progress(job, m); if (m.world) { k.terminate(); w.load(m.world); arrived(job); } };
+      k.postMessage({ opt: w.opt, people: w.people.cap, world: w.save(), days, gap });
+    } catch (e) { here(); }
+  };
+  $('ffstop').onclick = () => { if (!ahead) return; ahead.stop = true; $('ffstop').disabled = true; if (ahead.worker) ahead.worker.postMessage({ stop: true }); };
+  function progress(job, m) {
+    for (const r of m.recs) { job.line.push([r.day, r.n ? Object.values(r.n).reduce((a, b) => a + b, 0) : 0, r.people]); hist.push({ day: r.day, n: r.n, p: r.p }); }
+    const now = performance.now(), done = 1 - m.left / job.all, q = job.marks; q.push([now, m.left]); while (q.length > 2 && now - q[0][0] > 6000) q.shift();
+    const pace = (q[0][1] - m.left) / Math.max(1, now - q[0][0]), rest = m.left / pace / 1000;
+    $('ffyear').textContent = when(m.day); $('ffbar').value = done;
+    $('fftext').textContent = num(100 * done) + '%' + (now - job.from > 1200 && pace > 0 && rest >= 1 ? rest < 90 ? ` · about ${num(rest)} seconds left` : ` · about ${num(rest / 60)} minutes left` : '');
+    $('ffnow').innerHTML = `<span><em style="background:#338ced"></em>${num(m.n)} animals</span><span><em style="background:#b79cf5"></em>${num(m.people)} people</span>`;
+    drawSkip(job);
+  }
+  function drawSkip(job) {        // animals and people over the jump, filling from left to right
+    const c = $('ffline'), r = Math.min(2, devicePixelRatio || 1), W = c.clientWidth, H = c.clientHeight, g = c.getContext('2d'); if (!W) return; c.width = W * r; c.height = H * r; g.setTransform(r, 0, 0, r, 0, 0);
+    const L = job.line, top = nice(Math.max(50, ...L.map(p => Math.max(p[1], p[2])))), d0 = job.was.day, X = d => 34 + (W - 40) * (d - d0) / job.all, Y = v => H - 6 - (H - 14) * v / top;
+    g.strokeStyle = '#36405c'; g.fillStyle = '#a4afc8'; g.font = '12px "Segoe UI",system-ui,sans-serif'; g.textAlign = 'right'; g.textBaseline = 'middle'; g.lineWidth = 1;
+    for (const v of [0, top]) { g.beginPath(); g.moveTo(34, Y(v)); g.lineTo(W - 6, Y(v)); g.stroke(); g.fillText(num(v), 29, Y(v)); }
+    g.lineWidth = 2; g.lineJoin = 'round'; for (const [k, col] of [[1, '#338ced'], [2, '#b79cf5']]) { g.strokeStyle = col; g.beginPath(); L.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](X(p[0]), Y(p[k]))); g.stroke(); }
+  }
+  function arrived(job) {
+    ahead = null; lock(false); $('ffstop').disabled = false; owed = 0; lastBlocked = w.blocked; fullUntil = 0;
+    while (hist.length > 500) { hist = hist.filter((_, i) => i % 2 === 0); every *= 2; }
+    const a = job.was, b = census(), gone = [...a.kinds].filter(id => !b.kinds.has(id)), come = [...b.kinds].filter(id => !a.kinds.has(id)), names = l => l.slice(0, 3).map(id => esc(w.species[id].name)).join(', ') + (l.length > 3 ? ` and ${l.length - 3} more` : ''), change = (x, y) => `${num(x)} → <b>${num(y)}</b>`;
+    const from = a.news ? w.news.lastIndexOf(a.news) + 1 : 0, big = w.news.slice(from).filter(n => !/arrived|set off|stands empty|new age/i.test(n.text)), years = (b.day - a.day) / YEAR;
+    $('ffsum').innerHTML = `<b>${job.stop ? 'You stopped after' : 'You skipped'} ${years < 1 ? num(b.day - a.day) + ' days' : num(years, years % 1 > 0.05 ? 1 : 0) + (Math.abs(years - 1) < 0.05 ? ' year' : ' years')}</b><ul><li>Animals: ${change(a.n, b.n)}</li><li>People: ${change(a.people, b.people)}${b.level > a.level && b.level >= 0 ? ', now ' + AGES[b.level].name.toLowerCase() : ''}</li>${come.length ? `<li>New here: ${names(come)}</li>` : ''}${gone.length ? `<li>Died out: ${names(gone)}</li>` : ''}${big.length ? `<li>${esc(big[big.length - 1].text)}</li>` : ''}</ul><button class="btn" id="ffok">OK</button>`;
+    $('ffsum').hidden = false; $('ffok').onclick = () => { $('ffsum').hidden = true; }; $('ffok').focus({ preventScroll: true });
+    w.reliefChanged = true; painted = -1; refresh();
+  }
   $('restart').onclick = () => { const r = w.restart(); say(r.text, 9); chosen = lit = picked = null; refresh(); };
   let sure = 0;
   $('killall').onclick = () => {
@@ -551,6 +591,7 @@
     travelled += Math.hypot(q[0] - p[0], q[1] - p[1]); touch.set(e.pointerId, q); clampCam();
   });
   const lift = e => {
+    if (ahead) { touch.clear(); return; }
     if (!touch.delete(e.pointerId) || e.type === 'pointercancel' || many || travelled > 8) return;
     const [x, y] = at(e.clientX, e.clientY); if (x < 0 || y < 0 || x >= w.W || y >= w.H) return;
     if (aim) return strike(aim, x, y);
@@ -567,6 +608,7 @@
   cv.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0025)), e.clientX, e.clientY); }, { passive: false });
   addEventListener('keydown', e => {
     if (/INPUT|BUTTON|SELECT|SUMMARY/.test(e.target.tagName)) return;
+    if (ahead) return;
     if (e.code === 'Space') { e.preventDefault(); $('play').click(); } else if (e.key === 'Escape') { if (placing) setPlacing(false); if (aim) setAim(null); }
   });
   // With room, the key stands beside the map. On a phone it is the first tab, right under the map.

@@ -99,7 +99,7 @@
           for (const p of [grass, shrub]) { const v = (lava ? 1 : 0.6 * (1 - d / ash)) * p[i]; p[i] -= v; if (lava) soil[i] += v; else litter[i] += v; }
           if (lava) { const v = litter[i] + flesh[i]; litter[i] = flesh[i] = 0; soil[i] += v; w.lava[i] = 120 + 240 * rnd(); height[i] += 0.04 * (1 - d / (R * 1.1)); }
         });
-        w.reliefChanged = true;
+        w.reliefChanged = true; w.heights();
         // MEASURED: Pinatubo (1991) cooled the ground by about 0.5 °C, and its haze faded by about 63% in a year (Parker and others 1996; Robock 2000).
         // CHOSEN: a bigger size cools up to six times as much, and dims the sun by 4% for each 0.5 °C.
         const cool = 0.5 + 2.5 * u; w.chill += cool; w.haze += 0.08 * cool;
@@ -111,7 +111,7 @@
           soil[i] += grass[i] + shrub[i] + litter[i] + flesh[i] + 0.95 * fungi[i]; grass[i] = shrub[i] = litter[i] = flesh[i] = 0; fungi[i] *= 0.05;
           height[i] = Math.max(0, height[i] - 0.012 * (1 - (d / R) * (d / R)));
         });
-        w.reliefChanged = true;
+        w.reliefChanged = true; w.heights();
         w.cellsNear(x, y, blast, (i, d) => { if (d > R && rnd() < 0.5 * (1 - d / blast) && fuel(i) > 0.05 && snow[i] < 1) w.burning.add(i); });
         tell(`A meteor ${L.toFixed(1)} m across made a crater ${Math.round(D)} m wide and killed ${dead}.`, x, y); mark(blast, 4);
       } else if (kind === 'winter') {

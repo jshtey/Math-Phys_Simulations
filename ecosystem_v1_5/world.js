@@ -115,6 +115,7 @@
     const mix = () => { s = (s + 0x9e3779b9) | 0; let t = s ^ (s >>> 16); t = Math.imul(t, 0x21f0aaad); t ^= t >>> 15; t = Math.imul(t, 0x735a2d97); return (t ^ (t >>> 15)) >>> 0; };
     let a = mix(), b = mix(), c = mix(), d = mix(), spare = null;
     const r = () => { let t = d; const u = a; d = c; c = b; b = u; t ^= t << 11; t ^= t >>> 8; a = t ^ u ^ (u >>> 19); return (a >>> 0) / 4294967296; };
+    r.state = v => { if (v) [a, b, c, d, spare] = v; return [a, b, c, d, spare]; };
     r.normal = () => {
       if (spare !== null) { const v = spare; spare = null; return v; }
       const u = Math.sqrt(-2 * Math.log(1 - r())), v = 2 * Math.PI * r(); spare = u * Math.sin(v); return u * Math.cos(v);
@@ -146,12 +147,22 @@
   }
   const cloudDim = n => 1 - 0.75 * Math.pow(n, 3.4);      // MEASURED: Kasten & Czeplak 1980, n is the share of sky covered
   // Water a well-watered meadow gives off, mm a day (Makkink 1957, as used by the Dutch weather service). MEASURED
-  function evaporation(T, sun) {
+  const makkink = T => {
     const e = 0.6108 * Math.exp(17.27 * T / (T + 237.3)), slope = 4098 * e / ((T + 237.3) * (T + 237.3));
-    return 0.65 * slope / (slope + 0.0665) * sun / (2.501 - 0.00238 * T);
+    return 0.65 * slope / (slope + 0.0665) / (2.501 - 0.00238 * T);
+  };
+  // The same law from a table with 32 points per degree, from 0 to 80 °C, with straight lines between them.
+  const MAK = Float64Array.from({ length: 80 * 32 + 2 }, (_, k) => makkink(k / 32));
+  function evaporation(T, sun) {
+    if (!(T >= 0 && T < 80)) return makkink(T) * sun;
+    const q = T * 32, k = q | 0, a = MAK[k]; return (a + (MAK[k + 1] - a) * (q - k)) * sun;
   }
   // How growth depends on warmth: the temperature half of Lieth's Miami model, from 0 to 1. MEASURED for whole years, used here day by day
   const warmth = T => 1 / (1 + Math.exp(1.315 - 0.119 * T));
+
+  // e^−x from a table with straight lines between its points. MEASURED here: never off by more than 0.00000013, and much quicker than Math.exp.
+  const FINE = 1024, EXP = Float64Array.from({ length: 16 * FINE + 2 }, (_, k) => Math.exp(-k / FINE));
+  const fade = x => { if (x >= 16) return 0; const q = x * FINE, k = q | 0, a = EXP[k]; return a + (EXP[k + 1] - a) * (q - k); };
 
   const tally = () => ({ hunger: 0, eaten: 0, age: 0, fire: 0, flood: 0, quake: 0, volcano: 0, meteor: 0, tornado: 0, plague: 0, people: 0, you: 0 });
   // Weather you can call up. Each one changes today's weather c and returns today's temperature. CHOSEN amounts.
@@ -287,7 +298,7 @@
     w.randomGenes = () => Array.from({ length: NG }, () => rnd());
 
     // ---- Weather and water
-    let skyX = 0, skyY = 0;
+    let skyX = 0;
     function weather() {
       const c = w.now = Object.assign({ sun: 1, wind: 15 }, w.climate), d = w.day % YEAR;
       w.T = c.temp + c.swing * Math.cos(2 * Math.PI * (d - 200) / YEAR) - w.chill;       // CHOSEN: warmest in the middle of July
@@ -295,17 +306,19 @@
       w.events = w.events.filter(e => e.days > 0);
       w.dust = 1 - Math.exp(-w.haze);                   // Beer-Lambert law again: the haze is an optical depth
       w.sun = clearSun(d) * cloudDim(c.cloud) * c.sun * (1 - w.dust);
-      w.haze *= Math.exp(-1 / YEAR); w.chill *= Math.exp(-1 / YEAR); if (w.haze < 1e-4) w.haze = 0;      // MEASURED: volcanic haze falls to 37% in about a year (Robock 2000) if (w.chill < 1e-3) w.chill = 0;
-      skyX = (skyX + 0.153 * c.wind) % W;      // CHOSEN: how fast clouds cross the map skyY = (skyY + 0.37 + H) % H;
-      const sx = skyX | 0, sy = skyY | 0, cover = c.cloud, amount = cover > 0 ? c.rain / cover : 0;
+      w.haze *= Math.exp(-1 / YEAR); w.chill *= Math.exp(-1 / YEAR); if (w.haze < 1e-4) w.haze = 0;      // MEASURED: volcanic haze falls to 37% in about a year (Robock 2000)
+      if (w.chill < 1e-3) w.chill = 0;
+      skyX = (skyX + 0.153 * c.wind) % W;      // CHOSEN: how fast clouds cross the map. They only go west to east, so some rows stay wetter and some drier (V1's clouds also drift north, which leaves no green place in a drought)
+      let rained = 0, left_ = 0;
+      const sx = skyX | 0, cover = c.cloud, amount = cover > 0 ? c.rain / cover : 0;
       for (let y = 0, i = 0; y < H; y++) {
-        const row = ((y + H - sy) % H) * W;
+        const row = y * W;
         for (let x = 0; x < W; x++, i++) {
           const T = w.T - LAPSE * height[i];
           let q = x - sx; if (q < 0) q += W;
           const over = skyMap[row + q] < cover;
           w.sky[i] = over ? Math.min(1, 0.15 + (cover - skyMap[row + q]) * 5) : 0;     // how thick the cloud looks
-          if (over && amount) { if (T > 0) water[i] += amount; else snow[i] += amount; w.waterIn += amount; }
+          if (over && amount) { if (T > 0) water[i] += amount; else snow[i] += amount; rained += amount; }
           let white = 0;
           if (snow[i] > 0) {
             if (T > 0) { const melt = Math.min(snow[i], MELT * T); snow[i] -= melt; water[i] += melt; }
@@ -314,35 +327,40 @@
           if (T > 0 && water[i] > 0) {
             const soaked = (1 - ALB_LAND - (ALB_SNOW - ALB_LAND) * white) / (1 - ALB_LAND);
             const out = Math.min(water[i], evaporation(T, w.sun * soaked) * (1 - white) * Math.min(1, water[i] / (BUCKET_DRY * BUCKET)));
-            water[i] -= out; w.waterOut += out;
+            water[i] -= out; left_ += out;
           }
           if (water[i] > BUCKET) {                 // what the soil cannot hold runs to the lowest neighbour, or stands as a pond
             const h = height[i] * 1e6 + water[i];
             let to = -1, low = h;
-            for (const j of [right[i], left[i], down[i], up[i]]) { const v = height[j] * 1e6 + Math.max(BUCKET, water[j]); if (v < low) { low = v; to = j; } }
+            for (let k = 0; k < 4; k++) { const j = k === 0 ? right[i] : k === 1 ? left[i] : k === 2 ? down[i] : up[i], v = height[j] * 1e6 + Math.max(BUCKET, water[j]); if (v < low) { low = v; to = j; } }
             if (to >= 0) { const move = Math.min(water[i] - BUCKET, (h - low) / 2); water[i] -= move; water[to] += move; }
             if (water[i] > BUCKET + POND_MAX) { w.waterOut += water[i] - BUCKET - POND_MAX; water[i] = BUCKET + POND_MAX; }
           }
         }
       }
+      w.waterIn += rained; w.waterOut += left_;
     }
 
     // ---- Plants and fungi
+    // Height lowers the temperature, so each cell's share of the two warmth laws can be worked out once: e^(a+b) = e^a e^b.
+    const coolQ = f64(), coolW = f64();
+    const heights = w.heights = () => { for (let i = 0; i < N; i++) { coolQ[i] = Math.pow(Q10, -LAPSE * height[i] / 10); coolW[i] = Math.exp(0.119 * LAPSE * height[i]); } };
+    heights();
     function grow() {
-      const spread = w.day % 4 === 0;
+      const spread = w.day % 4 === 0, dayQ = Math.pow(Q10, (w.T - 15) / 10), dayW = Math.exp(1.315 - 0.119 * w.T), kS = K_LIGHT * LEAF_S / AREA, kG = K_LIGHT * LEAF_G / AREA, light = RUE * w.sun * AREA;
       for (let i = 0; i < N; i++) {
-        const T = w.T - LAPSE * height[i], wet = Math.min(1, water[i] / (BUCKET_DRY * BUCKET));
+        const T = w.T - LAPSE * height[i], wet = Math.min(1, water[i] / (BUCKET_DRY * BUCKET)), age = dayQ * coolQ[i];
         if (T > 0) {
           const white = Math.min(1, snow[i] / SNOW_FULL), pond = Math.max(0, 1 - Math.max(0, water[i] - BUCKET) / 100);
-          const shade = CANOPY * (1 - Math.exp(-K_LIGHT * LEAF_S * shrub[i] / AREA)), sunG = 1 - Math.exp(-K_LIGHT * LEAF_G * grass[i] / AREA);
+          const shade = CANOPY * (1 - fade(kS * shrub[i])), sunG = 1 - fade(kG * grass[i]);
           // Liebig's law of the minimum: water or nutrients, whichever is shorter.
-          const best = RUE * w.sun * AREA * (1 - white) * pond * warmth(T) * Math.min(wet, soil[i] / (soil[i] + N_HALF));
+          const best = light * (1 - white) * pond / (1 + dayW * coolW[i]) * Math.min(wet, soil[i] / (soil[i] + N_HALF));
           let gs = best * shade * SHRUB_RUE, gg = best * (1 - shade) * sunG;
           const want = gs + gg;
           if (want > 0.5 * soil[i]) { const k = 0.5 * soil[i] / want; gs *= k; gg *= k; }
           soil[i] -= gs + gg; shrub[i] += gs; grass[i] += gg;
           // Fungi eat what is dead, keep a quarter and give the rest back to the soil.
-          const pace = Math.pow(Q10, (T - 15) / 10) * wet, food = litter[i] + flesh[i];
+          const pace = age * wet, food = litter[i] + flesh[i];
           const eat = Math.min(0.5 * food, ROT * pace * fungi[i] * food / (food + ROT_HALF));
           if (eat > 0) {
             const share = eat / food; litter[i] -= share * litter[i]; flesh[i] -= share * flesh[i];
@@ -350,10 +368,10 @@
           }
           const df = DIE_F * pace * fungi[i]; fungi[i] -= df; litter[i] += df;
         }
-        const age = Math.pow(Q10, (T - 15) / 10), dg = Math.min(0.5, DIE_G * age) * grass[i], ds = Math.min(0.5, DIE_S * age) * shrub[i]; grass[i] -= dg; shrub[i] -= ds; litter[i] += dg + ds;
+        const dg = Math.min(0.5, DIE_G * age) * grass[i], ds = Math.min(0.5, DIE_S * age) * shrub[i]; grass[i] -= dg; shrub[i] -= ds; litter[i] += dg + ds;
       }
-      if (spread) for (let i = 0; i < N; i++) for (const j of [right[i], down[i]]) {   // seeds, spores and seeping nutrients. CHOSEN rates
-        let d = 0.004 * (grass[i] - grass[j]); grass[i] -= d; grass[j] += d;
+      if (spread) for (let i = 0; i < N; i++) for (let k = 0; k < 2; k++) {   // seeds, spores and seeping nutrients. CHOSEN rates
+        const j = k ? down[i] : right[i]; let d = 0.004 * (grass[i] - grass[j]); grass[i] -= d; grass[j] += d;
         d = 0.0004 * (shrub[i] - shrub[j]); shrub[i] -= d; shrub[j] += d;
         d = 0.004 * (fungi[i] - fungi[j]); fungi[i] -= d; fungi[j] += d;
         d = 0.004 * (soil[i] - soil[j]); soil[i] -= d; soil[j] += d;
@@ -395,24 +413,33 @@
 
       // Look around.
       let tx = 0, ty = 0, go = 0, best = 0, prey = -1, mate = -1, mateD = 1e9, threatD = 1e9, fx = 0, fy = 0, hx = 0, hy = 0, hn = 0;
+      const aX = A.x, aY = A.y, aSp = A.sp, aDead = A.dead, aEm = A.em, aM = A.m, mySp = aSp[i], herds = A.herd[i] > 0.2, seeks = hunter && hungry, rr = r * r * 1.000001, halfW = W / 2, halfH = H / 2; let mateDD = Infinity;
       const bx0 = Math.floor((x0 - r) / B), bx1 = Math.min(bx0 + BW - 1, Math.floor((x0 + r) / B)), by0 = Math.floor((y0 - r) / B), by1 = Math.min(by0 + BH - 1, Math.floor((y0 + r) / B));
       for (let by = by0; by <= by1; by++) for (let bx = bx0; bx <= bx1; bx++) {
         const b = ((by + BH) % BH) * BW + (bx + BW) % BW;
-        for (let k = start[b]; k < start[b + 1]; k++) {
+        for (let k = start[b], z = start[b + 1]; k < z; k++) {
           const j = list[k];
-          if (j === i || A.dead[j]) continue;
-          if (A.sp[j] === A.sp[i]) {
-            if (A.herd[i] > 0.2) { hx += apart(x0, A.x[j], W); hy += apart(y0, A.y[j], H); hn++; }
-            if (!ready || A.lean[j] < MATURE * A.adult[j]) continue;
-            const dx = apart(x0, A.x[j], W), dy = apart(y0, A.y[j], H), d = Math.hypot(dx, dy);
-            if (d <= r && d < mateD && alike(i, j)) { mateD = d; mate = j; }
+          if (j === i || aDead[j]) continue;
+          const kin = aSp[j] === mySp; let danger = false, food = false;
+          if (kin) { if (!herds && !ready) continue; }
+          else { danger = aEm[j] > 0.2 && m < 1.5 * aM[j]; food = seeks && aM[j] < 1.5 * m; if (!danger && !food) continue; }
+          let dx = aX[j] - x0, dy = aY[j] - y0;
+          if (dx > halfW) dx -= W; else if (dx < -halfW) dx += W;
+          if (dy > halfH) dy -= H; else if (dy < -halfH) dy += H;
+          const dd = dx * dx + dy * dy;
+          if (kin) {
+            if (herds) { hx += dx; hy += dy; hn++; }
+            if (!ready || dd > rr || dd > mateDD || A.lean[j] < MATURE * A.adult[j]) continue;        // the exact distance only for those that can matter
+            const d = Math.hypot(dx, dy);
+            if (d <= r && d < mateD && alike(i, j)) { mateD = d; mateDD = d * d * 1.000001; mate = j; }
           } else {
-            const danger = A.em[j] > 0.2 && m < 1.5 * A.m[j], food = hunter && hungry && A.m[j] < 1.5 * m;
-            if (!danger && !food) continue;
-            const dx = apart(x0, A.x[j], W), dy = apart(y0, A.y[j], H), d = Math.hypot(dx, dy);
-            if (d > r) continue;
+            if (dd > rr) continue;
+            const d = Math.hypot(dx, dy); if (d > r) continue;
             if (danger && d < r * A.wary[i] && d < threatD) { threatD = d; fx = -dx; fy = -dy; }
-            if (food) { const v = (1 - SHELL * A.armour[j]) * catchChance(m, A.speed[i], A.m[j], A.speed[j]) * Math.min(room, A.m[j] * E_WET * A.em[i]) / (1 + d); if (v > best) { best = v; prey = j; tx = dx; ty = dy; } }
+            if (food) {
+              const most = Math.min(room, aM[j] * E_WET * aEm[i]) / (1 + d); if (most <= best) continue;                     // even a sure catch would not be better
+              const v = (1 - SHELL * A.armour[j]) * catchChance(m, A.speed[i], aM[j], A.speed[j]) * Math.min(room, aM[j] * E_WET * aEm[i]) / (1 + d); if (v > best) { best = v; prey = j; tx = dx; ty = dy; }
+            }
           }
         }
       }
@@ -522,6 +549,13 @@
     w.apart = apart; w.bury = () => { for (let i = w.n - 1; i >= 0; i--) if (A.dead[i]) remove(i); recount(); };
     w.start = kinds => { for (let k = 0; k < kinds; k++) { const g = w.randomGenes(); w.release(g, w.groupSize(g), rnd() * W, rnd() * H); } };
     weather(); w.waterIn = w.waterOut = 0;
+
+    /* Everything that changes, so that another thread can carry on from the same day. The land's shape and cloud pattern come from the seed.
+       The result holds the world's own arrays: send it with postMessage, which copies it, or copy it with structuredClone. */
+    const plain = (from, skip = []) => Object.fromEntries(Object.entries(from).filter(([k, v]) => typeof v !== 'function' && !skip.includes(k)));
+    const put = (to, from) => { for (const k in from) if (ArrayBuffer.isView(from[k]) && to[k] && to[k].length === from[k].length) to[k].set(from[k]); else to[k] = from[k]; };
+    w.save = () => ({ w: plain(w, ['a', 'opt', 'extras', 'people']), a: w.a, people: w.people ? plain(w.people) : null, ids: w.people ? w.people.ids() : null, rnd: rnd.state(), sky: skyX, nextId });
+    w.load = s => { put(w, s.w); put(A, s.a); if (s.people && w.people) { put(w.people, s.people); w.people.ids(s.ids); } rnd.state(s.rnd); skyX = s.sky; nextId = s.nextId; heights(); };
     return w;
   }
 

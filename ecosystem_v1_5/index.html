@@ -20,7 +20,8 @@
 <section class="stage" aria-label="Simulation">
   <div class="cv" id="cv"><canvas id="view" role="img" aria-label="Map of the world seen from above, with plants, water, snow and animals"></canvas>
     <p id="sky"></p><p id="hint" role="status" hidden></p>
-    <div id="ffbox" hidden><b>Fast forward</b><progress id="ffbar" max="1" value="0"></progress><span id="fftext"></span><button class="btn" id="ffstop">Stop</button></div></div>
+    <div id="ffbox" hidden><p id="ffyear"></p><canvas id="ffline" aria-hidden="true"></canvas><p id="ffnow"></p><progress id="ffbar" max="1" value="0" aria-label="Fast forward"></progress><p id="fftext"></p><button class="btn" id="ffstop">Stop here</button></div>
+    <div id="ffsum" role="status" hidden></div></div>
   <div class="bar">
     <button class="ib pri" id="play" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="pico" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
     <span class="seg" id="speed" role="group" aria-label="Speed"><button data-v="6">Slow</button><button data-v="30">Normal</button><button data-v="1000">Fast</button></span>
@@ -159,7 +160,8 @@
 <li>Fire turns plants into nutrients in the soil. Real fire also sends some up as smoke.</li>
 </ul></details>
 <details><summary>Fast forward, restart and kill all</summary><ul>
-<li>Fast forward works out every single day with the same rules. Nothing is skipped or guessed, so long jumps take a while.</li>
+<li>Clouds only cross the map from west to east, so some bands of land stay wetter and others drier. That is a choice, and it leaves some green places in a drought. Rain is a little too tidy because of it.</li>
+<li>Fast forward works out every single day with the same rules, in the background. Nothing is skipped or guessed, so a long jump still takes a while. You can stop at any time and keep the world as it is then.</li>
 <li>Restart ecosystem lets go three plant eaters whose genes are set from the climate. A hunter follows once there are 600 animals. I tried it in 12 worlds, two for each climate. Animals still lived in all 12 after five years, but the hunters only in 6, and in one of those just one was left. In 43 more random worlds with people, none was empty after three years, though two had fewer than 100 animals.</li>
 <li>People: in 8 worlds over 47 to 60 years they mostly numbered 20 to 40, and they died out once, in the drought. In the cold climates few animals were left beside them.</li>
 <li>Kill all ends every animal and person. Their matter is not lost: bodies stay as remains, fungi break them down and plants grow from them.</li>

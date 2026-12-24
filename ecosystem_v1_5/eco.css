@@ -130,7 +130,11 @@ input[type=text],select{height:44px;font-size:16px;padding:0 10px;border:1px sol
 /* New in V1.5 */
 .big{gap:8px 10px}.ff{flex:1 1 330px;display:grid;grid-template-columns:auto minmax(70px,1fr) 5.2em auto;gap:10px;align-items:center;font-size:14px}.ff output{text-align:right;font-variant-numeric:tabular-nums}
 .bad{border-color:#e0574f;color:#ffb3ab}
-#ffbox{position:absolute;inset:auto 0 0;display:grid;grid-template-columns:auto minmax(60px,1fr) auto auto;gap:10px;align-items:center;background:#0b0e18ee;padding:8px 12px;font-size:14px}progress{width:100%;height:10px;accent-color:var(--acc)}
+#view{transition:opacity .35s}.skip #view{opacity:.16}.skip #sky{display:none}
+#ffbox{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:8px;max-width:460px;margin:auto;padding:12px 18px;text-align:center}#ffbox p{margin:0;font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}#ffbox #ffyear{font-size:24px;font-weight:600;color:var(--ink)}#ffline{width:100%;height:min(120px,30%)}#ffnow{display:flex;justify-content:center;gap:18px}#ffnow em{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}#ffstop{align-self:center}
+#ffsum{position:absolute;left:8px;bottom:8px;max-width:min(360px,calc(100% - 16px));background:#0b0e18ee;border:1px solid var(--acc);border-radius:10px;padding:10px 14px;font-size:14px}#ffsum ul{list-style:none;margin:4px 0 8px;padding:0;color:var(--mute)}#ffsum li b{color:var(--ink)}
+[inert]{opacity:.45}@media (prefers-reduced-motion:reduce){#view{transition:none}}
+progress{width:100%;height:10px;accent-color:var(--acc)}
 .newsbox h3{font-size:15px;margin:10px 0 4px}#news{list-style:none;margin:0 0 8px;padding:0;font-size:14px;line-height:1.45;color:var(--mute)}#news b{color:var(--ink);font-weight:600}#news li{margin:2px 0}
 #hazards{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0 10px}.haz{text-align:left;border:1px solid var(--rule);border-radius:10px;background:var(--bg);padding:9px 11px;min-height:64px}.haz b{display:block;font-size:15px}.haz i{font-style:normal;font-weight:400;letter-spacing:0;font-size:13px;line-height:1.35;color:var(--mute);display:block}.haz:hover{border-color:var(--acc)}.haz[aria-pressed=true]{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
 #folk{font-size:14px}#folk h3{font-size:15px;margin:12px 0 4px}#folk p{margin:6px 0}
@@ -139,5 +143,5 @@ input[type=text],select{height:44px;font-size:16px;padding:0 10px;border:1px sol
 .ill{width:12px;height:12px;border-radius:50%;background:#b6f04a}
 #mini{font-size:12px;color:var(--mute);margin-top:4px}#mini ul{list-style:none;display:flex;flex-wrap:wrap;gap:2px 10px;margin:0;padding:0}#mini li{display:flex;align-items:center;gap:3px}#mini i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-left:4px}
 .how .mark{flex:none;min-width:38px}#mini .mark{height:16px;width:26px}#mini i{margin:0 3px 0 6px;vertical-align:-1px}
-@media (max-width:600px){.big{flex-wrap:wrap}.big>.btn{flex:1}.ff{flex-basis:100%;gap:8px}#mini .mark{height:15px;width:24px}#ffbox b{display:none}#ffbox{grid-template-columns:minmax(60px,1fr) auto auto}}
+@media (max-width:600px){.big{flex-wrap:wrap}.big>.btn{flex:1}.ff{flex-basis:100%;gap:8px}#mini .mark{height:15px;width:24px}}
 @media (min-width:1100px){.stage{padding-bottom:0}}

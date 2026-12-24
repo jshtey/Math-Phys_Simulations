@@ -31,6 +31,7 @@
     const { W, H, N, rnd, a, grass, shrub, litter, flesh, soil, water, snow, height } = w, wx = x => (x % W + W) % W, wy = y => (y % H + H) % H;
     const P = { list: [], camps: [], cap: (opt && opt.cap) || 800, learn: 1, hunting: 1, join: 1, land: 0.1, back: 0, returns: 0, births: 0, deaths: {}, best: 0, blocked: 0, onDeath: null, field: new Uint8Array(N), peak: 0 };
     w.people = P; let nextId = 1, nextCamp = 1;
+    P.ids = v => { if (v) [nextId, nextCamp] = v; return [nextId, nextCamp]; };
     const ageOf = c => AGES[Math.min(AGES.length - 1, Math.floor(c.level))]; P.ageOf = ageOf;
     const target = y => BABY + (GROWN - BABY) * Math.min(1, y / 18);
     function person(c, years, sex) {
