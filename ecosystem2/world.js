@@ -121,7 +121,7 @@
      Brains of most vertebrates use 2 to 8% of resting energy, 5.3% on average, and those of primates over 10% (Mink, Blumenschine and Adams 1981). About 64% of the energy a cow turns to milk gets into the milk (US National Research Council 2001). */
   const MANY = 4, MANY_BIG = 11, DOZE = 0.75, BRAIN_MEAN = 0.053, MILK = 0.64;
   // CHOSEN: all of these. TEAM: how much heavier the prey may be for each further hunter, set so that 4 wolves can take an elk and 11 a bison, as in those studies. SATED: a hunter above this share of its full weight does not hunt. PACK: squares within which they hunt together. NURSE: days of care for 1 kg^¼. GUARD: how much a mother close by lowers the chance that an attack on her young works. SEEN: how far a perfect match is seen, as a share of normal. CHILL and WARM: °C at which winter sleepers fall asleep and wake. DEN: how far a sleeper is seen. BED_COST: what being able to sleep costs.
-  const TEAM = 2.2, SATED = 0.92, PACK = 6, CALL = 60, NURSE = 90, GUARD = 0.5, SEEN = 0.6, CHILL = 4, WARM = 6, DEN = 0.25, BED_COST = 0.03, ZX = 8, ZY = 5;
+  const ENOUGH = 300, TRIES = 12, CHASE = 0.3, LONELY = 60, BACK = 10, FEW = 60, FEW_IN = 6, NEWCOMERS = 0.2, HID = 2, CALLED = 25, TEAM = 2.2, SATED = 0.92, PACK = 6, CALL = 60, NURSE = 90, GUARD = 0.5, SEEN = 0.6, CHILL = 4, WARM = 6, DEN = 0.25, BED_COST = 0.03, ZX = 8, ZY = 5;
   const extra = (sleep, brain) => WAYS[4].to(brain) - BRAIN_MEAN + BED_COST * sleep;         // what a brain that is larger or smaller than the average one, and winter sleep, add to the upkeep
   const bell = (d, c) => Math.exp(-((d - c) * (d - c)) / (2 * DIET_WIDTH * DIET_WIDTH));
 
@@ -356,7 +356,7 @@
       if (!old && !name) for (let k = 0; k < 4; k++) rnd();           // names used to be drawn by chance. This keeps every seed's world the same
       const s = old || { id: w.species.length, name: name || w.newName(genes), genes: Float64Array.from(genes), since: w.day, n: 0, peak: 0, gone: 0, born: 0, deaths: tally(),
         bin: L / 40, seen: new Float64Array(41), died: new Float64Array(41) };
-      if (old) s.gone = 0; else w.species.push(s);
+      if (old) { s.gone = 0; if (s.out) s.out = 0; } else w.species.push(s);
       const sd = spread === undefined ? 0.03 : spread, R = 7;
       let count = 0;
       for (let k = 0; k < n && w.n < (w.squeeze ? ROOM : cap); k++, count++) {      // squeeze: animals from the lab still fit into a full world, up to 300. Births wait until there is room again
@@ -547,7 +547,10 @@
     const bitten = (i, s, kg) => { kgs[6 * s.id + 1] += kg; const k = A.sp[i]; s.by[k] = (s.by[k] || 0) + kg; };
     const plantsIn = (i, c, bite) => w.sown ? sownIn(i, c, bite) : (Math.max(0, grass[c] - STUB) * Math.min(0.5, GRAZE * bite * A.eg[i]) + Math.min(0.05, BROWSE * bite * A.es[i]) * shrub[c] + (tree[c] > 0 ? Math.min(0.15, TWIG * bite * A.es[i]) * A.reach[i] * tree[c] : 0)) * open(c, i);
     // With w.ways an animal does not stop for food that it cannot use. Without it, hunters could stand on grass and starve; that is kept only so that older worlds run the same.
-    const mealAt = (i, c, bite) => w.ways ? E_DRY * ((A.ep[i] > 0.05 ? A.ep[i] * plantsIn(i, c, bite) : 0) + (A.ed[i] > 0.05 ? A.ed[i] * flesh[c] : 0)) : E_DRY * (A.ep[i] * plantsIn(i, c, bite) + A.ed[i] * flesh[c]);
+    /* FRESH MEAT. What is left of a kill is as good as the kill itself for some days, so hunters stay with it and come back. After that only those that eat remains get much from it. CHOSEN: a quarter of it turns each day. fresh is a part of flesh, not more of it. */
+    const fresh = w.fresh = new Float64Array(N), TURNS = 0.25, freshAt = c => Math.min(fresh[c], flesh[c]);
+    const meatIn = (i, c) => { const f = freshAt(c); return A.em[i] > A.ed[i] ? A.em[i] * f + A.ed[i] * (flesh[c] - f) : A.ed[i] * flesh[c]; };
+    const mealAt = (i, c, bite) => w.ways ? E_DRY * ((A.ep[i] > 0.05 ? A.ep[i] * plantsIn(i, c, bite) : 0) + (A.ed[i] > 0.05 || A.em[i] > 0.2 ? meatIn(i, c) : 0)) : E_DRY * (A.ep[i] * plantsIn(i, c, bite) + A.ed[i] * flesh[c]);
 
     const kill = w.kill = (i, why) => { if (w.watch && !w.watch.person && w.watch.id === A.id[i]) w.watch.why = why; A.dead[i] = 1; w.deaths[why]++; w.species[A.sp[i]].deaths[why]++; if (w.onDeath) w.onDeath(i, why); };
 
@@ -568,7 +571,7 @@
     // Water in and out for the day. ate: kg of dry food. It returns true if the animal dies.
     function sip(i, cell, T, ate, green) {
       if (snow[cell] > 1 || (raining && sky[cell] > 0)) { A.dry[i] = -0.08; return false; }
-      const most = 0.12 + 0.3 * A.save[i], m = A.m[i], wet = green ? 0.15 + 0.65 * Math.min(1, water[cell] / (0.3 * BUCKET)) : 1 - DRY; let lack = A.dry[i] * m + daily(i, T) * (A.dry[i] > 0 ? 0.5 : 1) - ate * wet / (1 - wet);
+      const most = 0.12 + 0.3 * A.save[i], m = A.m[i], wet = green ? 0.15 + 0.65 * Math.min(1, water[cell] / (0.3 * BUCKET)) : 1 - DRY; let lack = A.dry[i] * m + daily(i, T) * (A.dry[i] > 0 ? w.ways && A.em[i] > 0.2 ? 0.3 : 0.5 : 1) - ate * wet / (1 - wet);
       if (lack > 0) { let c = -1; if (water[cell] > BUCKET + OPEN || toWater[cell] === cell) c = cell; else { const q = toWater[cell]; if (q >= 0 && Math.abs(q % W - cell % W) < 2 && Math.abs(((q / W) | 0) - ((cell / W) | 0)) < 2) c = q; } if (c >= 0) { const want = lack + 0.08 * m, own = Math.min(want, Math.max(0, water[c] - BUCKET) * AREA), d = water[c] <= BUCKET + OPEN && toWater[c] === c && w.dryDays < SPRING ? want : own; water[c] -= own / AREA; w.waterOut += d / AREA; w.waterIn += (d - own) / AREA; lack -= d; if (d > 0.02 * m) A.act[i] = 12; } }
       A.dry[i] = Math.max(-0.08, lack / m); return A.dry[i] > most;
     }
@@ -578,39 +581,64 @@
        COAT SHADE: an animal whose coat matches the ground is seen from less far, by hunters and by prey. CHOSEN: the shade of each kind of ground, and how much a match helps. Real hares that did not match the snow had up to 7% lower survival each week (Zimova and others 2016).
        MIGRATION: every 5 days the map is looked at in 40 parts. Those that migrate know which part has the most food for each mouth, less for a longer way. When they get thin they go there, if it is at least two to three times better. SIMPLIFIED: real herds travel hundreds of km, up to 1,200 there and back for some caribou (Joly and others 2019). This valley is 800 m wide. */
     const SIZES = [2, 8, 30, 110, 320, 900, 4000], sizeOf = m => m < 4 ? 0 : m < 15 ? 1 : m < 60 ? 2 : m < 190 ? 3 : m < 550 ? 4 : m < 2000 ? 5 : 6;        // prey is counted in seven sizes, in kg
-    const nurses = new Map(), zoneFood = new Float64Array(ZX * ZY), zonePrey = new Float64Array(ZX * ZY * SIZES.length), zoneT = new Float64Array(ZX * ZY); let zoned = -9;
+    const nurses = new Map(), zoneFood = w.zoneFood = new Float64Array(ZX * ZY), zonePrey = w.zonePrey = new Float64Array(ZX * ZY * SIZES.length), zoneT = w.zoneT = new Float64Array(ZX * ZY), zoneXY = w.zoneXY = new Float64Array(2 * ZX * ZY).fill(-1), zoneAt_ = new Int32Array(ZX * ZY); w.zoned = -9;      // on w, so that a saved world has them
     const shadeAt = w.shadeAt = c => snow[c] > 3 ? 0.95 : canopy[c] > 0.5 ? 0.15 : ground_[c] === 1 || ground_[c] === 4 ? 0.7 : ground_[c] === 2 ? 0.5 : ground_[c] === 3 ? 0.2 : 0.4;
     const zoneOf = (x, y) => Math.min(ZY - 1, (y / H * ZY) | 0) * ZX + Math.min(ZX - 1, (x / W * ZX) | 0);
     w.zoneAt = z => [(z % ZX + 0.5) * W / ZX, (((z / ZX) | 0) + 0.5) * H / ZY];
     const gang = (i, heavy) => A.pack[i] > 1 ? 1 + TEAM * Math.min(1, 1.5 * A.herd[i]) * (Math.min(A.pack[i], heavy ? MANY_BIG : MANY) - 1) : 1;
     const momOf = i => { if (!A.mom[i] || A.age[i] > NURSE * A.care[i] * Math.pow(A.adult[i], 0.25) || A.lean[i] >= MATURE * A.adult[i]) return -1; const j = nurses.get(A.mom[i]); return j === undefined || A.dead[j] ? -1 : j; }; w.momOf = momOf;
     function prepare() {
+      for (let c = 0; c < N; c++) if (fresh[c] > 0) { fresh[c] = Math.min(fresh[c] * (1 - TURNS), flesh[c]); if (fresh[c] < 1e-4) fresh[c] = 0; }
+      countCrowd();
       nurses.clear(); if (on.care) for (let i = 0; i < w.n; i++) if (A.kids[i] > 0 && A.care[i] > 0.05) nurses.set(A.id[i], i);
       for (let i = 0; i < w.n; i++) {
         if (on.tone) { const d = Math.abs(A.tone[i] - shadeAt(cellOf(A.x[i], A.y[i]))); A.seen[i] = SEEN + (1 - SEEN) * Math.min(1, d / 0.45); } if (A.nap[i]) A.seen[i] = Math.min(A.seen[i], DEN);
         if (!on.pack || !(A.em[i] > 0.2 && A.herd[i] > 0.2) || A.lean[i] < 0.5 * A.adult[i]) { A.pack[i] = 0; continue; }
         let n = 1; const lo = kinStart[A.sp[i]], hi = kinStart[A.sp[i] + 1]; for (let k = lo; k < hi && n < MANY_BIG; k++) { const j = kinList[k]; if (j !== i && Math.abs(A.x[j] - A.x[i]) < PACK && Math.abs(A.y[j] - A.y[i]) < PACK && A.lean[j] >= 0.5 * A.adult[j] && !A.nap[j]) n++; } A.pack[i] = n;
       }
-      if ((on.roam || on.scent) && w.day - zoned >= 5 || w.day < zoned) {
-        zoned = w.day; zoneFood.fill(0); zonePrey.fill(0); zoneT.fill(0); const mouths = new Float64Array(ZX * ZY), jaws = new Float64Array(ZX * ZY), cells = new Float64Array(ZX * ZY);
+      if ((on.roam || on.scent) && w.day - w.zoned >= 5 || w.day < w.zoned) {
+        w.zoned = w.day; zoneFood.fill(0); zonePrey.fill(0); zoneT.fill(0); const mouths = new Float64Array(ZX * ZY), jaws = new Float64Array(ZX * ZY), cells = new Float64Array(ZX * ZY), herds_ = new Float64Array(ZX * ZY); zoneAt_.fill(-1); zoneXY.fill(-1);
         for (let c = 0; c < N; c += 3) { const z = zoneOf(c % W, (c / W) | 0); cells[z]++; zoneT[z] += w.tempAt(c); if (water[c] < BUCKET + 100) zoneFood[z] += (Math.max(0, grass[c] - STUB) + 0.3 * shrub[c] + 0.1 * tree[c]) * open(c); }
-        for (let i = 0; i < w.n; i++) { const z = zoneOf(A.x[i], A.y[i]), q = Math.pow(A.m[i], 0.75); mouths[z] += q * A.ep[i]; jaws[z] += q * A.em[i]; if (A.em[i] < 0.2) zonePrey[z * SIZES.length + sizeOf(A.m[i])]++; }
+        for (let i = 0; i < w.n; i++) { const z = zoneOf(A.x[i], A.y[i]), q = Math.pow(A.m[i], 0.75); mouths[z] += q * A.ep[i]; jaws[z] += q * A.em[i]; if (A.em[i] < 0.2 && !hides(i)) { zonePrey[z * SIZES.length + sizeOf(A.m[i])]++; if (rnd() * ++herds_[z] < 1) zoneAt_[z] = A.id[i]; } }
+        { const want = new Map(); for (let z = 0; z < ZX * ZY; z++) if (zoneAt_[z] >= 0) want.set(zoneAt_[z], z); for (let i = 0; i < w.n; i++) { const z = want.get(A.id[i]); if (z !== undefined) { zoneXY[2 * z] = A.x[i]; zoneXY[2 * z + 1] = A.y[i]; } } }
         for (let z = 0; z < ZX * ZY; z++) { zoneFood[z] /= cells[z] * (1 + mouths[z] / 400); for (let k = 0; k < SIZES.length; k++) zonePrey[z * SIZES.length + k] /= 1 + jaws[z] / 60; zoneT[z] /= cells[z]; }
         for (let i = 0; i < w.n; i++) {
-          if (A.roam[i] < 0.25 || A.nap[i] || A.tame[i] || momOf(i) >= 0 || (A.goal[i] < 0 && A.m[i] > 0.9 * A.fat[i] * A.lean[i])) { A.goal[i] = -1; continue; } const at = zoneOf(A.x[i], A.y[i]), meat = A.em[i] > A.ep[i], worth = z => { const h = heatFactor(zoneT[z], A.best[i], A.half[i], A.loss[i]); return (meat ? preyIn(i, z) : zoneFood[z]) / (h * h); }, here = worth(at); let top = here * (3 - A.roam[i]) + 1e-9, goal = -1;
+          if (A.roam[i] < 0.25 || (A.em[i] > A.ep[i] && on.scent) || A.nap[i] || A.tame[i] || momOf(i) >= 0 || (A.goal[i] < 0 && A.m[i] > 0.9 * A.fat[i] * A.lean[i])) { A.goal[i] = -1; continue; } const at = zoneOf(A.x[i], A.y[i]), meat = A.em[i] > A.ep[i], worth = z => { const h = heatFactor(zoneT[z], A.best[i], A.half[i], A.loss[i]); return (meat ? preyIn(i, z) : zoneFood[z]) / (h * h); }, here = worth(at); let top = here * (3 - A.roam[i]) + 1e-9, goal = -1;
           for (let z = 0; z < ZX * ZY; z++) if (z !== at) { const far = Math.hypot(z % ZX - at % ZX, ((z / ZX) | 0) - ((at / ZX) | 0)), v = worth(z) / (1 + 0.12 * far); if (v > top) { top = v; goal = z; } } A.goal[i] = goal;
         }
       }
     }
     // SCENT. A hunter that sees no prey goes to the part of the map with the most prey for each hunter, less for a longer way. CHOSEN: how well it knows that. Real hunters follow tracks and scent, and know their territory
+    // Its nose leads it to where the prey stood when the map was last looked at, not only to the right part of the map: to one of the animals there, picked by chance, so mostly to the biggest herd.
     // What the prey there is worth to this hunter: how likely it could take each size, times what it could eat of it.
     const preyIn = (i, z) => { const m = A.m[i], few = gang(i, false), lots = gang(i, true); let v = 0; for (let k = 0; k < SIZES.length; k++) { const n = zonePrey[z * SIZES.length + k]; if (n) { const p = SIZES[k], q = p / (m * (p > 10 * m ? lots : few) * (m > 21.5 ? 1 : 0.45)); v += n * Math.min(p, 0.4 * m) / (1 + q * q * q * q); } } return v; };
+    /* TERRITORY. Hunters have no young where there is too little prey for those that are there already. MEASURED: how many hunters live somewhere follows the prey, about 90 kg of one kind for each 10,000 kg of prey (Carbone and Gittleman 2002).
+       CHOSEN: ENOUGH kg of prey for each kg^0.75 of all hunters on the map, which is about 120 kg for each kg of wolves and 80 for each kg of lions. The young count with the weight they will have. */
+    // Only prey that it can take counts: up to 1.5 times its weight, or up to 8 times with a pack.
+    const roomFor = i => landFeeds(A.adult[i], A.herd[i]), landFeeds = (adult, herd, more = 0) => { const most = adult * (on.pack && herd > 0.2 ? 8 : 1.5); let food = 0, jaws = more * Math.pow(adult, 0.75); for (let j = 0; j < w.n; j++) if (!A.dead[j]) { if (A.em[j] < 0.2) { if (A.adult[j] < most) food += A.m[j]; } else if (A.em[j] > A.ep[j]) jaws += Math.pow(A.adult[j], 0.75); } return food > (more ? NEWCOMERS : 1) * ENOUGH * jaws; };
+    /* HIDING. Small animals have burrows and cover. CHOSEN: under 20 kg, one that has its square of 5 m to itself is out of reach on 8 days in 10. Where they are crowded, the rest are in the open. So hunters thin out a crowd and rarely get the last ones, which is how prey and hunters last together in experiments with hiding places (Huffaker 1958). */
+    const crowd = new Uint8Array(N), hides = j => A.adult[j] < 20 && crowd[cellOf(A.x[j], A.y[j])] < 2 && (A.id[j] * 7 + w.day) % 10 >= HID;
+    const countCrowd = () => { crowd.fill(0); for (let j = 0; j < w.n; j++) if (A.adult[j] < 20) { const c = cellOf(A.x[j], A.y[j]); if (crowd[c] < 9) crowd[c]++; } };
+    /* WANDERERS. The home of one real pack is hundreds of times as large as this map, so its neighbors live outside. When a hunter is the last of its kind here and there is enough prey, another one finds it, after about LONELY days. Its body is new matter, which w.added records. CHOSEN
+       When plant eaters fill the world up to the most animals it can hold, hunters may still be born and arrive, up to 300 more. Otherwise they would die out where the most prey is.
+       A kind of hunter that has died out comes back in the same way: 2 of them, or 4 of a kind that lives in packs, if there is a fifth of the prey (NEWCOMERS) that hunters need here to have young. After BACK years without that, or if you killed them all, it stays away. */
+    const comeBack = (s, herd) => { let x = 0, y = 0, top = -1; for (let k = 0; k < 8; k++) { const side = (rnd() * 4) | 0, u = side === 0 ? 2 : side === 1 ? W - 2 : rnd() * W, v = side === 2 ? 2 : side === 3 ? H - 2 : rnd() * H; if (w.tooDeep && w.tooDeep(cellOf(u, v), herd ? 1 : 0.5 * s.hunts[0])) continue; let q = 1; const z = zoneOf(u, v); if (herd) q += zoneFood[z]; else for (let j = 0; j < SIZES.length; j++) q += zonePrey[z * SIZES.length + j]; if (q > top) { top = q; x = u; y = v; } } if (top < 0) return;
+      const n0 = w.n, tight = w.squeeze; w.squeeze = true; w.release(s.genes, herd ? FEW_IN : on.pack && s.hunts[1] > 0.2 ? 4 : 2, x, y, s.name); w.squeeze = tight; for (let i = n0; i < w.n; i++) { w.added -= DRY * A.m[i]; A.lean[i] = Math.max(A.lean[i], 0.85 * A.adult[i]); A.m[i] = 1.1 * A.lean[i]; A.got[i] = A.m[i] * E_WET; A.age[i] = Math.max(A.age[i], YEAR); w.added += DRY * A.m[i]; } s.back = (s.back || 0) + 1; if (w.tell && herd) w.tell(`${s.name}: ${w.n - n0} have wandered in from outside.`, x, y); else if (w.tell) w.tell(`${s.name}: ${w.n - n0} have come back from outside.`, x, y); };
+    /* The same holds for plant eaters. When fewer than FEW are left on the map, some of a kind that lives here, or did in the last BACK years, wander in from the herds outside, FEW_IN at a time, about every LONELY days. CHOSEN */
+    const wander = () => { if (!w.ways || w.match || w.neutral || w.n > ROOM - 5) return;
+      if (!w.still && rnd() < 1 / LONELY) { let left = 0; const kinds = new Set(); for (let i = 0; i < w.n; i++) if (!A.dead[i] && A.em[i] < 0.2) left++; if (left < FEW) { for (const s of w.species) if (uptake(s.genes[3])[1] < 0.2 && !s.out && (s.n || s.gone && w.day - s.gone < BACK * YEAR)) kinds.add(s); if (kinds.size) comeBack([...kinds][(rnd() * kinds.size) | 0], true); } } const last = new Map(); for (let i = 0; i < w.n; i++) if (!A.dead[i] && A.em[i] > 0.2 && A.em[i] > A.ep[i]) { const q = A.sp[i]; if (last.has(q)) last.set(q, -1); else { last.set(q, i); w.species[q].hunts = [A.adult[i], A.herd[i]]; } }
+      if (!w.still) for (const s of w.species) if (s.hunts && !s.n && s.gone && !s.out && w.day - s.gone < BACK * YEAR && rnd() < 1 / LONELY && landFeeds(s.hunts[0], s.hunts[1], on.pack && s.hunts[1] > 0.2 ? 4 : 2)) { comeBack(s); break; }
+      for (const [sp, i] of last) if (i >= 0 && !A.tame[i] && rnd() < 1 / LONELY && roomFor(i)) { const side = (rnd() * 4) | 0, x = side === 0 ? 0.5 : side === 1 ? W - 0.5 : rnd() * W, y = side === 2 ? 0.5 : side === 3 ? H - 0.5 : rnd() * H, c = born(x, y, sp, 0.9 * A.adult[i], A.gen[i]); w.added += DRY * A.m[c]; inherit(c, i, i); express(c); A.lean[c] = Math.min(A.m[c], 0.85 * A.adult[c]); A.age[c] = 2 * YEAR; A.x[c] = A.px[c] = x; A.y[c] = A.py[c] = y; if (w.tell) w.tell(`Another ${w.species[sp].name} has come from outside.`, x, y); } };
+    const here_ = i => preyIn(i, zoneOf(A.x[i], A.y[i])) > 2 * A.m[i];      // enough prey around it to stay
+    // A pack travels together, so that it can take big prey: the others go after the oldest one within CALL squares that is not hunting by itself far away. CHOSEN
+    function follow(i) { if (!on.pack || !(A.herd[i] > 0.2)) return false; let to = -1; for (let k = kinStart[A.sp[i]], hi = kinStart[A.sp[i] + 1]; k < hi; k++) { const j = kinList[k]; if (A.dead[j] || A.lean[j] < 0.5 * A.adult[j] || A.id[j] >= (to < 0 ? A.id[i] : A.id[to])) continue; if (Math.hypot(A.x[j] - A.x[i], A.y[j] - A.y[i]) < CALL) to = j; } if (to < 0) return false; const dx = A.x[to] - A.x[i], dy = A.y[to] - A.y[i]; if (Math.hypot(dx, dy) < 3) return false; trail[0] = dx; trail[1] = dy; return true; }
     // On a scent it walks up to twice its usual day, and pays for it.
     const trail = [0, 0]; function scent(i) {
       const at = zoneOf(A.x[i], A.y[i]); let top = 0, goal = -1; for (let z = 0; z < ZX * ZY; z++) { const v = preyIn(i, z) / (1 + 0.35 * Math.hypot(z % ZX - at % ZX, ((z / ZX) | 0) - ((at / ZX) | 0))); if (v > top) { top = v; goal = z; } }
-      if (goal < 0) return false; const dx = (goal % ZX + 0.5) * W / ZX - A.x[i], dy = (((goal / ZX) | 0) + 0.5) * H / ZY - A.y[i], q = goal === at ? 6 : 0; trail[0] = dx + q * rnd.normal(); trail[1] = dy + q * rnd.normal(); return true;
+      if (goal < 0) return false; const p = zoneXY[2 * goal] >= 0 ? [zoneXY[2 * goal], zoneXY[2 * goal + 1]] : [(goal % ZX + 0.5) * W / ZX, (((goal / ZX) | 0) + 0.5) * H / ZY], dx = p[0] - A.x[i], dy = p[1] - A.y[i], q = Math.hypot(dx, dy) < 6 ? 6 : 0; trail[0] = dx + q * rnd.normal(); trail[1] = dy + q * rnd.normal(); return true;
     }
     // A young one drinks milk while its mother cares for it. She pays more than it gets.
+    // Milk is mostly water: 0.17 kg of it for each MJ, from 87% water and 5 MJ in a kg. CHOSEN, round numbers near cow's milk
     function suckle(i, j, need) { const spare = 0.25 * (A.m[j] - 0.95 * A.lean[j]) * E_WET, give = Math.min(need, spare * MILK); if (!(give > 0)) return 0; const lost = give / MILK; A.m[j] -= lost / E_WET; A.given[j] += give; A.spent[j] += lost - give; soil[cellOf(A.x[j], A.y[j])] += (lost - give) / E_DRY; return give; }
     /* WINTER SLEEP. When it is colder than CHILL and it is not thin, it sleeps: no walking, no food, no water, and up to 75% less energy. It wakes when it is warm, or too thin. SIMPLIFIED: cold and heat do not reach the den. */
     function nap(i, s, rest) {
@@ -646,8 +674,17 @@
     // How much of a way can be walked without going in too deep: a share from 0 to 1.
     function dryWay(i, x0, y0, tx, ty) { const d = Math.hypot(tx, ty), n = Math.ceil(d), safe = 0.5 * w.swimRange(A.m[i], swimsFar(A.sp[i])); for (let k = 1; k <= n; k++) { const f = Math.min(1, k / d), c = cellOf(foldX(x0 + tx * f), foldY(y0 + ty * f)); if (shoreD[c] > safe && w.tooDeep(c, A.lean[i])) return Math.max(0, (k - 1) / d); } return 1; }
 
+    /* On a long way it drinks at water ahead of it, not at the water behind it. Without this, hunters walked back and forth between a drink and far prey until they starved. It looks up to three days ahead, and goes only where it can get before thirst kills it. */
+    // When water is far, a hunter leaves for it while it can still get there, with a day to spare.
+    const farDrink = (i, c, x0, y0, reach) => { const q = toWater[c]; if (q < 0) return false; const days = Math.hypot(q % W + 0.5 - x0, ((q / W) | 0) + 0.5 - y0) / (2 * reach + 0.01); return days > 0.7 && A.dry[i] + (days + 1) * 0.5 * daily(i, w.T) / A.m[i] > 0.12 + 0.3 * A.save[i]; };
+    function waterAhead(i, cell0, x0, y0, tx, ty, step) {
+      const d = Math.hypot(tx, ty) || 1, near = toWater[cell0], can = (0.85 * (0.12 + 0.3 * A.save[i]) - A.dry[i]) * A.m[i] / daily(i, w.T) * step; let best = near, gain = 0;
+      for (let k = 1; k <= 6; k++) { const f = Math.min(1, 0.5 * k * step / d), q = toWater[cellOf(foldX(x0 + tx * f), foldY(y0 + ty * f))]; if (q < 0) continue; const u = q % W + 0.5 - x0, v = ((q / W) | 0) + 0.5 - y0, far = Math.hypot(u, v), on = (u * tx + v * ty) / d; if (far <= can && on > gain) { gain = on; best = q; } }
+      return best;
+    }
+
     function live(i) {
-      const s = w.species[A.sp[i]], m = A.m[i], cell0 = cellOf(A.x[i], A.y[i]), T = w.tempAt(cell0), rest = resting(m), x0 = A.x[i], y0 = A.y[i];
+      const s = w.species[A.sp[i]], m = A.m[i], frame = w.ways ? Math.max(m, A.lean[i]) : m, cell0 = cellOf(A.x[i], A.y[i]), T = w.tempAt(cell0), rest = resting(m), x0 = A.x[i], y0 = A.y[i];
       if (w.deepNow && w.tooDeep(cell0, A.lean[i])) return swim(i, s, rest);
       if (w.ways && A.sleep[i] > 0.3 && nap(i, s, rest)) return;
       const ways = w.ways, mom = ways && on.care ? momOf(i) : -1, team = ways ? gang(i, false) : 1;
@@ -666,7 +703,7 @@
           if (j === i || aDead[j]) continue;
           const kin = aSp[j] === mySp; let danger = false, food = false;
           if (kin) { if (!herds && !ready) continue; }
-          else { danger = aEm[j] > 0.2 && m * team < 1.5 * aM[j] * (ways ? gang(j, true) : 1) && !(ways && A.nap[j]); food = seeks && aM[j] * (ways && A.pack[j] > 1 ? gang(j, false) : 1) < 1.5 * m * (team > 1 && aM[j] > 10 * m ? gang(i, true) : team); if (!danger && !food) continue; }
+          else { danger = aEm[j] > 0.2 && m * team < 1.5 * aM[j] * (ways ? gang(j, true) : 1) && !(ways && A.nap[j]); food = seeks && aM[j] * (ways && A.pack[j] > 1 ? gang(j, false) : 1) < 1.5 * frame * (team > 1 && aM[j] > 10 * frame ? gang(i, true) : team); if (!danger && !food) continue; }
           const dx = aX[j] - x0, dy = aY[j] - y0;
           const dd = dx * dx + dy * dy;
           if (kin) {
@@ -678,7 +715,7 @@
             if (dd > rr) continue;
             const d = Math.hypot(dx, dy); if (d > (ways ? r * A.seen[j] : r)) continue;
             if (danger && d < r * A.wary[i] && d < threatD) { threatD = d; fx = -dx; fy = -dy; }
-            if (food) {
+            if (food && !(ways && hides(j))) {
               const most = Math.min(room, aM[j] * E_WET * aEm[i]) / (1 + d); if (most <= best) continue;                     // even a sure catch would not be better
               const v = (1 - SHELL * A.armour[j]) * (ways ? hits(i, j) : catchChance(m, A.speed[i], aM[j], A.speed[j])) * Math.min(room, aM[j] * E_WET * aEm[i]) / (1 + d); if (v > best) { best = v; prey = j; tx = dx; ty = dy; }
             }
@@ -686,7 +723,7 @@
         }
       }
       let still = 0, together = 0; if (ways && on.brain) { const h = Math.max(0, Math.min(1, (full - m) / (full - STARVE * A.lean[i]))), b = threatD < 1e9 ? 1 - threatD / (r * A.wary[i] + 1e-9) : 0, c = Math.min(1, (start[slot[i] + 1] - start[slot[i]]) / 15); if (threatD < 1e9 && think(i, 0, h, b, c) < -0.5) { threatD = 1e9; } still = think(i, 1, h, b, c); together = think(i, 2, h, b, c); }
-      let act = 0;                          // what it did today, for the map: the numbers are in Eco.ACTS
+      let onTrail = false, act = 0;         // what it did today, for the map: the numbers are in Eco.ACTS
       let reach = dayWalk(m, A.speed[i]) / WINDING, moved = 0.3 * reach;    // CHOSEN: even an animal that stays put walks a third of its day
       if (w.muddy && w.mud[cell0] > 0) reach *= 1 - w.mud[cell0] * Math.min(0.85, 0.35 + 0.12 * Math.log(1 + m / 5));       // mud holds the heavy ones back most. CHOSEN
       if (threatD < 1e9) { const d = Math.hypot(fx, fy) || 1; tx = fx / d * reach; ty = fy / d * reach; go = 1; prey = -1; act = 4; }
@@ -698,7 +735,7 @@
           const c = cellOf(lx, ly), v = Math.min(room, mealAt(i, c, bite)) / (1 + q);
           if (v > best) { best = v; prey = -1; tx = RAY[k][0] * q; ty = RAY[k][1] * q; }
         }
-        if (best > 0.15 * rest) go = tx || ty ? 1 : 0; else if (ways && hunter && on.scent && scent(i)) { go = 1; prey = -1; tx = trail[0]; ty = trail[1]; reach *= 2; } else { go = 1; prey = -1; A.dir[i] += 0.5 * rnd.normal(); tx = Math.cos(A.dir[i]) * reach; ty = Math.sin(A.dir[i]) * reach; }
+        const apart_ = ways && hunter && best <= 0.15 * rest && A.pack[i] < 4 && follow(i); if (!apart_ && (best > 0.15 * rest || (ways && prey >= 0 && best > 0.01 * rest))) go = tx || ty ? 1 : 0; else if (apart_ || (ways && hunter && on.scent && scent(i))) { go = 1; prey = -1; onTrail = true; tx = trail[0]; ty = trail[1]; reach *= 2; } else { go = 1; prey = -1; A.dir[i] += 0.5 * rnd.normal(); tx = Math.cos(A.dir[i]) * reach; ty = Math.sin(A.dir[i]) * reach; }
       }
       if (ready && mate < 0 && threatD === 1e9 && prey < 0) {        // head for a partner by scent or call: the nearest of up to 24 of its kind
         const lo = kinStart[A.sp[i]], count = kinStart[A.sp[i] + 1] - lo, tries = Math.min(24, count);
@@ -715,7 +752,7 @@
       if (w.calls.length && threatD === 1e9 && prey < 0) for (const c of w.calls) { const dx = c.x - x0, dy = c.y - y0, d = Math.hypot(dx, dy); if (d < c.R && d > 0.7 && rnd() < c.s * (1 - 0.9 * A.wary[i]) * (1 - d / c.R / 2)) { tx = dx; ty = dy; go = 1; act = 5; mate = -1; break; } }
 
       // A group of migrants on its way. It eats where the day ends.
-      if (ways && A.goal[i] >= 0 && threatD === 1e9 && prey < 0 && mate < 0 && !(seeks && best > 0.15 * rest)) { const z = A.goal[i], dx = (z % ZX + 0.5) * W / ZX - x0, dy = (((z / ZX) | 0) + 0.5) * H / ZY - y0; if (zoneOf(x0, y0) === z) A.goal[i] = -1; else { tx = dx; ty = dy; go = 1; act = 15; reach *= 1 + A.roam[i]; } }
+      if (ways && A.goal[i] >= 0 && threatD === 1e9 && prey < 0 && mate < 0 && !(seeks && (best > 0.15 * rest || prey >= 0 || hunter && here_(i)))) { const z = A.goal[i], dx = (z % ZX + 0.5) * W / ZX - x0, dy = (((z / ZX) | 0) + 0.5) * H / ZY - y0; if (zoneOf(x0, y0) === z) A.goal[i] = -1; else { tx = dx; ty = dy; go = 1; act = 15; reach *= 1 + A.roam[i]; } }
       // Its brain may keep it with its kind even when it is hungry, or away from them.
       if (!(together < -0.5) && (!go || together > 0.5) && hn && threatD === 1e9 && prey < 0 && act !== 15 && !(hungry && best > 0 && !(together > 0.5))) {     // herding: a fed animal walks toward the middle of the kin it sees
         const d = Math.hypot(hx / hn, hy / hn); if (d > 1.5) { tx = hx / hn * A.herd[i]; ty = hy / hn * A.herd[i]; go = 1; act = 7; }
@@ -725,14 +762,14 @@
       if (mom >= 0 && threatD === 1e9) { const dx = A.x[mom] - x0, dy = A.y[mom] - y0, d = Math.hypot(dx, dy); if (d > 2 || prey >= 0) { tx = dx; ty = dy; go = d > 1 ? 1 : 0; prey = -1; act = 7; reach = Math.max(reach, d - 1); } }
 
       // A pack hunter that has lost the others goes to the nearest of its kind, as wolves find each other by howling. CHOSEN: within CALL squares
-      if (ways && on.pack && A.pack[i] === 1 && threatD === 1e9 && prey < 0 && mate < 0 && mom < 0) { let far = CALL, to = -1; for (let k = kinStart[mySp], hi = kinStart[mySp + 1]; k < hi; k++) { const j = kinList[k]; if (j === i || A.dead[j] || A.pack[j] < 1) continue; const d = Math.hypot(A.x[j] - x0, A.y[j] - y0); if (d < far) { far = d; to = j; } } if (to >= 0 && far > 2) { tx = A.x[to] - x0; ty = A.y[to] - y0; go = 1; act = 7; reach = Math.max(reach, 2 * dayWalk(m, A.speed[i]) / WINDING); } }
+      if (ways && on.pack && A.pack[i] === 1 && m > 0.85 * full && threatD === 1e9 && prey < 0 && mate < 0 && mom < 0) { let far = CALL, to = -1; for (let k = kinStart[mySp], hi = kinStart[mySp + 1]; k < hi; k++) { const j = kinList[k]; if (j === i || A.dead[j] || A.pack[j] < 1) continue; const d = Math.hypot(A.x[j] - x0, A.y[j] - y0); if (d < far) { far = d; to = j; } } if (to >= 0 && far > 2) { tx = A.x[to] - x0; ty = A.y[to] - y0; go = 1; act = 7; reach = Math.max(reach, 2 * dayWalk(m, A.speed[i]) / WINDING); } }
 
       if (A.tame[i] && threatD === 1e9 && w.homes.has(A.tame[i])) {      // a tame animal goes back when it is more than 9 cells from its camp. CHOSEN
         const h = w.homes.get(A.tame[i]), dx = apart(x0, h.x, W), dy = apart(y0, h.y, H); if (dx * dx + dy * dy > 81) { tx = dx; ty = dy; go = 1; prey = -1; act = 10; }
       }
 
       // A thirsty one goes to the nearest water, unless something is after it.
-      if (w.thirst && A.dry[i] > 0.03 && threatD === 1e9 && A.dry[i] > 0.25 * (0.12 + 0.3 * A.save[i]) && !wetAt(cell0) && toWater[cell0] >= 0) { const q = toWater[cell0], dx = q % W + 0.5 - x0, dy = ((q / W) | 0) + 0.5 - y0; if (Math.abs(dx) > 1 || Math.abs(dy) > 1) { tx = dx; ty = dy; go = 1; prey = -1; mate = -1; act = 11; reach *= 2; } }
+      if (w.thirst && threatD === 1e9 && (A.dry[i] > 0.03 && A.dry[i] > 0.25 * (0.12 + 0.3 * A.save[i]) && !(onTrail && A.dry[i] < 0.35 * (0.12 + 0.3 * A.save[i])) || ways && hunter && farDrink(i, cell0, x0, y0, reach)) && !wetAt(cell0) && toWater[cell0] >= 0) { const q = (onTrail || act === 15) && ways ? waterAhead(i, cell0, x0, y0, tx, ty, onTrail ? reach : 2 * reach) : toWater[cell0], dx = q % W + 0.5 - x0, dy = ((q / W) | 0) + 0.5 - y0; if (Math.abs(dx) > 1 || Math.abs(dy) > 1) { tx = dx; ty = dy; go = 1; prey = -1; mate = -1; act = 11; reach *= 2; } }
 
       // Move.
       let near = true;
@@ -747,6 +784,25 @@
       }
       const cell = cellOf(A.x[i], A.y[i]);
 
+      /* A day is long enough for more than one hunt. A hunter that is still hungry goes for the next prey that it can see from there, until it is full, has walked its day's walk, or has tried TRIES times. Each walk is paid for. CHOSEN: TRIES, and that it runs at prey it can see on a way CHASE times as long as when it searches. */
+      function again(from) {
+        let left = reach - moved;
+        for (let k = from; k < TRIES && left > 0; k++) {
+          const space = room - got; if (space < 0.1 * rest) break; const x1 = A.x[i], y1 = A.y[i]; let v1 = 0, p1 = -1, d1 = 0;
+          for (let by = Math.max(0, Math.floor((y1 - r) / B)), b1 = Math.min(BH - 1, Math.floor((y1 + r) / B)); by <= b1; by++) for (let bx = Math.max(0, Math.floor((x1 - r) / B)), b2 = Math.min(BW - 1, Math.floor((x1 + r) / B)); bx <= b2; bx++) for (let q = start[by * BW + bx], z = start[by * BW + bx + 1]; q < z; q++) {
+            const j = list[q]; if (j === i || A.dead[j] || A.sp[j] === mySp || hides(j)) continue; const D = Math.hypot(A.x[j] - x1, A.y[j] - y1); if (D > r * A.seen[j] || CHASE * D > left + 0.3) continue; const v = (1 - SHELL * A.armour[j]) * hits(i, j) * Math.min(space, A.m[j] * E_WET * A.em[i]) / (1 + D); if (v > v1) { v1 = v; p1 = j; d1 = D; }
+          }
+          if (p1 < 0 || v1 <= 0.02 * rest) break; if (w.deepNow && dryWay(i, x1, y1, A.x[p1] - x1, A.y[p1] - y1) < 1) break;
+          const go = CHASE * Math.max(0.5, d1); left -= go; moved += go; A.x[i] = A.x[p1]; A.y[i] = A.y[p1];
+          if (rnd() < (1 - SHELL * A.armour[p1]) * hits(i, p1) * guarded(p1)) take(p1, cellOf(A.x[i], A.y[i]));
+        }
+      }
+      function take(prey, cell) {
+        const whole = A.m[prey], mates = A.pack[i] > 1 && whole > 0.3 * m ? callPack(i, whole) : [], kg = Math.min(whole / (1 + mates.length), Math.max(0, room - got) / (E_WET * A.em[i])) * DRY;
+        flesh[cell] += DRY * whole; A.m[prey] = 0; kill(prey, 'eaten'); A.kills[i]++; act = 3; if (mates.length) feedPack(i, mates, whole / (1 + mates.length), cell);
+        const q = Math.min(kg, flesh[cell]); flesh[cell] -= q; fresh[cell] = Math.min(flesh[cell], fresh[cell] + Math.max(0, DRY * whole - q)); got += q * E_DRY * A.em[i]; litter[cell] += q * (1 - A.em[i]);
+      }
+
       // Eat. What is not taken up falls as dung.
       let got = 0;
       const eat = (pool, kg, e) => { if (kg <= 0 || e <= 0) return; pool[cell] -= kg; got += kg * E_DRY * e; litter[cell] += kg * (1 - e); };
@@ -756,11 +812,12 @@
           // One big meal may exceed the daily limit, which is an average over many days.
           const whole = A.m[prey], mates = ways && A.pack[i] > 1 && whole > 0.3 * m ? callPack(i, whole) : [], kg = Math.min(whole / (1 + mates.length), room / (E_WET * A.em[i])) * DRY;
           flesh[cell] += DRY * A.m[prey]; A.m[prey] = 0; kill(prey, 'eaten'); A.kills[i]++; act = 3; if (mates.length) feedPack(i, mates, whole / (1 + mates.length), cell);
-          eat(flesh, Math.min(kg, flesh[cell]), A.em[i]);
+          eat(flesh, Math.min(kg, flesh[cell]), A.em[i]); if (ways) fresh[cell] = Math.min(flesh[cell], fresh[cell] + Math.max(0, DRY * whole - kg));
         }
       } else if (hungry && threatD === 1e9) {
         let left = Math.min(room, SCOPE * rest * (1 - 0.25 * A.save[i]));
-        if (A.ed[i] > 0.05) { const kg = Math.min(flesh[cell], left / (E_DRY * A.ed[i])); eat(flesh, kg, A.ed[i]); left -= got; }
+        if (ways && A.em[i] > A.ed[i] && freshAt(cell) > 0) { const kg = Math.min(freshAt(cell), left / (E_DRY * A.em[i])); fresh[cell] -= kg; eat(flesh, kg, A.em[i]); left -= got; act = 8; }
+        if (A.ed[i] > 0.05 && left > 0) { const had = got, kg = Math.min(flesh[cell], left / (E_DRY * A.ed[i])); eat(flesh, kg, A.ed[i]); left -= got - had; }
         if (A.ep[i] > 0.05 && left > 0 && w.sown) {
           got += cropSown(i, cell, bite, left); if (A.adult[i] > 300) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { left = Math.min(room, SCOPE * rest * (1 - 0.25 * A.save[i])) - got; if (left > 1e-9 && (dx || dy)) got += cropSown(i, cellOf(foldX(A.x[i] + dx), foldY(A.y[i] + dy)), bite, left); } if (got > 0) act = 1;
         } else if (A.ep[i] > 0.05 && left > 0) {
@@ -776,7 +833,9 @@
         }
       }
 
-      if (mom >= 0 && hungry && threatD === 1e9 && Math.hypot(A.x[mom] - A.x[i], A.y[mom] - A.y[i]) < 3) { const need = Math.min(room, SCOPE * rest) - got; if (need > 0) { const e = suckle(i, mom, need); if (e > 0) { got += e; act = 13; } } }
+      if (seeks && ways && threatD === 1e9 && mom < 0) again(prey >= 0 && !near ? TRIES : 1);
+      if (w.thirst && mom >= 0 && A.dry[i] > 0 && Math.hypot(A.x[mom] - A.x[i], A.y[mom] - A.y[i]) < 3) { A.dry[mom] += A.dry[i] * m / A.m[mom]; A.dry[i] = 0; }      // milk gives the young the water they lack, and the mother pays with hers
+      if (mom >= 0 && hungry && threatD === 1e9 && Math.hypot(A.x[mom] - A.x[i], A.y[mom] - A.y[i]) < 3) { const need = Math.min(room, SCOPE * rest) - got; if (need > 0) { const e = suckle(i, mom, need); if (e > 0) { got += e; act = 13; if (w.thirst) { A.dry[i] -= 0.17 * e / m; A.dry[mom] += 0.17 * e / A.m[mom]; } } } }
       if (got > 0 && act !== 3 && act !== 13 && act !== 15) act = act === 1 || A.ep[i] > A.ed[i] ? 1 : 8;
 
       // Pay. The matter that is burned goes back to the soil as nutrients.
@@ -789,10 +848,10 @@
 
       // Breed.
       A.wait[i]--;
-      if (ready && mate >= 0 && A.m[i] >= readyM) {
+      if (ready && mate >= 0 && A.m[i] >= readyM && !(ways && hunter && A.ed[i] < A.em[i] && !roomFor(i))) {
         const baby = A.young[i] * A.adult[i], count = Math.min(12, Math.floor((A.m[i] - 0.95 * A.lean[i]) / baby));
         for (let k = 0; k < count; k++) {
-          if (w.n >= cap) { w.blocked++; break; }
+          if (w.n >= (ways && hunter && A.ed[i] < A.em[i] ? ROOM : cap)) { w.blocked++; break; } if (ways && hunter && A.ed[i] < A.em[i]) { if (k && !roomFor(i)) break; }
           const c = born(A.x[i], A.y[i], A.sp[i], baby, Math.max(A.gen[i], A.gen[mate]) + 1);
           inherit(c, i, mate); express(c); if (ways) A.mom[c] = A.id[i]; if (w.deepNow && w.tooDeep(cell, baby)) { const to = w.ashore(A.x[c], A.y[c], baby); if (to) { A.x[c] = A.px[c] = to[0]; A.y[c] = A.py[c] = to[1]; } } A.tame[c] = A.tame[i]; if (w.onBirth) w.onBirth(c, i, mate); if (A.lean[c] > A.adult[c]) A.lean[c] = A.adult[c];
           A.m[i] -= baby; A.given[i] += baby * E_WET; A.kids[i]++; A.kids[mate]++; w.births++; s.born++;
@@ -811,13 +870,14 @@
     }
 
     // How likely an attack works, with packs on either side. Prey that matches the ground is missed more often. A good match of the coat also lets a hunter come closer unseen. CHOSEN: up to a quarter better
-    const hits = (i, j) => { const big = A.m[j] > 10 * A.m[i]; return Math.min(0.95, A.seen[j] * catchPack(A.m[i], A.speed[i], A.m[j], A.speed[j], gang(i, big), A.nap[j] ? 1 : gang(j, false)) * (on.tone ? 1 + 0.25 * (1 - A.seen[i]) / (1 - SEEN) : 1)); };
+    // A thin hunter keeps its frame, so it counts with its lean weight. Otherwise hunger alone would make it a hunter of small prey only.
+    const hits = (i, j) => { const f = Math.max(A.m[i], A.lean[i]), big = A.m[j] > 10 * f; return Math.min(0.95, A.seen[j] * catchPack(f, A.speed[i], A.m[j], A.speed[j], gang(i, big), A.nap[j] ? 1 : gang(j, false)) * (on.tone ? 1 + 0.25 * (1 - A.seen[i]) / (1 - SEEN) : 1)); };
     const guarded = j => { const q = on.care ? momOf(j) : -1; return q >= 0 && Math.hypot(A.x[q] - A.x[j], A.y[q] - A.y[j]) < 4 ? 1 - GUARD * A.care[q] : 1; };
-    // The hungry ones of the pack come to the kill, and so do their young. Each walks there and gets an equal part, as far as it is hungry.
-    function callPack(i, whole) { const out = [], lo = kinStart[A.sp[i]], hi = kinStart[A.sp[i] + 1], most = Math.min(14, Math.floor(whole / (0.04 * A.m[i]))); for (let k = lo; k < hi && out.length < most; k++) { const j = kinList[k]; if (j !== i && !A.dead[j] && !A.nap[j] && A.em[j] > 0.2 && Math.abs(A.x[j] - A.x[i]) < PACK && Math.abs(A.y[j] - A.y[i]) < PACK && A.m[j] < 0.95 * A.fat[j] * A.lean[j]) out.push(j); } return out; }
+    // The hungry ones of the pack within CALLED squares come to the kill, and so do their young. Each walks there and gets an equal part, as far as it is hungry.
+    function callPack(i, whole) { const out = [], lo = kinStart[A.sp[i]], hi = kinStart[A.sp[i] + 1], most = Math.min(14, Math.floor(whole / (0.04 * A.m[i]))); for (let k = lo; k < hi && out.length < most; k++) { const j = kinList[k]; if (j !== i && !A.dead[j] && !A.nap[j] && A.em[j] > 0.2 && Math.abs(A.x[j] - A.x[i]) < CALLED && Math.abs(A.y[j] - A.y[i]) < CALLED && A.m[j] < 0.95 * A.fat[j] * A.lean[j]) out.push(j); } return out; }
     function feedPack(i, mates, part, cell) {
       for (const j of mates) {
-        const d = Math.hypot(A.x[j] - A.x[i], A.y[j] - A.y[i]), pay = walkCost(A.m[j], d * WINDING); A.spent[j] += pay; A.m[j] -= pay / E_WET; soil[cell] += pay / E_DRY; A.x[j] = foldX(A.x[i] + 1.5 * (rnd() - 0.5)); A.y[j] = foldY(A.y[i] + 1.5 * (rnd() - 0.5));
+        const d = Math.hypot(A.x[j] - A.x[i], A.y[j] - A.y[i]), pay = walkCost(A.m[j], d * WINDING); A.spent[j] += pay; A.m[j] -= pay / E_WET; soil[cell] += pay / E_DRY; A.x[j] = foldX(A.x[i] + 1.5 * (rnd() - 0.5)); A.y[j] = foldY(A.y[i] + 1.5 * (rnd() - 0.5)); if (w.deepNow && w.tooDeep(cellOf(A.x[j], A.y[j]), A.lean[j])) { A.x[j] = A.x[i]; A.y[j] = A.y[i]; }
         const kg = Math.min(flesh[cell], DRY * Math.min(part, (A.fat[j] * A.lean[j] - A.m[j]) / A.em[j])); if (!(kg > 0)) continue; flesh[cell] -= kg; const e = kg * E_DRY * A.em[j]; litter[cell] += kg * (1 - A.em[j]); A.got[j] += e; A.m[j] += e / E_WET; A.act[j] = 14; if (w.thirst) A.dry[j] = Math.max(-0.08, A.dry[j] - kg / DRY * (1 - DRY) / A.m[j]);
       }
     }
@@ -857,9 +917,9 @@
       const n = w.n, first = (rnd() * n) | 0;                 // nobody is always first to the food
       for (let k = 0; k < n; k++) { const i = (first + k) % n; if (!A.dead[i]) live(i); }
       for (const f of w.extras) f();             // disasters and people
-      w.bury();
+      w.bury(); wander();
       if (w.day % YEAR === 0 && !w.neutral) { split(); w.rename(); }
-      if (w.arrivals && !w.still && rnd() < 1 / (ARRIVE * YEAR) && w.n < 0.9 * cap) { const from = w.kin(w.species.filter(s => s.n)), g = from ? w.cousin(w.genesOf(from.id)) : w.randomGenes(), s = w.release(g, w.groupSize(g), rnd() * W, rnd() * H); if (from) s.parent = from.id; }
+      if (w.arrivals && !w.still && rnd() < 1 / (ARRIVE * YEAR) && w.n < 0.9 * cap) { const from = w.kin(w.species.filter(s => s.n)), g = from ? w.cousin(w.genesOf(from.id)) : w.randomGenes(), eats = w.ways && !w.neutral && uptake(g[3])[1] > 0.2 && uptake(g[3])[1] > uptake(g[3])[0], few = g[13] > 0.2 ? 4 : 2; if (!eats || landFeeds(GENES[0].to(g[0]), g[13], few)) { const s = w.release(g, eats ? few : w.groupSize(g), rnd() * W, rnd() * H); if (from) s.parent = from.id; } }      // a new kind of hunter comes in small numbers, and only if there is prey for it
     };
     function remove(i) {
         const s = w.species[A.sp[i]]; s.died[Math.min(40, (A.age[i] / s.bin) | 0)]++;
