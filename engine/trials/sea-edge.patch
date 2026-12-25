@@ -1,0 +1,285 @@
+diff --git a/engine/README.md b/engine/README.md
+index 6f4b87f..4f2d508 100644
+--- a/engine/README.md
++++ b/engine/README.md
+@@ -43,7 +43,7 @@ await run.edit(w => w.setRain(0));  // change anything this way while it runs
+ const m = new Mountain({ n: 128 }), r = Rivers.attach(m, { G: 1 }); m.step(10000);
+ ```
+ 
+-Edges, all alike or per side: `'wall'`, `'open'` (a river or lake that goes on past the map; water may leave), `'through'` (the same, but water may also come in), `'sea'` (held at `seaLevel`), `'fall'` (dry outside, so water drops off). With `'open'`, water standing level at the edge stays. With `'fall'` it drains, but a slow river is pulled down near the edge: 2 m of water on a slope of 0.002 falls to about 1.2 m there, and is over 1% low for the last 680 m.
++Edges, all alike or per side: `'wall'`, `'open'` (a river or lake that goes on past the map; water may leave), `'through'` (the same, but water may also come in), `'sea'` (held at `seaLevel`; for coasts and river mouths), `'ocean'` (still sea outside at `seaLevel`; for waves), `'fall'` (dry outside, so water drops off). With `'open'`, water standing level at the edge stays. With `'fall'` it drains, but a slow river is pulled down near the edge: 2 m of water on a slope of 0.002 falls to about 1.2 m there, and is over 1% low for the last 680 m.
+ 
+ A gate is a narrow place between two cells: `w.setGate(i, j, 'west', 0.4)` leaves 40% of that face open. 0 is shut, 1 is no gate, and it may change while water flows. For a cut 50 m wide in cells of 128 m, give 50 / 128 = 0.39.
+ 
+@@ -133,7 +133,7 @@ Land tests use the V2 files in `land/`. For V1: `MOUNTAIN=mountain/mountain.js`.
+ 
+ | Graphics card against plain (a software card) | Result |
+ |---|---|
+-| Mean depth difference, fourteen scenes | 1e-9 to 1e-5 |
++| Mean depth difference, sixteen scenes | 1e-9 to 1e-5 |
+ | Flood onto a film of 0.1 mm, fastest water anywhere | 32 m/s |
+ | Water and sediment unaccounted for | at most 3e-6 and 7e-8 |
+ 
+@@ -157,7 +157,10 @@ Land tests use the V2 files in `land/`. For V1: `MOUNTAIN=mountain/mountain.js`.
+ - **V2 is sensitive.** A nudge of 1 mm can move a river, and that changes the mean height by up to 1.7 m in a million years. Compare V2 maps as a whole, not cell by cell.
+ - **Waves fade on their own.** The scheme takes energy out of them: a wave twice as long as a pool of 40 cells loses about 4% of its energy each swing with no friction at all. Shorter waves fade faster.
+ - **Beside a gate the water is first order.** Nothing slopes inside a cell along the axis of its gate, as at a wall. Chosen, a numerical rule and not physics: with slopes, rounding noise in still water grew to 0.5 m/s in 20 hours.
+-- **Still water can start to move beside `'sea'` edges.** Without friction and with resting off (`still: 0`), 50 of 960 small lakes at sea level started a current by themselves within 40 hours, up to 3.5 m/s. It needs no gate. The cause is how the edge holds its level, and it is not fixed yet. For the same reason a `'sea'` edge lets water onto dry ground too fast: 1.6 times Ritter's flow in the first 20 s of one test, and 3.3 times with shorter steps. The level it fills to is right. Sea cells from `setSea` do not have this fault.
++- **Each sea edge has one weak side.** At `'sea'` a wave trough leaves the map (0.7% comes back), but a crest comes back upside down, almost whole (99.6%). At `'ocean'` crests and troughs both leave (0.7% comes back), but a river of 1 m/s and 10 m depth stands 0.92 m too high at its mouth, against 1 mm at `'sea'`. Use `'ocean'` for waves and `'sea'` for rivers.
++  - Solved from the equations: at `'sea'`, water running out has the speed that the wave reaching the edge carries, u + 2 √(g h), exact while it is slower than its waves. Everywhere else the edge is a meeting of two waters (HLL, as between cells). Nothing is fitted.
++  - Simplified: one level for the whole sea, no tide or wind waves, and nothing outside the map is solved. At `'ocean'` the sea outside never moves; at `'sea'` it is at rest only when it flows in.
++  - Dry ground 3 m under the sea gets 1.11 times Ritter's flow in the first 20 s on 50 m cells, 1.02 on 5 m cells. Before, it was 1.7 times, and 50 of 960 small still lakes started to move; now none does.
+ - **Friction is first order at a flood's edge.** The second-order fix is left out in any cell whose depth more than doubles between the first half of the step and its end. The limit of 2 is chosen: a numerical limit, not physics. Without it, water ran onto films at thousands of m/s.
+ - **V2 cells are wide**, 0.6 to 2.7 km. Flood a finer piece; the test page uses 250 m or less.
+ - **V2 files do not say which sides are closed.** `flood.js` finds them the way V2 does, from the seed. If V2 changes that rule, saved files should carry `wall`.
+diff --git a/engine/test-page/index.html b/engine/test-page/index.html
+index 76b4cd2..c4ccfbe 100644
+--- a/engine/test-page/index.html
++++ b/engine/test-page/index.html
+@@ -22,13 +22,14 @@
+   <p class="hint" id="ratesay" hidden></p><div id="dry" hidden><button class="btn" id="drylast">Remove the last spring</button> <button class="btn" id="dryall">Remove all</button></div><p class="hint" id="toolsay"></p></section>
+ <div class="ctl">
+ <section><h2>Scene</h2><div class="chips" id="scenes"></div><p class="hint" id="about"></p>
+-  <label class="tick" id="sedrow"><input type="checkbox" id="sed"> Let the flood move mud and gravel (starts over)</label></section>
++  <label class="tick" id="sedrow"><input type="checkbox" id="sed"> Let the flood move mud and gravel (starts over)</label>
++  <label class="tick" id="oceanrow" hidden><input type="checkbox" id="ocean" checked> Waves leave over the west edge (starts over)</label></section>
+ <section><h2>Cross-section, west to east</h2><div class="sl"><label for="cutat">North to south</label><input type="range" id="cutat" min="0" max="1" step="1" value="0"><output id="cutout"></output></div><canvas id="cut" role="img" aria-label="Ground and water along the yellow line on the map"></canvas><p class="hint" id="cutsay"></p></section>
+ <section><h2>Show</h2><div class="chips" id="views"><button class="chip" data-v="depth">Depth</button><button class="chip" data-v="speed">Speed</button><button class="chip" data-v="change">Ground change</button></div>
+   <table id="books"><tbody></tbody></table></section>
+ <section><h2>Terrain</h2><p class="hint" id="terrsay">A range from the mountain simulator, two million years old, with rivers that drop sediment.</p><div class="bar"><label class="btn file">Open a saved mountain<input type="file" id="file" accept=".json,application/json"></label><button class="btn" id="grow">Grow a new range</button></div>
+   <label class="sl"><span>Sediment dropped, G</span><input type="range" id="G" min="0" max="2" step="0.25" value="1"><output id="Gout"></output></label><p class="hint">G sets how readily rivers drop what they carry over years to millions of years. 0 is the mountain simulator on its own.</p></section>
+-<section><h2>Engine</h2><div class="chips" id="kinds"><button class="chip" data-v="auto">Graphics card if there is one</button><button class="chip" data-v="plain">Plain</button></div><p class="hint" id="engine"></p><button class="btn" id="check">Check this device</button><p class="hint" id="checksay">Runs fourteen scenes on both engines and compares them, then times both. About a minute.</p><div class="scroll"><table id="checks" hidden><tbody></tbody></table></div></section>
++<section><h2>Engine</h2><div class="chips" id="kinds"><button class="chip" data-v="auto">Graphics card if there is one</button><button class="chip" data-v="plain">Plain</button></div><p class="hint" id="engine"></p><button class="btn" id="check">Check this device</button><p class="hint" id="checksay">Runs sixteen scenes on both engines and compares them, then times both. About a minute.</p><div class="scroll"><table id="checks" hidden><tbody></tbody></table></div></section>
+ </div>
+ </main>
+ <section class="band notes"><div><h2>Solved from laws</h2><p>Water: conservation of water and momentum in two dimensions, with depth-averaged speed. Every drop is counted.</p></div><div><h2>Fits to measurements</h2><p>Manning friction, mud lifting off the bed, gravel rolling along it, how fast grains settle, how rivers cut and drop rock, and ice melt per warm day.</p></div><div><h2>Simplified</h2><p>Water has one speed from top to bottom, so no splash and no plunging. Poured water arrives spread evenly over the circle, with no speed of its own. The ground you raise or dig is your own push, not a law of nature: its speed and round shape are chosen, it never slides, and the water on it moves with it. A spring gives the same flow for ever, spread evenly over its width; no groundwater is solved. None soaks into the ground. Muddy water weighs the same as clear water, and there is one size of mud and one of gravel.</p></div></section>
+diff --git a/engine/test-page/page.js b/engine/test-page/page.js
+index 48a5cc5..42b81d3 100644
+--- a/engine/test-page/page.js
++++ b/engine/test-page/page.js
+@@ -9,7 +9,7 @@ const CLASS = [[2.8, '1st magnitude, the largest class'], [0.28, '2nd magnitude'
+ const HUGE = [[1e9, 'a cubic kilometer every second'], [2.7e6, 'the ice age Missoula floods at their peak'], [209000, 'the Amazon on average']];
+ // The top, 1e9 m3/s, is where the engine's tests still end below the speed of sound in water, 1,481 m/s (Wikipedia, Speed of sound); at 1e11 they passed it, and water that fast no longer keeps its density, as these equations assume
+ const VIEWS = { depth: ['Water depth', 'm'], speed: ['Water speed', 'm/s'], change: ['Ground lost (orange) and gained (blue)', 'm'] };
+-let S = { scene: 'valley', tool: 'look', view: 'depth', speed: 600, kind: 'auto', rain: 40, pour: 0, lift: 0, size: 0, flow: 200, wide: 0, sed: false, G: 1 }, on = true, id = 0, f = null, z = null, shade = null, change = null, scale = {}, held = null, hose = null, cutRow = null, over = -1, at = null, springs = [], last = 0, sizing = 0, checking = false, pace = [];
++let S = { scene: 'valley', tool: 'look', view: 'depth', speed: 600, kind: 'auto', rain: 40, pour: 0, lift: 0, size: 0, flow: 200, wide: 0, sed: false, ocean: true, G: 1 }, on = true, id = 0, f = null, z = null, shade = null, change = null, scale = {}, held = null, hose = null, cutRow = null, over = -1, at = null, springs = [], last = 0, sizing = 0, checking = false, pace = [];
+ const w = new Worker('worker.js'), say = t => { $('note').textContent = t; }, send = (d, o) => w.postMessage(Object.assign({ do: d }, o));
+ 
+ /* ---------- the map ---------- */
+@@ -60,12 +60,12 @@ w.onerror = () => say('The engine could not start. Reload the page to try again.
+ /* ---------- controls ---------- */
+ const press = (box, v) => { for (const b of $(box).children) b.setAttribute('aria-pressed', b.dataset.v === String(v)); };
+ $('scenes').innerHTML = Object.entries(SCENES).map(([k, v]) => '<button class="chip" data-v="' + k + '">' + v[0] + '</button>').join('');
+-function show() { for (const [b, k] of [['scenes', 'scene'], ['tools', 'tool'], ['views', 'view'], ['speed', 'speed'], ['kinds', 'kind']]) press(b, S[k]); $('about').textContent = SCENES[S.scene][1]; $('toolsay').textContent = TOOLS[S.tool]; $('rain').value = S.rain; $('rainout').textContent = S.rain + ' mm/h'; $('G').value = S.G; $('Gout').textContent = num(S.G, 2); $('sed').checked = S.sed; knobs(); const lab = S.scene === 'dam' || S.scene === 'bowl'; $('sedrow').hidden = lab; $('tools').querySelector('[data-v=rain]').disabled = lab; if (lab && S.tool === 'rain') { S.tool = 'look'; show(); } }
++function show() { for (const [b, k] of [['scenes', 'scene'], ['tools', 'tool'], ['views', 'view'], ['speed', 'speed'], ['kinds', 'kind']]) press(b, S[k]); $('about').textContent = SCENES[S.scene][1]; $('toolsay').textContent = TOOLS[S.tool]; $('rain').value = S.rain; $('rainout').textContent = S.rain + ' mm/h'; $('G').value = S.G; $('Gout').textContent = num(S.G, 2); $('sed').checked = S.sed; $('ocean').checked = S.ocean; $('oceanrow').hidden = S.scene !== 'coast'; knobs(); const lab = S.scene === 'dam' || S.scene === 'bowl'; $('sedrow').hidden = lab; $('tools').querySelector('[data-v=rain]').disabled = lab; if (lab && S.tool === 'rain') { S.tool = 'look'; show(); } }
+ function play(v) { on = v; pace = []; $('pico').setAttribute('d', v ? 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z' : 'M8 5v14l11-7z'); $('play').setAttribute('aria-label', v ? 'Pause' : 'Play'); send('on', { on }); }
+-function start() { stop(); id++; shade = change = f = null; cutRow = at = null; springs = []; scale = {}; say('Loading the scene…'); show(); send('build', { id, scene: S.scene, rain: S.rain, kind: S.kind, sed: S.sed, small }); send('speed', { speed: S.speed }); play(true); }
++function start() { stop(); id++; shade = change = f = null; cutRow = at = null; springs = []; scale = {}; say('Loading the scene…'); show(); send('build', { id, scene: S.scene, rain: S.rain, kind: S.kind, sed: S.sed, small, ocean: S.ocean }); send('speed', { speed: S.speed }); play(true); }
+ const group = (box, fn) => $(box).addEventListener('click', e => { const b = e.target.closest('button'); if (b) { fn(b.dataset.v); show(); } });
+ group('scenes', v => { S.scene = v; S.pour = S.lift = S.size = S.wide = 0; S.speed = SCENES[v][2]; start(); }); group('tools', v => { stop(); S.tool = v; }); group('views', v => { S.view = v; draw(); }); group('speed', v => { S.speed = +v; pace = []; send('speed', { speed: S.speed }); }); group('kinds', v => { S.kind = v; start(); });
+-$('play').onclick = () => play(!on); $('again').onclick = start; $('rain').addEventListener('input', () => { S.rain = +$('rain').value; show(); send('rain', { rain: S.rain }); }); $('sed').onchange = () => { S.sed = $('sed').checked; if (S.sed) S.view = 'change'; else if (S.view === 'change') S.view = 'depth'; start(); };
++$('play').onclick = () => play(!on); $('again').onclick = start; $('rain').addEventListener('input', () => { S.rain = +$('rain').value; show(); send('rain', { rain: S.rain }); }); $('ocean').onchange = () => { S.ocean = $('ocean').checked; start(); }; $('sed').onchange = () => { S.sed = $('sed').checked; if (S.sed) S.view = 'change'; else if (S.view === 'change') S.view = 'depth'; start(); };
+ $('G').addEventListener('input', () => { S.G = +$('G').value; show(); }); $('grow').onclick = () => { $('grow').disabled = true; say('Growing the range…'); send('grow', { seed: 1 + Math.floor(Math.random() * 99999), G: S.G }); };
+ $('file').onchange = async e => { const t = e.target.files[0]; e.target.value = ''; if (!t) return; try { send('open', { json: JSON.parse(await t.text()), ask: 'open' }); } catch (x) { say('That file is not a saved mountain terrain.'); } };
+ $('check').onclick = () => { if (checking) return; checking = true; $('check').disabled = true; $('checks').tBodies[0].innerHTML = ''; $('checksay').textContent = 'Checking. The map waits until this is done.'; send('check'); };
+diff --git a/engine/test-page/worker.js b/engine/test-page/worker.js
+index 4773cc0..8981531 100644
+--- a/engine/test-page/worker.js
++++ b/engine/test-page/worker.js
+@@ -4,7 +4,7 @@
+ const get = (...p) => { let e; for (const q of p) try { importScripts(q); return; } catch (x) { e = x; } throw e; };
+ get('../land/plates.js', 'plates.js'); get('../land/mountain.js', 'mountain.js'); for (const f of ['water.js', 'water-gpu.js', 'rivers.js', 'flood.js']) get('../' + f, f); get('../tests/compare.js', 'compare.js');
+ const G = 9.81, grid = (n, f) => Float64Array.from({ length: n * n }, (_, c) => f(c % n, c / n | 0));
+-let run = null, flood = null, scene = '', file = null, on = false, speed = 60, id = 0, busy = false, queue = [], steady = 0, z0 = null, rain = 0, kind = 'auto', sent = -1, exact = null, stepMs = 0, sed = false, small = false, pour = null, poured = 0, own = [];
++let run = null, flood = null, scene = '', file = null, on = false, speed = 60, id = 0, busy = false, queue = [], steady = 0, z0 = null, rain = 0, kind = 'auto', sent = -1, exact = null, stepMs = 0, sed = false, small = false, ocean = true, pour = null, poured = 0, own = [];
+ const post = (m, t) => postMessage(m, t || []);
+ 
+ const SCENES = {
+@@ -15,12 +15,12 @@ const SCENES = {
+   dam() { const n = 100, c = Math.sqrt(G * 10); exact = (x, y, t) => { const s = (x - 990) / t; return t <= 0 ? (x < 990 ? 10 : 0) : s < -c ? 10 : s > 2 * c ? 0 : (2 * c - s) ** 2 / (9 * G); }; exact.until = 45; return new Water({ n, cell: 20, z: 0, h: grid(n, i => i < 50 ? 10 : 0), manning: 0, edges: 'wall', slowest: 1 }); },
+   bowl() { const n = small ? 100 : 140, L = 3000, d = L / n, a = 1000, H = 10, eta = 400, w = Math.sqrt(2 * G * H) / a, X = i => (i + 0.5) * d - L / 2, f = (x, y, t) => H * (1 - (x * x + y * y) / a / a) + eta * H / a / a * (2 * x * Math.cos(w * t) + 2 * y * Math.sin(w * t) - eta); exact = (x, y, t) => Math.max(0, f(x + d / 2 - L / 2, y + d / 2 - L / 2, t));
+     return new Water({ n, cell: d, z: grid(n, (i, j) => H * ((X(i) ** 2 + X(j) ** 2) / a / a - 1)), h: grid(n, (i, j) => Math.max(0, f(X(i), X(j), 0))), v: grid(n, () => eta * w), manning: 0, edges: 'wall' }); },
+-  coast() { const n = small ? 110 : 160, z = grid(n, (i, j) => -60 + 75 * (i / n) ** 1.5 + 5 * Math.sin(j / 9) * (i / n) ** 2 + 3 * Math.sin(i / 5 + j / 13) * (i / n) ** 2), w = new Water(Object.assign({ n, cell: 100, z, h: z.map(v => Math.max(0, -v)), manning: 0.025, edges: { west: 'sea', north: 'wall', south: 'wall', east: 'open' }, seaLevel: 0 }, loose()));
++  coast() { const n = small ? 110 : 160, z = grid(n, (i, j) => -60 + 75 * (i / n) ** 1.5 + 5 * Math.sin(j / 9) * (i / n) ** 2 + 3 * Math.sin(i / 5 + j / 13) * (i / n) ** 2), w = new Water(Object.assign({ n, cell: 100, z, h: z.map(v => Math.max(0, -v)), manning: 0.025, edges: { west: ocean ? 'ocean' : 'sea', north: 'wall', south: 'wall', east: 'open' }, seaLevel: 0 }, loose()));
+     w.moveGround(grid(n, (i, j) => 6 * Math.exp(-(((i - n * 0.3) / 6) ** 2) - ((j - n / 2) / 30) ** 2))); return w; } };
+ const loose = () => sed ? { sediment: { mud: 1, gravel: 1 } } : {};
+ async function terrain() { if (!file) file = await (await fetch('terrain.json')).json(); return file; }
+ 
+-async function build(d) { if (run) run.stop(); run = null; id = d.id; scene = d.scene; rain = d.rain; kind = d.kind; sed = d.sed && scene !== 'dam' && scene !== 'bowl'; small = d.small; flood = exact = pour = null; own = []; poured = 0; steady = 0; sent = -1; stepMs = 0;
++async function build(d) { if (run) run.stop(); run = null; id = d.id; scene = d.scene; rain = d.rain; kind = d.kind; sed = d.sed && scene !== 'dam' && scene !== 'bowl'; small = d.small; ocean = d.ocean !== false; flood = exact = pour = null; own = []; poured = 0; steady = 0; sent = -1; stepMs = 0;
+   const w = await SCENES[scene](); if (!flood && rain && !exact) w.setRain(rain); z0 = w.z.slice(); run = await WaterGPU.start(w, kind); await frame(); }
+ async function frame() { const w = await run.read(), n = w.n, h = new Float32Array(n), s = new Float32Array(n), m = { frame: true, id, nx: w.nx, ny: w.ny, cell: w.cell, h, s, time: w.time, kind: run.kind, card: run.name || '', why: run.why || '', steps: w.steps, ms: stepMs, dt: w.dt, sed: !!w.sed, books: w.budget(), hasExact: !!exact, seaLevel: scene === 'coast' ? 0 : null, melt: flood ? flood.melting : 0, inflow: flood ? flood.springs.reduce((a, q) => a + q.q, 0) : 0 }; let top = 0;
+   for (let c = 0; c < n; c++) { h[c] = w.h[c]; if (w.h[c] > 0.01) { s[c] = w.speed(c); if (s[c] > top) top = s[c]; } } m.top = top; m.books.rained -= poured; m.books.added += poured; if (pour) m.hold = { tool: pour.tool, q: pour.q, wet: !!pour.wet, sum: pour.sum, water: pour.water }; const t = [h.buffer, s.buffer]; const mark = w.sed ? w.steps + 1 : w.touched; if (mark !== sent) { sent = mark; m.z = Float32Array.from(w.z); t.push(m.z.buffer); if (w.sed || steady !== 1) { m.change = Float32Array.from(w.z, (v, c) => v - z0[c]); t.push(m.change.buffer); } }
+@@ -56,5 +56,5 @@ async function loop() { let last = performance.now(); for (;;) { let d; while ((
+     if (!run || !drawn || (!on && !push)) { await nap(8); if (!on || !run) last = performance.now(); continue; }
+     if (!on) { try { drawn = false; await hold(); await frame(); } catch (e) { pour = null; drawn = true; post({ error: e.message, of: 'run' }); } last = performance.now(); await nap(12); continue; }
+     try { const now = performance.now(), real = Math.min(0.1, (now - last) / 1000); last = now; if (real < 0.012) await nap(12); await hold(); const k = run.w.steps; drawn = false; const t = performance.now(), want = Math.max(0.012, real) * speed, did = await run.advance(want, 60); const c = run.w.steps - k; if (c) stepMs = (performance.now() - t) / c; steady += did; if (pour) { if (pour.tool !== 'pour') pour.water = did > 0 ? pour.q * pour.took / did : 0; else { pour.ran = true; if (pour.wet) { pour.sum += pour.q * did; poured += pour.q * did; } } } await frame(); }
+-    catch (e) { if (run && run.kind === 'webgpu') { post({ error: e.message + '. Starting again on the plain engine', of: 'run' }); kind = 'plain'; const list = own; try { await build({ id, scene, rain, kind, sed, small }); await DO.springs({ list }); } catch (x) { on = false; } } else { on = false; post({ error: e.message, of: 'run' }); } } } }
++    catch (e) { if (run && run.kind === 'webgpu') { post({ error: e.message + '. Starting again on the plain engine', of: 'run' }); kind = 'plain'; const list = own; try { await build({ id, scene, rain, kind, sed, small, ocean }); await DO.springs({ list }); } catch (x) { on = false; } } else { on = false; post({ error: e.message, of: 'run' }); } } } }
+ onmessage = e => { if (e.data.drawn) drawn = true; else queue.push(e.data); }; loop();
+diff --git a/engine/tests/all.js b/engine/tests/all.js
+index af3ff20..ed2b761 100644
+--- a/engine/tests/all.js
++++ b/engine/tests/all.js
+@@ -1,6 +1,6 @@
+ // node engine/tests/all.js [water.js|land.js|gpu.js]   Runs every test of the engine, several at a time, and prints them in order.
+ const { spawn } = require('child_process'), fs = require('fs'), path = require('path'), jobs = [];
+-for (const f of ['water.js', 'land.js', 'gpu.js']) { if (process.argv[2] && process.argv[2] !== f) continue; const p = path.join(__dirname, f); if (!fs.existsSync(p)) continue; const names = f === 'gpu.js' ? ['dry bed', 'bowl', 'steep', 'pool', 'film', 'rest', 'spring is', 'cubic kilometer', 'gates in', 'still water', 'island', 'dam break through', 'the same storm', 'through gates'] : [...fs.readFileSync(p, 'utf8').matchAll(/^test\('(\w+)'/gm)].map(m => m[1]); for (const n of names) jobs.push({ p, f, n }); }
++for (const f of ['water.js', 'land.js', 'gpu.js']) { if (process.argv[2] && process.argv[2] !== f) continue; const p = path.join(__dirname, f); if (!fs.existsSync(p)) continue; const names = f === 'gpu.js' ? ['dry bed', 'bowl', 'steep', 'pool', 'film', 'rest', 'spring is', 'cubic kilometer', 'at a sea edge', 'at an ocean edge', 'gates in', 'still water', 'island', 'dam break through', 'the same storm', 'through gates'] : [...fs.readFileSync(p, 'utf8').matchAll(/^test\('(\w+)'/gm)].map(m => m[1]); for (const n of names) jobs.push({ p, f, n }); }
+ let next = 0, shown = 0, bad = 0; const lanes = Math.max(1, Math.min(4, require('os').cpus().length));
+ const go = () => { const j = jobs[next++]; if (!j) return; const t = Date.now(), c = spawn(process.execPath, [j.p].concat(j.n || [])); j.out = ''; c.stdout.on('data', d => j.out += d); c.stderr.on('data', d => j.out += d); c.on('close', code => { j.done = true; if (code) bad++; j.out = '## ' + j.f + ' ' + j.n + '  (' + ((Date.now() - t) / 1000).toFixed(0) + ' s)\n' + j.out; while (jobs[shown] && jobs[shown].done) process.stdout.write(jobs[shown++].out); if (shown === jobs.length) { console.log(bad ? bad + ' groups failed' : 'all passed'); process.exit(bad ? 1 : 0); } go(); }); };
+ for (let k = 0; k < lanes; k++) go();
+diff --git a/engine/tests/compare.js b/engine/tests/compare.js
+index 2cec6d0..a3c5d9d 100644
+--- a/engine/tests/compare.js
++++ b/engine/tests/compare.js
+@@ -14,6 +14,8 @@ function scenes(W) { const land = grid(64, 48, (i, j) => 2200 - 2.1 * i + 1.3 *
+   { name: 'gates in deep water, 10 cm lower beyond', t: 3000, make: () => { const w = new W({ nx: 40, ny: 4, cell: 128, z: 0, h: grid(40, 4, i => i < 20 ? 10 : 9.9), manning: 0.03, edges: 'wall' }); for (let j = 0; j < 4; j++) w.setGate(20, j, 'west', [0, 0.1, 0.4, 0.8][j]); return w; } },
+   { name: 'still water beside gates, 3 hours', t: 10800, still: true, make: () => { let r = 103; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647, H = grid(8, 8, () => rnd() < 0.2 ? -1 : 6 * rnd() ** 1.5), w = new W({ n: 8, cell: 128, z: H.map(v => -v), h: H.map(v => Math.max(0, v)), manning: 0, edges: 'wall', still: 0 }); for (let c = 0; c < 64; c++) { if (rnd() < 0.6) w.openX[c] = rnd(); if (rnd() < 0.6) w.openY[c] = rnd(); } return w; } },      // 103: one that did start moving before gates were first order
+   { name: 'a spring of a cubic kilometer a second', t: 20, make: () => { const w = new W({ n: 32, cell: 250, z: grid(32, 32, (i, j) => 10 * i + 75 * Math.sin(i / 4) * Math.cos(j / 5)), edges: 'open' }), a = []; for (let c = 0; c < 1024; c++) if (Math.hypot(c % 32 - 16, (c / 32 | 0) - 16) <= 5) a.push(c); w.addSpring(0, 0, 1e9, a); return w; } },
++  { name: 'waves and a river at a sea edge', t: 900, make: () => { const w = new W({ n: 32, cell: 50, z: grid(32, 32, (i, j) => -12 + 0.5 * i + Math.sin(i / 2 + j / 3)), h: grid(32, 32, (i, j) => Math.max(0, 12 - 0.5 * i - Math.sin(i / 2 + j / 3) + 0.5 * Math.exp(-(((i - 12) / 3) ** 2) - ((j - 16) / 4) ** 2))), edges: { west: 'sea', north: 'sea', east: 'open', south: 'wall' }, seaLevel: 0 }); w.addSpring(28, 10, 300); return w; } },
++  { name: 'waves and a river at an ocean edge', t: 900, make: () => { const w = new W({ n: 32, cell: 50, z: grid(32, 32, (i, j) => -12 + 0.5 * i + Math.sin(i / 2 + j / 3)), h: grid(32, 32, (i, j) => Math.max(0, 12 - 0.5 * i - Math.sin(i / 2 + j / 3) + 0.5 * Math.exp(-(((i - 12) / 3) ** 2) - ((j - 16) / 4) ** 2))), edges: { west: 'ocean', north: 'ocean', east: 'open', south: 'wall' }, seaLevel: 0 }); w.addSpring(28, 10, 300); return w; } },
+   { name: 'sea entering an island dug below it', t: 120, make: () => { const w = new W({ n: 24, cell: 50, z: grid(24, 24, i => i < 12 ? -10 : 5 + i), edges: 'open' }); w.setSea(0); for (let j = 8; j < 14; j++) for (let i = 4; i < 9; i++) { w.moveGround(16, j * 24 + i); w.moveGround(-10, j * 24 + i); } return w; } },
+   { name: 'dam break through gates, falling off the edge', t: 120, make: () => { const w = new W({ nx: 60, ny: 12, cell: 20, z: grid(60, 12, i => i < 40 ? 100 : 97), h: grid(60, 12, i => i < 25 ? 8 : 0), edges: { west: 'wall', north: 'wall', south: 'fall', east: 'fall' } }); for (let j = 0; j < 12; j++) { w.setGate(25, j, 'west', j % 4 / 4); w.setGate(40, j, 'west', 0.5); } return w; } },
+   { name: 'the storm moving mud and gravel through gates', t: 600, make: () => { const w = new W({ nx: 64, ny: 48, cell: 25, z: land, rain: 80, edges: 'fall', sediment: { mud: 1, gravel: 1 } }); for (let c = 0; c < w.n; c += 3) { if (c % 64) w.openX[c] = c % 11 / 11; if (c >= 64) w.openY[c] = c % 7 / 7; } w.addSpring(9, 13, 40); return w; } },
+diff --git a/engine/tests/water.js b/engine/tests/water.js
+index d17cbeb..7270aa3 100644
+--- a/engine/tests/water.js
++++ b/engine/tests/water.js
+@@ -8,7 +8,7 @@ const rough = (i, j) => 8 * Math.sin(i * 0.9) * Math.cos(j * 1.3) + 5 * Math.sin
+ let rs = 1; const rnd = () => { rs = (rs * 16807) % 2147483647; return rs / 2147483647; };
+ 
+ test('rest', () => { rs = 5; const z = grid(60, 50, (i, j) => 3000 + rough(i, j) + 6 * rnd()), h = z.map(v => Math.max(0, 3001 - v)); let top = 0, dry = 0;
+-  for (const edges of ['wall', 'sea']) { const w = new W({ nx: 60, ny: 50, cell: 10, z, h, edges, seaLevel: 3001, still: 0 }); w.advance(1200); for (let c = 0; c < w.n; c++) { top = Math.max(top, w.speed(c)); if (!h[c]) dry++; } }
++  for (const edges of ['wall', 'sea', 'ocean']) { const w = new W({ nx: 60, ny: 50, cell: 10, z, h, edges, seaLevel: 3001, still: 0 }); w.advance(1200); for (let c = 0; c < w.n; c++) { top = Math.max(top, w.speed(c)); if (!h[c]) dry++; } }
+   ok('lake with islands over rough ground, fastest water after 20 minutes, m/s', top, 1e-9, (dry / 2) + ' of 3000 cells are islands'); });
+ 
+ // Exact dam breaks: Ritter (1892) on a dry bed, Stoker (1957) on a wet one
+@@ -99,7 +99,7 @@ test('swing', () => { for (const H of [20, 60]) { const n = 40, d = 150, w = new
+   // a wave caught at its turning point has no speed anywhere, and must still go on
+   const w = new W({ n: 40, cell: 150, z: 0, h: grid(40, 40, i => 60 + 0.1 * Math.cos(Math.PI * (i + 0.5) / 40)), manning: 0, edges: 'wall' }), T = 2 * 6000 / Math.sqrt(G * 60); for (let k = 0; k < 8; k++) w.step(1e-9); w.advance(T / 4); let v = 0; for (let c = 0; c < w.n; c++) v = Math.max(v, w.speed(c)); ok('caught at its turning point, speed a quarter swing later over 0.1 sqrt(g / h), minus 1', v / (0.1 * Math.sqrt(G / 60)) - 1, 0.05); });
+ 
+-test('book', () => { let g = 0, n = ''; for (const edges of ['open', 'wall', 'through', 'sea']) { const w = messy({ edges, seaLevel: 150 }); w.advance(900); w.moveGround(grid(48, 48, (i, j) => rnd() * 3)); w.setSea(120); w.advance(900); const b = w.budget(); g = Math.max(g, Math.abs(b.gap)); n += edges + ' ' + b.gap.toExponential(1) + ' (cut to zero ' + (b.start || w.books.clip).toExponential(0) + '); '; } ok('storm, spring, lake, sea and moving ground: water unaccounted for, over all water', g, 1e-11, n); });
++test('book', () => { let g = 0, n = ''; for (const edges of ['open', 'wall', 'through', 'sea', 'ocean']) { const w = messy({ edges, seaLevel: 150 }); w.advance(900); w.moveGround(grid(48, 48, (i, j) => rnd() * 3)); w.setSea(120); w.advance(900); const b = w.budget(); g = Math.max(g, Math.abs(b.gap)); n += edges + ' ' + b.gap.toExponential(1) + ' (cut to zero ' + (b.start || w.books.clip).toExponential(0) + '); '; } ok('storm, spring, lake, sea and moving ground: water unaccounted for, over all water', g, 1e-11, n); });
+ 
+ test('turn', () => { // the same storm on the map turned and mirrored all 8 ways
+   const n = 48, run = f => { const at = (i, j) => f(i, j), pick = a => grid(n, n, (i, j) => { const [x, y] = at(i, j); return a[y * n + x]; }), b = messy(), w = new W({ nx: n, ny: n, cell: 25, z: pick(b.z), h: pick(b.h), sediment: { mud: 0.5, gravel: 0.5 }, edges: 'open' }); w.setRain(pick(b.rain).map(v => v * 3.6e6)); let s; for (let c = 0; c < n * n; c++) { const [x, y] = at(c % n, c / n | 0); if (x === 9 && y === 13) s = c; } w.addSpring(0, 0, 40, [s]); w.advance(400); return { w, at }; };
+@@ -109,6 +109,16 @@ test('turn', () => { // the same storm on the map turned and mirrored all 8 ways
+ test('sea', () => { const n = 40, w = new W({ nx: n, ny: n, cell: 20, z: grid(n, n, i => -5 + i * 0.3), edges: { west: 'sea', east: 'wall', north: 'wall', south: 'wall' }, seaLevel: 2 }); w.advance(20000); let e = 0; for (let c = 0; c < w.n; c++) if (w.h[c] > 0.01) e = Math.max(e, Math.abs(w.z[c] + w.h[c] - 2)); ok('an empty bay open to the sea fills to sea level, worst surface error, m', e, 0.02);
+   const q = new W({ nx: 30, ny: 30, cell: 10, z: grid(30, 30, rough), h: grid(30, 30, (i, j) => Math.max(0, 5 - rough(i, j))), edges: 'wall', still: 0 }); q.advance(100); q.moveGround(new Float64Array(900).fill(7)); q.advance(1000); let t = 0; for (let c = 0; c < 900; c++) t = Math.max(t, q.speed(c)); ok('land and lake lifted 7 m together stay at rest, m/s', t, 1e-9); });
+ 
++test('seaedge', () => { const e = { north: 'wall', south: 'wall' }, two = (n, f) => grid(n, 2, f), H = 10, c = Math.sqrt(G * H);
++  // a wave 6 cells wide running out over the edge: what comes back, over the same wave with no edge there
++  const back = (kind, s) => { const n = 200, x0 = 170, y = i => 0.05 * s * Math.exp(-(((i - x0) / 3) ** 2)), make = (m, east) => new W({ nx: m, ny: 2, cell: 20, z: -H, h: two(m, i => H + y(i)), u: two(m, i => y(i) * c / H), manning: 0, edges: Object.assign({ west: 'open', east }, e), seaLevel: 0, still: 0 }), a = make(n, kind), b = make(2 * n, 'wall'); a.advance(60 * 20 / c); b.advance(a.time); let m = 0, q = 0; for (let i = 0; i < n - 4; i++) m = Math.max(m, Math.abs(a.h[i] - H)); for (let i = 0; i < 2 * n; i++) q = Math.max(q, Math.abs(b.h[i] - H)); return m / q; };
++  for (const [k, s, name] of [['ocean', 1, 'crest'], ['ocean', -1, 'trough'], ['sea', -1, 'trough']]) ok("a " + name + " leaving through '" + k + "': share that comes back", back(k, s), 0.02); console.log("     a crest leaving through 'sea': " + pc(back('sea', 1)) + ' comes back, upside down (known, see README)');
++  // still water, no friction, no resting: the small lakes that used to start moving
++  for (const k of ['sea', 'ocean']) { rs = 5; let m = 0; for (let t = 0; t < 60; t++) { const nx = 2 + t % 3, ny = 2 + (t >> 2) % 2, d = grid(nx, ny, () => rnd() < 0.2 ? -1 : 6 * rnd() ** 1.5), w = new W({ nx, ny, cell: 128, z: d.map(v => -v), h: d.map(v => Math.max(0, v)), manning: 0, edges: k, seaLevel: 0, still: 0 }); w.wake(); w.advance(72000); for (let q = 0; q < w.n; q++) if (w.h[q] > 0.02) m = Math.max(m, w.speed(q)); } ok("60 small lakes at sea level, edges '" + k + "', 20 hours: fastest water, m/s", m, 1e-9);
++    const fill = short => { const w = new W({ n: 20, cell: 50, z: -3, manning: 0, seaLevel: 0, edges: Object.assign({ west: k, east: 'wall' }, e) }); while (w.time < 20 - 1e-9) w.step(Math.min(short, 20 - w.time)); return w.volume() / (8 / 27 * 3 * Math.sqrt(G * 3) * 20000) - 1; }; ok("dry ground 3 m below '" + k + "': water let in over Ritter's flow, minus 1", fill(1e9), 0.15); ok('and in steps of 0.2 s', fill(0.2), 0.25); }
++  const river = k => { const n = 60, q = 10, S = q * q * 0.03 ** 2 / H ** (10 / 3), w = new W({ nx: n, ny: 2, cell: 50, z: two(n, i => -H + S * 50 * (n - 1 - i)), h: H, u: 1, manning: 0.03, edges: Object.assign({ west: 'wall', east: k }, e), seaLevel: 0 }); w.addSpring(0, 0, 1000, [0, n]); w.advance(40 * 3600); return w.h[n - 1] + w.z[n - 1]; };
++  ok("river 10 m deep at 1 m/s ending at 'sea': level at its mouth, m", river('sea'), 0.01); console.log("     the same river ending at 'ocean' stands " + river('ocean').toFixed(2) + ' m above the sea (known, see README)'); });
++
+ test('island', () => { // cells held at sea level while their ground moves: raised to an island, then dug away again
+   const n = 20, c = 5 + 10 * n, w = new W({ n, cell: 50, z: grid(n, n, i => i < 12 ? -10 : 5 + i), edges: 'open' }); w.setSea(0); w.moveGround(6, c); w.advance(60); ok('sea floor raised 6 m: surface above sea level, m', w.z[c] + w.h[c], 1e-12); w.setRain(36); w.moveGround(10, c); w.advance(60);
+   ok('raised 6 m above the sea: still held as sea (1) or an island (0)', w.fixed[c], 0); ok('rain on it, m3/s, minus 0.025', w.source[c] * w.A - 0.025, 1e-12); w.setRain(0); w.moveGround(-10, c); w.advance(600); ok('dug 4 m below the sea again: surface after 10 minutes, m', w.z[c] + w.h[c], 1e-3, w.h[c].toFixed(2) + ' m of water'); ok('water unaccounted for', w.budget().gap, 1e-11);
+diff --git a/engine/water-gpu.js b/engine/water-gpu.js
+index 08c4b98..f7b7b69 100644
+--- a/engine/water-gpu.js
++++ b/engine/water-gpu.js
+@@ -46,7 +46,7 @@ fn slopes(c: i32, y: bool) -> vec4f {
+     if (hl > 0 && hr > 0) { let a = vel(c); let b = a - vel(l); let d = vel(r) - a; o.z = half_(b.x, d.x); o.w = half_(b.y, d.y); } return o; }
+   let side = select(0, 1, i > 0) + select(0, 2, y); let k = u.kinds[side]; if (k == 0) { return vec4f(0); }
+   let p = select(c + st, c - st, i > 0); let sg = select(-1.0, 1.0, i > 0); if (S[p].x <= u.dry) { return vec4f(0); }
+-  return vec4f(0, sg * half_((s.x - S[p].x) + rise(c, p), select(rise(c, p), (u.sea - bed[c].x) - (bed[c].y + bed[c].z) - s.x, k == 3)), 0, 0); }
++  return vec4f(0, sg * half_((s.x - S[p].x) + rise(c, p), select(rise(c, p), (u.sea - bed[c].x) - (bed[c].y + bed[c].z) - s.x, k == 3 || k == 5)), 0, 0); }
+ fn hll(hl: f32, ul: f32, hr: f32, ur: f32) -> vec2f {
+   let cl = sqrt(G * hl); let cr = sqrt(G * hr); var a = min(ul - cl, ur - cr); var b = max(ul + cl, ur + cr);
+   if (hl <= 0) { a = ur - 2 * cr; b = ur + cr; } else if (hr <= 0) { a = ul - cl; b = ul + 2 * cl; }
+@@ -81,10 +81,12 @@ fn inner(p: i32, c: i32, y: bool) -> vec4f {
+   return vec4f(f, t); }
+ // a face on the map's edge, seen from its one cell
+ fn rim(c: i32, side: i32) -> vec4f {
+-  let y = side > 1; let kind = u.kinds[side]; let sg = select(-1.0, 1.0, (side & 1) == 1); let H = S[c].x; let wet = H > u.dry; if (isSea(c) || (!wet && kind != 3)) { return vec4f(0); }
++  let y = side > 1; let kind = u.kinds[side]; let sg = select(-1.0, 1.0, (side & 1) == 1); let H = S[c].x; let wet = H > u.dry; if (isSea(c) || (!wet && kind != 3 && kind != 5)) { return vec4f(0); }
+   let sl = select(0, sg * slopes(c, y).y, wet); let hi = select(0, H, wet); let v = vel(c); let ui = sg * select(v.x, v.y, y); var ho = hi; var uo = ui;
+-  if (kind == 0 || (kind == 1 && ui < 0)) { uo = -ui; } else if (kind == 3) { ho = max(0, (u.sea - bed[c].x) - (bed[c].y + bed[c].z) - sl); } else if (kind == 4) { ho = 0; }
+-  if (hi <= 0 && ho <= 0) { return vec4f(0); } var f = hll(hi, ui, ho, uo); if (kind == 0 || (kind == 1 && ui < 0)) { f.x = 0; }
++  if (kind == 0 || (kind == 1 && ui < 0)) { uo = -ui; } else if (kind == 3 || kind == 5) { ho = max(0, (u.sea - bed[c].x) - (bed[c].y + bed[c].z) - sl); if (ui < 0 || kind == 5) { uo = 0; } } else if (kind == 4) { ho = 0; }
++  if (hi <= 0 && ho <= 0) { return vec4f(0); } var f = hll(hi, ui, ho, uo);
++  if (kind == 3 && ui >= 0 && hi > 0 && ho > 0) { let co = sqrt(G * ho); let ci = sqrt(G * hi); let us = ui + 2 * (G * (hi - ho) / (ci + co)); if (abs(us) < co && ui < ci) { f.x = ho * us; f.y = ho * us * us + 0.5 * G * ho * ho; } }
++  if (kind == 0 || (kind == 1 && ui < 0)) { f.x = 0; }
+   let M = sg * (f.y - 0.5 * G * hi * hi); let t = select(0, select(v.y, v.x, y), f.x > 0 || kind == 2); return vec4f(sg * f.x, M, -M, t); }
+ 
+ @compute @workgroup_size(${WG}, ${WG}) fn faces(@builtin(global_invocation_id) g: vec3u) { let i = i32(g.x); let j = i32(g.y); if (i > u.nx || j > u.ny) { return; }
+@@ -103,7 +105,7 @@ fn cross_(o: ptr<function, D>, c: i32, k: i32, sg: f32, other: i32, side: i32, y
+   if (g >= 0) { r = work[ex(g)].x; if (r < 1) { let v = vel(g); m -= (1 - r) * f.x * select(v.x, v.y, y); } } let F = f.x * r; let t = F * f.w; var x = 0.0; if (u.sed > 0 && g >= 0) { let s = S[g]; if (s.x > u.dry && !isSea(g)) { x = F * s.w / s.x; } }
+   if (isSea(c)) { (*o).sea += sg * F; (*o).sed += sg * x; return; }
+   (*o).d += sg * select(vec4f(F, m, t, x), vec4f(F, t, m, x), y);
+-  if (other < 0) { if (u.kinds[side] == 3) { (*o).sea -= sg * F; } else { (*o).gone -= sg * F; } (*o).sed -= sg * x; } }
++  if (other < 0) { if (u.kinds[side] == 3 || u.kinds[side] == 5) { (*o).sea -= sg * F; } else { (*o).gone -= sg * F; } (*o).sed -= sg * x; } }
+ fn change(c: i32) -> D { var o = D(vec4f(0), 0, 0, 0); let i = c % u.nx; let j = c / u.nx;
+   cross_(&o, c, fx(i, j), 1, select(-1, c - 1, i > 0), 0, false); cross_(&o, c, fx(i + 1, j), -1, select(-1, c + 1, i < u.nx - 1), 1, false);
+   cross_(&o, c, fy(i, j), 1, select(-1, c - u.nx, j > 0), 2, true); cross_(&o, c, fy(i, j + 1), -1, select(-1, c + u.nx, j < u.ny - 1), 3, true);
+diff --git a/engine/water.js b/engine/water.js
+index 6dc8f98..a460ad5 100644
+--- a/engine/water.js
++++ b/engine/water.js
+@@ -24,7 +24,7 @@
+      algebra, checked by the convergence test. A single stage with sloped cells
+      is not offered: it makes waves in deep water grow (the pool test).
+      Edges: 'wall'; 'open', where the water goes on past the map as it is at the edge; 'through', the same but water may also
+-     come in that way; 'sea', held at seaLevel; 'fall', where it drops off a dry ledge: Ritter's flow, 8/27 h sqrt(g h) from rest.
++     come in that way; 'sea', held at seaLevel, for coasts and river mouths; 'ocean', still sea outside, so waves leave; 'fall', where it drops off a dry ledge: Ritter's flow, 8/27 h sqrt(g h) from rest.
+      Gates: see narrow() below.
+    SOURCE: Delestre et al., FullSWOF, arXiv 1204.3210, eqs 7-12 and 15-22; checked: paper; 2026-12-24
+    SOURCE: Audusse et al. 2004, 10.1137/S1064827503431090, eqs 2.9, 2.13, 2.16; checked: paper (by the Solver map, not here); its
+@@ -41,7 +41,7 @@ const CFL = 0.42;       // share of a cell a wave may cross in one step. Below t
+ const SLOWEST = 1;      // m/s. Steps are never longer than if some wave moved this fast, so new rain cannot jump cells. CHOSEN
+ const STILL = 1e-6;     // m/s. A 10 by 10 tile rests when its water is slower than this, its surface is too level to bring it to this speed, and its neighbors are calm. CHOSEN
+ const T = 10;
+-const SIDES = ['west', 'east', 'north', 'south'], KINDS = ['wall', 'open', 'through', 'sea', 'fall'];
++const SIDES = ['west', 'east', 'north', 'south'], KINDS = ['wall', 'open', 'through', 'sea', 'fall', 'ocean'];
+ const half = (a, b) => a * b <= 0 ? 0 : 0.5 * (Math.abs(a) < Math.abs(b) ? a : b);
+ 
+ /* Flood sediment (off unless asked for). Volumes of solid rock are in m; layers on the bed include their pores.
+@@ -196,10 +196,10 @@ class Water {
+         // is taken from water that can hardly get through, and then rounding noise in still water grew to 0.5 m/s in 20 hours
+         if (i > 0 && i < nx - 1) { if (openX[c] >= 1 && openX[c + 1] >= 1) { const l = c - 1, r = c + 1, hl = h[l] > dry ? h[l] : 0, hr = h[r] > dry ? h[r] : 0; hx[c] = half(H - hl, hr - H); const q = sx[c] = half(w - z[l] - hl, z[r] + hr - w);
+           if (hl && hr) { ux[c] = half(U - u[l], u[r] - U); vx[c] = half(V - v[l], v[r] - V); } dU[c] = -2 * G * H * q; } }
+-        else if (soft[i ? 1 : 0]) { const p = i ? c - 1 : c + 1, s = i ? 1 : -1, q = sx[c] = h[p] > dry ? s * half(w - z[p] - h[p], this.edges[i ? 1 : 0] === 3 ? this.seaLevel - w : z[c] - z[p]) : 0; dU[c] = -2 * G * H * q; }
++        else if (soft[i ? 1 : 0]) { const p = i ? c - 1 : c + 1, s = i ? 1 : -1, q = sx[c] = h[p] > dry ? s * half(w - z[p] - h[p], (this.edges[i ? 1 : 0] === 3 || this.edges[i ? 1 : 0] === 5) ? this.seaLevel - w : z[c] - z[p]) : 0; dU[c] = -2 * G * H * q; }
+         if (j > 0 && j < ny - 1) { if (openY[c] >= 1 && openY[c + nx] >= 1) { const l = c - nx, r = c + nx, hl = h[l] > dry ? h[l] : 0, hr = h[r] > dry ? h[r] : 0; hy[c] = half(H - hl, hr - H); const q = sy[c] = half(w - z[l] - hl, z[r] + hr - w);
+           if (hl && hr) { uy[c] = half(U - u[l], u[r] - U); vy[c] = half(V - v[l], v[r] - V); } dV[c] = -2 * G * H * q; } }
+-        else if (soft[j ? 3 : 2]) { const p = j ? c - nx : c + nx, s = j ? 1 : -1, q = sy[c] = h[p] > dry ? s * half(w - z[p] - h[p], this.edges[j ? 3 : 2] === 3 ? this.seaLevel - w : z[c] - z[p]) : 0; dV[c] = -2 * G * H * q; }
++        else if (soft[j ? 3 : 2]) { const p = j ? c - nx : c + nx, s = j ? 1 : -1, q = sy[c] = h[p] > dry ? s * half(w - z[p] - h[p], (this.edges[j ? 3 : 2] === 3 || this.edges[j ? 3 : 2] === 5) ? this.seaLevel - w : z[c] - z[p]) : 0; dV[c] = -2 * G * H * q; }
+       } }
+     let m = 0, cut = false; const rim = [];
+     for (let k = 0; k < L.length; k++) { const a = L[k] % tx, b = L[k] / tx | 0, i0 = a * T, j0 = b * T, i1 = Math.min(nx, i0 + T), j1 = Math.min(ny, j0 + T), westOn = a > 0 && act[L[k] - 1], northOn = b > 0 && act[L[k] - tx];
+@@ -225,7 +225,7 @@ class Water {
+     // a cell cannot give more water than it holds: scale what leaves it, and the momentum that water carried
+     const share = g => fixed[g] || out[g] * R <= h[g] ? 1 : h[g] / (out[g] * R), wr = weight * dt * cell; let gone = 0, sea = 0, sed = 0;
+     for (let k = 0; k < rim.length; k += 5) { const c = rim[k], side = rim[k + 2], y = side > 1, t = rim[k + 1] > 0 ? share(c) : 1, q = rim[k + 1] * t, M = rim[k + 3] - (1 - t) * rim[k + 1] * (y ? v[c] : u[c]), tr = q * rim[k + 4]; dh[c] -= q; if (y) { dV[c] -= M; dU[c] -= tr; } else { dU[c] -= M; dV[c] -= tr; }
+-      if (this.edges[side] === 3) sea += q; else gone += q; if (hc && q > 0 && h[c] > dry) { const x = q * hc[c] / h[c]; dC[c] -= x; sed += x; } }
++      if (this.edges[side] === 3 || this.edges[side] === 5) sea += q; else gone += q; if (hc && q > 0 && h[c] > dry) { const x = q * hc[c] / h[c]; dC[c] -= x; sed += x; } }
+     for (let k = 0; k < m; k++) { const d = face[k] & 1, c = face[k] >> 1, p = d ? c - nx : c - 1; let F = flux[3 * k], mp = flux[3 * k + 1], mc = flux[3 * k + 2]; const g = F > 0 ? p : c, e = F > 0 ? 1 : -1, wet = h[g] > dry;
+       if (cut) { const t = share(g); if (t < 1) { const q = (1 - t) * F * (d ? v[g] : u[g]); mp -= q; mc -= q; F *= t; } }
+       const tr = wet ? F * (d ? u[g] + e * uy[g] : v[g] + e * vx[g]) : 0;
+@@ -234,12 +234,16 @@ class Water {
+       if (hc && wet && !fixed[g]) { const x = F * hc[g] / h[g]; dC[p] -= x; dC[c] += x; if (fixed[p]) { sed -= x; dC[p] = 0; } if (fixed[c]) { sed += x; dC[c] = 0; } } }
+     this.books.left += gone * wr; this.books.sea += sea * wr; this.books.sedLeft += sed * wr; }
+ 
+-  // One face of the map's edge: side 0 west, 1 east, 2 north, 3 south
+-  rim(side, c, h, rim) { const { z, u, v, fixed, dry } = this, kind = this.edges[side], y = side > 1, s = side & 1 ? 1 : -1, H = h[c]; if (fixed[c]) return; const wet = H > dry; if (!wet && kind !== 3) return;
++  /* One face of the map's edge: side 0 west, 1 east, 2 north, 3 south. The two kinds of sea, neither with anything fitted:
++     'sea'    water running out: the level is held, and the speed there is what the wave reaching the edge carries, u + 2 sqrt(g h) (exact for these
++              equations where the water is slower than its waves). Water running in starts from rest outside. A crest still comes back upside down
++     'ocean'  the sea outside is at rest at its level, always. Waves leave; a river must pile up before it pushes into it */
++  rim(side, c, h, rim) { const { z, u, v, fixed, dry } = this, kind = this.edges[side], y = side > 1, s = side & 1 ? 1 : -1, H = h[c]; if (fixed[c]) return; const wet = H > dry; if (!wet && kind !== 3 && kind !== 5) return;
+     const sl = wet ? s * (y ? this.sy[c] : this.sx[c]) : 0, hi = H * wet, zi = z[c] + sl, ui = wet ? s * (y ? v[c] : u[c]) : 0;        // state inside, speed counted outward
+-    let ho = hi, uo = ui; if (kind === 0 || (kind === 1 && ui < 0)) uo = -ui; else if (kind === 3) ho = Math.max(0, this.seaLevel - zi); else if (kind === 4) ho = 0;
++    let ho = hi, uo = ui; if (kind === 0 || (kind === 1 && ui < 0)) uo = -ui; else if (kind === 3 || kind === 5) { ho = Math.max(0, this.seaLevel - zi); if (ui < 0 || kind === 5) uo = 0; } else if (kind === 4) ho = 0;
+     if (hi <= 0 && ho <= 0) return; const ci = Math.sqrt(G * hi), co = Math.sqrt(G * ho); let a, b; if (hi <= 0) { a = uo - 2 * co; b = uo + co; } else if (ho <= 0) { a = ui - ci; b = ui + 2 * ci; } else { a = Math.min(ui - ci, uo - co); b = Math.max(ui + ci, uo + co); }
+     const Pi = 0.5 * G * hi * hi, Po = 0.5 * G * ho * ho, qi = hi * ui, qo = ho * uo; let F, M; if (a >= 0) { F = qi; M = qi * ui + Pi; } else if (b <= 0) { F = qo; M = qo * uo + Po; } else { const w = 1 / (b - a); F = (b * qi - a * qo + a * b * (ho - hi)) * w; M = (b * (qi * ui + Pi) - a * (qo * uo + Po) + a * b * (qo - qi)) * w; }
++    if (kind === 3 && ui >= 0 && hi > 0 && ho > 0) { const us = ui + 2 * (ci - co); if (Math.abs(us) < co && ui < ci) { F = ho * us; M = F * us + Po; } }
+     if (kind === 0 || (kind === 1 && ui < 0)) F = 0; rim.push(c, F, side, s * (M - Pi), F > 0 || kind === 2 ? (y ? u[c] : v[c]) : 0); }
+ 
+   // New state = old + dt * rates, then friction. The new speed s solves s + k s^2 = s*, k = dt g n^2 / H^(4/3)
