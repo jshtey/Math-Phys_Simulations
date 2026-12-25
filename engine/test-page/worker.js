@@ -4,7 +4,7 @@
 const get = (...p) => { let e; for (const q of p) try { importScripts(q); return; } catch (x) { e = x; } throw e; };
 get('../land/plates.js', 'plates.js'); get('../land/mountain.js', 'mountain.js'); for (const f of ['water.js', 'water-gpu.js', 'rivers.js', 'flood.js']) get('../' + f, f); get('../tests/compare.js', 'compare.js');
 const G = 9.81, grid = (n, f) => Float64Array.from({ length: n * n }, (_, c) => f(c % n, c / n | 0));
-let run = null, flood = null, scene = '', file = null, on = false, speed = 60, id = 0, busy = false, queue = [], steady = 0, z0 = null, rain = 0, kind = 'auto', sent = -1, exact = null, stepMs = 0, sed = false, small = false, pour = null, poured = 0;
+let run = null, flood = null, scene = '', file = null, on = false, speed = 60, id = 0, busy = false, queue = [], steady = 0, z0 = null, rain = 0, kind = 'auto', sent = -1, exact = null, stepMs = 0, sed = false, small = false, pour = null, poured = 0, own = [];
 const post = (m, t) => postMessage(m, t || []);
 
 const SCENES = {
@@ -20,7 +20,7 @@ const SCENES = {
 const loose = () => sed ? { sediment: { mud: 1, gravel: 1 } } : {};
 async function terrain() { if (!file) file = await (await fetch('terrain.json')).json(); return file; }
 
-async function build(d) { if (run) run.stop(); run = null; id = d.id; scene = d.scene; rain = d.rain; kind = d.kind; sed = d.sed && scene !== 'dam' && scene !== 'bowl'; small = d.small; flood = exact = pour = null; poured = 0; steady = 0; sent = -1; stepMs = 0;
+async function build(d) { if (run) run.stop(); run = null; id = d.id; scene = d.scene; rain = d.rain; kind = d.kind; sed = d.sed && scene !== 'dam' && scene !== 'bowl'; small = d.small; flood = exact = pour = null; own = []; poured = 0; steady = 0; sent = -1; stepMs = 0;
   const w = await SCENES[scene](); if (!flood && rain && !exact) w.setRain(rain); z0 = w.z.slice(); run = await WaterGPU.start(w, kind); await frame(); }
 async function frame() { const w = await run.read(), n = w.n, h = new Float32Array(n), s = new Float32Array(n), m = { frame: true, id, nx: w.nx, ny: w.ny, cell: w.cell, h, s, time: w.time, kind: run.kind, card: run.name || '', why: run.why || '', steps: w.steps, ms: stepMs, dt: w.dt, sed: !!w.sed, books: w.budget(), hasExact: !!exact, seaLevel: scene === 'coast' ? 0 : null, melt: flood ? flood.melting : 0, inflow: flood ? flood.springs.reduce((a, q) => a + q.q, 0) : 0 }; let top = 0;
   for (let c = 0; c < n; c++) { h[c] = w.h[c]; if (w.h[c] > 0.01) { s[c] = w.speed(c); if (s[c] > top) top = s[c]; } } m.top = top; m.books.rained -= poured; m.books.added += poured; if (pour) m.hold = { tool: pour.tool, q: pour.q, wet: !!pour.wet, sum: pour.sum, water: pour.water }; const t = [h.buffer, s.buffer]; const mark = w.sed ? w.steps + 1 : w.touched; if (mark !== sent) { sent = mark; m.z = Float32Array.from(w.z); t.push(m.z.buffer); if (w.sed || steady !== 1) { m.change = Float32Array.from(w.z, (v, c) => v - z0[c]); t.push(m.change.buffer); } }
@@ -29,7 +29,8 @@ async function frame() { const w = await run.read(), n = w.n, h = new Float32Arr
 const DO = { build,
   on(d) { on = d.on; }, speed(d) { speed = d.speed; },
   async rain(d) { rain = d.rain; await run.edit(w => flood ? flood.storm(rain) : w.setRain(rain)); },
-  async spring(d) { exact = null; await run.edit(w => w.addSpring(Math.round(d.x), Math.round(d.y), d.q)); },
+  // The user's own springs, the whole list each time: x and y, q in m3/s, r the radius in cells (under 1: a single cell)
+  async springs(d) { if (!run || (d.id !== undefined && d.id !== id)) return; let sea = false; own = d.list; if (own.length) exact = null; await run.edit(w => { w.springs = w.springs.filter(s => !s.own); for (const p of own) { const cells = []; if (p.r < 1) cells.push(Math.round(p.y) * w.nx + Math.round(p.x)); else under(w, p, p.x, p.y, c => cells.push(c)); const land = cells.filter(c => !w.fixed[c]); sea = !land.length; if (land.length) w.addSpring(0, 0, p.q, land).own = true; } w.mix(); }); if (sea) post({ sea: true, id }); },
   // Holding down with a tool, until holdEnd. r is the radius in cells. 'pour': q in m3 per second of water time. 'raise' and 'dig': q in meters per second of the user's own time, at the center
   async hold(d) { if (!run) return; if (pour && pour.tool !== d.tool) await drop(); if (!pour) pour = { sum: 0, spring: null, last: performance.now() }; if (pour.end) { pour.sum = 0; pour.ran = false; pour.last = performance.now(); } Object.assign(pour, d, { end: false }); },
   holdEnd() { if (pour) { pour.end = true; if (!on && pour.tool === 'pour') pour.ran = true; } },
@@ -50,10 +51,10 @@ async function hold() { const p = pour; if (!p) return; if (p.end && p.ran) retu
   const x = Math.round(p.x), y = Math.round(p.y), key = [x, y, p.q, p.r].join(); if (key === p.key) return; p.key = key; exact = null;
   await run.edit(w => { const cells = []; under(w, p, x, y, c => { if (!w.fixed[c]) cells.push(c); }); p.wet = cells.length > 0; if (!p.spring && p.wet) p.spring = w.addSpring(0, 0, p.q, cells); else if (p.spring) { if (p.wet) p.spring.cells = cells; p.spring.q = p.wet ? p.q : 0; w.mix(); } }); }
 const nap = ms => new Promise(r => setTimeout(r, ms)); let drawn = true;
-async function loop() { let last = performance.now(); for (;;) { let d; while ((d = queue.shift())) { try { await DO[d.do](d); if (run && ['rain', 'spring'].includes(d.do) && !on) await frame(); if (d.ask) post({ answer: d.ask }); } catch (e) { post({ error: e.message, of: d.do, ask: d.ask }); } }
+async function loop() { let last = performance.now(); for (;;) { let d; while ((d = queue.shift())) { try { await DO[d.do](d); if (run && ['rain', 'springs'].includes(d.do) && !on) await frame(); if (d.ask) post({ answer: d.ask }); } catch (e) { post({ error: e.message, of: d.do, ask: d.ask }); } }
     const push = pour && pour.tool !== 'pour';      // the ground can be moved while the water is paused
     if (!run || !drawn || (!on && !push)) { await nap(8); if (!on || !run) last = performance.now(); continue; }
     if (!on) { try { drawn = false; await hold(); await frame(); } catch (e) { pour = null; drawn = true; post({ error: e.message, of: 'run' }); } last = performance.now(); await nap(12); continue; }
     try { const now = performance.now(), real = Math.min(0.1, (now - last) / 1000); last = now; if (real < 0.012) await nap(12); await hold(); const k = run.w.steps; drawn = false; const t = performance.now(), want = Math.max(0.012, real) * speed, did = await run.advance(want, 60); const c = run.w.steps - k; if (c) stepMs = (performance.now() - t) / c; steady += did; if (pour) { if (pour.tool !== 'pour') pour.water = did > 0 ? pour.q * pour.took / did : 0; else { pour.ran = true; if (pour.wet) { pour.sum += pour.q * did; poured += pour.q * did; } } } await frame(); }
-    catch (e) { if (run && run.kind === 'webgpu') { post({ error: e.message + '. Starting again on the plain engine', of: 'run' }); kind = 'plain'; try { await build({ id, scene, rain, kind, sed, small }); } catch (x) { on = false; } } else { on = false; post({ error: e.message, of: 'run' }); } } } }
+    catch (e) { if (run && run.kind === 'webgpu') { post({ error: e.message + '. Starting again on the plain engine', of: 'run' }); kind = 'plain'; const list = own; try { await build({ id, scene, rain, kind, sed, small }); await DO.springs({ list }); } catch (x) { on = false; } } else { on = false; post({ error: e.message, of: 'run' }); } } } }
 onmessage = e => { if (e.data.drawn) drawn = true; else queue.push(e.data); }; loop();
