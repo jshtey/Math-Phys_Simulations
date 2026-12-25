@@ -20,7 +20,11 @@ const P = {
   power: 3,                                           // creep law exponent
   // hotspot
   sea: -5000,                                         // depth of the old sea floor, m
-  land: Math.tan(7 * Math.PI / 180), under: Math.tan(12 * Math.PI / 180),   // slopes lava piles up to above and under water (fit: Mauna Loa's mean is about 7, Hawaii's flanks under water about 11 to 15)
+  // slopes lava piles up to (fits). On land, height in m and rise over run: the mean slope in four height bands of Mauna Loa and Kilauea, the two
+  // active shields, on 1.7 km cells (tests/slope.py): 3.74, 5.18, 5.94 and 7.06 degrees. Straight lines between, flat past both ends.
+  land: [[453, 1465, 2432, 3466], [3.74, 5.18, 5.94, 7.06].map(d => Math.tan(d * Math.PI / 180))],
+  under: Math.tan(12 * Math.PI / 180),                // under water: Hawaii's flanks are about 11 to 15 degrees
+  beyond: 90000,                                      // volcanoes go on this far past the map's edge, so their lava and weight are not cut off there, m (choice: more than the radius of a shield)
   rift: 0.035, arm: 22000,                            // the ridge crest falls this steeply along the two rift arms, and the arms' length, m (choices)
   gap: 42000, side: 14000, reach: 36000,              // distance between volcanoes, how far they sit left and right of the track, how far magma spreads sideways, m (choices, to resemble Hawaii)
   // stretching
@@ -138,33 +142,42 @@ class Collide {
 /* ---------- lava on a moving plate ----------
    The map rides on the plate, so the hotspot, which stands still in the mantle, crosses the map the other way.
    Lava spreads from the vents and rifts and piles up to a slope measured on Hawaii. How high: just high enough to use the magma. */
+/* Lava falls away at a slope that depends on height. Measured as `run`, the sideways distance from the shore, every slope becomes 1 to 1,
+   so a cell can hold a stretch of shore or a change of slope. run(h) is the integral of dh / slope from the sea up; tall(r) undoes it. */
+const [KH, KT] = [[0, ...P.land[0]], [P.land[1][0], ...P.land[1]]], KG = KH.map((h, k) => k + 1 < KH.length ? (KT[k + 1] - KT[k]) / (KH[k + 1] - h) : 0), KR = [0];
+const leg = (k, d) => KG[k] ? Math.log(1 + KG[k] * d / KT[k]) / KG[k] : d / KT[k]; for (let k = 1; k < KH.length; k++) KR.push(KR[k - 1] + leg(k - 1, KH[k] - KH[k - 1]));
+function run(h) { if (h <= 0) return h / P.under; let k = KH.length - 1; while (h < KH[k]) k--; return KR[k] + leg(k, h - KH[k]); }
+function tall(r) { if (r <= 0) return r * P.under; let k = KR.length - 1; while (r < KR[k]) k--; const d = r - KR[k]; return KH[k] + (KG[k] ? KT[k] * Math.expm1(KG[k] * d) / KG[k] : KT[k] * d); }
 class Hotspot {
   constructor(n, cell, rand) { this.n = n; this.cell = cell; this.rand = rand; this.crust = 7000; this.Te = 27000; const L = n * cell, th = rand() * 2 * Math.PI, c = Math.cos(th), s = Math.sin(th), off = (rand() - 0.5) * 0.16 * L, reach = 0.36 * L / Math.max(Math.abs(c), Math.abs(s));
-    this.dir = [c, s]; this.at = [L / 2 - c * reach - s * off, L / 2 - s * reach + c * off]; this.vents = []; this.hand = rand() < 0.5 ? 1 : -1; this.live = true; const N = n * n; this.top = new Float64Array(N); this.seen = new Uint8Array(N); this.heap = new Int32Array(N * 4); this.key = new Float64Array(N * 4); }
+    this.dir = [c, s]; this.at = [L / 2 - c * reach - s * off, L / 2 - s * reach + c * off]; this.vents = []; this.hand = rand() < 0.5 ? 1 : -1; this.live = this.near = true; 
+    // The volcanoes live on a wider map, W cells across, pad cells more on each side. Out there only lava and the plate change the ground: no rivers, ice or slides.
+    const pad = this.pad = Math.ceil(P.beyond / cell), W = this.W = n + 2 * pad, N = W * W; this.wide = new Float64Array(N).fill(P.sea); this.sunkWide = new Float64Array(N); this.top = new Float64Array(N); this.far = new Float64Array(N); this.seen = new Uint8Array(N); this.heap = new Int32Array(N * 4); this.key = new Float64Array(N * 4); }
   /* The surface lava would build from height H at a vent: it falls away at a fixed slope along the shortest way round higher ground
-     (fast marching, which gives round shields on a square grid). Returns the volume above the ground, m3. */
-  pile(z, v, H, put) { const { n, cell, top, seen, heap, key } = this; let size = 0, vol = 0, lost = false; const mark = this.mark || (this.mark = []); for (const i of mark) { seen[i] = 0; } mark.length = 0;
+     (fast marching, in run instead of height, which gives round shields on a square grid). Returns the volume above the ground, m3. */
+  pile(z, v, H, put) { const { W: n, cell, top, far, seen, heap, key } = this; let size = 0, vol = 0; const mark = this.mark || (this.mark = []); for (const i of mark) { seen[i] = 0; } mark.length = 0;
     const push = (i, k) => { let p = size++; while (p > 0) { const q = (p - 1) >> 1; if (key[q] >= k) break; key[p] = key[q]; heap[p] = heap[q]; p = q; } key[p] = k; heap[p] = i; }, pop = () => { const t = heap[0], k = key[--size], i = heap[size]; let p = 0; for (;;) { let q = 2 * p + 1; if (q >= size) break; if (q + 1 < size && key[q + 1] > key[q]) q++; if (key[q] <= k) break; key[p] = key[q]; heap[p] = heap[q]; p = q; } key[p] = k; heap[p] = i; return t; };
-    const offer = (i, t) => { if (seen[i] === 2 || t <= z[i]) return; if (seen[i] === 0) mark.push(i); else if (t <= top[i]) return; seen[i] = 1; top[i] = t; push(i, t); };
-    for (const [i, r] of v.line) offer(i, H - P.rift * r);
-    while (size) { const k0 = key[0], i = pop(); if (seen[i] === 2 || k0 < top[i]) continue; seen[i] = 2; const x = i % n, y = i / n | 0; if (x < 2 || y < 2 || x > n - 3 || y > n - 3) { lost = true; }
+    const offer = (i, t, r) => { if (seen[i] === 2 || t <= z[i]) return; if (seen[i] === 0) mark.push(i); else if (t <= top[i]) return; seen[i] = 1; top[i] = t; far[i] = r; push(i, t); };
+    for (const [i, r] of v.line) offer(i, H - P.rift * r, run(H - P.rift * r));
+    while (size) { const k0 = key[0], i = pop(); if (seen[i] === 2 || k0 < top[i]) continue; seen[i] = 2; const x = i % n, y = i / n | 0; 
       vol += (top[i] - z[i]) * cell * cell; if (put) put(i, top[i] - z[i]);
       if (x < 2 || y < 2 || x > n - 3 || y > n - 3) continue;
-      for (const j of [i - 1, i + 1, i - n, i + n]) { if (seen[j] === 2) continue; const A = Math.max(seen[j - 1] === 2 ? top[j - 1] : -1e9, seen[j + 1] === 2 ? top[j + 1] : -1e9), B = Math.max(seen[j - n] === 2 ? top[j - n] : -1e9, seen[j + n] === 2 ? top[j + n] : -1e9), f = (top[i] > 0 ? P.land : P.under) * cell, hi = Math.max(A, B), lo = Math.min(A, B), t = hi - lo >= f ? hi - f : (hi + lo - Math.sqrt(2 * f * f - (hi - lo) ** 2)) / 2; offer(j, t); } }
+      for (const j of [i - 1, i + 1, i - n, i + n]) { if (seen[j] === 2) continue; const A = Math.max(seen[j - 1] === 2 ? far[j - 1] : -1e9, seen[j + 1] === 2 ? far[j + 1] : -1e9), B = Math.max(seen[j - n] === 2 ? far[j - n] : -1e9, seen[j + n] === 2 ? far[j + n] : -1e9), f = cell, hi = Math.max(A, B), lo = Math.min(A, B), t = hi - lo >= f ? hi - f : (hi + lo - Math.sqrt(2 * f * f - (hi - lo) ** 2)) / 2; offer(j, tall(t), t); } }
     return vol; }
-  open(x, y) { const { n, cell, rand } = this, L = n * cell, th = Math.atan2(this.dir[1], this.dir[0]) + (rand() - 0.5) * 1.6, arm = P.arm * (0.6 + 0.8 * rand()), line = new Map(); if (x < 3 * cell || y < 3 * cell || x > L - 3 * cell || y > L - 3 * cell) { this.vents.push({ x, y, line: [], part: 0 }); return; }   // off the map: it takes its share of the magma, unseen
-    let hit = 0, all = 0; for (let i = -10; i <= 10; i++) for (let j = -10; j <= 10; j++) if (i * i + j * j <= 100) { all++; const X = x + i * 5000, Y = y + j * 5000; if (X > 0 && Y > 0 && X < L && Y < L) hit++; }   // the part of a shield 50 km in radius that lies on the map
+  inside(k) { const { n, pad, W } = this, x = k % W - pad, y = (k / W | 0) - pad; return x > 0 && y > 0 && x < n - 1 && y < n - 1 ? y * n + x : -1; }   // the map cell under a cell of the wide map. The map's outer ring counts as outside: it is held at the sea
+  open(x, y) { const { cell, rand, W: n, pad } = this, L = n * cell, th = Math.atan2(this.dir[1], this.dir[0]) + (rand() - 0.5) * 1.6, arm = P.arm * (0.6 + 0.8 * rand()), line = new Map(); x += pad * cell; y += pad * cell; if (x < 3 * cell || y < 3 * cell || x > L - 3 * cell || y > L - 3 * cell) { this.vents.push({ x: x - pad * cell, y: y - pad * cell, line: [] }); return; }   // past even the wide map: it takes its share of the magma, unseen
     for (const s of [-1, 1]) { const b = th + (s > 0 ? 0 : Math.PI + (rand() - 0.5)); for (let r = 0; r < arm * (s > 0 ? 1 : 0.7); r += cell / 2) { const i = Math.round((x + r * Math.cos(b)) / cell), j = Math.round((y + r * Math.sin(b)) / cell); if (i > 2 && j > 2 && i < n - 3 && j < n - 3 && !line.has(j * n + i)) line.set(j * n + i, r); } }
-    this.vents.push({ x, y, line: [...line], part: hit / all }); }
-  step(M, dt, X) { const { n, cell, dir, at, vents } = this, z = M.z, L = n * cell, go = M.speed / 1000 * dt; M.rise.fill(0); if (!this.live) return 0;
+    this.vents.push({ x: x - pad * cell, y: y - pad * cell, line: [...line] }); }
+  step(M, dt, X) { const { n, cell, dir, at, vents, wide: z, pad, W } = this, L = n * cell, go = M.speed / 1000 * dt; M.rise.fill(0); if (!this.live) return 0;
+    for (let y = 1; y < n - 1; y++) for (let x = 1; x < n - 1; x++) z[(y + pad) * W + x + pad] = M.z[y * n + x];
     const last = vents[vents.length - 1]; if (!last || Math.hypot(at[0] - this.from[0], at[1] - this.from[1]) > this.next) { this.from = at.slice(); this.next = P.gap * (0.75 + 0.5 * this.rand()); this.hand = -this.hand; const s = this.hand * P.side * (0.5 + this.rand()); this.open(at[0] - dir[1] * s, at[1] + dir[0] * s); }
     let sum = 0; const share = vents.map(v => { const q = Math.exp(-(((v.x - at[0]) ** 2 + (v.y - at[1]) ** 2) / P.reach ** 2)); return q < 0.004 ? 0 : (sum += q, q); }); let put = 0;
-    if (sum > 0) vents.forEach((v, k) => { if (!share[k] || !v.part) return; const want = M.magma * 1e9 * dt * share[k] / sum * v.part; if (!(want > 0)) return;
+    if (sum > 0) vents.forEach((v, k) => { if (!share[k] || !v.line.length) return; const want = M.magma * 1e9 * dt * share[k] / sum; if (!(want > 0)) return;
       let base = -1e9; for (const [i, r] of v.line) base = Math.max(base, z[i] + P.rift * r); let lo = -1e9; for (const [i, r] of v.line) lo = Math.max(lo, z[i]); lo = base = Math.min(base, lo); let up = 20, hi = base + up; while (this.pile(z, v, hi) < want && up < 8000) { lo = hi; up *= 2; hi = base + up; }
       for (let t = 0; t < 12; t++) { const q = (lo + hi) / 2, vol = this.pile(z, v, q); if (Math.abs(vol / want - 1) < 0.02) { lo = hi = q; break; } if (vol < want) lo = q; else hi = q; }
-      const H = (lo + hi) / 2, vol = this.pile(z, v, H), f = want / vol; this.pile(z, v, H, (i, t) => { M.lava[i] += t * f; });   // the last few percent: thicken evenly, so the volume is exact
-      for (const i of this.mark) if (this.seen[i] === 2) { const t = (this.top[i] - z[i]) * f; X[i] += t; z[i] += t; put += t; if (t > 0) M.loose[i] = 0; } });
-    at[0] += dir[0] * go; at[1] += dir[1] * go; if (at[0] < -P.reach || at[1] < -P.reach || at[0] > L + P.reach || at[1] > L + P.reach) this.live = false;
+      const H = (lo + hi) / 2, f = want / this.pile(z, v, H);   // the last few percent: thicken evenly, so the volume is exact
+      for (const i of this.mark) if (this.seen[i] === 2) { const t = (this.top[i] - z[i]) * f, j = this.inside(i); z[i] += t; if (j >= 0) { M.z[j] = z[i]; M.lava[j] += t; X[j] += t; put += t; if (t > 0) M.loose[j] = 0; } } });
+    at[0] += dir[0] * go; at[1] += dir[1] * go; const far = Math.max(-at[0], -at[1], at[0] - L, at[1] - L); this.near = far < P.reach; if (far > P.beyond + P.reach) this.live = false;
     return put; }
 }
 

@@ -5,6 +5,7 @@
    Every part is written with the x, y of points ("nodes") alone, so no angles are integrated:
      - a uniform bar of mass m with ends A, B has exactly the kinetic energy m/6 (vA.vA + vA.vB + vB.vB) while |AB| is fixed;
      - a uniform disc with center C and rim point R has m/2 vC.vC + m/4 |vR - vC|^2 while |CR| is fixed.
+     - a point fixed on that disc is p = (1-w) C + w R, with places written as complex numbers x + iy and w = u + iv a constant.
    So the mass matrix M is constant ("natural coordinates"). Rods, pins, slots, ropes and held motors are constraints g(q, t) = 0:
         M a = Q - G' lam,      G a = gamma        (Newton with Lagrange multipliers; lam are the real forces the parts carry)
    solved at every stage of an adaptive Runge-Kutta 5(4) step (Dormand and Prince). After each step the positions and speeds are
@@ -33,6 +34,8 @@
             {t:'rope', via:[n0, n1, ..., nk], side:[0, +-1, ..., 0], L}     goes over the pulleys n1..; +1: passes on their left
             {t:'slide', p, a, b, mu, mus, c, stops}     p stays on the line a-b, which may move. stops: distance kept from each end
             {t:'on', p, a, b, s}             p is a pin fixed on the bar a-b at the fraction s
+            {t:'peg', p, a, b, u, v}         p is a point fixed on the wheel with center a and rim point b, at u (b-a) + v (b-a turned left).
+                                             Any number of them. |u + iv| = 1 is the rim
             {t:'weld', a:[i,j], b:[k,l]}     the angle between two bars stays (b null: the angle with the ground)
             {t:'twist', a:[i,j], b, k, c, rest}         twisting spring and/or viscous pin friction between two bars, or a bar and the ground
             {t:'motor', a:[i,j], b, w, T, law:'line'|'hold'}
@@ -109,6 +112,7 @@ class Machine {
       else if (p.t === 'spring') this.springs.push({ k: p.k, L0: p.L0 ?? len(p.a, p.b), c: p.c || 0, a: p.a, b: p.b, part: k });
       else if (p.t === 'damper') this.springs.push({ k: 0, L0: 0, c: p.c, a: p.a, b: p.b, part: k });
       else if (p.t === 'on') for (const ax of [0, 1]) mine(row('on', [p.p, p.a, p.b], { ax, s: p.s }));
+      else if (p.t === 'peg') for (const ax of [0, 1]) mine(row('peg', [p.p, p.a, p.b], { ax, u: p.u, v: p.v }));
       else if (p.t === 'weld') mine(angle(p.a, p.b, { w: 0 }));
       else if (p.t === 'twist') this.twists.push({ a: p.a, b: p.b || null, k: p.k || 0, c: p.c || 0, rest: p.rest ?? null, ref: 0, part: k });
       else if (p.t === 'motor') { if (p.law === 'hold') mine(angle(p.a, p.b, { w: p.w, motor: true })); else this.twists.push({ a: p.a, b: p.b || null, w: p.w, T: abs(p.T), motor: true, ref: 0, part: k }); }
@@ -127,16 +131,27 @@ class Machine {
     this.rows = this.rows.filter(r => r.idx.some(i => !this.held[i]));
     /* A weightless pin on a bar: its speed is (1-s) vA + s vB, so a little of the bar's own kinetic energy can be written on the pin
        instead. The motion is exactly the same, and M can be inverted. */
+    /* The same for a weightless point on a wheel, v_p = (1-w) vC + w vR with complex w. |v_p|^2 then mixes x and y, so M gets an
+       imaginary part B (M + iB is Hermitian, and M stays constant). share: well below the smallest mass the wheel's two points have. */
+    const B = new Float64Array(n * n), bare = S.parts.filter(p => p.t === 'peg' && !this.held[p.p] && !(M[p.p * n + p.p] > 1e-9)), seen = new Set(); this.skew = null;
+    const least = (a, b) => { const x = M[a * n + a], z = M[b * n + b], w = M[a * n + b]; return this.held[a] ? z : this.held[b] ? x : (x + z) / 2 - sqrt((x - z) ** 2 / 4 + w * w); }, amount = p => (1 - p.u) ** 2 + p.u ** 2 + 2 * p.v ** 2;
+    const shares = bare.map(p => { const mates = bare.filter(q => q.a === p.a && q.b === p.b); return this.held[p.a] && this.held[p.b] ? 0 : 0.1 * least(p.a, p.b) / mates.reduce((v, q) => v + amount(q), 0); });
+    bare.forEach((p, k) => { const m = shares[k], u = p.u, v = p.v; if (!(m > 1e-9) || seen.has(p.p)) return; seen.add(p.p); add(p.p, p.p, m); add(p.a, p.a, -m * ((1 - u) ** 2 + v * v)); add(p.b, p.b, -m * (u * u + v * v)); add(p.a, p.b, -m * (u * (1 - u) - v * v)); if (v) { B[p.a * n + p.b] -= m * v; B[p.b * n + p.a] += m * v; this.skew = B; } });
     const pins = S.parts.filter(p => p.t === 'on' && !this.held[p.p] && !(M[p.p * n + p.p] > 1e-9));
-    for (const p of pins) { const A = M[p.a * n + p.a], B = M[p.b * n + p.b], s = p.s, m = 0.1 * min(A > 0 || !this.held[p.a] ? A : Infinity, B > 0 || !this.held[p.b] ? B : Infinity) / pins.length;
+    for (const p of pins) { const A = M[p.a * n + p.a], Z = M[p.b * n + p.b], s = p.s, m = 0.1 * min(A > 0 || !this.held[p.a] ? A : Infinity, Z > 0 || !this.held[p.b] ? Z : Infinity) / pins.length;
       if (m > 1e-9 && m < Infinity) { add(p.p, p.p, m); add(p.a, p.a, -m * (1 - s) ** 2); add(p.b, p.b, -m * s * s); add(p.a, p.b, -m * s * (1 - s)); } }
     for (let i = 0; i < n; i++) if (!this.held[i] && !(M[i * n + i] > 1e-9)) { M[i * n + i] += LIGHT; this.notes.push({ kind: 'light', node: i }); }
     const free = this.free = []; for (let i = 0; i < n; i++) if (!this.held[i]) free.push(i);
     const f = free.length, Mf = new Float64Array(f * f); free.forEach((a, i) => free.forEach((b, j) => { Mf[i * f + j] = M[a * n + b]; }));
-    const If = f ? invert(Mf, f) : new Float64Array(0), W = this.Mi = new Float64Array(n * n); free.forEach((a, i) => free.forEach((b, j) => { W[a * n + b] = If[i * f + j]; }));
-    this.linked = free.map(a => [a, free.filter(b => W[a * n + b] !== 0)]);
+    const W = this.Mi = new Float64Array(n * n); let V = null;
+    if (this.skew) {      // (M + iB)^-1 through the real matrix [[M, -B], [B, M]] of twice the size
+      const d = 2 * f, R = new Float64Array(d * d); free.forEach((a, i) => free.forEach((b, j) => { R[i * d + j] = R[(f + i) * d + f + j] = Mf[i * f + j]; R[(f + i) * d + j] = B[a * n + b]; R[i * d + f + j] = -B[a * n + b]; }));
+      const I = invert(R, d); V = new Float64Array(n * n); free.forEach((a, i) => free.forEach((b, j) => { W[a * n + b] = I[i * d + j]; V[a * n + b] = I[(f + i) * d + j]; }));
+    } else { const I = f ? invert(Mf, f) : Mf; free.forEach((a, i) => free.forEach((b, j) => { W[a * n + b] = I[i * f + j]; })); }
+    this.Vi = V; this.linked = free.map(a => [a, free.filter(b => W[a * n + b] !== 0 || V && V[a * n + b] !== 0)]);
     this.M = M; this.total = 0; for (const a of free) for (const b of free) this.total += M[a * n + b];
     this.weightOf = new Float64Array(n); for (const a of free) for (let b = 0; b < n; b++) this.weightOf[a] += M[a * n + b];   // how much of the weight each node carries
+    this.sideOf = new Float64Array(n); if (this.skew) for (const a of free) for (let b = 0; b < n; b++) this.sideOf[a] -= B[a * n + b];     // and the part of it that goes with x
     this.D = 4 * n + WORKS.length; const v = () => new Float64Array(this.D);
     this.K = Array.from({ length: 7 }, v); this.tmp = v(); this.fx = new Float64Array(n); this.fy = new Float64Array(n);
     this.size = max(0.1, ...P.map(p => hypot(p.x - P[0].x, p.y - P[0].y)));
@@ -199,6 +214,8 @@ class Machine {
         a = 2 * id[0]; b = 2 * id[1]; dx = y[b] - y[a]; dy = y[b + 1] - y[a + 1]; d = max(sqrt(dx * dx + dy * dy), 1e-9); dx /= d; dy /= d; ex = y[N + b] - y[N + a]; ey = y[N + b + 1] - y[N + a + 1];
         { const w = dx * ey - dy * ex, s = r.type === 'dist' ? 1 : -1; r.g = s === 1 ? d - r.L : r.d - d; gx[0] = -s * dx; gy[0] = -s * dy; gx[1] = s * dx; gy[1] = s * dy; r.gam = -s * w * w / d; } if (r.rope && !r.on && !r.rope.seg.some(q => q[0] === r.i && q[1] === r.j)) r.g = -1; break;   // only neighbors along the rope can meet
       case 'on': { const s = r.s, c = r.ax; a = 2 * id[0] + c; r.g = y[a] - (1 - s) * y[2 * id[1] + c] - s * y[2 * id[2] + c]; const G = c ? gy : gx; G[0] = 1; G[1] = s - 1; G[2] = -s; r.gam = 0; } break;
+      case 'peg': { const { u, v, ax } = r; a = 2 * id[1]; b = 2 * id[2]; dx = y[b] - y[a]; dy = y[b + 1] - y[a + 1]; const G = ax ? gy : gx, O = ax ? gx : gy, z = ax ? -v : v;
+        r.g = y[2 * id[0] + ax] - y[a + ax] - u * (ax ? dy : dx) + z * (ax ? dx : dy); G[0] = 1; G[1] = u - 1; G[2] = -u; O[1] = -z; O[2] = z; r.gam = 0; } break;
       case 'path': { const p = r.w * t, G = r.ax ? gy : gx; G[0] = 1; r.g = y[2 * id[0] + r.ax] - r.at - r.amp * sin(p); r.vt = r.amp * r.w * cos(p); r.gam = -r.amp * r.w * r.w * sin(p); } break;
       case 'angle': {
         let gam = 0; for (let k = 0; k < id.length; k += 2) { const s = k ? -1 : 1; a = 2 * id[k]; b = 2 * id[k + 1]; dx = y[b] - y[a]; dy = y[b + 1] - y[a + 1]; const l2 = max(dx * dx + dy * dy, 1e-18); ex = y[N + b] - y[N + a]; ey = y[N + b + 1] - y[N + a + 1];
@@ -223,10 +240,10 @@ class Machine {
 
   // A = G M^-1 G', scaled to a unit diagonal. The rows must be evaluated.
   factor() {
-    const act = this.act, m = act.length, n = this.n, W = this.Mi, A = this.A, A0 = this.A0, s = this.scl = this.scl && this.scl.length >= m ? this.scl : new Float64Array(m + 8);
+    const act = this.act, m = act.length, n = this.n, W = this.Mi, V = this.Vi, A = this.A, A0 = this.A0, s = this.scl = this.scl && this.scl.length >= m ? this.scl : new Float64Array(m + 8);
     for (let i = 0; i < m; i++) for (let j = 0; j <= i; j++) {
       const p = act[i], q = act[j]; let v = 0;
-      for (let a = 0; a < p.idx.length; a++) { const ia = p.idx[a] * n, gx = p.gx[a], gy = p.gy[a]; for (let b = 0; b < q.idx.length; b++) { const w = W[ia + q.idx[b]]; if (w) v += w * (gx * q.gx[b] + gy * q.gy[b]); } }
+      for (let a = 0; a < p.idx.length; a++) { const ia = p.idx[a] * n, gx = p.gx[a], gy = p.gy[a]; for (let b = 0; b < q.idx.length; b++) { const w = W[ia + q.idx[b]]; if (w) v += w * (gx * q.gx[b] + gy * q.gy[b]); if (V) v -= V[ia + q.idx[b]] * (gx * q.gy[b] - gy * q.gx[b]); } }
       A0[i * m + j] = v;
     }
     for (let i = 0; i < m; i++) s[i] = A0[i * m + i] > 1e-14 ? 1 / sqrt(A0[i * m + i]) : 0;
@@ -244,14 +261,14 @@ class Machine {
     for (let i = 0; i < m; i++) x[i] *= s[i];
     return bad / top;
   }
-  give(out, off, r, f) { for (let k = 0; k < r.idx.length; k++) { const i = r.idx[k], x = f * r.gx[k], y = f * r.gy[k]; for (const j of this.near(i)) { const w = this.Mi[i * this.n + j]; out[off + 2 * j] += w * x; out[off + 2 * j + 1] += w * y; } } }   // out += M^-1 G' f
+  give(out, off, r, f) { for (let k = 0; k < r.idx.length; k++) { const i = r.idx[k], x = f * r.gx[k], y = f * r.gy[k], V = this.Vi; for (const j of this.near(i)) { const w = this.Mi[i * this.n + j]; out[off + 2 * j] += w * x; out[off + 2 * j + 1] += w * y; if (V) { const q = V[i * this.n + j]; out[off + 2 * j] += q * y; out[off + 2 * j + 1] -= q * x; } } } }   // out += M^-1 G' f
   near(i) { if (!this.nb) { this.nb = Array.from({ length: this.n }, () => []); for (const [a, l] of this.linked) this.nb[a] = l; } return this.nb[i]; }
 
   // ---------- the equations of motion ----------
   rhs(t, y, out) {
     const n = this.n, N = 2 * n, fx = this.fx, fy = this.fy, act = this.act, m = act.length; this.evals++;
     let damp = 0, dry = 0, motor = 0, hand = 0;
-    for (let i = 0; i < n; i++) { fx[i] = 0; fy[i] = -this.g * this.weightOf[i]; }
+    for (let i = 0; i < n; i++) { fx[i] = -this.g * this.sideOf[i]; fy[i] = -this.g * this.weightOf[i]; }
     for (const s of this.springs) {
       const a = 2 * s.a, b = 2 * s.b; let dx = y[b] - y[a], dy = y[b + 1] - y[a + 1]; const d = max(sqrt(dx * dx + dy * dy), 1e-9); dx /= d; dy /= d;
       const v = dx * (y[N + b] - y[N + a]) + dy * (y[N + b + 1] - y[N + a + 1]), f = s.f = s.k * (d - s.L0) + s.c * v; damp += s.c * v * v; s.d = d;
@@ -271,11 +288,11 @@ class Machine {
       if (s.c) { const f = -s.c * s.v; damp += s.c * s.v * s.v; fx[s.p] += f * ex; fy[s.p] += f * ey; fx[s.a] -= f * ex; fy[s.a] -= f * ey; }
     }
     if (this.grab) {
-      const G = this.grab; let x = -G.x, z = -G.y, vx = 0, vz = 0; for (const [i, w] of G.on) { x += w * y[2 * i]; z += w * y[2 * i + 1]; vx += w * y[N + 2 * i]; vz += w * y[N + 2 * i + 1]; }
-      let X = -G.k * x - G.c * vx, Y = -G.k * z - G.c * vz; const q = hypot(X, Y), cap = G.max ?? Infinity; if (q > cap) { X *= cap / q; Y *= cap / q; } hand = X * vx + Y * vz; for (const [i, w] of G.on) { fx[i] += w * X; fy[i] += w * Y; }
+      const G = this.grab; let x = -G.x, z = -G.y, vx = 0, vz = 0; for (const [i, w, q = 0] of G.on) { x += w * y[2 * i] - q * y[2 * i + 1]; z += w * y[2 * i + 1] + q * y[2 * i]; vx += w * y[N + 2 * i] - q * y[N + 2 * i + 1]; vz += w * y[N + 2 * i + 1] + q * y[N + 2 * i]; }
+      let X = -G.k * x - G.c * vx, Y = -G.k * z - G.c * vz; const q = hypot(X, Y), cap = G.max ?? Infinity; if (q > cap) { X *= cap / q; Y *= cap / q; } hand = X * vx + Y * vz; for (const [i, w, q = 0] of G.on) { fx[i] += w * X + q * Y; fy[i] += w * Y - q * X; }
     }
     for (let i = 0; i < N; i++) { out[i] = y[N + i]; out[N + i] = 0; }
-    for (let i = 0; i < n; i++) if (!this.held[i]) for (const j of this.near(i)) { const w = this.Mi[i * n + j]; out[N + 2 * j] += w * fx[i]; out[N + 2 * j + 1] += w * fy[i]; } else { out[2 * i] = 0; out[2 * i + 1] = 0; }
+    for (let i = 0; i < n; i++) if (!this.held[i]) for (const j of this.near(i)) { const w = this.Mi[i * n + j]; out[N + 2 * j] += w * fx[i]; out[N + 2 * j + 1] += w * fy[i]; if (this.Vi) { const q = this.Vi[i * n + j]; out[N + 2 * j] += q * fy[i]; out[N + 2 * j + 1] -= q * fx[i]; } } else { out[2 * i] = 0; out[2 * i + 1] = 0; }
     if (m) {
       const b = this.b = this.b && this.b.length >= m ? this.b : new Float64Array(m + 8), x = this.x = this.x && this.x.length >= m ? this.x : new Float64Array(m + 8), bg = this.baumgarte;
       for (let i = 0; i < m; i++) { const r = act[i]; this.evalRow(r, y, t); b[i] = this.rate(r, out) - r.gam; if (bg) b[i] += 2 * bg * (this.rate(r, y) - r.vt) + bg * bg * r.g; }
@@ -443,13 +460,14 @@ class Machine {
     let far = 0; for (let i = 0; i < N; i++) far = max(far, abs(y[i] - y0[i])); return far;
   }
   touch() { this.fresh = false; this.h = min(this.h, 1e-3); }     // after a change to this.grab or this.y
-  /* Hold on to the machine: on = [[node, weight], ...] with weights that add to 1. The hand is a damped spring to x, y. */
+  /* Hold on to the machine: on = [[node, weight], ...] with weights that add to 1; a third number turns the
+     weight, so that any spot of a wheel can be held: [[C, 1-u, -v], [R, u, v]]. The hand is a damped spring to x, y. */
   hold(on, x, y, k, c, most) { this.grab = on ? { on, x, y, k, c, max: most } : null; this.touch(); }
 
   // ---------- readings ----------
   energy() {
-    const { y, n, M } = this, N = 2 * n; let K = 0, H = 0, U = 0;
-    for (const i of this.free) { H += this.weightOf[i] * this.g * y[2 * i + 1]; for (const j of this.free) { const m = M[i * n + j]; if (m) K += m * (y[N + 2 * i] * y[N + 2 * j] + y[N + 2 * i + 1] * y[N + 2 * j + 1]) / 2; } }
+    const { y, n, M, skew: B } = this, N = 2 * n; let K = 0, H = 0, U = 0;
+    for (const i of this.free) { H += this.g * (this.weightOf[i] * y[2 * i + 1] + this.sideOf[i] * y[2 * i]); for (const j of this.free) { if (B) K -= B[i * n + j] * (y[N + 2 * i] * y[N + 2 * j + 1] - y[N + 2 * i + 1] * y[N + 2 * j]) / 2; const m = M[i * n + j]; if (m) K += m * (y[N + 2 * i] * y[N + 2 * j] + y[N + 2 * i + 1] * y[N + 2 * j + 1]) / 2; } }
     for (const s of this.springs) if (s.k) U += s.k * (hypot(y[2 * s.a] - y[2 * s.b], y[2 * s.a + 1] - y[2 * s.b + 1]) - s.L0) ** 2 / 2;
     for (const w of this.twists) if (w.k) U += w.k * (near(this.angleOf(y, w.b ? [...w.a, ...w.b] : w.a), w.ref) - w.th0) ** 2 / 2;
     const o = 4 * n, r = { K, H, U, V: H + U, E: K + H + U, damp: y[o], dry: y[o + 1], motor: y[o + 2], hand: y[o + 3], jerk: this.jerk };

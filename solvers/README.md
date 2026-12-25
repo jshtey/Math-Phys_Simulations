@@ -37,7 +37,7 @@ These files need more than that. They were left as they are.
 
 ## The solvers
 
-Places are branches of this repo with the commit, or private pages with the version. `engine` is `claude/gallant-thompson-vroikk`, `mechanics` is `claude/hopeful-hopper-qn7cpf`, `rocket` is `claude/sleepy-wozniak-belfk8`, `ecosystem2` is `claude/cool-noether-1pptpe`, `moist-air` is `claude/happy-ritchie-ww4yxb`, `wave25` is `claude/festive-mccarthy-i2ksba`, `wavesound` is `claude/ecstatic-feynman-kkwfev` and `drone` is `claude/happy-sagan-cvt5ky`. **Lifted** means that the solver sat inside a page or its script: its lines are unchanged, and a note, a wrapper and an export were added around them.
+Places are branches of this repo with the commit, or private pages with the version. `engine` is `claude/gallant-thompson-vroikk`, `rocket` is `claude/sleepy-wozniak-belfk8`, `ecosystem2` is `claude/cool-noether-1pptpe`, `moist-air` is `claude/happy-ritchie-ww4yxb`, `wave25` is `claude/festive-mccarthy-i2ksba`, `wavesound` is `claude/ecstatic-feynman-kkwfev` and `drone` is `claude/happy-sagan-cvt5ky`. **Lifted** means that the solver sat inside a page or its script: its lines are unchanged, and a note, a wrapper and an export were added around them.
 
 ### Motion
 
@@ -54,8 +54,8 @@ Places are branches of this repo with the commit, or private pages with the vers
 | 9 | N-pendulum | `n_pendulum.js`, `NPendulum.Chain` | Links, length, g, starting angles and speeds | Angles and speeds later | Unequal weights, bending rods, collisions | main 9bc1cab, lifted |
 | 10 | Triple pendulum | `Triple-pendulum.js`, `TriplePendulum` | Three angles and speeds, lengths, masses, g, damping | How fast the angles and speeds change (move it with 1) | Any number of rods but three | main 9bc1cab, lifted |
 | 11 | Coupled metronomes | `pages/metronome-synchrony/metronomes.js`, `MetroCore` | How many, their spread, the board's share, the clockwork push | Angles, and how well they are in step | Other kinds of coupling; the usual push is 10 times the measured one | Metronomes 1798100604-9796, lifted |
-| 76 | Any flat machine | `mechanics/machine-solver.js`, `MachineSolver` | Points, and the parts between them | Places, speeds, forces, energy | Collisions, very stiff springs, over about 150 constraints | mechanics efa42c3 |
-| 77 | Freedom counter | same, `analyze` | The lists of 76 | How many ways it can move | It uses random nudges, so it isn't a proof | mechanics efa42c3 |
+| 76 | Any flat machine | `mechanics/machine-solver.js`, `MachineSolver` | Points, and the parts between them | Places, speeds, forces, energy | Collisions, very stiff springs, over about 150 constraints | main 6d05435 |
+| 77 | Freedom counter | same, `analyze` | The lists of 76 | How many ways it can move | It uses random nudges, so it isn't a proof | main 6d05435 |
 | 80 | Air, drag, thrust and orbits | `rocket/rocket-physics.js`, `RocketPhysics`; `parts.js` and `flight.js` build and fly whole rockets | SI units: height, speed, masses, thrust, shape | Air, drag, heating, orbits, motion | Wings and plates (no lift), wind, over 1,000 km for air, `keplerMove` over a stretch of 0.98 | rocket ef3ccdb |
 
 ### Waves, quantum and light
@@ -83,17 +83,17 @@ Places are branches of this repo with the commit, or private pages with the vers
 
 | # | Solver | File, global | In | Out | Stops being valid | Copied from |
 | --- | --- | --- | --- | --- | --- | --- |
-| 22 | River erosion | `engine/land/mountain.js`, `Mountain` | Cells a side, a seed, a cause, climate, years | Heights in m, river flow | Comparing cell sizes: rivers cut 33% less from 2.7 to 1.3 km cells | engine a4c2dda |
-| 23 | Water routing | same, `Mountain.Router` | A square height map, cell size | Lake levels, where each cell drains | Rivers that split: all water takes one path | engine a4c2dda |
-| 24 | Mountain rain | same, `Mountain.stormRain` | A square height map, cells a side a power of 2, wind | Rain in mm an hour above or below the even rain | Weather: it is a steady average over smooth land | engine a4c2dda |
-| 25 | Glaciers | same, `Mountain.Ice` | Heights, climate | Ice in m | Steep steps; ice has no temperature | engine a4c2dda |
-| 26 | Landslides and creep | same, part of `step` | Heights, years | Heights after slides and creep | Totals: nearly 5 times more with finer cells | engine a4c2dda |
+| 22 | River erosion | `engine/land/mountain.js`, `Mountain` | Cells a side, a seed, a cause, climate, years | Heights in m, river flow | Comparing cell sizes: rivers cut 33% less from 2.7 to 1.3 km cells | engine b5e3ac3 |
+| 23 | Water routing | same, `Mountain.Router` | A square height map, cell size | Lake levels, where each cell drains | Rivers that split: all water takes one path | engine b5e3ac3 |
+| 24 | Mountain rain | same, `Mountain.stormRain` | A square height map, cells a side a power of 2, wind | Rain in mm an hour above or below the even rain | Weather: it is a steady average over smooth land | engine b5e3ac3 |
+| 25 | Glaciers | same, `Mountain.Ice` | Heights, climate | Ice in m | Steep steps; ice has no temperature | engine b5e3ac3 |
+| 26 | Landslides and creep | same, part of `step` | Heights, years | Heights after slides and creep | Totals: nearly 5 times more with finer cells | engine b5e3ac3 |
 | 27 | Random range maker | `mountain/mountain.js`, `Mountain` (V1) | A seed and a shape | A pattern of uplift, 0 to 1 | As geology: the shapes are drawn | main 9bc1cab |
-| 71 | Moving plates | `engine/land/plates.js`, `Plates` | Used by 22 through `cause` | Uplift, and how the plate bends | Folds and thrust faults; the highest ranges may be too high | engine a4c2dda |
-| 28 | Flowing water | `engine/water.js`, `Water` | Heights, water, rain, springs, edges, roughness (m, s) | Depth, speed, a water budget | Slopes over about 1 in 10, splashes, swell | engine a4c2dda |
-| 72 | Rivers that drop sediment | `engine/rivers.js`, `Rivers` | A mountain from V1's file | The same mountain, sediment in `fill` | With V2's land, which settles its own | engine a4c2dda |
-| 73 | Erosion during a flood | `engine/water.js`, `sediment` | 28, and how much mud and gravel | A bed that wears and fills | As 28; two gravel numbers not compared with their paper | engine a4c2dda |
-| 74 | Mountain to water | `engine/flood.js`, `Flood` | A saved mountain, a place, a storm | A `Water` on finer cells | As 28 | engine a4c2dda |
+| 71 | Moving plates | `engine/land/plates.js`, `Plates` | Used by 22 through `cause` | Uplift, and how the plate bends | Folds and thrust faults; the highest ranges may be too high | engine b5e3ac3 |
+| 28 | Flowing water | `engine/water.js`, `Water` | Heights, water, rain, springs, edges, roughness (m, s) | Depth, speed, a water budget | Slopes over about 1 in 10, splashes, swell. Reported, but not reproduced here: still water beside a gate (`setGate`) slowly starts to move by itself | engine b5e3ac3 |
+| 72 | Rivers that drop sediment | `engine/rivers.js`, `Rivers` | A mountain from V1's file | The same mountain, sediment in `fill` | With V2's land, which settles its own | engine b5e3ac3 |
+| 73 | Erosion during a flood | `engine/water.js`, `sediment` | 28, and how much mud and gravel | A bed that wears and fills | As 28; two gravel numbers not compared with their paper | engine b5e3ac3 |
+| 74 | Mountain to water | `engine/flood.js`, `Flood` | A saved mountain, a place, a storm | A `Water` on finer cells | As 28 | engine b5e3ac3 |
 | 29 | Mountain cutter | `pages/lift-mount-baker/rock.js`, `Rock` | A height map, its water, a point | The piece above a smooth base, its volume | A mountain's base is a definition | Lift Mount Baker 1798101890-50cb |
 | 68 | Lift, dig and pour | `pages/lift-mount-baker/sim.js`, `Sim` | A height map with water, a list of cells | The lifted water, to put down anywhere | As 28, with fewer edge types | Lift Mount Baker 1798101890-50cb |
 | 30 | Gas in 3D | `pages/star-nursery/engine.js`, `Engine`, with `gas-wasm.js` (C code in `source/`) | Density, momentum, energy in each cell | The same, later | Walls; any gas but 5/3, so not air | Star nursery 1798104876-0452 |
