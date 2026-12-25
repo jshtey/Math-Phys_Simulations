@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cells V1</title>
+<meta name="claude:search" content="Cells V1 is an artificial life simulator: a drop of water that starts with one kind of single cell, whose genes are small rules that mutate. A person plays, pauses and fast-forwards evolution, changes light, food, thickness of the water and temperature, taps a cell to read its genes, and follows a family tree and charts. Dark, like a microscope view. Similar to ALIEN or a digital Petri dish.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="band">
+  <h1>Cells V1</h1>
+  <p>A drop of water starts with one kind of cell. Its genes are copied with small mistakes. Everything after that happens by itself.</p>
+</header>
+<main class="band app">
+  <div class="stage">
+    <div class="cv" id="cv">
+      <canvas id="drop" role="img" aria-label="The drop of water with its cells, seen from the side"></canvas>
+      <div class="hud"><b id="hDay">Day 0</b><span id="hN"></span><span id="hGen"></span></div>
+      <div class="zoom"><button id="zIn" aria-label="Zoom in">+</button><button id="zOut" aria-label="Zoom out">−</button></div>
+      <div class="scale"><i id="barLen"></i><span id="barTxt"></span></div>
+      <div class="veil" id="veil" hidden><p id="veilTxt"></p><button class="pri" id="veilBtn"></button></div>
+    </div>
+    <div class="bar">
+      <button class="pri play" id="play" aria-label="Pause"><svg viewBox="0 0 20 20" aria-hidden="true"><path id="playIcon" d="M5 3h4v14H5zM11 3h4v14h-4z"/></svg></button>
+      <div class="seg" id="speed" role="group" aria-label="Speed"><button data-v="1">Slow</button><button data-v="12">Normal</button><button data-v="72">Fast</button><button data-v="max">Max</button></div>
+      <button id="jump">Skip 50 generations</button>
+      <button id="reset">Reset</button>
+      <div class="seg" id="paint" role="group" aria-label="Color cells by"><button data-v="genes">Genes</button><button data-v="lives">What they live on</button></div>
+    </div>
+    <p class="note" id="rate"></p>
+    <div class="legend" id="legend"></div>
+  </div>
+  <div class="side">
+    <section id="cellBox"><h2>One cell</h2><p class="note">Tap a cell in the drop to read its genes.</p></section>
+    <section><h2>Living now</h2><div id="kinds"></div></section>
+    <section><h2>The water</h2>
+      <label for="light">Light <output id="oLight"></output></label><input type="range" id="light" min="0" max="500" step="10">
+      <label for="feed">Food from the broth outside <output id="oFeed"></output></label><input type="range" id="feed" min="0" max="40" step="1">
+      <label for="sticky">Stickiness of the water <output id="oSticky"></output></label><input type="range" id="sticky" min="1" max="10" step="0.5">
+      <label for="temp">Temperature <output id="oTemp"></output></label><input type="range" id="temp" min="5" max="35" step="1">
+    </section>
+    <section><h2>Next start</h2>
+      <div class="row"><label for="seed">Seed</label><input type="number" id="seed" min="1" max="999999" step="1"><button id="again">Start</button></div>
+      <label class="check"><input type="checkbox" id="eat" checked> Cells can come to eat others</label>
+      <button id="evolved">Open an evolved drop</button>
+      <p class="note" id="evolvedNote"></p>
+    </section>
+  </div>
+</main>
+<section class="band">
+  <h2>Over time</h2>
+  <div class="charts">
+    <figure><figcaption>How cells get their energy</figcaption><div class="keys" id="keys"></div><svg id="cIncome"></svg></figure>
+    <figure><figcaption>Genes in a cell, average</figcaption><svg id="cGenes"></svg></figure>
+    <figure><figcaption>Cells per body, average</figcaption><svg id="cBody"></svg></figure>
+    <figure><figcaption>Cells in the drop</figcaption><svg id="cPop"></svg></figure>
+  </div>
+  <details><summary>The same numbers as a table</summary><div class="scroll"><table id="numbers"></table></div></details>
+</section>
+<section class="band">
+  <h2>Family tree</h2>
+  <p class="note">A new branch starts when a cell gains or loses a whole ability. Thickness shows how many are alive now. Tap a branch to find it in the drop.</p>
+  <div class="scroll" id="treeBox"><svg id="tree"></svg></div>
+</section>
+<section class="band" id="found"><!--FOUND--></section>
+<section class="band">
+  <h2>What is real here</h2>
+  <div class="real">
+    <div><h3>Solved from laws</h3><ul>
+      <li>Food and minerals spread by diffusion, with nothing lost at the edge.</li>
+      <li>Light fades as cells above absorb it.</li>
+      <li>A cell's uptake is limited by its surface and by how fast food can reach a ball that size. Neighbors in a body screen each other (first-order formula, 4% off for a pair).</li>
+      <li>Swimming and sinking against drag in thick water, for single cells and bodies.</li>
+      <li>How often cells meet, from their size, swimming, sinking and random motion.</li>
+      <li>Carbon, nitrogen and energy are never made or lost: light and broth in, heat out.</li>
+      <li>One protein budget: what goes to one job is missing for the others and for growth.</li></ul></div>
+    <div><h3>Measured, or a fit</h3><ul>
+      <li>Resting cost: 1 W per kg, inside the 0.3 to 9 found across life (Makarieva 2008). It comes out close to size to the power 1, as DeLong 2010 finds for protists (1.0 to 1.1). Bacteria (1.7 to 2.0) and animals (about 0.8) are not reproduced.</li>
+      <li>Swimming gear, set so that a 5 μm cell with 30% gear swims 127 μm/s, the median of flagellates (Lisicki 2019). About 1% of the fuel becomes motion.</li>
+      <li>Hunters catch prey best at a third of their length (Hansen 1994).</li>
+      <li>10 photons for each carbon, 106 carbon for each 16 nitrogen, about 60% of food built in at best, warmth speeding life up (0.65 eV) and photosynthesis less (0.32 eV).</li>
+      <li>Diffusion of sugar and minerals, and how water thickens in the cold.</li></ul></div>
+    <div><h3>Chosen, or simplified</h3><ul>
+      <li>The list of senses and actions, the shape of a gene, and what carrying and using it costs.</li>
+      <li>Mutation, about 1.7% for each gene at each copy, far more than in nature, because real drops hold far more cells.</li>
+      <li>Speeds of pumps, enzymes, light catchers and growth; accidental death of 35% a day.</li>
+      <li>What fits inside is swallowed, body and all. What doesn't is drained slowly. No cell knows its own kind.</li>
+      <li>Glue holds only cells with the same genome. Bodies are flat, and their cells swim the same way.</li>
+      <li>Every cell needs a 10 μm³ core, so these are cells like yeast, not bacteria. A real drop would hold many more.</li>
+      <li>The drop is a slice 1.6 mm wide and 0.06 mm thick. Oxygen, acidity and night are left out.</li></ul></div>
+  </div>
+</section>
+<script src="random.js"></script>
+<script src="genome.js"></script>
+<script src="physics.js"></script>
+<script src="world.js"></script>
+<script src="host.js"></script>
+<script src="look.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
