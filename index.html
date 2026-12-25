@@ -118,6 +118,7 @@
       .intro { gap: 6px; }
       #spiro { --size: clamp(84px, 100vw - 252px, 260px); margin: calc(-14px - var(--glow)) calc(-6px - var(--glow)) calc(-14px - var(--glow)) calc(0px - var(--glow)); }
     }
+    .group { margin: 40px 0 16px; font-size: 1.4rem; }
     .grid {
       display: grid;
       gap: 20px;
@@ -143,7 +144,7 @@
       border-color: var(--accent);
     }
     /* The text stays solid and readable: each letter clears a small margin around itself, so nothing behind touches it */
-    .name, .role, h1, .subtitle, .card h2, .card p {
+    .name, .role, h1, .subtitle, .group, .card h2, .card p {
       --clear: var(--bg);
       text-shadow: 2px 0 var(--clear), -2px 0 var(--clear), 0 2px var(--clear), 0 -2px var(--clear),
         1.5px 1.5px var(--clear), -1.5px 1.5px var(--clear), 1.5px -1.5px var(--clear), -1.5px -1.5px var(--clear),
@@ -305,9 +306,27 @@
         <h2>Classical Mechanics Simulator</h2>
         <p>Build a machine from springs, pendulums, rods, ropes, pulleys, wheels and motors, then press play. Newton's laws are solved for every part at once, and a plot shows where the energy goes.</p>
       </a>
+    </div>
 
- 
+    <h2 class="group">Engines</h2>
+    <div class="grid">
+      <a href="engine/test-page/index.html" class="card">
+        <span class="tag">Interactive Web</span>
+        <h2>Land and Water Engine V1.1</h2>
+        <p>Rain on a mountain range, hold down to pour water, dig, and watch floods run down the valleys and move mud and gravel. Two scenes draw the exact answer over the computed one.</p>
+      </a>
 
+      <a href="moist-air/index.html" class="card">
+        <span class="tag">Interactive Web</span>
+        <h2>Moist Air Engine V1</h2>
+        <p>Wind blows over a mountain, and the air cools as it rises until a cloud forms. Change the wind, humidity, temperature and mountain height, and tap anywhere to read the air.</p>
+      </a>
+
+      <a href="drone/index.html" class="card">
+        <span class="tag">Interactive Web</span>
+        <h2>Drone Engine V1</h2>
+        <p>Fly a quadcopter over hills and buildings or out in space, with an easy mode or the real physics of four rotors, a battery and the wind. In easy mode you can grow to a light-year tall and fly between the stars.</p>
+      </a>
     </div>
   </div>
   <script>
