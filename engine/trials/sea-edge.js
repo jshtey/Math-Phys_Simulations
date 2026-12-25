@@ -1,11 +1,12 @@
-/* TRIAL, not part of the engine: how the 'sea' edge of the map could change. Nothing loads this file.
+/* The comparison behind the two sea edges, kept so it can be rerun. Nothing loads this file. It reads water.js as it was at 80d99a5.
+   'mix' is now the engine's 'sea' and 'calm' its 'ocean'.
      node engine/trials/sea-edge.js        (about 20 minutes: the 960 lakes are slow; add "quick" to skip them)
-   old   the edge as it is: the sea's level, and the water's own speed copied outside
+   old   the edge as it was: the sea's level, and the water's own speed copied outside
    mix   water running out: the level is held, and the speed is what the wave that reaches the edge gives, u + 2 sqrt(g h) (exact for these equations
          where the edge is slower than its waves). Water running in: still sea outside, so it starts from rest
    calm  still sea outside, always: a wave runs out and is gone, but a river has to pile up before it can push into the sea
    The exact answers: 8/27 h sqrt(g h), Ritter's flow of still water onto dry ground (also used in water.js); 0 for still water; the open sea sends nothing back */
-const G=9.81,fs=require('fs'),path=require('path'),src=fs.readFileSync(path.join(__dirname,'..','water.js'),'utf8');
+const G=9.81,fs=require('fs'),path=require('path'),src=require('child_process').execSync('git show 80d99a5:engine/water.js',{cwd:__dirname,encoding:'utf8',maxBuffer:1e8});
 const LEVEL="else if (kind === 3) ho = Math.max(0, this.seaLevel - zi);",END="    if (kind === 0 || (kind === 1 && ui < 0)) F = 0; rim.push";for(const a of [LEVEL,END])if(src.split(a).length!==2)throw new Error('water.js has changed: '+a);
 const make=s=>{const m={exports:{}};new Function('module','exports',s)(m,m.exports);return m.exports};
 const M={old:make(src),mix:make(src.replace(LEVEL,"else if (kind === 3) { ho = Math.max(0, this.seaLevel - zi); if (ui < 0) uo = 0; }").replace(END,()=>"    if (kind === 3 && ui >= 0 && hi > 0 && ho > 0) { const us = ui + 2 * (ci - co); if (Math.abs(us) < co && ui < ci) { F = ho * us; M = F * us + Po; } }\n"+END)),calm:make(src.replace(LEVEL,"else if (kind === 3) { ho = Math.max(0, this.seaLevel - zi); uo = 0; }"))};

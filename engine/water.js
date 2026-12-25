@@ -24,7 +24,7 @@
      algebra, checked by the convergence test. A single stage with sloped cells
      is not offered: it makes waves in deep water grow (the pool test).
      Edges: 'wall'; 'open', where the water goes on past the map as it is at the edge; 'through', the same but water may also
-     come in that way; 'sea', held at seaLevel; 'fall', where it drops off a dry ledge: Ritter's flow, 8/27 h sqrt(g h) from rest.
+     come in that way; 'sea', held at seaLevel, for coasts and river mouths; 'ocean', still sea outside, so waves leave; 'fall', where it drops off a dry ledge: Ritter's flow, 8/27 h sqrt(g h) from rest.
      Gates: see narrow() below.
    SOURCE: Delestre et al., FullSWOF, arXiv 1204.3210, eqs 7-12 and 15-22; checked: paper; 2026-12-24
    SOURCE: Audusse et al. 2004, 10.1137/S1064827503431090, eqs 2.9, 2.13, 2.16; checked: paper (by the Solver map, not here); its
@@ -41,7 +41,7 @@ const CFL = 0.42;       // share of a cell a wave may cross in one step. Below t
 const SLOWEST = 1;      // m/s. Steps are never longer than if some wave moved this fast, so new rain cannot jump cells. CHOSEN
 const STILL = 1e-6;     // m/s. A 10 by 10 tile rests when its water is slower than this, its surface is too level to bring it to this speed, and its neighbors are calm. CHOSEN
 const T = 10;
-const SIDES = ['west', 'east', 'north', 'south'], KINDS = ['wall', 'open', 'through', 'sea', 'fall'];
+const SIDES = ['west', 'east', 'north', 'south'], KINDS = ['wall', 'open', 'through', 'sea', 'fall', 'ocean'];
 const half = (a, b) => a * b <= 0 ? 0 : 0.5 * (Math.abs(a) < Math.abs(b) ? a : b);
 
 /* Flood sediment (off unless asked for). Volumes of solid rock are in m; layers on the bed include their pores.
@@ -196,10 +196,10 @@ class Water {
         // is taken from water that can hardly get through, and then rounding noise in still water grew to 0.5 m/s in 20 hours
         if (i > 0 && i < nx - 1) { if (openX[c] >= 1 && openX[c + 1] >= 1) { const l = c - 1, r = c + 1, hl = h[l] > dry ? h[l] : 0, hr = h[r] > dry ? h[r] : 0; hx[c] = half(H - hl, hr - H); const q = sx[c] = half(w - z[l] - hl, z[r] + hr - w);
           if (hl && hr) { ux[c] = half(U - u[l], u[r] - U); vx[c] = half(V - v[l], v[r] - V); } dU[c] = -2 * G * H * q; } }
-        else if (soft[i ? 1 : 0]) { const p = i ? c - 1 : c + 1, s = i ? 1 : -1, q = sx[c] = h[p] > dry ? s * half(w - z[p] - h[p], this.edges[i ? 1 : 0] === 3 ? this.seaLevel - w : z[c] - z[p]) : 0; dU[c] = -2 * G * H * q; }
+        else if (soft[i ? 1 : 0]) { const p = i ? c - 1 : c + 1, s = i ? 1 : -1, q = sx[c] = h[p] > dry ? s * half(w - z[p] - h[p], (this.edges[i ? 1 : 0] === 3 || this.edges[i ? 1 : 0] === 5) ? this.seaLevel - w : z[c] - z[p]) : 0; dU[c] = -2 * G * H * q; }
         if (j > 0 && j < ny - 1) { if (openY[c] >= 1 && openY[c + nx] >= 1) { const l = c - nx, r = c + nx, hl = h[l] > dry ? h[l] : 0, hr = h[r] > dry ? h[r] : 0; hy[c] = half(H - hl, hr - H); const q = sy[c] = half(w - z[l] - hl, z[r] + hr - w);
           if (hl && hr) { uy[c] = half(U - u[l], u[r] - U); vy[c] = half(V - v[l], v[r] - V); } dV[c] = -2 * G * H * q; } }
-        else if (soft[j ? 3 : 2]) { const p = j ? c - nx : c + nx, s = j ? 1 : -1, q = sy[c] = h[p] > dry ? s * half(w - z[p] - h[p], this.edges[j ? 3 : 2] === 3 ? this.seaLevel - w : z[c] - z[p]) : 0; dV[c] = -2 * G * H * q; }
+        else if (soft[j ? 3 : 2]) { const p = j ? c - nx : c + nx, s = j ? 1 : -1, q = sy[c] = h[p] > dry ? s * half(w - z[p] - h[p], (this.edges[j ? 3 : 2] === 3 || this.edges[j ? 3 : 2] === 5) ? this.seaLevel - w : z[c] - z[p]) : 0; dV[c] = -2 * G * H * q; }
       } }
     let m = 0, cut = false; const rim = [];
     for (let k = 0; k < L.length; k++) { const a = L[k] % tx, b = L[k] / tx | 0, i0 = a * T, j0 = b * T, i1 = Math.min(nx, i0 + T), j1 = Math.min(ny, j0 + T), westOn = a > 0 && act[L[k] - 1], northOn = b > 0 && act[L[k] - tx];
@@ -225,7 +225,7 @@ class Water {
     // a cell cannot give more water than it holds: scale what leaves it, and the momentum that water carried
     const share = g => fixed[g] || out[g] * R <= h[g] ? 1 : h[g] / (out[g] * R), wr = weight * dt * cell; let gone = 0, sea = 0, sed = 0;
     for (let k = 0; k < rim.length; k += 5) { const c = rim[k], side = rim[k + 2], y = side > 1, t = rim[k + 1] > 0 ? share(c) : 1, q = rim[k + 1] * t, M = rim[k + 3] - (1 - t) * rim[k + 1] * (y ? v[c] : u[c]), tr = q * rim[k + 4]; dh[c] -= q; if (y) { dV[c] -= M; dU[c] -= tr; } else { dU[c] -= M; dV[c] -= tr; }
-      if (this.edges[side] === 3) sea += q; else gone += q; if (hc && q > 0 && h[c] > dry) { const x = q * hc[c] / h[c]; dC[c] -= x; sed += x; } }
+      if (this.edges[side] === 3 || this.edges[side] === 5) sea += q; else gone += q; if (hc && q > 0 && h[c] > dry) { const x = q * hc[c] / h[c]; dC[c] -= x; sed += x; } }
     for (let k = 0; k < m; k++) { const d = face[k] & 1, c = face[k] >> 1, p = d ? c - nx : c - 1; let F = flux[3 * k], mp = flux[3 * k + 1], mc = flux[3 * k + 2]; const g = F > 0 ? p : c, e = F > 0 ? 1 : -1, wet = h[g] > dry;
       if (cut) { const t = share(g); if (t < 1) { const q = (1 - t) * F * (d ? v[g] : u[g]); mp -= q; mc -= q; F *= t; } }
       const tr = wet ? F * (d ? u[g] + e * uy[g] : v[g] + e * vx[g]) : 0;
@@ -234,12 +234,16 @@ class Water {
       if (hc && wet && !fixed[g]) { const x = F * hc[g] / h[g]; dC[p] -= x; dC[c] += x; if (fixed[p]) { sed -= x; dC[p] = 0; } if (fixed[c]) { sed += x; dC[c] = 0; } } }
     this.books.left += gone * wr; this.books.sea += sea * wr; this.books.sedLeft += sed * wr; }
 
-  // One face of the map's edge: side 0 west, 1 east, 2 north, 3 south
-  rim(side, c, h, rim) { const { z, u, v, fixed, dry } = this, kind = this.edges[side], y = side > 1, s = side & 1 ? 1 : -1, H = h[c]; if (fixed[c]) return; const wet = H > dry; if (!wet && kind !== 3) return;
+  /* One face of the map's edge: side 0 west, 1 east, 2 north, 3 south. The two kinds of sea, neither with anything fitted:
+     'sea'    water running out: the level is held, and the speed there is what the wave reaching the edge carries, u + 2 sqrt(g h) (exact for these
+              equations where the water is slower than its waves). Water running in starts from rest outside. A crest still comes back upside down
+     'ocean'  the sea outside is at rest at its level, always. Waves leave; a river must pile up before it pushes into it */
+  rim(side, c, h, rim) { const { z, u, v, fixed, dry } = this, kind = this.edges[side], y = side > 1, s = side & 1 ? 1 : -1, H = h[c]; if (fixed[c]) return; const wet = H > dry; if (!wet && kind !== 3 && kind !== 5) return;
     const sl = wet ? s * (y ? this.sy[c] : this.sx[c]) : 0, hi = H * wet, zi = z[c] + sl, ui = wet ? s * (y ? v[c] : u[c]) : 0;        // state inside, speed counted outward
-    let ho = hi, uo = ui; if (kind === 0 || (kind === 1 && ui < 0)) uo = -ui; else if (kind === 3) ho = Math.max(0, this.seaLevel - zi); else if (kind === 4) ho = 0;
+    let ho = hi, uo = ui; if (kind === 0 || (kind === 1 && ui < 0)) uo = -ui; else if (kind === 3 || kind === 5) { ho = Math.max(0, this.seaLevel - zi); if (ui < 0 || kind === 5) uo = 0; } else if (kind === 4) ho = 0;
     if (hi <= 0 && ho <= 0) return; const ci = Math.sqrt(G * hi), co = Math.sqrt(G * ho); let a, b; if (hi <= 0) { a = uo - 2 * co; b = uo + co; } else if (ho <= 0) { a = ui - ci; b = ui + 2 * ci; } else { a = Math.min(ui - ci, uo - co); b = Math.max(ui + ci, uo + co); }
     const Pi = 0.5 * G * hi * hi, Po = 0.5 * G * ho * ho, qi = hi * ui, qo = ho * uo; let F, M; if (a >= 0) { F = qi; M = qi * ui + Pi; } else if (b <= 0) { F = qo; M = qo * uo + Po; } else { const w = 1 / (b - a); F = (b * qi - a * qo + a * b * (ho - hi)) * w; M = (b * (qi * ui + Pi) - a * (qo * uo + Po) + a * b * (qo - qi)) * w; }
+    if (kind === 3 && ui >= 0 && hi > 0 && ho > 0) { const us = ui + 2 * (ci - co); if (Math.abs(us) < co && ui < ci) { F = ho * us; M = F * us + Po; } }
     if (kind === 0 || (kind === 1 && ui < 0)) F = 0; rim.push(c, F, side, s * (M - Pi), F > 0 || kind === 2 ? (y ? u[c] : v[c]) : 0); }
 
   // New state = old + dt * rates, then friction. The new speed s solves s + k s^2 = s*, k = dt g n^2 / H^(4/3)

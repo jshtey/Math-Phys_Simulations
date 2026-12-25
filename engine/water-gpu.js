@@ -46,7 +46,7 @@ fn slopes(c: i32, y: bool) -> vec4f {
     if (hl > 0 && hr > 0) { let a = vel(c); let b = a - vel(l); let d = vel(r) - a; o.z = half_(b.x, d.x); o.w = half_(b.y, d.y); } return o; }
   let side = select(0, 1, i > 0) + select(0, 2, y); let k = u.kinds[side]; if (k == 0) { return vec4f(0); }
   let p = select(c + st, c - st, i > 0); let sg = select(-1.0, 1.0, i > 0); if (S[p].x <= u.dry) { return vec4f(0); }
-  return vec4f(0, sg * half_((s.x - S[p].x) + rise(c, p), select(rise(c, p), (u.sea - bed[c].x) - (bed[c].y + bed[c].z) - s.x, k == 3)), 0, 0); }
+  return vec4f(0, sg * half_((s.x - S[p].x) + rise(c, p), select(rise(c, p), (u.sea - bed[c].x) - (bed[c].y + bed[c].z) - s.x, k == 3 || k == 5)), 0, 0); }
 fn hll(hl: f32, ul: f32, hr: f32, ur: f32) -> vec2f {
   let cl = sqrt(G * hl); let cr = sqrt(G * hr); var a = min(ul - cl, ur - cr); var b = max(ul + cl, ur + cr);
   if (hl <= 0) { a = ur - 2 * cr; b = ur + cr; } else if (hr <= 0) { a = ul - cl; b = ul + 2 * cl; }
@@ -81,10 +81,12 @@ fn inner(p: i32, c: i32, y: bool) -> vec4f {
   return vec4f(f, t); }
 // a face on the map's edge, seen from its one cell
 fn rim(c: i32, side: i32) -> vec4f {
-  let y = side > 1; let kind = u.kinds[side]; let sg = select(-1.0, 1.0, (side & 1) == 1); let H = S[c].x; let wet = H > u.dry; if (isSea(c) || (!wet && kind != 3)) { return vec4f(0); }
+  let y = side > 1; let kind = u.kinds[side]; let sg = select(-1.0, 1.0, (side & 1) == 1); let H = S[c].x; let wet = H > u.dry; if (isSea(c) || (!wet && kind != 3 && kind != 5)) { return vec4f(0); }
   let sl = select(0, sg * slopes(c, y).y, wet); let hi = select(0, H, wet); let v = vel(c); let ui = sg * select(v.x, v.y, y); var ho = hi; var uo = ui;
-  if (kind == 0 || (kind == 1 && ui < 0)) { uo = -ui; } else if (kind == 3) { ho = max(0, (u.sea - bed[c].x) - (bed[c].y + bed[c].z) - sl); } else if (kind == 4) { ho = 0; }
-  if (hi <= 0 && ho <= 0) { return vec4f(0); } var f = hll(hi, ui, ho, uo); if (kind == 0 || (kind == 1 && ui < 0)) { f.x = 0; }
+  if (kind == 0 || (kind == 1 && ui < 0)) { uo = -ui; } else if (kind == 3 || kind == 5) { ho = max(0, (u.sea - bed[c].x) - (bed[c].y + bed[c].z) - sl); if (ui < 0 || kind == 5) { uo = 0; } } else if (kind == 4) { ho = 0; }
+  if (hi <= 0 && ho <= 0) { return vec4f(0); } var f = hll(hi, ui, ho, uo);
+  if (kind == 3 && ui >= 0 && hi > 0 && ho > 0) { let co = sqrt(G * ho); let ci = sqrt(G * hi); let us = ui + 2 * (G * (hi - ho) / (ci + co)); if (abs(us) < co && ui < ci) { f.x = ho * us; f.y = ho * us * us + 0.5 * G * ho * ho; } }
+  if (kind == 0 || (kind == 1 && ui < 0)) { f.x = 0; }
   let M = sg * (f.y - 0.5 * G * hi * hi); let t = select(0, select(v.y, v.x, y), f.x > 0 || kind == 2); return vec4f(sg * f.x, M, -M, t); }
 
 @compute @workgroup_size(${WG}, ${WG}) fn faces(@builtin(global_invocation_id) g: vec3u) { let i = i32(g.x); let j = i32(g.y); if (i > u.nx || j > u.ny) { return; }
@@ -103,7 +105,7 @@ fn cross_(o: ptr<function, D>, c: i32, k: i32, sg: f32, other: i32, side: i32, y
   if (g >= 0) { r = work[ex(g)].x; if (r < 1) { let v = vel(g); m -= (1 - r) * f.x * select(v.x, v.y, y); } } let F = f.x * r; let t = F * f.w; var x = 0.0; if (u.sed > 0 && g >= 0) { let s = S[g]; if (s.x > u.dry && !isSea(g)) { x = F * s.w / s.x; } }
   if (isSea(c)) { (*o).sea += sg * F; (*o).sed += sg * x; return; }
   (*o).d += sg * select(vec4f(F, m, t, x), vec4f(F, t, m, x), y);
-  if (other < 0) { if (u.kinds[side] == 3) { (*o).sea -= sg * F; } else { (*o).gone -= sg * F; } (*o).sed -= sg * x; } }
+  if (other < 0) { if (u.kinds[side] == 3 || u.kinds[side] == 5) { (*o).sea -= sg * F; } else { (*o).gone -= sg * F; } (*o).sed -= sg * x; } }
 fn change(c: i32) -> D { var o = D(vec4f(0), 0, 0, 0); let i = c % u.nx; let j = c / u.nx;
   cross_(&o, c, fx(i, j), 1, select(-1, c - 1, i > 0), 0, false); cross_(&o, c, fx(i + 1, j), -1, select(-1, c + 1, i < u.nx - 1), 1, false);
   cross_(&o, c, fy(i, j), 1, select(-1, c - u.nx, j > 0), 2, true); cross_(&o, c, fy(i, j + 1), -1, select(-1, c + u.nx, j < u.ny - 1), 3, true);

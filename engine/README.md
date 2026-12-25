@@ -43,7 +43,7 @@ await run.edit(w => w.setRain(0));  // change anything this way while it runs
 const m = new Mountain({ n: 128 }), r = Rivers.attach(m, { G: 1 }); m.step(10000);
 ```
 
-Edges, all alike or per side: `'wall'`, `'open'` (a river or lake that goes on past the map; water may leave), `'through'` (the same, but water may also come in), `'sea'` (held at `seaLevel`), `'fall'` (dry outside, so water drops off). With `'open'`, water standing level at the edge stays. With `'fall'` it drains, but a slow river is pulled down near the edge: 2 m of water on a slope of 0.002 falls to about 1.2 m there, and is over 1% low for the last 680 m.
+Edges, all alike or per side: `'wall'`, `'open'` (a river or lake that goes on past the map; water may leave), `'through'` (the same, but water may also come in), `'sea'` (held at `seaLevel`; for coasts and river mouths), `'ocean'` (still sea outside at `seaLevel`; for waves), `'fall'` (dry outside, so water drops off). With `'open'`, water standing level at the edge stays. With `'fall'` it drains, but a slow river is pulled down near the edge: 2 m of water on a slope of 0.002 falls to about 1.2 m there, and is over 1% low for the last 680 m.
 
 A gate is a narrow place between two cells: `w.setGate(i, j, 'west', 0.4)` leaves 40% of that face open. 0 is shut, 1 is no gate, and it may change while water flows. For a cut 50 m wide in cells of 128 m, give 50 / 128 = 0.39.
 
@@ -133,7 +133,7 @@ Land tests use the V2 files in `land/`. For V1: `MOUNTAIN=mountain/mountain.js`.
 
 | Graphics card against plain (a software card) | Result |
 |---|---|
-| Mean depth difference, fourteen scenes | 1e-9 to 1e-5 |
+| Mean depth difference, sixteen scenes | 1e-9 to 1e-5 |
 | Flood onto a film of 0.1 mm, fastest water anywhere | 32 m/s |
 | Water and sediment unaccounted for | at most 3e-6 and 7e-8 |
 
@@ -157,7 +157,10 @@ Land tests use the V2 files in `land/`. For V1: `MOUNTAIN=mountain/mountain.js`.
 - **V2 is sensitive.** A nudge of 1 mm can move a river, and that changes the mean height by up to 1.7 m in a million years. Compare V2 maps as a whole, not cell by cell.
 - **Waves fade on their own.** The scheme takes energy out of them: a wave twice as long as a pool of 40 cells loses about 4% of its energy each swing with no friction at all. Shorter waves fade faster.
 - **Beside a gate the water is first order.** Nothing slopes inside a cell along the axis of its gate, as at a wall. Chosen, a numerical rule and not physics: with slopes, rounding noise in still water grew to 0.5 m/s in 20 hours.
-- **Still water can start to move beside `'sea'` edges.** Without friction and with resting off (`still: 0`), 50 of 960 small lakes at sea level started a current by themselves within 40 hours, up to 3.5 m/s. It needs no gate. The cause is how the edge holds its level, and it is not fixed yet. For the same reason a `'sea'` edge lets water onto dry ground too fast: 1.6 times Ritter's flow in the first 20 s of one test, and 3.3 times with shorter steps. The level it fills to is right. Sea cells from `setSea` do not have this fault.
+- **Each sea edge has one weak side.** At `'sea'` a wave trough leaves the map (0.7% comes back), but a crest comes back upside down, almost whole (99.6%). At `'ocean'` crests and troughs both leave (0.7% comes back), but a river of 1 m/s and 10 m depth stands 0.92 m too high at its mouth, against 1 mm at `'sea'`. Use `'ocean'` for waves and `'sea'` for rivers.
+  - Solved from the equations: at `'sea'`, water running out has the speed that the wave reaching the edge carries, u + 2 √(g h), exact while it is slower than its waves. Everywhere else the edge is a meeting of two waters (HLL, as between cells). Nothing is fitted.
+  - Simplified: one level for the whole sea, no tide or wind waves, and nothing outside the map is solved. At `'ocean'` the sea outside never moves; at `'sea'` it is at rest only when it flows in.
+  - Dry ground 3 m under the sea gets 1.11 times Ritter's flow in the first 20 s on 50 m cells, 1.02 on 5 m cells. Before, it was 1.7 times, and 50 of 960 small still lakes started to move; now none does.
 - **Friction is first order at a flood's edge.** The second-order fix is left out in any cell whose depth more than doubles between the first half of the step and its end. The limit of 2 is chosen: a numerical limit, not physics. Without it, water ran onto films at thousands of m/s.
 - **V2 cells are wide**, 0.6 to 2.7 km. Flood a finer piece; the test page uses 250 m or less.
 - **V2 files do not say which sides are closed.** `flood.js` finds them the way V2 does, from the seed. If V2 changes that rule, saved files should carry `wall`.
