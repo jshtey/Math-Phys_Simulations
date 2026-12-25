@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wave sim V2.5</title>
+<meta name="claude:search" content="Chladni patterns: shake a square or round metal plate, tune the frequency or tap a peak on its response curve, and watch sand gather on the still lines. A second view makes waves on any surface, with a choice of equation: membrane, stiff plate, stiff drumhead, Klein-Gordon or heat. Dark physics sandbox, wave equation and plate vibration simulator.">
+<meta name="description" content="Chladni patterns on a free plate, worked out from the plate equation, and waves on any surface with a choice of equation.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="band top"><a href="https://jshtey.github.io/Math-Phys_Simulations/">&#8592; All simulations</a><a href="https://jshtey.github.io/Math-Phys_Simulations/wave2/">Wave sim V2</a></nav>
+<header class="band simhead">
+<h1>Wave sim V2.5</h1>
+<span class="seg" id="view" role="group" aria-label="What to look at"><button data-v="chladni" aria-pressed="true">Chladni patterns</button><button data-v="waves" aria-pressed="false">Waves</button></span>
+<p class="on-c">Shake a metal plate and sand gathers on the lines that stay still. Tap a peak on the curve to find the next pattern.</p>
+<p class="on-w">Press on the surface, pull up and let go to make waves. Choose the equation they follow, and the surface.</p>
+</header>
+<main class="band app">
+<section class="stage" aria-label="Simulation">
+  <div class="cv" id="cv" role="img" tabindex="0" aria-label="In the Chladni view, a vibrating plate with sand on it. In the Waves view, a surface with waves on it: press on it and drag up or down to pull it, and let go to make waves. Crests are gold and troughs are blue. Drag beside it to turn it."><div class="on-c" id="read"></div></div>
+  <div class="bar">
+    <button class="ib pri" id="play" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="pico" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
+    <span class="seg on-c" id="touch" role="group" aria-label="What pressing the plate does"><button data-v="sand" aria-pressed="true"><span>Add </span>sand</button><button data-v="driver" aria-pressed="false"><span>Move </span>driver</button></span>
+    <span class="seg on-w" id="tool" role="group" aria-label="What dragging does"><button data-v="1" aria-pressed="true">Pull up</button><button data-v="-1" aria-pressed="false">Push down</button></span>
+    <span class="size" role="group" aria-label="Brush size"><button class="ib" id="less" aria-label="Smaller brush">&#8722;</button><button class="ib" id="more" aria-label="Larger brush">+</button></span>
+    <button class="btn on-w" id="calm">Calm</button>
+    <button class="btn on-c" id="fresh">Fresh sand</button>
+  </div>
+</section>
+<div class="ctl">
+<section class="on-c"><h2>Shake it</h2>
+  <canvas id="curve" role="img" aria-label="Response curve: how fast the plate shakes at each frequency. Its peaks are marked. The buttons below step through them."></canvas>
+  <p class="hint cap">How fast the plate shakes at each frequency in Hz, both on log scales. Tap a peak.</p>
+  <div class="sl"><label for="freq">Frequency</label><input type="range" id="freq" min="0" max="4000" step="1" value="0"><output id="freqout"></output></div>
+  <div class="row"><button class="btn" id="prev">Peak before</button><button class="btn" id="next">Next peak</button><button class="btn" id="sweep" aria-pressed="false">Sweep</button><button class="btn" id="center">Driver to center</button></div>
+  <p class="hint" id="warn" hidden>The plate now swings more than half its thickness. The equation is for small bending, so push more gently.</p>
+  <p class="hint" id="quiet" hidden>The plate shakes with less than 1 g everywhere, so the sand stays where it is. Go to a peak or push harder.</p>
+  <div class="sl"><label for="push">Push</label><input type="range" id="push" min="0" max="1000" step="1" value="500"><output id="pushout"></output></div>
+  <div class="sl"><label for="eta">Damping, <i>η</i></label><input type="range" id="eta" min="0" max="1000" step="1" value="500"><output id="etaout"></output></div>
+</section>
+<section class="on-c"><h2>The plate’s own modes</h2>
+  <button class="btn" id="ownmodes" aria-pressed="false">Show an own mode</button>
+  <div class="sl"><label for="mode">Mode</label><input type="range" id="mode" min="1" max="40" step="1" value="5"><output id="modeout"></output></div>
+  <p class="hint" id="aboutmode" aria-live="polite"></p>
+</section>
+<section class="on-c"><h2>Plate</h2><div class="chips" id="plates"></div><div class="chips" id="metals"></div>
+  <div class="sl"><label for="side" id="sidename">Side</label><input type="range" id="side" min="16" max="40" step="1" value="24"><output id="sideout"></output></div>
+  <div class="sl"><label for="thick">Thickness</label><input type="range" id="thick" min="0.5" max="2" step="0.1" value="1"><output id="thickout"></output></div>
+</section>
+<section class="on-w"><h2>Equation</h2><div class="chips" id="equations"></div>
+  <p id="law"></p><p class="hint" id="look" aria-live="polite"></p>
+  <div class="sl"><label for="c">Wave speed, <i>c</i></label><input type="range" id="c" min="0.1" max="1.6" step="0.05" value="0.8"><output id="cout"></output></div>
+  <div class="sl"><label for="T">Tension, <i>T</i></label><input type="range" id="T" min="0" max="2.5" step="0.02" value="0.64"><output id="Tout"></output></div>
+  <div class="sl"><label for="D">Stiffness, <i>D</i></label><input type="range" id="D" min="0" max="10" step="0.1" value="1.6"><output id="Dout"></output></div>
+  <div class="sl"><label for="m">Pull back, <i>m</i></label><input type="range" id="m" min="0" max="20" step="0.5" value="6"><output id="mout"></output></div>
+  <div class="sl"><label for="alpha">Spreading, <i>α</i></label><input type="range" id="alpha" min="0" max="0.05" step="0.001" value="0.01"><output id="alphaout"></output></div>
+  <div class="sl"><label for="damp">Damping, <i>γ</i></label><input type="range" id="damp" min="0" max="1" step="0.02" value="0.24"><output id="dampout"></output></div>
+  <p class="hint" id="units" hidden><i>D</i> is in thousandths. The weight <i>ρh</i> is 1, and the shape’s rim or corners are at distance 1.</p>
+</section>
+<section class="on-w"><h2>Surface</h2><div class="chips" id="surfaces"></div>
+  <form id="typed" hidden><input type="text" id="equation" aria-label="Equation of the surface in x, y and z" value="x^4 + y^4 + z^4 = 1" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn">Show</button></form>
+  <p id="error" role="alert" hidden></p>
+  <p class="hint" id="flatonly" hidden>Flat shapes only. On a curved surface, bending and stretching pull on each other, and that takes shell equations, which this page doesn’t have.</p>
+  <div class="sl" id="edgerow" hidden><span>Edge</span><span class="seg" id="edge" role="group" aria-label="The plate's edge"><button data-v="free" aria-pressed="true">Free</button><button data-v="held" aria-pressed="false">Held</button></span></div>
+</section>
+<section class="on-w"><h2>Harmonics</h2>
+  <button class="btn" id="sing" aria-pressed="false">Play a standing wave</button>
+  <div id="harmonics" hidden>
+    <div class="sl"><label for="one" id="onename"></label><input type="range" id="one" step="1"><output id="oneout"></output></div>
+    <div class="sl" id="tworow"><label for="two" id="twoname"></label><input type="range" id="two" step="1"><output id="twoout"></output></div>
+    <p class="hint" id="about" aria-live="polite"></p>
+  </div>
+</section>
+<section><h2>Settings</h2>
+  <div class="sl"><label for="brush">Brush size</label><input type="range" id="brush" min="2" max="40" step="1" value="7"><output id="brushout"></output></div>
+  <p class="hint" id="hint">Drag beside the surface to turn it. Scroll to change the brush size. Zoom with a trackpad pinch, or Ctrl and scroll.</p>
+</section>
+</div>
+</main>
+<section class="band notes">
+<div class="on-c">
+<p>The plate follows the Kirchhoff–Love law for thin plates, <i>ρh u<sub>tt</sub></i> = −<i>D</i>∇⁴<i>u</i>, with stiffness <i>D</i> = <i>Eh</i>³/12(1 − <i>ν</i>²). It holds for thin, flat plates that bend a little. The shortest wave here is always more than ten times the plate’s thickness.</p>
+<p>All edges are free, which is not the same as <i>u</i> = 0. A free edge has no bending moment, <i>u<sub>nn</sub></i> + <i>ν u<sub>ss</sub></i> = 0, and no effective shear, <i>u<sub>nnn</sub></i> + (2 − <i>ν</i>) <i>u<sub>nss</sub></i> = 0 on a straight edge, and a square’s corners carry no force, <i>u<sub>xy</sub></i> = 0. Here <i>n</i> points out of the edge, <i>s</i> runs along it, and <i>ν</i> is Poisson’s ratio. The page doesn’t impose these. It uses Ritz’s method: write the bending energy, <i>ν</i> included, and find the shapes that make it stationary among many polynomials. The edge conditions then come out by themselves. The well-known cos·cos formula is not used, because it is only close.</p>
+<p>The plate’s own modes, checked against published values: a free square at <i>ν</i> = 0.3 gives <i>ωa</i>²√(<i>ρh</i>/<i>D</i>) = 13.468, 19.596, 24.270 and 34.801, where Leissa and Narita have 13.468, 19.596, 24.271 and 34.801. A free round plate agrees with Leissa’s tables to 0.1%.</p>
+<p>The driver is a steady push at one point. Every mode answers it, most strongly near its own frequency, and the picture is the sum of their steady swings. That is why a peak’s pattern is close to an own mode but not always equal to it, and why a mode with a still line under the driver doesn’t show on the curve. In a round plate driven at its center only rings can answer: move the driver to get lines across. A real shaker is bolted on, which adds weight and shifts the peaks. That is left out, and so is the push of the air.</p>
+<p>Damping is a complex stiffness, <i>D</i>(1 + <i>iη</i>). The value of <i>η</i> is yours to set, not a measured one. It starts where the peaks are wide enough to find with a slider.</p>
+<p>The sand is a simple rule, not the bouncing of real grains. A grain stays put where the plate’s acceleration is under 1 g, because there it never leaves the plate. Elsewhere it steps in a random direction, farther where the plate swings more, up to a limit. Random walkers gather where their steps are small, and that is how real sand has been found to behave too. The length and pace of the steps are chosen for the screen. A step off the edge isn’t taken, though real sand falls off. With a weak push the quiet strips are wide and sand stops at their borders, so a line can look double.</p>
+<p>The swing is drawn slowed down, about one a second, and far taller than it is. Weak shaking is drawn taller than strong shaking, by a square root. The numbers on the picture are the real ones. The sweep slows down on every peak to give the sand time.</p>
+<p>Sources: the law, the edge and corner conditions: <a href="https://arxiv.org/abs/2008.01693">arXiv:2008.01693</a>. Free square values, quoting Leissa and Narita: <a href="https://arxiv.org/abs/2102.05088">arXiv:2102.05088</a>. Round plate values, quoting Leissa, and the metals (middle of each range for <i>E</i>): <a href="https://arxiv.org/abs/2610.29194">arXiv:2610.29194</a>. Complex stiffness: <a href="https://arxiv.org/abs/1210.3333">arXiv:1210.3333</a>. Sand as random walkers, and the 1 g rule: <a href="https://arxiv.org/abs/2606.05930">arXiv:2606.05930</a>.</p>
+</div>
+<div class="on-w">
+<p>Pick an equation and the surface obeys it. <i>u</i> is the height, ∇² follows the surface’s curves, and 2<i>γu<sub>t</sub></i> is friction. The membrane, Klein–Gordon and heat equations run on about 16,000 points joined into triangles, by finite elements, stepped by leapfrog (heat by small forward steps). Edges are held at zero, so waves reflect from them upside down.</p>
+<p>The two equations with bending, ∇⁴, are solved another way: as a sum of the plate’s own modes, up to about 14 waves across the shape. Each mode’s swing has a formula, so there is no time step. The plate’s edge can be free, with no bending moment and no shear, or held at zero and able to turn. A drumhead under tension has to be held. Poisson’s ratio is 0.3. On a free plate each pull has its average and tilt taken out, since nothing would pull those back.</p>
+<p>Sources: <a href="https://en.wikipedia.org/wiki/Wave_equation">wave equation</a>, <a href="https://en.wikipedia.org/wiki/Klein%E2%80%93Gordon_equation">Klein–Gordon equation</a>, <a href="https://en.wikipedia.org/wiki/Heat_equation">heat equation</a>, and for the plate and the plate under tension <a href="https://arxiv.org/abs/2008.01693">arXiv:2008.01693</a>. The slider values are free choices, not measurements.</p>
+<p>Bending is offered on flat shapes only. ∇⁴ is the law of a thin, flat plate that bends a little. On a curved surface bending also stretches the material, and the two have to be solved together with shell equations.</p>
+<p>For your own surface, type any equation in <i>x</i>, <i>y</i> and <i>z</i>, such as <code>z = x y</code> or <code>x^2 + y^2 = z^2 + 0.3</code>. It is drawn for <i>x</i>, <i>y</i> and <i>z</i> from −2 to 2, and gets an edge where it is cut off. You can use sin, cos, exp, sqrt and abs.</p>
+<p>A harmonic, or standing wave, is a shape that swings in place: ∇²<i>f</i> = −<i>k</i>²<i>f</i>, at <i>ck</i>/2π swings a second. Every surface of finite size has them, an endless list of them, and any wave on it is a mix of them. Only a few shapes have a formula: sines on the flat sheet, Bessel functions on the drum, spherical harmonics on the sphere. For every other shape this page calculates the lowest ones from the same triangles that the waves run on. On a shape with symmetry, several harmonics can share one frequency. Any mix of those is a harmonic too, so which ones you see is then arbitrary. A standing wave plays without damping until you pull on the surface.</p>
+<p>How accurate it is: on the drum and the sphere the answer is known: pulses agree with it to within about 6% after crossing the surface. Calculated harmonics agree with the formulas on the sheet, drum and sphere to within 0.1% in frequency, and on the torus with a separate calculation. Higher harmonics are less exact than low ones. Other surfaces have no formula to compare with, so there the only checks are that energy is kept and that the answer settles as the triangles get smaller: pulses on the pretzel, hills and sponge change by a few percent with five times as many points.</p>
+<p>Where it simplifies: <i>u</i> is one number at each point, drawn as color and as height out of the surface. Small waves are drawn up to about three times taller so that you can see them. The shape itself never bends or stretches, so this is not a real skin or metal shell. While you hold a patch, your hand carries it and waves already there pass through as if it were free; when you let go it starts from rest. On a closed surface, or a closed piece of one, each pull has its average taken out, since nothing would pull the whole piece back.</p>
+</div>
+</section>
+<script src="exact.js"></script>
+<script src="surface.js"></script>
+<script src="shapes.js"></script>
+<script src="harmonics.js"></script>
+<script src="plate.js"></script>
+<script src="equations.js"></script>
+<script src="chladni.js"></script>
+<script src="draw.js"></script>
+<script src="brush.js"></script>
+<script src="stage.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
