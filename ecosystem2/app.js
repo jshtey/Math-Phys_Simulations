@@ -52,8 +52,9 @@
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, a = w.height[((y + H - 1) % H) * W + (x + W - 1) % W]; relief[i] = Math.max(0.6, Math.min(1.45, 1 + 9 * (w.height[i] - a))); }
   }
   function fit() {
-    const box = $('cv').clientWidth, tall = innerWidth <= 960 ? innerHeight * 0.42 : innerHeight - 380, width = Math.max(200, Math.min(box, Math.max(260, tall) * w.W / w.H)), dpr = Math.min(2, devicePixelRatio || 1);
-    cv.style.aspectRatio = w.W + '/' + w.H; cv.style.width = width + 'px'; cv.style.marginInline = 'auto'; cv.width = Math.round(width * dpr); cv.height = Math.round(width * dpr * w.H / w.W); px = cv.width / w.W;
+    // Nothing stands on the map. Its labels and buttons go beside it if the window leaves room there, else above it or in a narrow column.
+    const phone = innerWidth <= 960, box = $('cv').clientWidth, tall = phone ? innerHeight * 0.42 : innerHeight - 380, want = Math.max(260, tall) * w.W / w.H, form = box - want >= 230 ? 'beside' : phone || box - want >= 52 ? 'column' : 'above', width = Math.max(200, Math.min(box - (form === 'column' ? 50 : 0), want)), dpr = Math.min(2, devicePixelRatio || 1); $('cv').dataset.form = form;
+    cv.style.aspectRatio = w.W + '/' + w.H; cv.style.width = width + 'px'; cv.width = Math.round(width * dpr); cv.height = Math.round(width * dpr * w.H / w.W); px = cv.width / w.W;
     document.documentElement.style.setProperty('--stage', innerWidth <= 960 && innerHeight > 560 ? document.querySelector('.stage').offsetHeight + 8 + 'px' : '8px');
   }
   const mix = (a, b, t) => a + (b - a) * t;
@@ -593,7 +594,7 @@
   $('atlas').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.pick) { PARTS.forEach((p, k) => { spot[p[0]] = +b.dataset.pick[k]; }); const low = $('grid').contains(b); drawAtlas(); if (low && !wide.matches) $('spot').scrollIntoView({ block: 'nearest' }); }
-    else if (b.dataset.make) { const g = lookWith(spot).genes; PARTS.forEach(p => { lab[p[1]] = Math.round(g[p[1]] * 100) / 100; }); typed = false; rename(); syncLab(); $('about').close(); setLab('animals'); go('lab'); }
+    else if (b.dataset.make) { const g = lookWith(spot).genes; PARTS.forEach(p => { lab[p[1]] = Math.round(g[p[1]] * 100) / 100; }); typed = false; rename(); syncLab(); setLab('animals'); go('lab'); }
   });
   function drawMix() {
     const p = w.pools(), v = MIX.map(m => m[2](p)), all = v.reduce((a, b) => a + b), t = x => { x /= 1000; return num(x, x < 10 ? 1 : 0) + ' t'; }, by = [0, 0, 0];
@@ -712,7 +713,7 @@
   $('key').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset; if (d.plant) return choosePlant(+d.plant);
     if (d.show) { show = $('show').value = d.show; paint(); }
-    else if (d.atlas) { openAbout(); $('atlas').querySelector('details').open = true; $('atlas').scrollIntoView({ block: 'start' }); return; }
+    else if (d.atlas) { page('about'); $('atlas').querySelector('details').open = true; $('atlas').scrollIntoView({ block: 'start' }); return; }
     else if (d.all) allKinds = !allKinds;
     else if (d.kind) { const id = +d.kind; if (lit === id) lit = null; else { lit = chosen = id; picked = null; if (wide.matches) open('species'); } }
     drawKey();
@@ -1053,7 +1054,9 @@
   /* Beyond one year, fast forward is a jump in one step (jump.js), unless you ask for every day. Shorter spans always run day by day. Both work in a background thread (ahead.js). If the browser allows no such thread, it runs here in short slices. */
   let warm = null; const heat = () => { try { warm = new Worker('ahead.js'); warm.onerror = e => { e.preventDefault(); warm = null; }; } catch (e) { warm = null; } }; setTimeout(heat, 1500);       // a thread that has already loaded its files
   const census = () => ({ day: w.day, n: w.n, people: w.people.list.length, kinds: new Set(w.species.filter(s => s.n).map(s => s.id)), level: w.people.camps.reduce((m, c) => Math.max(m, Math.floor(c.level)), -1), news: w.news.length ? w.news[w.news.length - 1] : null });
-  function lock(on) { for (const q of ['.bar', '.tools', '#toworlds', '#toabout', '#matchbar', '#panels', '#side', '#atlas', '#brushbox', '#handbox', '#endbar']) document.querySelectorAll(q).forEach(e => { e.inert = on; }); $('cv').classList.toggle('skip', on); $('ffbox').hidden = !on; }
+  // On a phone, how the jump goes and what came of it stand right under the map.
+  function toTools() { const s = document.querySelector('.stage'), y = document.querySelector('.tools').getBoundingClientRect().top - s.offsetHeight; if (innerWidth <= 960 && innerHeight > 560 && y < 0) scrollBy(0, y); }
+  function lock(on) { for (const q of ['.bar', '.ff', '#toworlds', '#toabout', '#matchbar', '#panels', '#side', '#atlas', '#brushbox', '#handbox', '#endbar']) document.querySelectorAll(q).forEach(e => { e.inert = on; }); $('ffbox').hidden = !on; document.querySelector('.ff').hidden = on; toTools(); }
   $('ffgo').onclick = () => {
     if (ahead) return; const days = SPANS[$('ff').value], jump = days > YEAR && !$('daily').checked, gap = Math.max(1, Math.round(days / 240));
     if (hand) setHand(false); if (placing) setPlacing(false); if (aim) setAim(null); note = ''; $('hint').hidden = $('ffsum').hidden = true;
@@ -1097,7 +1100,7 @@
     const a = job.was, b = census(), gone = [...a.kinds].filter(id => !b.kinds.has(id)), come = [...b.kinds].filter(id => !a.kinds.has(id)), names = l => l.slice(0, 3).map(id => esc(w.species[id].name)).join(', ') + (l.length > 3 ? ` and ${l.length - 3} more` : ''), change = (x, y) => `${num(x)} → <b>${num(y)}</b>`;
     const from = a.news ? w.news.lastIndexOf(a.news) + 1 : 0, big = w.news.slice(from).filter(n => !/arrived|set off|stands empty|new age|jumped ahead/i.test(n.text)), years = (b.day - a.day) / YEAR;
     $('ffsum').innerHTML = `<b>${job.stop ? 'You stopped after' : job.jump ? 'You jumped' : 'You skipped'} ${years < 1 ? num(b.day - a.day) + ' days' : num(years, years % 1 > 0.05 ? 1 : 0) + (Math.abs(years - 1) < 0.05 ? ' year' : ' years')}</b><ul><li>Animals: ${change(a.n, b.n)}</li><li>People: ${change(a.people, b.people)}${b.level > a.level && b.level >= 0 ? ', now ' + AGES[b.level].name.toLowerCase() : ''}</li>${come.length ? `<li>New here: ${names(come)}</li>` : ''}${gone.length ? `<li>Died out: ${names(gone)}</li>` : ''}${big.length ? `<li>${esc(big[big.length - 1].text)}</li>` : ''}</ul>${job.jump ? '<p>This is an estimate, one way it could have gone.</p>' : ''}<button class="btn" id="ffok">OK</button>`;
-    $('ffsum').hidden = false; $('ffok').onclick = () => { $('ffsum').hidden = true; }; $('ffok').focus({ preventScroll: true });
+    $('ffsum').hidden = false; $('ffok').onclick = () => { $('ffsum').hidden = true; }; $('ffok').focus({ preventScroll: true }); toTools();
     w.reliefChanged = true; painted = -1; refresh();
   }
   $('restart').onclick = () => { const r = w.restart(); $('arrivals').checked = w.arrivals; say(r.text, 9); chosen = lit = picked = null; refresh(); };
@@ -1113,14 +1116,14 @@
 
   // ---- Buttons, tabs and touch
   /* One menu. Animals has two pages. The Lab has one for each thing you can make. */
-  const PAGES = { animals: [['zoo', 'Real animals'], ['species', 'Living now']], lab: [['lab', 'An animal', 'animals'], ['lab', 'People', 'people'], ['lab', 'A plant', 'plants']] }, SECTIONS = ['zoo', 'species', 'people', 'flora', 'lab', 'land', 'weather', 'hazard', 'monsters', 'world', 'charts', 'key'];
+  const PAGES = { animals: [['zoo', 'Real animals'], ['species', 'Living now']], lab: [['lab', 'An animal', 'animals'], ['lab', 'People', 'people'], ['lab', 'A plant', 'plants']] }, SECTIONS = ['zoo', 'species', 'people', 'flora', 'lab', 'land', 'weather', 'hazard', 'monsters', 'world', 'charts', 'key', 'worlds', 'storybook', 'about'];
   let labWas = 'animals'; const homeOf = t => t === 'zoo' || t === 'species' ? 'animals' : t === 'flora' ? 'plants' : t; let menuWas = '';
   for (const [b, g] of Object.entries({ plants: 'b-tree', land: 'b-forest', weather: 'storm', hazard: 'volcano', monsters: 'b-beastly', world: 'b-globe' })) $('t-' + b).insertAdjacentHTML('afterbegin', ART.glyph(g));
   $('t-animals').insertAdjacentHTML('afterbegin', icon(lookFor(EcoAnimals.LIST.find(q => q.name === 'White-tailed deer').genes), 20)); $('t-people').insertAdjacentHTML('afterbegin', ART.svg(ART.PEOPLE[0], 22));
   $('t-charts').insertAdjacentHTML('afterbegin', '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M5 16l5-6 4 3 6-8" fill="none" stroke="#5fa5ff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'); $('t-lab').insertAdjacentHTML('afterbegin', '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.500 17h13l1.500 3q.4 1.500-1 1.500H5q-1.400 0-1-1.500z" fill="#8fe3b0"/><path d="M9 3h6M10 3v6L4 20q-.4 1.500 1 1.500h14q1.400 0 1-1.500L14 9V3" fill="none" stroke="#dfe8f4" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"/></svg>');
   function open(t) {
-    if (!SECTIONS.includes(t)) t = 'zoo'; if (t === 'zoo' || t === 'species') setLab('animals', true); tab = t; const home = homeOf(t);
-    for (const b of $('tabs').children) { const on = b.id === 't-' + home; b.setAttribute('aria-selected', String(on)); b.tabIndex = on || (home === 'key' && b.id === 't-animals') ? 0 : -1; }
+    if (!SECTIONS.includes(t)) t = 'zoo'; if (t === 'zoo' || t === 'species') setLab('animals', true); if (t === 'worlds') drawWorlds(); if (t === 'storybook') { if (w) drawStory(); } tab = t; const home = homeOf(t);
+    for (const b of $('tabs').children) { const on = b.id === 't-' + home; b.setAttribute('aria-selected', String(on)); b.tabIndex = on || (/^(key|worlds|storybook|about)$/.test(home) && b.id === 't-animals') ? 0 : -1; }
     for (const q of SECTIONS) $(q).hidden = q !== t && !(q === 'key' && wide.matches);
     if (t === 'zoo') { $('zoogroup').append($('groupbox')); $('zoobtns').append($('putbtns')); } else if (t === 'lab') { $('labgroup').append($('groupbox')); $('put-animals').append($('putbtns')); drawBar(); }
     const L = PAGES[home], html = L ? L.map(([q, n, k]) => `<button data-t="${q}"${k ? ` data-k="${k}"` : ''} aria-pressed="${q === t && (!k || k === kind)}">${n}</button>`).join('') : ''; $('subs').hidden = !L; if (html !== menuWas) $('subs').innerHTML = menuWas = html;
@@ -1128,6 +1131,9 @@
   }
   // Opens a page and, if you have scrolled past its top, goes back up to it. What stays on screen is not covered.
   function go(t) { open(t); $('panels').scrollTop = 0; const y = $('panels').getBoundingClientRect().top, top = innerWidth <= 960 && innerHeight > 560 ? document.querySelector('.stage').offsetHeight : 0; if (y < top) scrollBy(0, y - top); }
+  // A page opened from a button outside the menu: worlds, the story, how it works. Back returns to the page before it.
+  let pageWas = 'zoo'; function page(t) { if (!/^(worlds|storybook|about)$/.test(tab)) pageWas = tab; go(t); if (innerWidth <= 960) scrollBy(0, $(t).getBoundingClientRect().top - (innerHeight > 560 ? document.querySelector('.stage').offsetHeight : 0)); }
+  const back = () => go(pageWas); for (const q of ['worldsclose', 'storyclose', 'aboutclose']) $(q).onclick = back;
   $('tabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.t === 'lab') setLab(labWas); go(b.dataset.t); }; $('t-key').onclick = () => go('key'); $('tolab').onclick = () => { setLab('animals'); go('lab'); };
   $('subs').onclick = e => { const b = e.target.closest('button'), d = b && b.dataset; if (!b) return; if (d.k) setLab(d.k); go(d.t); const n = $('subs').querySelector('[aria-pressed=true]'); if (n) n.focus({ preventScroll: true }); };
   $('tabs').onkeydown = e => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { const b = [...$('tabs').children].filter(x => !x.hidden), n = b[(b.findIndex(x => x.id === 't-' + homeOf(tab)) + d + b.length) % b.length]; if (n.dataset.t === 'lab') setLab(labWas); go(n.dataset.t); n.focus(); } };
@@ -1147,22 +1153,21 @@
     const a = EcoAnimals.LIST.find(k => k.name === q); if (a) return icon(lookFor(a.genes), h); const p = EcoPlants.REAL.find(k => k.name === q); return p ? plantIcon(p, h) : ART.glyph('b-' + q);
   }
   function drawWorlds() { if (listed) return; listed = true; $('worldlist').innerHTML = EcoPresets.GROUPS.map(g => `<h3>${g}</h3><div class="worldcards">` + EcoPresets.LIST.map((p, k) => p.g !== g ? '' : `<button class="worldcard" data-k="${k}"><span class="scene ${p.pic[2]}" aria-hidden="true"><span>${sidePic(p.pic[0], 46)}</span>${p.pic[3] ? '<b>VS</b>' : ''}<span class="flip">${sidePic(p.pic[1], 46)}</span></span><b>${esc(p.name)}</b><small>${esc(p.says)}</small></button>`).join('') + '</div>').join(''); }
-  function openWorlds() { drawWorlds(); $('worlds').showModal(); $('worlds').scrollTop = 0; }
-  function startPreset(p) { if ($('worlds').open) $('worlds').close(); if (!(w && w.preset)) arrivalsWas = $('arrivals').checked; newWorld((Math.random() * 1e9) | 0, p); syncWeather(); running = true; sync(); drawMatch(); drawBeast(); scrollBy(0, Math.min(0, document.querySelector('.simhead').getBoundingClientRect().bottom)); say(`${p.name}. ${p.says}`, 9); }
-  $('toworlds').onclick = $('toworlds2').onclick = openWorlds; $('worldsclose').onclick = () => $('worlds').close(); $('worlds').onclick = e => { if (e.target === $('worlds')) return $('worlds').close(); const b = e.target.closest('.worldcard'); if (b) startPreset(EcoPresets.LIST[+b.dataset.k]); };
+  const openWorlds = () => page('worlds');
+  function startPreset(p) { if (!(w && w.preset)) arrivalsWas = $('arrivals').checked; newWorld((Math.random() * 1e9) | 0, p); syncWeather(); running = true; sync(); drawMatch(); drawBeast(); scrollBy(0, Math.min(0, document.querySelector('.simhead').getBoundingClientRect().bottom)); say(`${p.name}. ${p.says}`, 9); }
+  $('toworlds').onclick = $('toworlds2').onclick = openWorlds; $('worlds').onclick = e => { const b = e.target.closest('.worldcard'); if (b) startPreset(EcoPresets.LIST[+b.dataset.k]); };
   $('surprise').onclick = () => startPreset(EcoPresets.surprise(Math.random));
   $('matchbar').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.do === 'again') startPreset(w.preset); else if (b.dataset.do === 'story') openStory(); else if (b.dataset.do === 'surprise') startPreset(EcoPresets.surprise(Math.random)); else openWorlds(); };
   // Laws, sources, what is made up, and the map of icons
-  function openAbout() { if (!$('about').open) { $('about').showModal(); $('about').scrollTop = 0; } }
-  $('toabout').onclick = openAbout; $('aboutclose').onclick = () => $('about').close(); $('about').onclick = e => { if (e.target === $('about')) $('about').close(); };
+  $('toabout').onclick = () => page('about');
   // The story of this world. It opens only from a button.
-  function openStory() {
+  const openStory = () => page('storybook');
+  function drawStory() {
     const t = w.tellStory(); $('storytitle').textContent = t.title; $('storygo').textContent = t.over ? 'Bring life back' : 'Keep watching'; $('storygo').dataset.back = t.over ? '1' : '';
     $('storytext').innerHTML = t.parts.map(p => `<section class="chapter"><span class="pic" aria-hidden="true">${p.id !== null ? icon(lookOf(p.id), 26) : ''}</span><div><h3>${esc(p.head)}</h3>${p.to > p.from ? `<small>${when(p.from)} to ${when(p.to)}</small>` : ''}<p>${p.text.map(esc).join(' ')}</p></div></section>`).join('');
-    if ($('storybook').open) return; storyRuns = running; running = false; sync(); $('storybook').showModal(); $('storybook').scrollTop = 0;
   }
-  let storyRuns = false; $('tostory').onclick = openStory; $('storyclose').onclick = () => $('storybook').close(); $('storybook').onclick = e => { if (e.target === $('storybook')) $('storybook').close(); }; $('storybook').onclose = () => { running = storyRuns; sync(); };
-  $('storygo').onclick = () => { $('storybook').close(); if ($('storygo').dataset.back) $('restart').click(); }; $('storyworlds').onclick = () => { $('storybook').close(); openWorlds(); };
+  $('tostory').onclick = openStory;
+  $('storygo').onclick = () => { back(); if ($('storygo').dataset.back) $('restart').click(); }; $('storyworlds').onclick = () => { openWorlds(); };
   $('storycopy').onclick = () => { const t = w.tellStory(), s = t.title + '\n\n' + t.parts.map(p => p.head + '\n' + p.text.join(' ')).join('\n\n'), done = ok => { $('storycopy').textContent = ok ? 'Copied' : 'Could not copy'; setTimeout(() => { $('storycopy').textContent = 'Copy the story'; }, 2000); }; try { navigator.clipboard.writeText(s).then(() => done(true), () => done(false)); } catch (e) { done(false); } };
   // When nothing is left alive, a quiet line under the map says so. The story opens only when you ask for it.
   function endStory() { const st = w.story; $('endbar').hidden = !(st && st.over) || !!ahead || !!(w.match && w.match.over); }
