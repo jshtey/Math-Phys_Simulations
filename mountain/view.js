@@ -1,4 +1,4 @@
-/* Draws a terrain frame with WebGL2. Only light and colour are worked out here; every height comes from the engine. */
+/* Draws a terrain frame with WebGL2. Only light and color are worked out here; every height comes from the engine. */
 class View {
   constructor(box, n, cell) {
     this.box = box; this.cv = box.querySelector('canvas'); this.n = n; this.size = (n - 1) * cell / 1000; this.cell = cell;   // km

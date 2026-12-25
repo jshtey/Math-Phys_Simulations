@@ -4,26 +4,26 @@
      const m = new Mountain({ n: 256, cell: 250, seed: 7, shape: 'belt' });
      m.set({ uplift: 1, rain: 1.5, temp: 12, hardness: 1, windFrom: 270 });
      m.step(10000);                     // 10,000 years
-     m.z      Float32Array  height of the rock, metres, row by row from the north-west corner
-     m.ice    Float32Array  ice thickness, metres
-     m.rainfall, m.flow, m.lake   metres/year, m3/year, metres of standing water
-     m.heightAt(x, y)       metres east and south of the north-west corner, smooth between cells
+     m.z      Float32Array  height of the rock, meters, row by row from the north-west corner
+     m.ice    Float32Array  ice thickness, meters
+     m.rainfall, m.flow, m.lake   meters/year, m3/year, meters of standing water
+     m.heightAt(x, y)       meters east and south of the north-west corner, smooth between cells
      m.save() / Mountain.terrain(saved)  a small JSON object for other sims, and the way back
 
-   UNITS: metres, years, degrees C. Every law names its source. */
+   UNITS: meters, years, degrees C. Every law names its source. */
 (function (root) {
 'use strict';
 
 const SWEEPS = 6, OVER = 1.6;    // ice solver: sweeps per step, and over-relaxation
 const YEAR = 365.25 * 86400, RHO = 910, G = 9.81;
 const C = {
-  m: 0.5,                 // stream power: dz/dt = U - K Q^m S^n, n = 1
+  m: 0.5,                 // stream power: dz/dt = U - K Q^m S^n, n = 1. Chosen: m/n = 0.5 is the most used value, inside the 0.35 to 0.6 of Whipple & Tucker (1999); n itself is not settled
   K: 1.3e-6,               // reference erodibility, 1/yr at 1 m of rain a year (chosen inside the published spread)
-  Kd: 0.01,               // hillslope creep, m2/yr (published field values are about 0.003 to 0.02)
-  Sc: 0.7,                // steepest slope rock can hold: tan 35 deg
+  Kd: 0.01,               // hillslope creep, m2/yr (chosen; field values run from 0.0012 to 0.023: Gabet et al., hilltop curvature study)
+  Sc: 0.7,                // steepest slope rock can hold: tan 35 deg (chosen, no single source: real rock slopes hold more or less)
   A: 2.4e-24 * YEAR,      // Glen's flow law, n = 3, 1/(Pa3 yr) (Cuffey & Paterson 2010)
   fs: 5.7e-20 * YEAR,     // sliding, m2/(Pa3 yr) (Oerlemans 1997)
-  kc: 1000,               // valley-wall drag, m (Braun et al. 1999, Herman & Braun 2008)
+  kc: 1000,               // valley-wall drag, m (Headley & Ehlers 2014, table 1, who credit Braun et al. 1999 and Egholm et al. 2011). Formula: Herman & Braun 2008, eq. 5, whose own value is 100 km
   Kg: 2.7e-7, l: 2.02,    // glacial erosion = Kg * sliding speed ^ l, m/yr (Herman et al. 2015, as quoted by later Alps work)
   climb: 1.5,             // steepest climb out of a hollow, as a multiple of the ice surface slope (Alley et al. 2003)
   uFlow: 1000,            // fastest ice, m/yr (choice: keeps thick ice from ringing, does not touch settled glaciers)
@@ -31,7 +31,7 @@ const C = {
   lapse: 0.0065,          // cooling with height, C/m
   season: 8, sigma: 5,    // half the summer-winter swing, and day to day scatter, C (choices)
   ddSnow: 0.003 * 1000 / RHO, ddIce: 0.008 * 1000 / RHO,  // m of ice per degree-day (Ritz, EISMINT; PISM defaults)
-  // Smith & Barstad (2004) rain: values of the open orographic-precipitation package
+  // Smith & Barstad (2004) rain. tau, Nm, Cw: example values of the open orographic-precipitation package. Hw: PISM's default. wind 15 m/s: chosen (the package's example has 10)
   wind: 15, tau: 1000, Nm: 0.005, Hw: 2500, Cw: 7.4e-3 * 6.5 / 5.8,
   stormRain: 4,           // mm/h that falls far from the mountains while it rains (choice)
   minRain: 0.1,           // the driest place still gets this share of the background rain (choice)
@@ -88,7 +88,7 @@ function upliftPattern(n, shape, rand) {
 /* ---------- water finds its way ----------
    Priority flood (Barnes, Lehman & Mulla 2014): start at the map's edge and always take the lowest cell next, so a
    hollow fills until it spills. The order the cells are taken in runs from every river mouth upstream.
-   Each cell sends its water to the steepest lower neighbour; inside a filled hollow, towards the spill point. */
+   Each cell sends its water to the steepest lower neighbor; inside a filled hollow, toward the spill point. */
 class Router {
   constructor(n, cell) {
     const N = n * n; this.n = n; this.cell = cell;
@@ -119,7 +119,7 @@ class Router {
         seen[j] = 1; to[j] = i; dist[j] = far8[k]; level[j] = Math.max(s[j], level[i]); push(j, level[j]); }
     }
   }
-  // Add up what falls upstream of every cell. amount: metres per year in each cell
+  // Add up what falls upstream of every cell. amount: meters per year in each cell
   collect(amount, out) {
     const { order, to, cell } = this, a = cell * cell;
     for (let i = 0; i < out.length; i++) out[i] = amount[i] * a;
@@ -150,8 +150,9 @@ function stormRain(h, w, d, windFrom, c) {
   for (let y = 0; y < M; y++) for (let x = 0; x < M; x++) {
     const p = y * M + x, k = f(x), l = f(y), s = U * k + V * l;
     if (Math.abs(s) < 1e-12) { re[p] = im[p] = 0; continue; }
-    const mm = Math.sign(s) * Math.sqrt(Math.max(0, c.Nm * c.Nm - s * s) / (s * s) * (k * k + l * l));
-    let nr = -im[p] * c.Cw * s, ni = re[p] * c.Cw * s;                // times Cw i s
+    // over long hills the air makes waves (mm); over short ones, under about 19 km at 15 m/s, the lift only fades with height, so 1 - i m Hw is the plain number `fade`
+    const mq = (c.Nm * c.Nm - s * s) / (s * s) * (k * k + l * l), mm = mq > 0 ? Math.sign(s) * Math.sqrt(mq) : 0, fade = mq < 0 ? 1 + c.Hw * Math.sqrt(-mq) : 1;
+    let nr = -im[p] * c.Cw * s / fade, ni = re[p] * c.Cw * s / fade;                // times Cw i s
     for (const q of [-mm * c.Hw, s * c.tau, s * c.tau]) { const e = 1 + q * q, r = (nr + ni * q) / e; ni = (ni - nr * q) / e; nr = r; }
     re[p] = nr; im[p] = ni;
   }
@@ -170,7 +171,7 @@ for (let i = 0; i < TN; i++) { const T = TMIN + i * TSTEP; let s = 0, p = 0, W =
   for (let d = 0; d < 24; d++) for (let q = -16; q <= 16; q++) { const e = q / 5, w = Math.exp(-e * e / 2);
     const t = T - C.season * Math.cos((d + 0.5) / 24 * 2 * Math.PI) + C.sigma * e; W += w; s += w * Math.min(1, Math.max(0, 1 - t / 2)); p += w * Math.max(0, t); }
   snowShare[i] = s / W; degreeDays[i] = p / W * 365.25; }
-// Metres of ice gained or lost in a year
+// Meters of ice gained or lost in a year
 function balance(T, rain) {
   const f = Math.min(TN - 1.001, Math.max(0, (T - TMIN) / TSTEP)), i = f | 0, a = f - i;
   const snow = rain * (snowShare[i] * (1 - a) + snowShare[i + 1] * a) * 1000 / RHO, dd = degreeDays[i] * (1 - a) + degreeDays[i + 1] * a;
@@ -233,17 +234,32 @@ class Ice {
           for (let m = hi[y] - lo[y]; m >= 0; m--, i += d) {
             const e = kx[i], w0 = kx[i - 1], q0 = ky[i], u = ky[i - n], sum = e + w0 + q0 + u; if (sum === 0 && b[i] <= 0 && H[i] === 0) continue;
             const v = (old[i] + dt * b[i] + f * (e * s[i + 1] + w0 * s[i - 1] + q0 * s[i + n] + u * s[i - n] - sum * z[i])) / (1 + f * sum), o = H[i] + OVER * (v - H[i]); H[i] = o > 0 ? o : 0; s[i] = z[i] + H[i]; } } }
+      this.exact(z, H, old, dt, f);
       const top = this.pour(z, H, old, dt, dt > 0.02 ? 60 : 1e9);
       if (top < 0) { H.set(old); dt /= 3; continue; }                  // the move and the solve disagree: again, with a shorter step
       year += dt; dt = Math.min(full, end - year, dt * 1.5); if (dt <= 0) break; }
+    this.done = year / end;                                            // 1 when the ice got all its years
     this.spans(H); this.flux(z, H); return true; }
-  /* The sweeps above are not exact, so their result is only used for the surface slopes. The ice itself is moved here,
+  /* The sweeps find which cells hold ice but are slow to agree over long glaciers. This finishes the same equations on those cells
+     by conjugate gradients, until every cell balances to 1 m of ice. Without it, one hard spot could hold up all the ice. */
+  exact(z, H, old, dt, f) { const { n, b, lo, hi, s, kx, ky } = this, N = n * n, [r, p, q, D, x] = this.cg || (this.cg = [0, 1, 2, 3, 4].map(() => new Float64Array(N))), list = this.live || (this.live = new Int32Array(N));
+    for (let round = 0; round < 3; round++) { let m = 0, rz = 0, neg = 0; p.fill(0); x.fill(0);
+      for (let y = 1; y < n - 1; y++) for (let c = lo[y], i = y * n + c; c <= hi[y]; c++, i++) if (H[i] > 0) { x[i] = H[i]; list[m++] = i; } if (!m) return;
+      for (let k = 0; k < m; k++) { const i = list[k], e = f * kx[i], w = f * kx[i - 1], d = f * ky[i], u = f * ky[i - n]; D[i] = 1 + e + w + d + u;
+        r[i] = old[i] + dt * b[i] + e * (z[i + 1] + x[i + 1]) + w * (z[i - 1] + x[i - 1]) + d * (z[i + n] + x[i + n]) + u * (z[i - n] + x[i - n]) - (D[i] - 1) * z[i] - D[i] * x[i]; }
+      for (let k = 0; k < m; k++) { const i = list[k]; p[i] = r[i] / D[i]; rz += r[i] * p[i]; }
+      for (let it = 0; it < 200 && rz > 0; it++) { let pq = 0, big = 0, nz = 0;
+        for (let k = 0; k < m; k++) { const i = list[k]; pq += p[i] * (q[i] = D[i] * p[i] - f * (kx[i] * p[i + 1] + kx[i - 1] * p[i - 1] + ky[i] * p[i + n] + ky[i - n] * p[i - n])); } if (!(pq > 0)) break;
+        const a = rz / pq; for (let k = 0; k < m; k++) { const i = list[k]; x[i] += a * p[i]; const v = r[i] -= a * q[i]; if (Math.abs(v) > big) big = Math.abs(v); nz += v * v / D[i]; } if (big < 1) break;
+        const g = nz / rz; rz = nz; for (let k = 0; k < m; k++) { const i = list[k]; p[i] = r[i] / D[i] + g * p[i]; } }
+      for (let k = 0; k < m; k++) { const i = list[k]; if (x[i] < 0) neg++; H[i] = Math.max(0, x[i]); s[i] = z[i] + H[i]; } if (!neg) return; } }
+  /* The result above is only used for the surface slopes. The ice itself is moved here,
      from the highest cell to the lowest: each cell gets its snow and what flowed in, and hands on no more than it has.
      No ice is made or lost except by snow and melt, which are counted. */
   pour(z, H, old, dt, limit) { const { n, b, s, kx, ky, lo, hi, cell } = this, f = dt / (cell * cell), N = n * n;
     const come = this.come || (this.come = new Float32Array(N)), next = this.next || (this.next = new Float32Array(N)), list = this.list || (this.list = new Int32Array(N)), q = this.sorted || (this.sorted = new Int32Array(N)), bin = this.bin || (this.bin = new Int32Array(65537)); let m = 0, snow = 0, melt = 0;
     for (let y = 1; y < n - 1; y++) for (let x = lo[y], i = y * n + x; x <= hi[y]; x++, i++) { come[i] = 0; if (old[i] > 0 || b[i] > 0 || H[i] > 0 || kx[i] || kx[i - 1] || ky[i] || ky[i - n]) list[m++] = i; }
-    // counting sort by surface height, highest first, in quarter-metre bins
+    // counting sort by surface height, highest first, in quarter-meter bins
     const slot = i => Math.max(0, Math.min(65535, (12000 - s[i]) * 4 | 0)); bin.fill(0); for (let k = 0; k < m; k++) bin[slot(list[k]) + 1]++; for (let k = 1; k < 65537; k++) bin[k] += bin[k - 1]; for (let k = 0; k < m; k++) q[bin[slot(list[k])]++] = list[k];
     for (let k = 0; k < m; k++) next[q[k]] = -1;                      // -1: not visited yet
     for (let k = 0; k < m; k++) { const i = q[k], si = s[i]; let have = old[i] + come[i], g = dt * b[i]; if (g > 0) snow += g; else { g = -Math.min(have, -g); melt -= g; } have += g;
@@ -281,7 +297,7 @@ class Mountain {
     this.cut = new Float32Array(N);                                       // total rock removed from each spot, m
     this.surface = new Float32Array(N); this.router = new Router(n, o.cell); this.glacier = new Ice(n, o.cell, this.c); this.water = new Float32Array(N); this.rainAge = 1e9;
     let v = 0; for (const q of this.z) v += q;
-    this.books = { start: v, uplift: 0, river: 0, slide: 0, creep: 0, glacier: 0 };   // metres summed over cells
+    this.books = { start: v, uplift: 0, river: 0, slide: 0, creep: 0, glacier: 0 };   // meters summed over cells
     this.rain(); this.drain();
   }
   // uplift mm/yr at the fastest spot; rain m/yr far from the mountains; temp C at sea level; hardness 1 = the reference rock; windFrom degrees, 270 = west
@@ -344,7 +360,7 @@ class Mountain {
   budget() { const k = this.cell * this.cell / 1e9, b = this.books; let v = 0; for (const q of this.z) v += q;
     const gone = b.river + b.slide + b.creep + b.glacier; return { uplift: b.uplift * k, start: b.start * k, left: v * k, river: b.river * k, slide: b.slide * k, creep: b.creep * k, glacier: b.glacier * k, gap: (b.start + b.uplift - gone - v) / Math.max(1, b.uplift) }; }
   /* A small picture of the moment for drawing and for the time slider: whole numbers, 11 bytes a cell.
-     z = v / 5 - 1000 m, ice and lake = v / 5 m, cut = v m, flow = exp(v / 10) - 1 m3/yr, rain = v / 20 m/yr, way = neighbour 0-7 the water goes to, 8 for none */
+     z = v / 5 - 1000 m, ice and lake = v / 5 m, cut = v m, flow = exp(v / 10) - 1 m3/yr, rain = v / 20 m/yr, way = neighbor 0-7 the water goes to, 8 for none */
   frame() { this.drain(); const N = this.z.length, u = () => new Uint16Array(N), b = () => new Uint8Array(N), f = { year: this.year, temp: this.temp, z: u(), ice: u(), lake: u(), cut: u(), flow: b(), rain: b(), way: b() }, R = this.router;
     const code = new Map(R.step8.map((d, k) => [d, k])); let peak = 0, iced = 0, inside = 0;
     for (let i = 0; i < N; i++) { f.z[i] = Math.max(0, (this.z[i] + 1000) * 5 + 0.5); f.ice[i] = Math.min(65535, this.ice[i] * 5 + 0.5); f.lake[i] = Math.min(65535, this.lake[i] * 5 + 0.5); f.cut[i] = Math.min(65535, this.cut[i]);
@@ -353,7 +369,7 @@ class Mountain {
     f.peak = peak; f.iced = iced / Math.max(1, inside); f.snowline = this.snowline(); f.budget = this.budget(); return f; }
   save() { const pack = (a, scale, low = 0) => { const u = new Uint16Array(a.length); for (let i = 0; i < u.length; i++) u[i] = Math.max(0, Math.min(65535, Math.round((a[i] - low) / scale))); return b64(new Uint8Array(u.buffer)); };
     return { format: 'mountain-terrain', version: 1, n: this.n, cell: this.cell, year: this.year, seed: this.seed, shape: this.shape, uplift: this.uplift, rain: this.rainRate, temp: this.temp, hardness: this.hardness, windFrom: this.windFrom, lapse: this.c.lapse,
-      units: 'uint16 little-endian, base64, row by row from the north-west; value * scale = metres, and z starts at -1000 m (rainfall: metres/year; flowLog: ln(1 + m3/year))', scale: { z: 0.2, ice: 0.2, lake: 0.2, rainfall: 0.001, flowLog: 0.001 },
+      units: 'uint16 little-endian, base64, row by row from the north-west; value * scale = meters, and z starts at -1000 m (rainfall: meters/year; flowLog: ln(1 + m3/year))', scale: { z: 0.2, ice: 0.2, lake: 0.2, rainfall: 0.001, flowLog: 0.001 },
       z: pack(this.z, 0.2, -1000), ice: pack(this.ice, 0.2), lake: pack(this.lake, 0.2), rainfall: pack(this.rainfall, 0.001), flowLog: pack(this.flow.map(q => Math.log(1 + q)), 0.001) }; }
 }
 function sample(a, n, cell, x, y) { const u = Math.max(0, Math.min(n - 1.001, x / cell)), v = Math.max(0, Math.min(n - 1.001, y / cell)), i = u | 0, j = v | 0, s = u - i, t = v - j, p = j * n + i;
