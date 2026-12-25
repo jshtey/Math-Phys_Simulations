@@ -10,7 +10,7 @@ One set of files for every terrain sim: land over millions of years, water over 
 | `rivers.js` | An add-on for V1 of mountain.js: rivers that also drop what they carry, over years to millions of years. |
 | `flood.js` | Opens a saved mountain and floods it, whole or a finer piece. |
 | `tests/` | `node engine/tests/all.js` runs everything. |
-| `test-page/` | The test page. Pour water, Raise ground and Dig work while you hold down (`hold()` in `worker.js`), over a circle you choose. Pouring is a spring that follows the pointer, in m³ per second of water time; the water lands with no speed of its own. Raising and digging call `moveGround` in meters per second of the user's own time. The usual rates and the round shape of the push are chosen. Springs (`springs()` in `worker.js`) are placed and removed with a tap, from 1 L/s to 220 m³/s, over one cell or a wider circle. The flow classes are Meinzer's magnitudes and the examples are real springs, both read from Wikipedia lists and the IUGS geoheritage page, not from the first reports. The width is chosen: no survey of spring widths was found. A spring has a fixed flow; no groundwater is solved. |
+| `test-page/` | The test page. Pour water, Raise ground and Dig work while you hold down (`hold()` in `worker.js`), over a circle you choose. Pouring is a spring that follows the pointer, in m³ per second of water time; the water lands with no speed of its own. Raising and digging call `moveGround` in meters per second of the user's own time. The usual rates and the round shape of the push are chosen. Springs (`springs()` in `worker.js`) are placed and removed with a tap, from 1 L/s to 1 km³/s, over one cell or a wider circle. The flow classes are Meinzer's magnitudes and the examples are real springs, both read from Wikipedia lists and the IUGS geoheritage page, not from the first reports. The page says when a flow passes the largest real spring found (220 m³/s) and when the water would stand too deep for its width. The width is chosen: no survey of spring widths was found. A spring has a fixed flow; no groundwater is solved. |
 
 ## Use it in a sim
 
@@ -133,7 +133,7 @@ Land tests use the V2 files in `land/`. For V1: `MOUNTAIN=mountain/mountain.js`.
 
 | Graphics card against plain (a software card) | Result |
 |---|---|
-| Mean depth difference, thirteen scenes | 1e-9 to 1e-5 |
+| Mean depth difference, fourteen scenes | 1e-9 to 1e-5 |
 | Flood onto a film of 0.1 mm, fastest water anywhere | 32 m/s |
 | Water and sediment unaccounted for | at most 3e-6 and 7e-8 |
 
@@ -151,6 +151,7 @@ Land tests use the V2 files in `land/`. For V1: `MOUNTAIN=mountain/mountain.js`.
 
 ## Still wrong or missing
 
+- **Huge springs are solved, but the equations do not fit all of them.** The step now allows for the wave that arriving water makes: x² = g h + 4 g r (reach) / x, with r in m/s, worked out from the wave speed √(g h) and the dry front 2√(g h). Before that, 1,000 m³/s through one 20 m cell gave depths 47% off and water at 66 m/s instead of 8. With it, 1,000 m³/s to 1 km³/s stays within 3% of runs in steps 24 to 44 times shorter. At 100 km³/s the water passes 1,481 m/s, the speed of sound in water, so the page stops at 1 km³/s. The equations also leave out up and down motion, so water about as deep as it is wide is only a rough picture. A lake that falls from a height is not solved: there is no fall and no splash.
 - **Speed on a real graphics card is not measured.** Only a software card was available. The plain engine takes about 0.5 millionths of a second per cell and step.
 - **V2 drops river sediment itself.** There `rivers.js` adds nothing and only sets V2's own G, so no rock counts twice. The add-on's own law is for V1.
 - **V2 is sensitive.** A nudge of 1 mm can move a river, and that changes the mean height by up to 1.7 m in a million years. Compare V2 maps as a whole, not cell by cell.

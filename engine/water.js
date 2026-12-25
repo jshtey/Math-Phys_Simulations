@@ -165,15 +165,18 @@ class Water {
 
   /* The fastest wave to expect during the next step. Water that is only starting to move will be faster by its end: no
      more than gravity can add in that time, and no more than Manning's speed for the slope of its surface (or what it has). */
-  fastest(h) { const { nx, ny, tx, list: L, u, v, z, fixed, dry, manning, cell } = this; let top = this.slowest; const reach = this.cfl * cell;
+  fastest(h) { const { nx, ny, tx, list: L, u, v, z, fixed, dry, manning, cell, source } = this; let top = this.slowest; const reach = this.cfl * cell;
     // Held sea about to enter cell k over the ground between them: a wave on depth D, faster by the drop it still has. On dry ground that is Ritter's front, 2 sqrt(g D)
     const enter = (w, zc, k) => { const D = w - Math.max(zc, z[k]), drop = w - z[k] - h[k]; if (D > dry && drop > 0) { const x = Math.sqrt(G * D) + Math.sqrt(G * Math.min(D, drop)); if (x > top) top = x; } };
+    // Water arriving at r m/s stands r dt deeper after the step, and on dry ground its front runs at 2 sqrt(g depth). So the wave x to allow for obeys
+    // x^2 = wave^2 + 4 g r reach / x. The first guess is too high, the next too low, the third too high again but close
+    const arrive = (wave, r) => { const K = 4 * G * r * reach, w2 = wave * wave; return Math.sqrt(w2 + K / Math.sqrt(w2 + K / (wave + Math.cbrt(K)))); };
     for (let k = 0; k < L.length; k++) { const a = L[k] % tx, b = L[k] / tx | 0, i1 = Math.min(nx, a * T + T), j1 = Math.min(ny, b * T + T);
       for (let j = b * T; j < j1; j++) for (let i = a * T; i < i1; i++) { const c = j * nx + i, H = h[c];
         if (fixed[c]) { if (H > dry) { const w = z[c] + H; if (i > 0 && !fixed[c - 1]) enter(w, z[c], c - 1); if (i < nx - 1 && !fixed[c + 1]) enter(w, z[c], c + 1); if (j > 0 && !fixed[c - nx]) enter(w, z[c], c - nx); if (j < ny - 1 && !fixed[c + nx]) enter(w, z[c], c + nx); } continue; }
-        if (H <= dry) continue; const w = z[c] + H, U = u[c], V = v[c]; let dx = 0, dy = 0;
+        if (H <= dry) { if (source[c] > 0) { const x = arrive(0, source[c]); if (x > top) top = x; } continue; } const w = z[c] + H, U = u[c], V = v[c]; let dx = 0, dy = 0;
         if (i > 0) dx = w - z[c - 1] - h[c - 1]; if (i < nx - 1) dx = Math.max(dx, w - z[c + 1] - h[c + 1]); if (j > 0) dy = w - z[c - nx] - h[c - nx]; if (j < ny - 1) dy = Math.max(dy, w - z[c + nx] - h[c + nx]);
-        dx = Math.max(0, dx); dy = Math.max(0, dy); const S = Math.sqrt(dx * dx + dy * dy) / cell, q = Math.sqrt(U * U + V * V), wave = Math.sqrt(G * H), most = q + G * S * reach / Math.max(this.slowest, q + wave), x = (S < 1e-12 ? q : Math.min(most, manning[c] > 0 ? Math.max(q, Math.cbrt(H * H) * Math.sqrt(S) / manning[c]) : most)) + wave; if (x > top) top = x; } }
+        dx = Math.max(0, dx); dy = Math.max(0, dy); const S = Math.sqrt(dx * dx + dy * dy) / cell, q = Math.sqrt(U * U + V * V), wave = Math.sqrt(G * H), most = q + G * S * reach / Math.max(this.slowest, q + wave), x = (S < 1e-12 ? q : Math.min(most, manning[c] > 0 ? Math.max(q, Math.cbrt(H * H) * Math.sqrt(S) / manning[c]) : most)) + (source[c] > 0 ? arrive(wave, source[c]) : wave); if (x > top) top = x; } }
     return top; }
   // Speeds in every wet cell of the active tiles
   speeds(h, hu, hv) { const { nx, ny, tx, list: L, u, v, fixed, dry } = this;
