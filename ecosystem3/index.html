@@ -29,7 +29,7 @@
   </div>
   <div class="countrow"><p id="hint" role="status" hidden></p><p id="count" class="hint"></p><button class="link" id="t-key">Icon key</button></div>
   <div id="brushbox" hidden><label>Size <input type="range" id="brush" min="1" max="12" step="1" value="4"></label><label id="strongbox">Strength <input type="range" id="strong" min="0" max="100" step="5" value="50"></label><button class="btn" id="brushoff">Done</button></div>
-  <div id="handbox" hidden><span class="seg" id="handsize" role="group" aria-label="What the hand takes"><button data-g="0" aria-pressed="true">One</button><button data-g="1" aria-pressed="false">Group</button></span><span>Drag an animal, a person or Sweetmaw. Group takes those close by, or a whole camp.</span><button class="btn" id="handoff">Done</button></div>
+  <div id="handbox" hidden><span class="seg" id="handsize" role="group" aria-label="What the hand takes"><button data-g="0" aria-pressed="true">One</button><button data-g="1" aria-pressed="false">Group</button></span><span>Drag an animal, a person or Sweetmaw. Group takes those close by, or a whole camp. Weather that has a place gets a round handle: push it where it should go. Time runs slowly then.</span><button class="btn" id="handoff">Done</button></div>
   <div id="endbar" role="status" hidden><b>Nothing is left alive.</b><button class="btn pri" id="revive">Bring life back</button><button class="btn" id="endstory">Read the story</button></div>
   <div id="matchbar" hidden></div>
   <div id="followbar" role="status" hidden></div>
@@ -125,6 +125,7 @@
   </section>
 
   <section id="lab" role="tabpanel" aria-labelledby="t-lab" hidden>
+    <div id="labkept" hidden><h2>Yours</h2><div class="chips" id="keptlist"></div></div>
     <div id="labanimals">
       <h2>1. Start with</h2>
       <div class="labrow"><span id="labicon"></span><input type="text" id="labname" aria-label="Name of the species" maxlength="28" autocomplete="off" spellcheck="false"></div>
@@ -159,6 +160,7 @@
       <div id="planttraits"></div>
       <div id="plantcost"></div>
     </div>
+    <div id="penbox"><div class="row"><button class="btn" id="pentest">Try it in the test pen</button><button class="btn" id="keepit">Keep it</button></div><canvas id="pens" width="376" height="88" hidden aria-hidden="true"></canvas><p id="penout" role="status"></p><p class="hint" id="keptsays"></p></div>
     <div id="labbar"><span id="baricon" aria-hidden="true"></span><b id="barname"></b>
       <span class="barput" id="put-animals"><span id="putbtns"><button class="btn pri" id="place">Put on the map</button><button class="btn" id="drop">Anywhere</button></span></span>
       <span class="barput" id="put-people" hidden><button class="btn pri" id="folkplace">Put on the map</button><button class="btn" id="folkall">Change all</button></span>
@@ -203,6 +205,9 @@
 <li>How it is now, in 3 worlds each for 10 years. New worlds had hunters 87% of the time instead of 60%, and fewer than 20 plant eaters 6% of the time instead of 26%. Balanced valley had hunters 53% of the time instead of 7%. Hunters of my own making from the lab: 97% instead of 4%. In Savanna and Ice age they are still often missing, because there is little prey of the right size. Hunters can still starve.</li>
 <li>How many there can be follows a measured rule: 10,000 kg of prey feed about 90 kg of one kind of hunter (Carbone and Gittleman 2002). So hunters have young only when there is prey enough for all that live here. The map is 40 hectares, less than the home of one real pack, so I let neighbors come in. When a kind has died out and there is a fifth of the prey that rule asks for, 2 of them come in from outside, or 4 of a pack hunter. When fewer than 60 plant eaters are left, 6 wander in. Those numbers are made up. In Versus worlds, and after you killed them all, nobody comes back.</li>
 <li>Hiding. A plant eater under 20 kg that has its square to itself is out of reach on 8 days in 10. That number is made up. In a famous experiment with mites, hunter and prey lasted much longer when the prey had places to get away to (Huffaker 1958). Fresh meat on a kill feeds hunters for some days, and a quarter of it turns each day, which is made up too.</li>
+<li>Bad weather. In a storm, hail, heavy rain, great cold or a heat wave, animals that are not thin stop what they do. If they can walk out of it today they do, and otherwise they wait under the nearest trees. Under trees 0.6 times as many die of wind, hail, cold and heat. All of these rules and numbers are made up.</li>
+<li>What weather leaves behind. Heavy rain makes mud, which slows animals down and dries in weeks to months. It also washes some soil into the hollows, so plants find more there and less on the slopes. A blizzard blows snow into hollows and against trees. Published: walking in snow costs deer and elk more the deeper and denser it is (Parker, Robbins and Hanley 1984). How much slower they are here, how much soil moves and how far snow blows is made up. No soil and no water is made or lost.</li>
+<li>The test pen in the Lab: three fenced worlds of 300 by 220 m with today's climate, for one year, by the same rules as the map. A keeper brings prey for hunters, so the test shows if an animal stands the climate and can catch its food, not if the map can feed it.</li>
 <li>Some play almost alike, because their genes are close: leopard and cougar most of all, then tiger, leopard and jaguar, and elk and mountain goat.</li>
 <li>Rabbits can fill the world to its limit of animals. New ones from the lab still fit in, up to 300, but hardly any are born until there is room again.</li>
 <li>Young here feed themselves from their first day, and in worlds with baby care they also get milk. So the young of a real animal start at about the size when real ones stop drinking milk, not at real birth size.</li>
@@ -390,6 +395,7 @@
 <script src="animals.js"></script>
 <script src="beast.js"></script>
 <script src="jump.js"></script>
+<script src="pen.js"></script>
 <script src="art.js"></script>
 <script src="fauna.js"></script>
 <script src="book.js"></script>

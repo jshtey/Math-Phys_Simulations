@@ -74,10 +74,12 @@
   function add(w) {
     const { W, H, N, rnd, a, height } = w;
     w.scorch = new Float64Array(N); w.ash = new Float64Array(N); w.bolts = []; w.hottest = 0;        // for the picture: burned ground, m of ash, where lightning struck today, and the hottest it got
+    // Animals that shelter under trees die of wind, hail, cold and heat only 0.6 times as often. CHOSEN
+    const cover = i => w.ways && a.act[i] === 18 && w.canopy[w.cellOf(a.x[i], a.y[i])] >= 0.5 ? 0.6 : 1;
     /* One danger hits everything. at(x, y) says how bad it is there, or null. why is the cause that is written down. part makes it milder, for the later days of a long storm. */
     w.hit = (law, why, at, part = 1) => {
-      let n = 0; const B = BEASTS[law];
-      for (let i = 0; i < w.n; i++) if (!a.dead[i]) { const s = at(a.x[i], a.y[i]); if (!s) continue; const p = part * B(s, a.m[i]) * (a.lean[i] < 0.5 * a.adult[i] ? 1.5 : 1); if (p > 0 && rnd() < p) { w.kill(i, why); n++; } }
+      let n = 0; const B = BEASTS[law], roof = law === 'wind' || law === 'hail';
+      for (let i = 0; i < w.n; i++) if (!a.dead[i]) { const s = at(a.x[i], a.y[i]); if (!s) continue; const p = part * (roof ? cover(i) : 1) * B(s, a.m[i]) * (a.lean[i] < 0.5 * a.adult[i] ? 1.5 : 1); if (p > 0 && rnd() < p) { w.kill(i, why); n++; } }
       return n + (w.people && w.people.camps.length ? w.people.face(LAWS[law], why, at, part) : 0);
     };
 
@@ -110,7 +112,7 @@
         for (let i = 0; i < w.n; i++) {
           if (a.dead[i]) continue; const e = inside(a.x[i], a.y[i]); if (!e) continue; const T0 = w.tempAt(w.cellOf(a.x[i], a.y[i])), T = chill(T0, e.wind), lo = T < a.best[i], f = Eco.heatFactor(T, a.best[i], a.half[i], a.loss[i]), young = a.lean[i] < 0.5 * a.adult[i];
           const size = f => 1 + (f - 1) * (lo ? Math.pow(30 / a.m[i], 0.12) : Math.pow(a.m[i] / 30, 0.08)), Tu = T0 - w.T + w.usual - (w.dT ? w.dT[w.cellOf(a.x[i], a.y[i])] : 0), f0 = lo === (Tu < a.best[i]) ? Eco.heatFactor(Tu, a.best[i], a.half[i], a.loss[i]) : 1, p = (lo ? freeze : swelter)(size(f), size(f0));        // only what this weather adds to the usual strain. So an animal in the wrong climate is not killed twice
-          if (p > 0 && rnd() < p * (young ? 1.5 : 1) * hide(a.m[i])) { w.kill(i, lo ? 'cold' : 'heat'); dead++; }
+          if (p > 0 && rnd() < p * (young ? 1.5 : 1) * hide(a.m[i]) * cover(i)) { w.kill(i, lo ? 'cold' : 'heat'); dead++; }
         }
         if (w.people) dead += w.people.weatherKills(inside, (f, lo) => lo ? freeze(f) : swelter(f)); w.toll = (w.toll || 0) + dead;
       }

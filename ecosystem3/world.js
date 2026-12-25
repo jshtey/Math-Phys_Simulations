@@ -121,7 +121,7 @@
      Brains of most vertebrates use 2 to 8% of resting energy, 5.3% on average, and those of primates over 10% (Mink, Blumenschine and Adams 1981). About 64% of the energy a cow turns to milk gets into the milk (US National Research Council 2001). */
   const MANY = 4, MANY_BIG = 11, DOZE = 0.75, BRAIN_MEAN = 0.053, MILK = 0.64;
   // CHOSEN: all of these. TEAM: how much heavier the prey may be for each further hunter, set so that 4 wolves can take an elk and 11 a bison, as in those studies. SATED: a hunter above this share of its full weight does not hunt. PACK: squares within which they hunt together. NURSE: days of care for 1 kg^¼. GUARD: how much a mother close by lowers the chance that an attack on her young works. SEEN: how far a perfect match is seen, as a share of normal. CHILL and WARM: °C at which winter sleepers fall asleep and wake. DEN: how far a sleeper is seen. BED_COST: what being able to sleep costs.
-  const ENOUGH = 300, TRIES = 12, CHASE = 0.3, LONELY = 60, BACK = 10, FEW = 60, FEW_IN = 6, NEWCOMERS = 0.2, HID = 2, CALLED = 25, TEAM = 2.2, SATED = 0.92, PACK = 6, CALL = 60, NURSE = 90, GUARD = 0.5, SEEN = 0.6, CHILL = 4, WARM = 6, DEN = 0.25, BED_COST = 0.03, ZX = 8, ZY = 5;
+  const ENOUGH = 300, TRIES = 12, CHASE = 0.3, LONELY = 60, BACK = 10, COVER = 0.5, FEW = 60, FEW_IN = 6, NEWCOMERS = 0.2, HID = 2, CALLED = 25, TEAM = 2.2, SATED = 0.92, PACK = 6, CALL = 60, NURSE = 90, GUARD = 0.5, SEEN = 0.6, CHILL = 4, WARM = 6, DEN = 0.25, BED_COST = 0.03, ZX = 8, ZY = 5;
   const extra = (sleep, brain) => WAYS[4].to(brain) - BRAIN_MEAN + BED_COST * sleep;         // what a brain that is larger or smaller than the average one, and winter sleep, add to the upkeep
   const bell = (d, c) => Math.exp(-((d - c) * (d - c)) / (2 * DIET_WIDTH * DIET_WIDTH));
 
@@ -726,6 +726,8 @@
       let onTrail = false, act = 0;         // what it did today, for the map: the numbers are in Eco.ACTS
       let reach = dayWalk(m, A.speed[i]) / WINDING, moved = 0.3 * reach;    // CHOSEN: even an animal that stays put walks a third of its day
       if (w.muddy && w.mud[cell0] > 0) reach *= 1 - w.mud[cell0] * Math.min(0.85, 0.35 + 0.12 * Math.log(1 + m / 5));       // mud holds the heavy ones back most. CHOSEN
+      // DRIFTS. Snow that lies deeper than its legs are long holds it back, up to nine tenths. Published: walking in snow costs deer and elk more the deeper and denser it is (Parker, Robbins and Hanley 1984). CHOSEN: how much slower. A drift is taken as 3 mm deep for each mm of water, and those under 5 kg walk on top.
+      if (ways && m > 5 && snow[cell0] > 60) { const sink = 3 * snow[cell0] / (90 * Math.cbrt(A.adult[i])); if (sink > 1) reach *= Math.max(0.1, 1 / (sink * sink)); }
       if (threatD < 1e9) { const d = Math.hypot(fx, fy) || 1; tx = fx / d * reach; ty = fy / d * reach; go = 1; prey = -1; act = 4; }
       else if (hungry) {
         let here = Math.min(room, mealAt(i, cell0, bite)); if (still) here *= Math.exp(still);
@@ -756,6 +758,14 @@
       // Its brain may keep it with its kind even when it is hungry, or away from them.
       if (!(together < -0.5) && (!go || together > 0.5) && hn && threatD === 1e9 && prey < 0 && act !== 15 && !(hungry && best > 0 && !(together > 0.5))) {     // herding: a fed animal walks toward the middle of the kin it sees
         const d = Math.hypot(hx / hn, hy / hn); if (d > 1.5) { tx = hx / hn * A.herd[i]; ty = hy / hn * A.herd[i]; go = 1; act = 7; }
+      }
+
+      /* BAD WEATHER. In a storm, hail, heavy rain, great cold or heat, an animal that is not thin stops what it is doing. If it can walk out of the weather today it does. Otherwise it goes under the nearest trees it can see and stays there, and small ones stay in their holes. CHOSEN: all of it */
+      const woe = ways && w.rough.length && threatD === 1e9 && mom < 0 && m > 0.9 * A.lean[i] ? w.rough.find(e => !e.R || Math.hypot(x0 - e.x, y0 - e.y) < e.R + (e.go ? 6 : 0)) : null;
+      if (woe) {
+        const dx = x0 - woe.x, dy = y0 - woe.y, d = Math.hypot(dx, dy) || 1, out = woe.R ? woe.R + 7 - d : 1e9; tx = ty = go = 0; prey = mate = -1; act = 18;
+        if (out < reach) { tx = dx / d * out; ty = dy / d * out; go = 1; }
+        else if (m >= 10 && canopy[cell0] < COVER) { let near = 1e9; for (let k = 0; k < 8; k++) for (let q = 1; q <= Math.min(r + 3, 14) && q < near; q++) { const lx = x0 + RAY[k][0] * q, ly = y0 + RAY[k][1] * q; if (lx < 0 || ly < 0 || lx >= W || ly >= H) break; if (canopy[cellOf(lx, ly)] >= COVER) { near = q; tx = RAY[k][0] * q; ty = RAY[k][1] * q; go = 1; } } }
       }
 
       // The young stay with their mother.
@@ -833,10 +843,10 @@
         }
       }
 
-      if (seeks && ways && threatD === 1e9 && mom < 0) again(prey >= 0 && !near ? TRIES : 1);
+      if (seeks && ways && threatD === 1e9 && mom < 0 && act !== 18) again(prey >= 0 && !near ? TRIES : 1);
       if (w.thirst && mom >= 0 && A.dry[i] > 0 && Math.hypot(A.x[mom] - A.x[i], A.y[mom] - A.y[i]) < 3) { A.dry[mom] += A.dry[i] * m / A.m[mom]; A.dry[i] = 0; }      // milk gives the young the water they lack, and the mother pays with hers
       if (mom >= 0 && hungry && threatD === 1e9 && Math.hypot(A.x[mom] - A.x[i], A.y[mom] - A.y[i]) < 3) { const need = Math.min(room, SCOPE * rest) - got; if (need > 0) { const e = suckle(i, mom, need); if (e > 0) { got += e; act = 13; if (w.thirst) { A.dry[i] -= 0.17 * e / m; A.dry[mom] += 0.17 * e / A.m[mom]; } } } }
-      if (got > 0 && act !== 3 && act !== 13 && act !== 15) act = act === 1 || A.ep[i] > A.ed[i] ? 1 : 8;
+      if (got > 0 && act !== 3 && act !== 13 && act !== 15 && act !== 18) act = act === 1 || A.ep[i] > A.ed[i] ? 1 : 8;
 
       // Pay. The matter that is burned goes back to the soil as nutrients.
       // CHOSEN: slowing down begins below 90% of full weight and is complete near starvation.
@@ -859,7 +869,8 @@
         }
       }
 
-      if (ready && A.wait[i] > 0) act = 9;
+      if (ready && A.wait[i] > 0 && act !== 18) act = 9;
+      if (woe && act !== 11) act = 18;        // it may eat what grows where it waits
       A.act[i] = act;
       const greens = act === 1 || (act !== 3 && act !== 8 && A.ep[i] > A.ed[i]), parched = w.thirst && sip(i, cell, T, Math.max(got, hungry ? 0 : rest) / (E_DRY * Math.max(0.2, greens ? A.ep[i] : A.ed[i])), greens);
 
@@ -911,7 +922,7 @@
     w.step = () => {
       w.day++;
       weather(); grow();
-      if (w.ways) w.sound();
+      if (w.ways) { w.sound(); w.rough = w.sky3.filter(e => e.wind >= 75 || e.hail >= 1 || e.rain >= 60 || e.kind === 'cold' || e.kind === 'blizzard' || e.kind === 'heat'); }
       if (w.thirst) { raining = w.climate.rain > 0; w.dryDays = w.now.rain > 0 ? 0 : w.dryDays + 1; if (w.day % 3 === 0 || !w.springs.length && !w.dryDays) findWater(); }
       sortIntoBins(); sortByKind(); if (w.ways) prepare();
       const n = w.n, first = (rnd() * n) | 0;                 // nobody is always first to the food
@@ -1089,7 +1100,7 @@
     for (let k = 2; ; k++) { const t = words[0][1][0] + ' ' + beasts[0] + ' ' + k; if (!used.has(t)) return t; }
   }
 
-  const ACTS = ['resting', 'eating plants', 'hunting', 'caught prey', 'running away', 'looking for food', 'looking for a mate', 'joining its herd', 'eating the dead', 'having young', 'staying with people', 'going to drink', 'drinking', 'drinking milk', 'sharing a kill', 'migrating', 'asleep for the winter', 'swimming ashore'];
+  const ACTS = ['resting', 'eating plants', 'hunting', 'caught prey', 'running away', 'looking for food', 'looking for a mate', 'joining its herd', 'eating the dead', 'having young', 'staying with people', 'going to drink', 'drinking', 'drinking milk', 'sharing a kill', 'migrating', 'asleep for the winter', 'swimming ashore', 'sheltering from the weather'];
 
   root.Eco = { World, LANDS, ACTS, ARRIVE, BUCKET, POND_MAX, SNOW_DIG, STARVE, PLAIN, resting, longest, broodOf, KIN, SKY, STUB, AREA, GENES, NG, WAYS, NX, NT, NET, WAY0, NURSE, Random, survival, budget, bestClimate, needs, describe, nameSpecies, heatFactor, walkCost, uptake, evaporation, clearSun, cloudDim, catchChance, YEAR, BUCKET, SNOW_FULL, E_WET, E_DRY, DRY, CELL, MATURE };
   if (typeof module !== 'undefined') module.exports = root.Eco;

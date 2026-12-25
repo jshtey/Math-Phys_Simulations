@@ -62,6 +62,17 @@
         }
         if (!live) { w.flowing = 0; w.heights(); if (w.people) w.people.sweep(); if (w.tell) w.tell(`The lava has gone hard. It killed ${slain}.`, W / 2, H / 2); slain = 0; }
       }
+      /* What bad weather leaves behind. CHOSEN: all the numbers.
+         Heavy rain turns full ground to mud, and washes a little soil from each square to the lowest one beside it, so hollows get richer and slopes poorer. Wind blows snow east, and it stays where the ground is lower or trees stand. Nothing is made or lost: it only moves. */
+      if (w.ways && w.sky3) for (const e of w.sky3) {
+        const wet = e.rain >= 20, white = e.wind >= 50 && (e.kind === 'blizzard' || e.kind === 'snow'); if (!wet && !white) continue;
+        const blow = Math.min(0.4, (e.wind - 40) / 200), wash = Math.min(0.02, e.rain / 10000), all = i => {
+          if (wet && water[i] >= 0.8 * Eco.BUCKET && water[i] < Eco.BUCKET + 60) { w.mud[i] = Math.max(w.mud[i], Math.min(0.8, 0.15 + e.rain / 250)); w.muddy = true; }
+          if (wet) { const x = i % W; let to = i; for (const j of [x ? i - 1 : i, x < W - 1 ? i + 1 : i, i >= W ? i - W : i, i < N - W ? i + W : i]) if (w.height[j] < w.height[to]) to = j; if (to !== i) { const q = wash * w.soil[i]; w.soil[i] -= q; w.soil[to] += q; } }
+          if (white && w.snow[i] > 3 && i % W < W - 1) { const j = i + 1; if (w.height[j] < w.height[i] || w.canopy[j] > 0.5 && w.canopy[i] < 0.5) { const q = blow * w.snow[i]; w.snow[i] -= q; w.snow[j] += q; } }
+        };
+        if (e.R) w.cellsNear(e.x, e.y, e.R, all); else for (let i = N - 1; i >= 0; i--) all(i);
+      }
       if (w.muddy) { let left = 0; for (let i = 0; i < N; i++) if (w.mud[i] > 0) { w.mud[i] -= 0.004 + 0.02 * Math.max(0, 1 - water[i] / Eco.BUCKET); if (w.mud[i] <= 0) w.mud[i] = 0; else left++; } if (!left) w.muddy = false; }
       // Rain that a full square cannot hold washes salt away.
       if (w.salted) { let left = 0; const rain = w.now ? w.now.rain : 0; for (let i = 0; i < N; i++) if (w.salt[i] > 0) { w.salt[i] -= Math.min(w.salt[i], 0.0012 * rain * Math.min(1, water[i] / Eco.BUCKET) / 2); if (w.salt[i] < 0.02) w.salt[i] = 0; else left++; } if (!left) w.salted = false; }

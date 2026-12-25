@@ -11,7 +11,7 @@
   const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const CLIMATES = { Mild: [11, 9, 2.2, 45], Rainforest: [25, 2, 7, 70], Savanna: [24, 4, 1.2, 25], Drought: [22, 8, 0.6, 10], Tundra: [1, 13, 0.5, 50], 'Ice age': [-2, 11, 0.5, 60] };
 
-  let w, seed, looks, hist, every, running = true, rate = 30, show = 'land', picked = null, chosen = null, lit = null, allKinds = false, placing = false, note = '', noteEnd = 0, tab = 'key', lastBlocked = 0, fullUntil = 0;
+  let w, seed, looks, hist, every, running = true, rate = 30, show = 'land', picked = null, chosen = null, lit = null, allKinds = false, placing = false, begun = false, note = '', noteEnd = 0, tab = 'key', lastBlocked = 0, fullUntil = 0;
   let lab = Eco.PLAIN.concat(Eco.WAY0), group = 1, ahead = null, aim = null, pickedPerson = null;
   const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
   const num = (v, d = 0) => v.toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d }).replace(/^-(?=[0.]*$)/, '');
@@ -78,6 +78,7 @@
         const shore = pond > 0.12 ? Math.max(0, 1 - Math.abs(pond - 0.3) / 0.2) * 0.75 : 0, deep = Math.min(1, Math.max(0, w.water[i] - Eco.BUCKET - 60) / 500); r = mix(r, 34 - 16 * deep, pond); g = mix(g, 104 - 46 * deep, pond); b = mix(b, 150 - 44 * deep, pond); r = mix(r, 196, shore); g = mix(g, 182, shore); b = mix(b, 138, shore);        // a sandy edge where the water gets shallow
         r = mix(r, 205 * Math.min(1.15, l), sn); g = mix(g, 214 * Math.min(1.15, l), sn); b = mix(b, 228 * Math.min(1.1, l), sn);
         if (w.scorch[i] > 0) { const q = 0.82 * w.scorch[i] * (1 - 0.6 * gr); r = mix(r, 30, q); g = mix(g, 24, q); b = mix(b, 22, q); } if (w.ash[i] > 0) { const q = Math.min(0.88, w.ash[i] * 9); r = mix(r, 126 * l, q); g = mix(g, 122 * l, q); b = mix(b, 124 * l, q); }
+        if (w.snow[i] > 2.5 * Eco.SNOW_FULL) { const q = Math.min(0.55, (w.snow[i] / Eco.SNOW_FULL - 2.5) / 8); r = mix(r, 196 * l, q); g = mix(g, 214 * l, q); b = mix(b, 246 * l, q); }      // deep drifts look bluer
         if (w.mud[i] > 0) { const q = 0.35 + 0.5 * w.mud[i]; r = mix(r, 84 * l, q); g = mix(g, 58 * l, q); b = mix(b, 36 * l, q); } if (w.salt[i] > 0.05) { const q = Math.min(0.85, 0.2 + 0.6 * w.salt[i]) * (1 - 0.5 * gr); r = mix(r, 236 * l, q); g = mix(g, 238 * l, q); b = mix(b, 244 * l, q); }
         if (w.glow[i]) { const h = w.glow[i] / 12 * (0.75 + 0.25 * chance(i + w.day)); r = 255; g = mix(70, 215, h * h); b = mix(20, 90, h * h * h); } else if (lava[i] > 0) { const h = Math.max(0, (lava[i] - 60) / 300); r = mix(38, 255, h); g = mix(32, 96, h * h); b = 34; }
         if (w.burning.has(i)) { r = 255; g = 120 + 90 * ((i * 7) % 5) / 5; b = 30; }
@@ -369,7 +370,7 @@
     ctx.font = `${size}px "Segoe UI",system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.lineJoin = 'round'; ctx.lineWidth = 3 * k; ctx.strokeStyle = 'rgba(11,14,24,.85)';
     const word = (x, y, t, c) => { if (left <= 0 || x < 0 || y < 0 || x > cv.width || y > cv.height) return; const h = ctx.measureText(t).width / 2 + 3 * k; if (taken.some(q => Math.abs(q[0] - x) < q[2] + h && Math.abs(q[1] - y) < size * 1.25)) return; taken.push([x, y, h]); left--; ctx.strokeText(t, x, y); ctx.fillStyle = c; ctx.fillText(t, x, y); };
     for (const p of w.people.list) if (p.job) { const [x, y] = shown.get('p' + p.id) || [p.x, p.y]; word(SX(x), SY(y) + personSize(p) * 2.3, p.job, '#ffe2b0'); }
-    const order = [11, 4, 14, 13, 16, 15, 3, 2, 9, 8, 6, 7, 12, 1, 5, 0]; for (const q of order) for (let i = 0; i < w.n && left > 0; i++) if (a.act[i] === q) { const [x, y] = placeOf(i); word(SX(x), SY(y) + iconSize(a.m[i]) * 1.5, Eco.ACTS[q], q === 4 ? '#ffb3a6' : q > 10 ? '#9fd8ff' : q === 2 || q === 3 ? '#ffd27a' : '#ebeef7'); }
+    const order = [11, 4, 18, 14, 13, 16, 15, 3, 2, 9, 8, 6, 7, 12, 1, 5, 0]; for (const q of order) for (let i = 0; i < w.n && left > 0; i++) if (a.act[i] === q) { const [x, y] = placeOf(i); word(SX(x), SY(y) + iconSize(a.m[i]) * 1.5, Eco.ACTS[q], q === 4 ? '#ffb3a6' : q > 10 ? '#9fd8ff' : q === 2 || q === 3 ? '#ffd27a' : '#ebeef7'); }
   }
   /* What the ways of living look like: a red line between hunters of one pack, a pink line from a young one to its mother, an arrow in front of an animal that migrates, and z over a sleeping one. DESIGN
      Who belongs to whom is worked out once a day. */
@@ -445,7 +446,8 @@
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     if (ahead) { requestAnimationFrame(frame); return; }          // the skip screen is up, and the map rests
     if (running && !held) {
-      owed = Math.min(owed + dt * (rate === 6 && w.beasts.length ? 2 : rate), 40);     // Slow is slower still while Vorrgash walks, so its way can be followed
+      owed = Math.min(owed + dt * (hand && w.events.some(e => e.R) ? 1 : rate === 6 && w.beasts.length ? 2 : rate), 40);     // one day a second while the Hand is on and there is weather to grab, or a storm would be over in no time
+      // Slow is slower still while Vorrgash walks, so its way can be followed
       const t0 = performance.now(); let n = 0;
       while (owed >= 1 && (n === 0 || performance.now() - t0 + stepMs < 11)) { const s = performance.now(); tick(); stepMs = mix(stepMs, performance.now() - s, 0.1); owed--; n++; }
       if (owed > 1) owed = 1;            // behind: go on at the speed this device can manage
@@ -855,7 +857,7 @@
     const same = w.species.find(s => Array.from(s.genes).every((v, k) => v === lab[k])), before = w.n;       // the same genes are the same creature
     let name = $('labname').value.trim() || Eco.nameSpecies(lab); const base = name; for (let k = 2; w.species.some(s => s.name === name); k++) name = base + ' ' + k;      // another creature with this name gets a number
     w.squeeze = true; const real = typed ? null : ZOO.same(lab), s = real ? ZOO.release(w, real, count(), x, y) : w.release(lab, count(), x, y, name); w.squeeze = false; if (!same || anger !== null) s.hostile = hostileNow(); setPlacing(false);
-    chosen = s.id; say(w.n > before ? 'Released ' + (w.n - before) + (same ? ' more ' : ' ') + s.name : 'The world is full'); refresh();
+    keep(); chosen = s.id; say(w.n > before ? 'Released ' + (w.n - before) + (same ? ' more ' : ' ') + s.name : 'The world is full'); refresh();
   }
   // ---- People from the lab
   const { TRAITS } = EcoPeople, ordinary = () => Object.fromEntries(TRAITS.map(t => [t.key, t.plain === undefined ? 1 : t.plain]));
@@ -870,10 +872,10 @@
     drawBar(); $('folkcost').innerHTML = `<p>A grown one uses ${num(now, 1)} MJ a day in mild weather, against ${num(was, 1)} MJ for an ordinary person, so the land feeds about ${num(100 * was / now)}% as many.</p><p>Children land halfway between their two parents. People who join a camp are like the camp.</p>`;
   }
   for (const t of TRAITS) $('t-' + t.key + 'x').oninput = e => { folk[t.key] = +e.target.value; delete folk.kind; syncFolk(); };
-  function setLab(k, calm) { kind = k; if (!calm) labWas = k; if (placing && !calm) setPlacing(false); for (const q of ['animals', 'people', 'plants']) $('lab' + q).hidden = $('put-' + q).hidden = q !== k; drawBar(); }
+  function setLab(k, calm) { kind = k; if (!calm) labWas = k; if (placing && !calm) setPlacing(false); for (const q of ['animals', 'people', 'plants']) $('lab' + q).hidden = $('put-' + q).hidden = q !== k; drawBar(); drawKept(); }
   // The bar at the bottom of the Lab: what you are making, and the buttons that put it on the map.
   function drawBar() {
-    if (tab !== 'lab') return; $('barname').textContent = kind === 'animals' ? $('labname').value || 'New species' : kind === 'people' ? `${folk.kind || 'People'}` : green.name;
+    storeSoon(); if (tab !== 'lab') return; $('barname').textContent = kind === 'animals' ? $('labname').value || 'New species' : kind === 'people' ? `${folk.kind || 'People'}` : green.name;
     $('baricon').innerHTML = kind === 'animals' ? icon(lookFor(lab), 26) : kind === 'people' ? ART.svg(folk.kind ? clothes(KIND[folk.kind].level, KIND[folk.kind].color) : ART.PEOPLE[0], 28) : plantIcon(Object.assign({ layer: green.layer, look: green.look }, green.traits), 28);
   }
   // ---- Plants from the lab
@@ -897,7 +899,7 @@
   $('plantkinds').onclick = e => { const b = e.target.closest('[data-real]'); if (b) { const q = PL.REAL[+b.dataset.real]; loadPlant(q.traits, q.name, q.layer, q.look, q.says); } };
   $('plantroll').onclick = () => { const t = {}; for (const q of PL.TRAITS) { const u = Math.random(), v = q.lo + u * (q.hi - q.lo); t[q.key] = q.key === 'best' || q.key === 'half' || q.key === 'pace' || q.key === 'food' ? v : Math.random() < 0.3 ? v : q.plain; t[q.key] = Math.round(t[q.key] / q.step) * q.step; } const L = (Math.random() * 3) | 0; if (L) t.fix = 0; loadPlant(t, anyOf(FIRST) + ' ' + anyOf(LAST[L]), L, null, ''); };
   $('plantsuit').onclick = () => { newLook(); green.traits.best = Math.max(-5, Math.min(38, Math.round(w.climate.temp + 0.4 * w.climate.swing))); green.traits.half = Math.max(8, Math.min(30, Math.round(w.climate.swing + 5))); green.traits.hardy = w.climate.rain < 1 ? 0.7 : 0; syncPlant(); };
-  $('plantput').onclick = () => { if (brush && brush.startsWith('plant:')) return setBrush(null); const id = w.newPlant({ name: green.name, layer: green.layer, look: green.look, says: green.says, traits: { ...green.traits } }); if (id < 0) return say('There are too many kinds of plants here already'); setBrush('plant:' + id); };
+  $('plantput').onclick = () => { if (brush && brush.startsWith('plant:')) return setBrush(null); const id = w.newPlant({ name: green.name, layer: green.layer, look: green.look, says: green.says, traits: { ...green.traits } }); if (id < 0) return say('There are too many kinds of plants here already'); keep(); setBrush('plant:' + id); };
   $('realplants').onclick = e => { const b = e.target.closest('[data-real]'); if (!b) return; const id = w.newPlant(Object.assign({ real: true }, PL.REAL[+b.dataset.real])); if (id >= 0) { setBrush(brush === 'plant:' + id ? null : 'plant:' + id); } };
   $('folkkinds').innerHTML = EcoPeople.KINDS.map(k => `<button class="chip beast" data-kind="${k.name}" aria-pressed="false">${ART.svg(clothes(k.level, k.color), 24)}${k.name}</button>`).join('');
   $('folkkinds').onclick = e => { const b = e.target.closest('[data-kind]'); if (!b) return; const k = KIND[b.dataset.kind]; folk = { ...k.tr, kind: k.name }; syncFolk(); };
@@ -905,7 +907,7 @@
   $('folkall').onclick = () => { const n = w.people.list.length; if (!n) return say('There are no people to change. Place a camp instead'); w.people.change(folk); say(EcoPeople.isPlain(folk) ? `All ${num(n)} people are ordinary again` : `Changed all ${num(n)} people`); folkWas = ''; refresh(); };
   $('folkplace').onclick = () => setPlacing(!placing);
   let crew = 12; $('crew').oninput = e => { crew = +e.target.value; $('crewout').textContent = crew + ' people'; }; $('crew').max = small ? 350 : 600;
-  function releaseFolk(x, y) { setPlacing(false); const room = w.people.cap - w.people.list.length, many = Math.min(room, crew); if (room < 12) return say('There is no room for more people'); const c = w.people.release(folk, x, y, many, folk.kind ? KIND[folk.kind].level : 0); w.provokeNear(x, y); say(`A camp of ${c.n} ${folk.kind ? folk.kind.toLowerCase() : 'people'} has started${many < crew ? '. There was no room for more' : ''}`); folkWas = ''; refresh(); }
+  function releaseFolk(x, y) { setPlacing(false); const room = w.people.cap - w.people.list.length, many = Math.min(room, crew); if (room < 12) return say('There is no room for more people'); const c = w.people.release(folk, x, y, many, folk.kind ? KIND[folk.kind].level : 0); if (!EcoPeople.isPlain(folk)) keep(); w.provokeNear(x, y); say(`A camp of ${c.n} ${folk.kind ? folk.kind.toLowerCase() : 'people'} has started${many < crew ? '. There was no room for more' : ''}`); folkWas = ''; refresh(); }
   syncFolk();
   function setPlacing(on) { if (on && hand) setHand(false); if (on && brush) setBrush(null); placing = on; if (on) cv.scrollIntoView({ block: 'nearest' }); $('place').textContent = on ? 'Cancel' : 'Put on the map'; $('folkplace').textContent = on ? 'Cancel' : 'Put on the map'; cv.style.cursor = on ? 'crosshair' : ''; if (on) { $('hint').textContent = kind === 'people' ? `Tap the map to start a camp of ${crew} people there` : 'Tap the map to release ' + count() + ' animals there'; $('hint').hidden = false; note = 'x'; } else $('hint').hidden = true; }
   $('place').onclick = () => setPlacing(!placing);
@@ -922,6 +924,35 @@
     const m = GENES[0].to(lab[0]), food = lab[3] > 0.3 ? Array.from({ length: w.n }, (_, i) => i).filter(i => w.a.m[i] < 0.7 * m && w.a.m[i] > 0.02 * m) : [], i = food[(Math.random() * food.length) | 0];
     if (i === undefined) release(Math.random() * w.W, Math.random() * w.H); else release(w.a.x[i], w.a.y[i]);
   };
+
+  /* ---- What you made. The browser keeps it, if it lets this page store anything: what is in the Lab now, and up to 12 of each kind that you kept or put on the map. */
+  const STORE = 'ecolab'; let kept = [], stores = false, waiting = 0;
+  const nowMade = () => kind === 'animals' ? { k: kind, name: $('labname').value.trim() || Eco.nameSpecies(lab), genes: lab.slice(), anger, typed } : kind === 'people' ? { k: kind, name: folk.kind || 'My people', folk: { ...folk } } : { k: kind, name: green.name, plant: { traits: { ...green.traits }, layer: green.layer, look: green.look, says: green.says } };
+  const asText = q => JSON.stringify([q.k, q.genes || q.folk || q.plant]);
+  function store() { try { localStorage.setItem(STORE, JSON.stringify({ lab, anger, name: typed ? $('labname').value : '', folk, green, labWas, kept })); stores = true; } catch (e) { stores = false; } $('keptsays').textContent = stores ? 'This browser remembers what you make here, also after you reload the page.' : 'This page cannot store anything here, so what you make is gone when you reload it.'; }
+  function storeSoon() { if (begun) { clearTimeout(waiting); waiting = setTimeout(store, 400); } }
+  function keep(loud) { const q = nowMade(), t = asText(q); kept = kept.filter(o => asText(o) !== t); if (q.k === 'people' && !folk.kind) q.name = 'My people ' + (1 + kept.reduce((m, o) => Math.max(m, +((/^My people (\d+)$/.exec(o.name) || [])[1] || 0)), 0)); kept.unshift(q); let n = 0; kept = kept.filter(o => o.k !== q.k || ++n <= 12); drawKept(); store(); if (loud) say(stores ? `${q.name} is kept` : `${q.name} is kept until you reload the page`); }
+  const keptIcon = q => q.k === 'animals' ? icon(lookFor(q.genes), 24) : q.k === 'people' ? ART.svg(q.folk.kind && KIND[q.folk.kind] ? clothes(KIND[q.folk.kind].level, KIND[q.folk.kind].color) : ART.PEOPLE[0], 24) : plantIcon(Object.assign({ layer: q.plant.layer, look: q.plant.look }, q.plant.traits), 24);
+  function drawKept() { const L = kept.filter(q => q.k === kind); $('labkept').hidden = !L.length; $('keptlist').innerHTML = L.map(q => { const n = kept.indexOf(q); return `<span class="kept"><button class="chip beast" data-kept="${n}">${keptIcon(q)}${esc(q.name)}</button><button class="ib" data-forget="${n}" aria-label="Forget ${esc(q.name)}" title="Forget">×</button></span>`; }).join(''); }
+  $('keepit').onclick = () => keep(true);
+  $('keptlist').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.forget) { kept.splice(+b.dataset.forget, 1); drawKept(); store(); return; } const q = kept[+b.dataset.kept]; if (!q) return;
+    if (q.k === 'animals') { lab = full(q.genes); anger = q.anger; typed = !!q.typed; $('labname').value = q.name; syncLab(); } else if (q.k === 'people') { folk = { ...ordinary(), ...q.folk }; syncFolk(); } else loadPlant({ ...PL.PLAIN, ...q.plant.traits }, q.name, q.plant.layer, q.plant.look, q.plant.says); };
+  const full = g => { const v = g.slice(0, NT).map(Number); return v.concat(Eco.PLAIN.concat(Eco.WAY0).slice(v.length)); };
+  // Only what looks right is taken from the store: an old or broken entry is left out.
+  const sound = q => q && typeof q.name === 'string' && (q.k === 'animals' ? Array.isArray(q.genes) && q.genes.length >= NG && q.genes.every(Number.isFinite) : q.k === 'people' ? q.folk && typeof q.folk === 'object' : q.k === 'plants' && q.plant && q.plant.traits && [0, 1, 2].includes(q.plant.layer));
+  function recall(d) { let s = null; try { s = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) { /* no storage here */ } if (!s) return; kept = (Array.isArray(s.kept) ? s.kept : []).filter(sound); if (!d) { if (Array.isArray(s.lab) && s.lab.length >= NG && s.lab.every(Number.isFinite)) { lab = full(s.lab); anger = typeof s.anger === 'number' ? s.anger : null; typed = !!s.name; if (s.name) $('labname').value = s.name; } }
+    if (s.folk && typeof s.folk === 'object') { folk = { ...ordinary(), ...s.folk }; if (folk.kind && !KIND[folk.kind]) delete folk.kind; } if (s.green && s.green.traits && [0, 1, 2].includes(s.green.layer)) Object.assign(green, s.green, { traits: { ...PL.PLAIN, ...s.green.traits } }); if (['animals', 'people', 'plants'].includes(s.labWas)) labWas = s.labWas; }
+
+  // ---- The test pen, from pen.js. It works in short pieces, so the map goes on.
+  let pen = null; const DIED = Object.assign({ hunger: 'hunger', eaten: 'being eaten', age: 'old age', illness: 'illness', fever: 'fever', childbirth: 'giving birth', animals: 'animals' }, HURT);
+  function drawPens() { const c = $('pens'), g = c.getContext('2d'), A = Eco.AREA; g.clearRect(0, 0, c.width, c.height); pen.pens.forEach((p, k) => { const v = p.w, X = k * 128; for (let i = 0; i < v.N; i++) { const q = Math.min(1, (v.grass[i] + v.shrub[i] + v.tree[i]) / A * 1.6), wet = v.water[i] > Eco.BUCKET + 20, sn = v.snow[i] > 15; g.fillStyle = wet ? '#2c6fb0' : sn ? '#dfe8f4' : `rgb(${150 - 90 * q | 0},${128 - 8 * q | 0},${88 - 40 * q | 0})`; g.fillRect(X + i % v.W * 2, (i / v.W | 0) * 2, 2, 2); } if (p.T) { const id = p.T.id; for (let i = 0; i < v.n; i++) { const own = pen.job.kind === 'animals' && v.a.sp[i] === id; g.fillStyle = own ? '#ffd23a' : '#f4f6ff'; const r = own ? 4 : 2; g.fillRect(X + v.a.x[i] * 2 - r / 2, v.a.y[i] * 2 - r / 2, r, r); } g.fillStyle = '#ffd23a'; for (const q of v.people.list) g.fillRect(X + q.x * 2 - 2, q.y * 2 - 2, 4, 4); if (pen.job.kind === 'plants') { const at = [v.kindG, v.kindS, v.kindT][pen.job.plant.layer]; for (let i = 0; i < v.N; i++) if (at[i] === id && [v.grass, v.shrub, v.tree][pen.job.plant.layer][i] > 0.02 * A) g.fillRect(X + i % v.W * 2, (i / v.W | 0) * 2, 1, 1); } } }); }
+  function penStep() {
+    if (!pen) return; const end = pen.step(running ? 9 : 22); drawPens(); if (!end) { $('penout').textContent = `${pen.job.name}: ${num(100 * pen.part)}% of the test year done.`; setTimeout(penStep, 16); return; }
+    const r = pen.result(), j = pen.job, N = r.pens.length, unit = j.kind === 'plants' ? ' kg' : '', list = r.pens.map(q => `${num(q.was)} → ${num(q.now)}${unit}`).join(', '), why = r.why.slice(0, 3).map(([k, n]) => `${DIED[k] || k} (${num(n)})`).join(', ');
+    const verdict = r.lived === 0 ? 'It does not last a year in this climate.' : r.lived < N ? `It lasted the year in only ${r.lived} of ${N} pens.` : r.grew === N ? 'It does well in this climate.' : r.pens.every(q => q.now >= 0.7 * q.was) ? 'It gets by in this climate.' : 'It lasts, but there are fewer of them.';
+    $('penout').innerHTML = `<b>${esc(j.name)}: ${verdict}</b> After a year in ${N} pens: ${list}.${why ? ` Causes of death: ${esc(why)}.` : ''}${r.pens[0].prey.length ? ` A keeper brought them prey: ${esc(r.pens[0].prey.join(' and '))}.` : ''} On the map there are rivals, hunters and disasters too.`; pen = null; $('pentest').textContent = 'Try it in the test pen';
+  }
+  $('pentest').onclick = () => { if (pen) { pen = null; $('pens').hidden = true; $('penout').textContent = ''; $('pentest').textContent = 'Try it in the test pen'; return; } const q = nowMade(); pen = EcoPen.start({ kind: q.k, name: q.name, climate: { ...w.climate }, matter: w.matter() / (w.N * Eco.AREA), genes: q.genes, folk: q.folk, crew, plant: q.plant && Object.assign({ name: q.name }, q.plant) }); $('pens').hidden = false; $('pentest').textContent = 'Stop the test'; penStep(); };
 
   // ---- Weather
   function syncWeather() {
@@ -980,9 +1011,10 @@
   let brushAt = null;
   // ---- The giant hand: drag an animal or a person, or all of its group, to another place
   let hand = false, held = null, handful = false;
-  function setHand(on) { hand = on; held = null; if (on) { if (brush) setBrush(null); if (placing) setPlacing(false); if (aim) setAim(null); if (marking) setMark(false); cv.scrollIntoView({ block: 'nearest' }); say(w.maw ? 'Drag an animal, a person or ' + EcoPlants.NAME : 'Drag an animal or a person', 6); } $('handbox').hidden = !on; $('hand').setAttribute('aria-pressed', String(on)); cv.classList.toggle('hand', on); }
+  function setHand(on) { hand = on; held = null; if (on) { if (brush) setBrush(null); if (placing) setPlacing(false); if (aim) setAim(null); if (marking) setMark(false); cv.scrollIntoView({ block: 'nearest' }); say(w.events.some(e => e.R) ? 'Drag an animal, a person, or the round handle of the weather' : w.maw ? 'Drag an animal, a person or ' + EcoPlants.NAME : 'Drag an animal or a person', 6); } $('handbox').hidden = !on; $('hand').setAttribute('aria-pressed', String(on)); cv.classList.toggle('hand', on); }
   $('hand').onclick = () => { if (!ahead) setHand(!hand); }; $('handoff').onclick = () => setHand(false); $('handsize').onclick = e => { const b = e.target.closest('button'); if (!b) return; handful = b.dataset.g === '1'; for (const q of $('handsize').children) q.setAttribute('aria-pressed', String(q === b)); if (!hand) setHand(true); };
   function grab(x, y) {
+    for (const e of w.events) if (e.R && Math.hypot(e.x - x, e.y - y) < 26 * cv.width / cv.getBoundingClientRect().width / (cam.z * px)) { held = { x, y, x0: e.x, y0: e.y, sky: e, ids: [], folk: [], n: 1, name: 'the ' + CALLS[e.kind].toLowerCase() }; return true; }
     if (w.maw && Math.hypot(w.maw.x - x, w.maw.y - y) < 4.5 / Math.pow(cam.z, 0.55)) { held = { x, y, x0: x, y0: y, maw: true, ids: [], folk: [], n: 1, name: EcoPlants.NAME }; return true; }
     let bd = (24 * cv.width / cv.getBoundingClientRect().width / (cam.z * px)) ** 2, best = -1, who = null; const a = w.a;
     for (let i = 0; i < w.n; i++) { const [u, v] = placeOf(i), d = (u - x) ** 2 + (v - y) ** 2; if (d < bd) { bd = d; best = i; } } for (const p of w.people.list) { const [u, v] = shown.get('p' + p.id) || [p.x, p.y], d = (u - x) ** 2 + (v - y) ** 2; if (d < bd) { bd = d; who = p; } }
@@ -992,17 +1024,19 @@
   }
   // The world waits while something is held, so the places in the lists stay right.
   function carry(x, y) {
-    const H = held, a = w.a, in_ = (v, m) => Math.max(0.01, Math.min(m - 0.01, v)); H.x = in_(x, w.W); H.y = in_(y, w.H); const put = (id, u, v) => { const s = shown.get(id); if (s) { s[0] = u; s[1] = v; } };
+    const H = held, a = w.a, in_ = (v, m) => Math.max(0.01, Math.min(m - 0.01, v)); H.x = in_(x, w.W); H.y = in_(y, w.H); if (H.sky) for (const e of [H.sky, ...w.sky3.filter(q => q.kind === H.sky.kind)]) { e.x = H.x; e.y = H.y; } const put = (id, u, v) => { const s = shown.get(id); if (s) { s[0] = u; s[1] = v; } };
     for (const [i, dx, dy] of H.ids) { a.x[i] = a.px[i] = in_(H.x + dx, w.W); a.y[i] = a.py[i] = in_(H.y + dy, w.H); put(a.id[i], a.x[i], a.y[i]); if (w.ways) a.goal[i] = -1; } for (const [p, dx, dy] of H.folk) { p.x = p.px = in_(H.x + dx, w.W); p.y = p.py = in_(H.y + dy, w.H); put('p' + p.id, p.x, p.y); }
   }
   function drop(back) {
     const H = held; if (!H) return; held = null; if (back) { held = H; carry(H.x0, H.y0); held = null; return; } if (Math.hypot(H.x - H.x0, H.y - H.y0) < 0.5) return; const land = (LANDNAME[w.landAt(w.cellOf(H.x, H.y))] || Eco.LANDS[w.landAt(w.cellOf(H.x, H.y))] || '').toLowerCase();
     if (H.maw) return moveMaw(H.x, H.y);
+    if (H.sky) { const e = H.sky, d = Math.hypot(H.x - H.x0, H.y - H.y0); e.dir = Math.atan2(H.y - H.y0, H.x - H.x0); e.go = Math.min(12, Math.max(1, d / 8)); w.tell(`A giant hand pushed ${H.name}.`, H.x, H.y); say(`${CALLS[e.kind]} now moves ${POINTS[Math.round(e.dir / (Math.PI / 4) + 8) % 8]}, ${num(e.go * Eco.CELL)} m a day`, 5); refresh(); return; }
     if (H.camp) { if (w.water[w.cellOf(H.x, H.y)] > Eco.BUCKET + 30) { held = H; carry(H.x0, H.y0); held = null; return say('A camp cannot stand in water', 5); } w.people.carry(H.camp, H.x, H.y); }
     w.provokeNear(H.x, H.y);
     say(w.ways && w.water[w.cellOf(H.x, H.y)] > Eco.BUCKET + 300 ? `You put ${H.name} into deep water` : `You put ${H.name} down${land ? ' (' + land + ')' : ''}`, 5); w.tell(`A giant hand moved ${H.name}.`, H.x, H.y); refresh();
   }
   function drawHand() {
+    if (hand && !held) { const k = cv.width / cv.getBoundingClientRect().width; for (const e of w.events) if (e.R) { const x = SX(e.x), y = SY(e.y); ctx.beginPath(); ctx.arc(x, y, 17 * k, 0, 6.2832); ctx.fillStyle = 'rgba(14,20,38,.8)'; ctx.fill(); ctx.strokeStyle = '#ffd23a'; ctx.lineWidth = 2 * k; ctx.stroke(); ctx.beginPath(); for (let j = 0; j < 4; j++) { const c = Math.cos(j * Math.PI / 2), s = Math.sin(j * Math.PI / 2); ctx.moveTo(x + 4 * c * k, y + 4 * s * k); ctx.lineTo(x + 11 * c * k, y + 11 * s * k); ctx.moveTo(x + (8 * c - 3 * s) * k, y + (8 * s + 3 * c) * k); ctx.lineTo(x + 11 * c * k, y + 11 * s * k); ctx.lineTo(x + (8 * c + 3 * s) * k, y + (8 * s - 3 * c) * k); } ctx.stroke(); } }
     if (!held) return; const k = cv.width / cv.getBoundingClientRect().width, x = SX(held.x), y = SY(held.y), s = 1.5 * k; ctx.fillStyle = 'rgba(8,10,18,.35)'; ctx.beginPath(); ctx.ellipse(x, y + 10 * k, 20 * k, 7 * k, 0, 0, 6.2832); ctx.fill();
     ctx.save(); ctx.translate(x, y - 6 * k); ctx.scale(s, s); ctx.lineJoin = ctx.lineCap = 'round'; const P2 = new Path2D('M-5-34C-6-26-13-24-13-16C-13-10-11-4-8 1Q-5 3-4-1L-5-9L-3-10L-2 3Q0 6 2 3L2-10L4-10L6 1Q8 4 10 0L9-11L11-11L13-4Q15-2 16-5C16-14 13-19 10-23L9-34Z'); ctx.strokeStyle = '#2a1a12'; ctx.lineWidth = 2.4; ctx.stroke(P2); ctx.fillStyle = '#f2c79c'; ctx.fill(P2); ctx.fillStyle = '#5fa5ff'; ctx.fillRect(-6.5, -41, 17, 8); ctx.restore();
     ctx.font = `600 ${12 * k}px "Segoe UI",system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.lineWidth = 3 * k; ctx.strokeStyle = 'rgba(11,14,24,.85)'; ctx.fillStyle = '#fff'; const t = held.camp ? `The camp, ${held.n} people` : held.name; ctx.strokeText(t, x, y + 32 * k); ctx.fillText(t, x, y + 32 * k);
@@ -1317,10 +1351,10 @@
   ].map(r => '<tr>' + r.map(c => '<td>' + esc(c).replace(/\^(−?[\d.]+)/g, '<sup>$1</sup>') + '</td>').join('') + '</tr>').join('');
 
   function begin(d) {
-    newWorld(1);
+    newWorld(1); recall(d && d.lab);
     if (d && d.climate) w.climate = d.climate; if (d && d.lab && d.lab.length >= NG) lab = d.lab.concat(Eco.WAY0.slice(d.lab.length - NG));
-    if (d && typeof d.anger === 'number') anger = d.anger; typed = !!(d && d.name); $('labname').value = (d && d.name) || Eco.nameSpecies(lab); syncWeather(); syncLab(); syncPlant(); howTo(); rules(); for (const q of ['callpower', 'callsize', 'force', 'hazdays', 'howmany']) $(q).oninput({ target: $(q) }); $('ff').oninput(); $('power').oninput({ target: $('power') });
-    tab = (d && d.tab) || 'zoo'; place(); sync(); requestAnimationFrame(t => { last = t; frame(t); });
+    if (d && typeof d.anger === 'number') anger = d.anger; if (d && d.lab || !typed) { typed = !!(d && d.name); $('labname').value = (d && d.name) || (ZOO.same(lab) || { name: Eco.nameSpecies(lab) }).name; } syncFolk(); syncWeather(); syncLab(); syncPlant(); howTo(); rules(); for (const q of ['callpower', 'callsize', 'force', 'hazdays', 'howmany']) $(q).oninput({ target: $(q) }); $('ff').oninput(); $('power').oninput({ target: $('power') });
+    begun = true; drawKept(); store(); tab = (d && d.tab) || 'zoo'; place(); sync(); requestAnimationFrame(t => { last = t; frame(t); });
   }
   const hot = window.claude && window.claude.hot;       // on claude.ai, keep your settings when a new version loads
   if (hot && hot.snapshot) hot.snapshot(() => ({ climate: w.climate, lab, anger, name: typed ? $('labname').value : '', tab }));
