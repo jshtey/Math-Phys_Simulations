@@ -20,7 +20,7 @@
   <label class="sl" id="pourrow" hidden><span>Pour</span><input type="range" id="pour" min="-10" max="10" step="1" value="0"><output id="pourout"></output></label>
   <label class="sl" id="rainrow"><span>Rain</span><input type="range" id="rain" min="0" max="100" step="5" value="30"><output id="rainout"></output></label>
   <label class="tick" id="sedrow"><input type="checkbox" id="sed"> Let the flood move mud and gravel (starts over)</label></section>
-<section><h2>Cross-section, west to east</h2><canvas id="cut" aria-label="Ground and water along one row of the map"></canvas><p class="hint" id="cutsay"></p></section>
+<section><h2>Cross-section, west to east</h2><div class="sl"><label for="cutat">North to south</label><input type="range" id="cutat" min="0" max="1" step="1" value="0"><output id="cutout"></output></div><canvas id="cut" role="img" aria-label="Ground and water along the yellow line on the map"></canvas><p class="hint" id="cutsay"></p></section>
 <section><h2>Show</h2><div class="chips" id="views"><button class="chip" data-v="depth">Depth</button><button class="chip" data-v="speed">Speed</button><button class="chip" data-v="change">Ground change</button></div>
   <table id="books"><tbody></tbody></table></section>
 <section><h2>Terrain</h2><p class="hint" id="terrsay">A range from the mountain simulator, two million years old, with rivers that drop sediment.</p><div class="bar"><label class="btn file">Open a saved mountain<input type="file" id="file" accept=".json,application/json"></label><button class="btn" id="grow">Grow a new range</button></div>
