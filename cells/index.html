@@ -8,52 +8,36 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="band">
-  <h1>Cells V1</h1>
-  <p>A drop of water starts with one kind of cell. Its genes are copied with small mistakes. Everything after that happens by itself, unless you put in a cell from the lab.</p>
-</header>
-<main class="band app">
-  <div class="stage">
+<div class="frame" id="frame">
+<header><h1>Cells V1</h1><p>A drop of water starts with one kind of cell. Its genes are copied with small mistakes. Everything after that happens by itself, unless you put in a cell from the lab.</p></header>
+<main class="stage">
     <div class="cv" id="cv">
       <canvas id="drop" role="img" aria-label="The drop of water with its cells, seen from above through a microscope"></canvas>
       <div class="hud"><b id="hDay">Day 0</b><span id="hN"></span><span id="hGen"></span></div>
       <div class="zoom"><button id="zIn" aria-label="Zoom in">+</button><button id="zOut" aria-label="Zoom out">−</button></div>
       <div class="scale"><i id="barLen"></i><span id="barTxt"></span></div>
+      <button class="tag" id="tag" hidden></button>
       <div class="veil" id="veil" hidden><p id="veilTxt"></p><button class="pri" id="veilBtn"></button></div>
     </div>
     <div class="placing" id="placing" hidden><span id="placeTxt"></span><button id="placeNo">Cancel</button></div>
-    <div class="bar">
-      <button class="pri play" id="play" aria-label="Pause"><svg viewBox="0 0 20 20" aria-hidden="true"><path id="playIcon" d="M5 3h4v14H5zM11 3h4v14h-4z"/></svg></button>
-      <div class="seg" id="speed" role="group" aria-label="Speed"><button data-v="1">Slow</button><button data-v="12">Normal</button><button data-v="72">Fast</button><button data-v="max">Max</button></div>
-      <button id="jump">Skip 50 generations</button>
-      <button id="reset">Reset</button>
-      <button id="toLab">Lab</button>
-      <div class="seg" id="paint" role="group" aria-label="Color cells by"><button data-v="genes">Genes</button><button data-v="lives">What they live on</button></div>
-    </div>
-    <div class="lens"><div class="seg" id="lens" role="group" aria-label="Lens"><button data-v="1">Whole drop</button><button data-v="4">Closer</button><button data-v="14">Cells</button></div><canvas id="side" aria-hidden="true"></canvas><div><label for="focus">Focus <output id="oFocus"></output></label><input type="range" id="focus" min="0" max="300" step="1" value="20"></div><button id="autoFocus">Auto</button></div>
+    <div class="bar" id="bar"><button class="pri play" id="play" aria-label="Pause"><svg viewBox="0 0 20 20" aria-hidden="true"><path id="playIcon" d="M5 3h4v14H5zM11 3h4v14h-4z"/></svg></button><div class="seg" id="speed" role="group" aria-label="Speed"><button data-v="1">Slow</button><button data-v="12">Normal</button><button data-v="72">Fast</button><button data-v="max">Max</button></div><span class="more"><button id="jump">Skip 50 generations</button><button id="reset">Reset</button></span></div>
     <p class="note" id="rate"></p>
-    <div class="legend" id="legend"></div>
-  </div>
-  <div class="side">
-    <section id="cellBox"><h2>One cell</h2><p class="note">Tap a cell in the drop to read its genes.</p></section>
-    <section><h2>Living now</h2><div id="kinds"></div></section>
-  </div>
-  <div class="side under">
-    <section><h2>The water</h2>
+</main>
+<nav id="nav" aria-label="Sections"><button data-s="water" aria-expanded="false" aria-controls="water">Water</button><button data-s="lab" aria-expanded="false" aria-controls="lab">Lab</button><button data-s="cells" aria-expanded="false" aria-controls="cells">Cells</button><button data-s="view" aria-expanded="false" aria-controls="view">View</button><button data-s="charts" aria-expanded="false" aria-controls="charts">Charts</button><button data-s="kin" aria-expanded="false" aria-controls="kin">Tree</button><button data-s="found" aria-expanded="false" aria-controls="found">Results</button><button data-s="about" aria-expanded="false" aria-controls="about">About</button></nav>
+<aside id="panel" hidden>
+<section id="water" hidden>
+  <h2>The water</h2>
       <label for="light">Light <output id="oLight"></output></label><input type="range" id="light" min="0" max="500" step="10">
       <label for="feed">Food from the broth outside <output id="oFeed"></output></label><input type="range" id="feed" min="0" max="40" step="1">
       <label for="sticky">Stickiness of the water <output id="oSticky"></output></label><input type="range" id="sticky" min="1" max="10" step="0.5">
       <label for="temp">Temperature <output id="oTemp"></output></label><input type="range" id="temp" min="5" max="35" step="1">
-    </section>
-    <section><h2>Next start</h2>
+  <h3>Next start</h3>
       <div class="row"><label for="seed">Seed</label><input type="number" id="seed" min="1" max="999999" step="1"><button id="again">Start</button></div>
       <label class="check"><input type="checkbox" id="eat" checked> Cells can come to eat others</label>
       <button id="evolved">Open an evolved drop</button>
       <p class="note" id="evolvedNote"></p>
-    </section>
-  </div>
-</main>
-<section class="band" id="lab">
+</section>
+<section id="lab" hidden>
   <h2>The lab</h2>
   <p class="note">Design a cell from the same rules that evolve in the drop. It is designed, not evolved. Once in the water it pays the same costs, mutates the same way and gets no help.</p>
   <div class="lab">
@@ -81,7 +65,21 @@
   </div>
   <div id="mineBox" hidden><h3>Your cells in this drop</h3><div class="mine" id="mine"></div></div>
 </section>
-<section class="band">
+<section id="cells" hidden>
+  <div id="cellBox"><h2>One cell</h2><p class="note">Tap a cell in the drop to read its genes.</p></div>
+  <h2>Living now</h2><div id="kinds"></div>
+</section>
+<section id="view" hidden>
+  <h2>Through the lens</h2>
+  <div class="seg" id="lens" role="group" aria-label="Lens"><button data-v="1">Whole drop</button><button data-v="4">Closer</button><button data-v="14">Cells</button></div>
+  <div class="lens"><canvas id="side" aria-hidden="true"></canvas><button id="autoFocus">Auto focus</button></div>
+  <label for="focus">Focus <output id="oFocus"></output></label><input type="range" id="focus" min="0" max="300" step="1" value="20">
+  <p class="note">The small picture is the drop from the side. The white line is the height in focus. You can drag it.</p>
+  <h3>Color cells by</h3>
+  <div class="seg" id="paint" role="group" aria-label="Color cells by"><button data-v="genes">Genes</button><button data-v="lives">What they live on</button></div>
+  <div class="legend" id="legend"></div>
+</section>
+<section id="charts" hidden>
   <h2>Over time</h2>
   <div class="charts">
     <figure><figcaption>How cells get their energy</figcaption><div class="keys" id="keys"></div><svg id="cIncome"></svg></figure>
@@ -92,13 +90,14 @@
   </div>
   <details><summary>The same numbers as a table</summary><div class="scroll"><table id="numbers"></table></div></details>
 </section>
-<section class="band">
+<section id="kin" hidden>
   <h2>Family tree</h2>
   <p class="note">A new branch starts when a cell gains or loses a whole ability. Thickness shows how many are alive now. Tap a branch to find it in the drop.</p>
   <div class="scroll" id="treeBox"><svg id="tree"></svg></div>
 </section>
-<section class="band" id="found">
+<section id="found" hidden>
   <h2>What evolved in 60 long runs</h2>
+  <p class="note"><b>These runs are from the last version, before cells had a form and the drop was a half ball.</b> New ones are running and will replace them.</p>
   <p class="note">Each run began with the first kind of cell and went on for 1,000 days, about 600 generations, or until the last cell died. What counts was written down before the runs: at least 5% of the carbon income, or 10% of cells in bodies, held for 50 days.</p>
   <div class="res">
     <div><h3>Cells can come to eat others</h3>
@@ -123,8 +122,10 @@
     <li><b>The 9,000-cell limit</b> of the computer was reached in 21 of the 60. The 11 with hunters were run again with room for 20,000: 9 died out and none kept bodies.</li>
   </ul>
 </section>
-<section class="band">
-  <h2>What is real here</h2>
+<section id="about" hidden>
+  <h2>About</h2>
+  <p>A drop of water starts with one kind of cell. Its genes are copied with small mistakes. Everything after that happens by itself, unless you put in a cell from the lab.</p>
+  <h2 class="gap">What is real here</h2>
   <div class="real">
     <div><h3>Solved from laws</h3><ul>
       <li>Food and minerals spread by diffusion, with nothing lost at the edge.</li>
@@ -156,6 +157,8 @@
   <h3>Only drawn</h3>
   <p class="note">Bends, points and lobes of a cell come from its genes, so relatives look alike, but they do nothing. Tails, spines and dots show what gear it carries. Colors are made up. Cells are drawn lying flat, though in the water they tumble. Blur shows height: a real microscope blurs much more, so you would see fewer cells at once. Light shines straight down, along your line of sight.</p>
 </section>
+</aside>
+</div>
 <script src="random.js"></script>
 <script src="genome.js"></script>
 <script src="physics.js"></script>

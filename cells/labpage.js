@@ -39,7 +39,7 @@
       list(); changed();
     });
     $('addRule').onclick = () => { open = rules(); genes.push(G.S.food, G.A.uptake, 0.4, 0, 4); list(); changed(); };
-    function load(g, n) { genes = Array.from(g); name = (n || name).slice(0, 24); $('labName').value = name; open = -1; list(); changed(); $('lab').scrollIntoView({ behavior: 'smooth' }); }
+    function load(g, n) { genes = Array.from(g); name = (n || name).slice(0, 24); $('labName').value = name; open = -1; list(); changed(); c.open(); }
     $('labName').oninput = e => { name = e.target.value; try { localStorage.setItem(KEEP, JSON.stringify({ genes, name })); } catch (_) {} };
     $('starts').innerHTML = Lab.STARTS.map((s, i) => `<button data-i="${i}">${s.name}</button>`).join('') + '<button data-i="r">Random</button>';
     $('starts').onclick = e => {
@@ -58,13 +58,13 @@
     // ---- Release
     const seg = (id, v) => { for (const b of $(id).children) b.setAttribute('aria-pressed', b.dataset.v === v); };
     $('many').onclick = e => { if (e.target.dataset.v) seg('many', many = e.target.dataset.v); }; $('where').onclick = e => { if (e.target.dataset.v) seg('where', where = e.target.dataset.v); };
-    const title = () => name.trim() || 'My cell', top = () => $('cv').scrollIntoView({ behavior: 'smooth', block: 'center' });
-    function place(on) { placing = !!on; $('placing').hidden = !placing; if (placing) $('placeTxt').textContent = `Tap the water to put in ${many} ${title()}.`; }
+    const title = () => name.trim() || 'My cell';
+    function place(on) { placing = !!on; $('placing').hidden = !placing; $('bar').hidden = placing; if (placing) $('placeTxt').textContent = `Tap the water to put in ${many} ${title()}.`; }
     const out = how => c.send({ m: 'release', genes, many: +many, how: Object.assign({ name: title() }, how) });
-    $('release').onclick = () => { if (where === 'tap') place(true); else out({}); top(); };
+    $('release').onclick = () => { if (where === 'tap') place(true); else out({}); };
     $('placeNo').onclick = () => place(null);
     function put(x, z, y) { const room = 300 * 300 - x * x - z * z; if (room <= 0) { $('placeTxt').textContent = 'Tap inside the drop.'; return; } place(null); out({ x, z, y: Math.min(y, 0.7 * Math.sqrt(room)) }); }
-    $('startWith').onclick = () => { c.begin(genes, title()); $('labSay').textContent = `A new drop started with 200 ${title()} and nothing else.`; top(); };
+    $('startWith').onclick = () => { c.begin(genes, title()); $('labSay').textContent = `A new drop started with 200 ${title()} and nothing else.`; };
     function released(d) { $('labSay').textContent = d.n ? `${num(d.n)} ${d.name} went in${d.n < +many ? '. The drop is full, so not all fit' : ''}. The others are dimmed: tap them under "Your cells" to undo that.` : 'The drop is full. Nothing was put in.'; }
 
     // ---- Test tube, in a worker of its own
