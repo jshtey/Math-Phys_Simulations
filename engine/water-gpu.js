@@ -97,8 +97,8 @@ fn stage(c: i32, o: D) -> vec4f { let s = S[c]; if (isSea(c)) { return vec4f(s.x
 @compute @workgroup_size(${WG}, ${WG}) fn stage1(@builtin(global_invocation_id) g: vec3u) { let i = i32(g.x); let j = i32(g.y); if (i >= u.nx || j >= u.ny) { return; } let c = cell(i, j); let o = change(c); book(c, o); SO[c] = stage(c, o); }
 @compute @workgroup_size(${WG}, ${WG}) fn stage2(@builtin(global_invocation_id) g: vec3u) { let i = i32(g.x); let j = i32(g.y); if (i >= u.nx || j >= u.ny) { return; } let c = cell(i, j); let o = change(c); book(c, o); let e = stage(c, o);
   if (isSea(c)) { SO[c] = e; return; } var s = 0.5 * (S0[c] + e); if (s.x <= u.dry) { SO[c] = vec4f(s.x, 0, 0, s.w); return; }
-  let m = S[c]; let q = length(m.yz); let n = mann(c);                                                          // the friction order fix of water.js
-  if (m.x > u.dry && q > 0 && n > 0) { let dt = P_.dt; let R = dt / u.cell; let k = G * n * n * q / (m.x * m.x * third(m.x)) * dt; let r = s.x / m.x; let w = 7.0 / 6.0 * (o.d.x * R + work[ex(c)].w) / m.x; let e1 = m.yz / q; let e2 = vec2f(-e1.y, e1.x); let X = R * o.d.yz - m.yz * w;
+  let m = S[c]; let q = length(m.yz); let n = mann(c);                                                          // the friction order fix of water.js, with its limit
+  if (m.x > u.dry && s.x < 2 * m.x && q > 0 && n > 0) { let dt = P_.dt; let R = dt / u.cell; let k = G * n * n * q / (m.x * m.x * third(m.x)) * dt; let r = s.x / m.x; let w = 7.0 / 6.0 * (o.d.x * R + work[ex(c)].w) / m.x; let e1 = m.yz / q; let e2 = vec2f(-e1.y, e1.x); let X = R * o.d.yz - m.yz * w;
     let al = (dot(s.yz, e1) + 2 * k * r * dot(X, e1)) / (1 + 2 * k * k); let ac = (dot(s.yz, e2) + k * r * dot(X, e2)) / (1 + k * k); s = vec4f(s.x, al * e1 + ac * e2, s.w); }
   SO[c] = s; }
 // end of the step: mud goes up and down in each cell, and the gravel on the move is worked out

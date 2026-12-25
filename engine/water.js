@@ -211,8 +211,11 @@ class Water {
       each((a, b) => { for (let c = a; c < b; c++) { if (fixed[c]) continue; const H = h[c] = 0.5 * (h0[c] + h[c]); if (hc) hc[c] = 0.5 * (c0[c] + hc[c]); let U = 0.5 * (U0[c] + hu[c]), V = 0.5 * (V0[c] + hv[c]); if (H <= dry) { hu[c] = hv[c] = 0; continue; }
         const H1 = h1[c], P = U1[c], Q = V1[c], q = Math.sqrt(P * P + Q * Q), n2 = manning[c] * manning[c];
         /* Friction order fix. With g(q, h) = -K q, K = g n^2 |q| / h^(7/3), two backward Euler steps leave an error of
-           dt^2 (dg/dt along the solution). Along the flow dg/dq = -2K, across it -K, and dg/dh = 7K q / (3h). */
-        if (H1 > dry && q > 0 && n2 > 0) { const K = G * n2 * q / (H1 * H1 * Math.cbrt(H1)), k2 = K * dt, r = H / H1, ex = P / q, ey = Q / q, w = 7 / 6 * (dh[c] * R + dt * source[c]) / H1, X = R * dU[c] - P * w, Y = R * dV[c] - Q * w;
+           dt^2 (dg/dt along the solution). Along the flow dg/dq = -2K, across it -K, and dg/dh = 7K q / (3h).
+           It is an expansion for small changes, so it only holds while the depth hardly changes within the step. Where a flood reaches a mere
+           film, the depth can grow a thousandfold, and the fix would throw the water at thousands of m/s. There the plain steps stay.
+           CHOSEN, a numerical limit and not physics: no fix once the depth passes twice H1 (in 9,000 random floods 2 was always safe, 3 was not). */
+        if (H1 > dry && H < 2 * H1 && q > 0 && n2 > 0) { const K = G * n2 * q / (H1 * H1 * Math.cbrt(H1)), k2 = K * dt, r = H / H1, ex = P / q, ey = Q / q, w = 7 / 6 * (dh[c] * R + dt * source[c]) / H1, X = R * dU[c] - P * w, Y = R * dV[c] - Q * w;
           const al = (U * ex + V * ey + 2 * k2 * r * (X * ex + Y * ey)) / (1 + 2 * k2 * k2), ac = (-U * ey + V * ex + k2 * r * (-X * ey + Y * ex)) / (1 + k2 * k2); U = al * ex - ac * ey; V = al * ey + ac * ex; }
         hu[c] = U; hv[c] = V; } }); }
     let s = 0; each((a, b) => { for (let c = a; c < b; c++) s += source[c]; }); this.books.rained += s * dt * this.A;

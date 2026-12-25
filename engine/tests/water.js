@@ -46,6 +46,14 @@ test('time', () => { // same grid, shorter steps: how fast does the error of the
   const diff = (a, b) => { let e = 0; for (let c = 0; c < n * n; c++) e += Math.abs(a.hu[c] - b.hu[c]) + Math.abs(a.h[c] - b.h[c]); return e; };
   const ref = run(0.0625), e = [2, 1, 0.5].map(dt => diff(run(dt), ref)); ok('order in time, measured minus 2', Math.log2(e[1] / e[2]) - 2, 0.3, 'measured ' + order(e)); });
 
+const front = w => { let zm = Infinity, b = 0; for (const z of w.z) zm = Math.min(zm, z); for (let c = 0; c < w.n; c++) if (w.h[c] > 0) b = Math.max(b, (w.speed(c) + 2 * Math.sqrt(G * w.h[c])) ** 2 + 2 * G * (w.z[c] - zm)); return Math.sqrt(b); }; // no front is faster: Ritter's u + 2 sqrt(g h), plus the whole fall
+const top = w => { let v = 0; for (let c = 0; c < w.n; c++) if (w.h[c] > 1e-5) v = Math.max(v, w.speed(c)); return v; };
+test('film', () => { // a flood reaches a cell that holds only a film of water
+  const r = a => [...a, ...a, ...a], w = new W({ nx: 6, ny: 3, cell: 150, edges: 'wall', z: r([1004, 991, 955, 938, 938, 912]), h: r([4, 10, 0, 1e-4, 0, 0]), u: r([8, 31, 0, 0, 0, 0]) }), lim = front(w); w.step(1e9);
+  ok('flood onto a film of 0.1 mm: speed there after one step, m/s', w.speed(9), 52, 'free fall gives 52, the fastest front ' + lim.toFixed(0));
+  rs = 5; const N = 1000; let worst = 0, over = 0; for (let t = 0; t < N; t++) { const nx = 12, ny = 8, fall = 300 * rnd() ** 3, film = 10 ** (-6 + 5 * rnd()), z = grid(nx, ny, i => 1000 - i * fall / 4 + fall * rnd()), h = grid(nx, ny, () => rnd() < 0.4 ? 20 * rnd() ** 2 : rnd() < 0.5 ? film * rnd() : 0), u = grid(nx, ny, () => rnd() < 0.5 ? 40 * rnd() ** 2 : 0), v = grid(nx, ny, () => 20 * (rnd() - 0.5));
+    const f = new W({ nx, ny, cell: [5, 30, 150, 1000][t % 4], edges: 'wall', z, h, u, v }), b = front(f); let m = 0; for (let k = 0; k < 12; k++) { f.step(1e9); m = Math.max(m, top(f)); } worst = Math.max(worst, m / b); if (m > b) over++; }
+  ok(N + ' random floods over steps and films: top speed over the fastest front', worst, 1, over + ' faster'); });
 const messy = (o = {}) => { const nx = 48, ny = 48, z = grid(nx, ny, (i, j) => 200 - 2.1 * i + 1.3 * j + 1.7 * rough(i, j)), w = new W(Object.assign({ nx, ny, cell: 25, z, rain: grid(nx, ny, (i, j) => 30 + 20 * Math.sin(i / 7) + j / 3), edges: 'open' }, o)); w.addSpring(9, 13, 40); w.fillTo(z[20 * nx + 30] + 12, 30, 20); return w; };
 // A closed deep pool with small waves, 10 hours: nothing feeds it, so its energy must never rise
 const swell = (w, H) => { let e = 0; for (let c = 0; c < w.n; c++) { const s = w.h[c] + w.z[c] - H; e += (w.h[c] > 0 ? (w.hu[c] ** 2 + w.hv[c] ** 2) / 2 / w.h[c] : 0) + G * s * s / 2; } return e; };
