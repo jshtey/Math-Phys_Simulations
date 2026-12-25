@@ -397,7 +397,7 @@
     function stroll(p) {
       const c = p.camp, A = ageOf(c), y = p.age / YEAR, R = y < 6 ? 1.5 : y < 12 ? 4 : c.level < 2 ? 0.55 * A.range * far : 5 + Math.sqrt(c.fields.length / 4);
       p.px = p.x; p.py = p.y;
-      if (p.lured) { const dx = p.lured.x - p.x, dy = p.lured.y - p.y, d = Math.hypot(dx, dy); if (d < 0.7) p.lured = null; else { const f = Math.min(1, 3 / d); p.x = wx(p.x + dx * f); p.y = wy(p.y + dy * f); p.tx = p.x; p.ty = p.y; p.job = 'following a sweet smell'; return; } }        // Sweetmaw (plants.js) is calling
+      if (p.lured) { const dx = p.lured.x - p.x, dy = p.lured.y - p.y, d = Math.hypot(dx, dy); if (d > 0) { const f = Math.min(1, 3 / d); p.x = wx(p.x + dx * f); p.y = wy(p.y + dy * f); p.tx = p.x; p.ty = p.y; p.job = 'following a sweet smell'; return; } }        // Sweetmaw (plants.js) is calling
       let dx = w.apart(p.x, p.tx, W), dy = w.apart(p.y, p.ty, H), d = Math.hypot(dx, dy);
       if (d < 0.6 || c.goal) { const away = rnd() < 0.5 && !c.goal, r = (away ? R : 2.2) * Math.sqrt(rnd()), t = 2 * Math.PI * rnd(); p.tx = wx(c.x + r * Math.cos(t)); p.ty = wy(c.y + r * Math.sin(t)); dx = w.apart(p.x, p.tx, W); dy = w.apart(p.y, p.ty, H); d = Math.hypot(dx, dy) || 1; }
       const f = Math.min(1, 4.5 / d); p.x = wx(p.x + dx * f); p.y = wy(p.y + dy * f);
