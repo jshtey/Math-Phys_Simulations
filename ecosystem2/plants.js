@@ -41,6 +41,7 @@
     ['Apple tree', 2, 'apple', { pace: 1, best: 14, half: 12, food: 1.1, berries: 0.9, spread: 0.7 }, 'Fruit that feeds many kinds of animals, and people.']
   ].map(([name, layer, look, t, says]) => ({ name, layer, look, says, traits: Object.assign({}, PLAIN, t) }));
   const BOSS = { name: NAME, layer: 1, look: 'maw', says: 'Made up. It smells sweeter than anything, and nothing that walks into it walks out.', traits: Object.assign({}, PLAIN, { pace: 3, best: 19, half: 13, hardy: 0.25, food: 0.6, thorns: 0.6, spread: 5, burn: 2, lure: 1, trap: 1 }) };
+  const CALL = 0.4;     // MADE UP: how strongly people feel Sweetmaw's scent, see below
   const GAIN = 6;       // MADE UP: how much better Sweetmaw grows than its traits would cost anything else
 
   function add(w) {
@@ -83,6 +84,15 @@
       const b = w.maw; if (!b) return; w.maw = null; const s = w.sorts[b.id], days = w.day - b.since, n = s.kills - b.k0, f = s.folk - b.f0; for (let i = 0; i < N; i++) if (w.kindS[i] === b.id) { litter[i] += shrub[i]; shrub[i] = 0; w.kindS[i] = 1; }
       w.mawEnd = { why, days, kills: n, folk: f, day: w.day }; w.tell && w.tell(`${NAME} ${HOW[why]}. It lived ${days} day${days === 1 ? '' : 's'} and killed ${n} animal${n === 1 ? '' : 's'} and ${f} ${f === 1 ? 'person' : 'people'}.`, b.x, b.y);
     }
+    /* Moves the whole plant, with its roots and its count of kills. Each square changes places with the one it lands on, so no matter is made or lost. */
+    w.moveMaw = (x, y) => {
+      const b = w.maw; if (!b) return false; const L = []; let x0 = W, x1 = 0, y0 = H, y1 = 0; for (let i = 0; i < N; i++) if (w.kindS[i] === b.id) { const u = i % W, v = (i / W) | 0; L.push([u, v, shrub[i]]); x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, v); y1 = Math.max(y1, v); } if (!L.length) return false;
+      const dx = Math.max(-x0, Math.min(W - 1 - x1, Math.round(x - b.x))), dy = Math.max(-y0, Math.min(H - 1 - y1, Math.round(y - b.y))); if (!dx && !dy) return false;
+      for (const [u, v] of L) { const i = v * W + u; shrub[i] = 0; w.kindS[i] = 1; } const out = []; for (const [u, v] of L) { const j = (v + dy) * W + u + dx; out.push([w.kindS[j], shrub[j]]); shrub[j] = 0; }
+      for (const [u, v, kg] of L) { const j = (v + dy) * W + u + dx; w.kindS[j] = b.id; shrub[j] = kg; } const free = L.map(([u, v]) => v * W + u).filter(i => w.kindS[i] !== b.id); let k = 0;
+      out.forEach(([kind, kg], n) => { const [u, v] = L[n], j = (v + dy) * W + u + dx, was = L.some(([p, q]) => p === u + dx && q === v + dy); if (!was) { const i = free[k++]; w.kindS[i] = kind; shrub[i] = kg; } });
+      b.x += dx; b.y += dy; for (const p of w.people ? w.people.list : []) p.lured = null; w.heights(); return true;
+    };
     w.unroot = () => w.maw ? w.uproot(w.maw.id) : 0;
 
     /* Where a kind is common, the insects and fungi that live on it are common too, so rare kinds have it easier (Janzen 1970, Connell 1971). CHOSEN: how much. world.js uses it where two kinds meet. */
@@ -104,7 +114,10 @@
       let took = 0; if (P) {
         for (const p of P.list) {
           if (p.dead) continue; const c0 = w.cellOf(p.x, p.y), child = p.age < 12 * YEAR; let c = c0, q = thick(c); const wise = 1 / (1 + 0.25 * Math.floor(p.camp.level));       // CHOSEN: later ages have heard of it and stay away more
-          if (q < 0) for (const k of w.calls) { const d = Math.hypot(k.x - p.x, k.y - p.y); if (d < k.R && rnd() < 0.03 * k.s * wise * (child ? 2 : 1)) { p.x = k.x; p.y = k.y; c = w.cellOf(p.x, p.y); q = thick(c); break; } }
+          /* Sweetmaw calls people from twice as far as animals, up to 250 m. Each smells it by chance, more often close by, and then walks there step by step (people.js moves them). On the way some come to their senses, more of them in later ages. MADE UP, every number. */
+          if (p.lured && (!sweet || rnd() < 0.03 + 0.03 * Math.floor(p.camp.level))) p.lured = null;
+          if (sweet && q < 0 && !p.lured) { const k = w.calls.find(k => k.id === sweet.id), d = k ? Math.hypot(k.x - p.x, k.y - p.y) : 1e9; if (k && d < 2 * k.R && rnd() < CALL * k.s * wise * (1 - d / (2 * k.R)) * (child ? 1.5 : 1)) p.lured = { x: k.x, y: k.y }; }
+          if (q < 0) for (const k of w.calls) { if (sweet && k.id === sweet.id) continue; const d = Math.hypot(k.x - p.x, k.y - p.y); if (d < k.R && rnd() < 0.03 * k.s * wise * (child ? 2 : 1)) { p.x = k.x; p.y = k.y; c = w.cellOf(p.x, p.y); q = thick(c); break; } }
           if (q >= 0 && rnd() < 0.35 * S[kinds[q][c]].trap * wise) { S[kinds[q][c]].folk++; P.slay(p, 'trap'); took++; if (sweet) sweet.angry = 90; }
         }
         if (took) { P.sweep(); }

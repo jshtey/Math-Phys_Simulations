@@ -320,7 +320,7 @@
   const beastAt = new Map();
   // Sweetmaw's heart: a big flower that breathes, with rings of scent while it calls. It stands where most of the plant is. DESIGN
   function drawMaw() {
-    const b = w.maw; if (!b) return; const k = cv.width / cv.getBoundingClientRect().width, t = calm ? 0 : performance.now() / 1000, x = SX(b.x), y = SY(b.y), h = (small ? 30 : 34) * k * Math.pow(cam.z, 0.45) * Math.min(1.35, 0.75 + (b.kg || 200) / 1500);
+    const b = w.maw; if (!b) return; const k = cv.width / cv.getBoundingClientRect().width, t = calm ? 0 : performance.now() / 1000, at_ = held && held.maw ? held : b, x = SX(at_.x), y = SY(at_.y), h = (small ? 30 : 34) * k * Math.pow(cam.z, 0.45) * Math.min(1.35, 0.75 + (b.kg || 200) / 1500);
     if (!calm) for (let q = 0; q < 3; q++) { const u = (t / 3 + q / 3) % 1; ctx.globalAlpha = 0.45 * (1 - u); ctx.strokeStyle = '#ff9ccc'; ctx.lineWidth = 2 * k; ctx.beginPath(); ctx.arc(x, y, h * 0.6 + u * h * 1.9, 0, 6.2832); ctx.stroke(); }
     ctx.globalAlpha = 1; ctx.save(); ctx.translate(x, y); const s = h / 2 * (1 + 0.05 * Math.sin(t * 2.4)); ctx.scale(s, s); ctx.fillStyle = 'rgba(20,4,16,.45)'; ctx.beginPath(); ctx.ellipse(0.05, 0.75, 1.05, 0.32, 0, 0, 6.2832); ctx.fill(); ctx.lineCap = 'round';
     for (const [c, W] of [['#1c0716', 0.3], ['#6f3a86', 0.18]]) { ctx.strokeStyle = c; ctx.lineWidth = W; ctx.beginPath(); for (let q = 0; q < 6; q++) { const a = q * 1.047 + 0.3, w1 = 0.18 * Math.sin(t * 1.7 + q); ctx.moveTo(0.3 * Math.cos(a), 0.3 * Math.sin(a) + 0.1); ctx.quadraticCurveTo(1.05 * Math.cos(a + 0.35), 1.0 * Math.sin(a + 0.35) + 0.1, 1.3 * Math.cos(a + w1), 1.15 * Math.sin(a + w1) + 0.05); } ctx.stroke(); }
@@ -957,9 +957,10 @@
   let brushAt = null;
   // ---- The giant hand: drag an animal or a person, or all of its group, to another place
   let hand = false, held = null, handful = false;
-  function setHand(on) { hand = on; held = null; if (on) { if (brush) setBrush(null); if (placing) setPlacing(false); if (aim) setAim(null); if (marking) setMark(false); cv.scrollIntoView({ block: 'nearest' }); say('Drag an animal or a person', 6); } $('handbox').hidden = !on; $('hand').setAttribute('aria-pressed', String(on)); cv.classList.toggle('hand', on); }
+  function setHand(on) { hand = on; held = null; if (on) { if (brush) setBrush(null); if (placing) setPlacing(false); if (aim) setAim(null); if (marking) setMark(false); cv.scrollIntoView({ block: 'nearest' }); say(w.maw ? 'Drag an animal, a person or ' + EcoPlants.NAME : 'Drag an animal or a person', 6); } $('handbox').hidden = !on; $('hand').setAttribute('aria-pressed', String(on)); cv.classList.toggle('hand', on); }
   $('hand').onclick = () => { if (!ahead) setHand(!hand); }; $('handoff').onclick = () => setHand(false); $('handsize').onclick = e => { const b = e.target.closest('button'); if (!b) return; handful = b.dataset.g === '1'; for (const q of $('handsize').children) q.setAttribute('aria-pressed', String(q === b)); if (!hand) setHand(true); };
   function grab(x, y) {
+    if (w.maw && Math.hypot(w.maw.x - x, w.maw.y - y) < 4.5 / Math.pow(cam.z, 0.55)) { held = { x, y, x0: x, y0: y, maw: true, ids: [], folk: [], n: 1, name: EcoPlants.NAME }; return true; }
     let bd = (24 * cv.width / cv.getBoundingClientRect().width / (cam.z * px)) ** 2, best = -1, who = null; const a = w.a;
     for (let i = 0; i < w.n; i++) { const [u, v] = placeOf(i), d = (u - x) ** 2 + (v - y) ** 2; if (d < bd) { bd = d; best = i; } } for (const p of w.people.list) { const [u, v] = shown.get('p' + p.id) || [p.x, p.y], d = (u - x) ** 2 + (v - y) ** 2; if (d < bd) { bd = d; who = p; } }
     if (who) { const c = handful ? who.camp : null, L = c ? w.people.list.filter(p => p.camp === c) : [who]; held = { x, y, x0: x, y0: y, who, camp: c, folk: c ? [] : L.map(p => [p, p.x - x, p.y - y]), ids: [], n: L.length, name: c ? 'the camp' : 'one person' }; return true; }
@@ -973,6 +974,7 @@
   }
   function drop(back) {
     const H = held; if (!H) return; held = null; if (back) { held = H; carry(H.x0, H.y0); held = null; return; } if (Math.hypot(H.x - H.x0, H.y - H.y0) < 0.5) return; const land = (LANDNAME[w.landAt(w.cellOf(H.x, H.y))] || Eco.LANDS[w.landAt(w.cellOf(H.x, H.y))] || '').toLowerCase();
+    if (H.maw) return moveMaw(H.x, H.y);
     if (H.camp) { if (w.water[w.cellOf(H.x, H.y)] > Eco.BUCKET + 30) return say('A camp cannot stand in water', 5); w.people.carry(H.camp, H.x, H.y); }
     say(`You put ${H.name} down${land ? ' (' + land + ')' : ''}`, 5); w.tell(`A giant hand moved ${H.name}.`, H.x, H.y); refresh();
   }
@@ -987,7 +989,7 @@
     const [x, y] = at(cx, cy), R = +$('brush').value; if (x < 0 || y < 0 || x >= w.W || y >= w.H) { brushAt = null; return; } if (brushAt && Math.hypot(brushAt[0] - x, brushAt[1] - y) < Math.max(1, R * 0.4)) return;
     brushAt = [x, y]; const caught = w.paint(brush, x, y, R, $('strong').value / 100); if (brush === 'fire' && !caught) say('It is too wet or bare here for a fire to catch', 4); if (brush in Eco.LANDS || brush === 'clear' || brush === 'rock') shadeLand(); coverWas = ''; painted = -1;
   }
-  function setAim(k) { if (k && hand) setHand(false); if (k && brush) setBrush(null); aim = k; for (const b of $('hazards').children) b.setAttribute('aria-pressed', String(b.dataset.haz === k)); for (const b of $('calls').children) b.classList.toggle('aiming', 'w:' + b.dataset.call === k); if (k) cv.scrollIntoView({ block: 'nearest' }); cv.style.cursor = k ? 'crosshair' : ''; if (k) { say('Tap the map to choose where', 60); } else { note = ''; $('hint').hidden = true; } }
+  function setAim(k) { if (k && hand) setHand(false); if (k && brush) setBrush(null); aim = k; for (const b of $('hazards').children) b.setAttribute('aria-pressed', String(b.dataset.haz === k)); for (const b of $('calls').children) b.classList.toggle('aiming', 'w:' + b.dataset.call === k); if (k) cv.scrollIntoView({ block: 'nearest' }); cv.style.cursor = k ? 'crosshair' : ''; drawMaw2(); if (k) { say(k === 'maw' ? w.maw ? 'Tap where Sweetmaw should stand' : 'Tap where Sweetmaw should grow' : 'Tap the map to choose where', 60); } else { note = ''; $('hint').hidden = true; } }
   $('hazards').onclick = e => { const b = e.target.closest('button'); if (!b) return; const k = b.dataset.haz; if (placing) setPlacing(false); if (aim === k) setAim(null); else if ($('aimed').checked && EcoDisasters.KINDS[k][1]) setAim(k); else strike(k); };
   $('power').oninput = e => { const u = e.target.value / 100; $('powerout').textContent = u < 0.25 ? 'small' : u < 0.6 ? 'medium' : u < 0.9 ? 'big' : 'huge'; };
   $('force').oninput = e => { $('forceout').textContent = strengthSays(e.target.value / 100); }; $('hazdays').oninput = e => { $('hazdaysout').textContent = e.target.value === '1' ? '1 day' : e.target.value + ' days'; }; $('howmany').oninput = e => { $('howmanyout').textContent = e.target.value; };
@@ -1021,10 +1023,12 @@
   $('slay').onclick = () => { w.slay('you'); say(EcoBeast.NAME + ' is dead'); drawBeast(); refresh(); };
   // ---- Sweetmaw
   $('sprout').textContent = 'Grow ' + EcoPlants.NAME; $('unroot').textContent = 'Pull out ' + EcoPlants.NAME;
-  $('sprout').onclick = () => { const b = w.sprout(); if (!b) return; if (cam.z > 1) { cam.x = b.x; cam.y = b.y; } plantsWas = null; say(`${EcoPlants.NAME} has sprouted. It smells wonderful`, 6); painted = -1; coverWas = ''; refresh(); };
+  function sprouted(b) { if (!b) return; if (cam.z > 1 && Math.hypot(b.x - cam.x, b.y - cam.y) > 20 / cam.z) { cam.x = b.x; cam.y = b.y; clampCam(); } plantsWas = null; say(`${EcoPlants.NAME} has sprouted. It smells wonderful`, 6); painted = -1; coverWas = ''; refresh(); }
+  function moveMaw(x, y) { const b = w.maw; if (!b) return; if (w.water[w.cellOf(x, y)] > Eco.BUCKET + 60) return say(EcoPlants.NAME + ' cannot stand in water', 5); if (w.moveMaw(x, y)) { w.tell(`${EcoPlants.NAME} was moved to another place.`, b.x, b.y); say(`You moved ${EcoPlants.NAME}`, 5); } plantsWas = null; coverWas = ''; painted = -1; refresh(); }
+  $('sprout').onclick = $('mawmove').onclick = () => setAim(aim === 'maw' ? null : 'maw'); $('sproutauto').onclick = () => { if (aim) setAim(null); sprouted(w.sprout()); };
   $('unroot').onclick = () => { w.unroot(); plantsWas = null; coverWas = ''; painted = -1; say(EcoPlants.NAME + ' is gone'); refresh(); };
   $('mawinfo').onclick = e => { if (e.target.closest('button') && w.maw) choosePlant(w.maw.id); };
-  function drawMaw2() { const b = w.maw, s = b && w.sorts[b.id]; $('sprout').hidden = !!b; $('unroot').hidden = !b; $('mawinfo').hidden = !b; if (!b) { $('mawinfo').was = ''; return; } const t = `<span>${EcoPlants.NAME}</span> <span><b>${num(s.kills - b.k0)}</b> animals and <b>${num(s.folk - b.f0)}</b> people killed in ${num(w.day - b.since)} days. It weighs ${mass(b.kg)} and covers ${num(b.cells * 25)} m². ${b.angry > 0 ? 'People are cutting it down. ' : ''}Fire, frost, drought and axes hurt it.</span> <button class="link">See more</button>`; if (t !== $('mawinfo').was) $('mawinfo').innerHTML = $('mawinfo').was = t; }
+  function drawMaw2() { const b = w.maw, s = b && w.sorts[b.id]; $('sprout').hidden = $('sproutauto').hidden = !!b; $('unroot').hidden = $('mawmove').hidden = !b; $('sprout').textContent = aim === 'maw' ? 'Cancel' : 'Grow ' + EcoPlants.NAME; $('mawmove').textContent = aim === 'maw' ? 'Cancel' : 'Move it'; $('mawinfo').hidden = !b; if (!b) { $('mawinfo').was = ''; return; } const t = `<span>${EcoPlants.NAME}</span> <span><b>${num(s.kills - b.k0)}</b> animals and <b>${num(s.folk - b.f0)}</b> people killed in ${num(w.day - b.since)} days. It weighs ${mass(b.kg)} and covers ${num(b.cells * 25)} m². ${b.angry > 0 ? 'People are cutting it down. ' : ''}Fire, frost, drought and axes hurt it.</span> <button class="link">See more</button>`; if (t !== $('mawinfo').was) $('mawinfo').innerHTML = $('mawinfo').was = t; }
   $('rampage').onclick = () => { if (w.rampage(w.beasts[0])) say(EcoBeast.NAME + ' is on a rampage!', 6); drawBeast(); refresh(); };
   /* What it hunts: null is everything, 'tap' waits for a tap on the map. */
   let sent = null, marking = false, preyWas = '';
@@ -1204,6 +1208,7 @@
     if (!touch.delete(e.pointerId) || e.type === 'pointercancel' || many || travelled > 8 || brush) return;
     const [x, y] = at(e.clientX, e.clientY); if (x < 0 || y < 0 || x >= w.W || y >= w.H) return;
     if (marking) return markPrey(x, y);
+    if (aim === 'maw') { setAim(null); if (w.maw) moveMaw(x, y); else if (w.water[w.cellOf(x, y)] > Eco.BUCKET + 60) say(EcoPlants.NAME + ' cannot grow in water', 5); else sprouted(w.sprout(Math.max(3, Math.min(w.W - 3, x)), Math.max(3, Math.min(w.H - 3, y)))); return; }
     if (aim) return strike(aim, x, y);
     if (placing) return kind === 'people' ? releaseFolk(x, y) : release(x, y);
     let best = -1, bd = (18 * cv.width / cv.getBoundingClientRect().width / (cam.z * px)) ** 2;
