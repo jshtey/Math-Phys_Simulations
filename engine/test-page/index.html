@@ -2,21 +2,22 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Land and water engine V1</title>
-<meta name="claude:search" content="A test page for a land and water engine. You open a mountain terrain, rain on it, pour water, dig and raise the ground, and watch a shallow water simulation flood the valleys and move mud and gravel. Dam break and swinging bowl scenes draw the exact answer over the computed one, and a button compares the graphics card with the plain engine. Dark, simple look with a map and a cross-section. Other names: flood simulator, shallow water solver, terrain sandbox.">
+<title>Land and water engine V1.1</title>
+<meta name="claude:search" content="A test page for a land and water engine. You open a mountain terrain, rain on it, hold to pour water, dig and raise the ground, and watch a shallow water simulation flood the valleys and move mud and gravel. Dam break and swinging bowl scenes draw the exact answer over the computed one, and a button compares the graphics card with the plain engine. Dark, simple look with a map and a cross-section. Other names: flood simulator, shallow water solver, terrain sandbox.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="band simhead"><h1>Land and water engine V1</h1><p>The test page. Water follows the shallow water equations over any ground; the land comes from the mountain simulator.</p></header>
+<header class="band simhead"><h1>Land and water engine V1.1</h1><p>The test page. Water follows the shallow water equations over any ground; the land comes from the mountain simulator.</p></header>
 <main class="band app">
 <div class="stage">
-  <div class="cv" id="box"><canvas id="map" tabindex="0" aria-label="Map of the ground and the water, north at the top. With Look, a tap moves the cross-section to that row."></canvas><div id="note" role="status">Loading…</div><div id="key" hidden><span id="kname"></span><i></i><span><b id="k0"></b><b id="k1"></b></span></div></div>
+  <div class="cv" id="box"><canvas id="map" tabindex="0" aria-label="Map of the ground and the water, north at the top. With Look, a tap moves the cross-section to that row. With Pour water, hold down, or hold the space bar, to pour."></canvas><div id="note" role="status">Loading…</div><div id="key" hidden><span id="kname"></span><i></i><span><b id="k0"></b><b id="k1"></b></span></div></div>
   <div class="bar"><button class="ib pri" id="play" aria-label="Pause"><svg viewBox="0 0 24 24"><path id="pico" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button><button class="btn" id="again">Start over</button><span class="seg" id="speed" role="group" aria-label="Water time per second"><button data-v="1">Real</button><button data-v="10">10×</button><button data-v="60">60×</button><button data-v="600">600×</button></span><span id="clock"></span></div>
 </div>
 <div class="ctl">
 <section><h2>Scene</h2><div class="chips" id="scenes"></div><p class="hint" id="about"></p></section>
 <section><h2>Change it while it runs</h2><div class="chips" id="tools"><button class="chip" data-v="look">Look</button><button class="chip" data-v="pour">Pour water</button><button class="chip" data-v="spring">Add a spring</button><button class="chip" data-v="raise">Raise ground</button><button class="chip" data-v="dig">Dig</button></div><p class="hint" id="toolsay"></p>
+  <label class="sl" id="pourrow" hidden><span>Pour</span><input type="range" id="pour" min="-10" max="10" step="1" value="0"><output id="pourout"></output></label>
   <label class="sl" id="rainrow"><span>Rain</span><input type="range" id="rain" min="0" max="100" step="5" value="30"><output id="rainout"></output></label>
   <label class="tick" id="sedrow"><input type="checkbox" id="sed"> Let the flood move mud and gravel (starts over)</label></section>
 <section><h2>Cross-section, west to east</h2><canvas id="cut" aria-label="Ground and water along one row of the map"></canvas><p class="hint" id="cutsay"></p></section>
@@ -27,7 +28,7 @@
 <section><h2>Engine</h2><div class="chips" id="kinds"><button class="chip" data-v="auto">Graphics card if there is one</button><button class="chip" data-v="plain">Plain</button></div><p class="hint" id="engine"></p><button class="btn" id="check">Check this device</button><p class="hint" id="checksay">Runs eleven scenes on both engines and compares them, then times both. About a minute.</p><div class="scroll"><table id="checks" hidden><tbody></tbody></table></div></section>
 </div>
 </main>
-<section class="band notes"><div><h2>Solved from laws</h2><p>Water: conservation of water and momentum in two dimensions, with depth-averaged speed. Every drop is counted.</p></div><div><h2>Fits to measurements</h2><p>Manning friction, mud lifting off the bed, gravel rolling along it, how fast grains settle, how rivers cut and drop rock, and ice melt per warm day.</p></div><div><h2>Simplified</h2><p>Water has one speed from top to bottom, so no splash and no plunging. None soaks into the ground. Muddy water weighs the same as clear water, and there is one size of mud and one of gravel.</p></div></section>
+<section class="band notes"><div><h2>Solved from laws</h2><p>Water: conservation of water and momentum in two dimensions, with depth-averaged speed. Every drop is counted.</p></div><div><h2>Fits to measurements</h2><p>Manning friction, mud lifting off the bed, gravel rolling along it, how fast grains settle, how rivers cut and drop rock, and ice melt per warm day.</p></div><div><h2>Simplified</h2><p>Water has one speed from top to bottom, so no splash and no plunging. Poured water arrives over a small round patch with no speed of its own. None soaks into the ground. Muddy water weighs the same as clear water, and there is one size of mud and one of gravel.</p></div></section>
 <script src="page.js"></script>
 </body>
 </html>

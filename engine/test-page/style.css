@@ -22,7 +22,7 @@ button{cursor:pointer}button:disabled{opacity:.4;cursor:default}
 .app{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,400px);gap:0 28px;align-items:start}
 .stage{position:sticky;top:0;background:var(--page);z-index:2;padding-block:4px 8px}
 .cv{position:relative;width:100%;height:clamp(380px,calc(100vh - 190px),720px);border:1px solid var(--rule);border-radius:10px;overflow:hidden;background:var(--bg)}
-.cv canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none}
+.cv canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
 .ib{flex:none;display:inline-grid;place-items:center;width:44px;height:44px;border-radius:50%;border:1px solid var(--rule);background:var(--bg);padding:0}
 .ib svg{width:20px;height:20px;fill:currentColor}
@@ -69,3 +69,4 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:5px 0;border
 .file{display:inline-flex;align-items:center;cursor:pointer;position:relative}.file input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}.file:focus-within{outline:2px solid var(--acc);outline-offset:2px}
 .notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:8px 32px}.notes h2{font-size:17px}.notes p{margin:4px 0 0;color:var(--mute)}
 @media (max-width:960px){.stage{position:static;border:0}.cv{max-height:none;max-width:min(100%,70vh)}}
+#key,#note{pointer-events:none}      /* they lie on the map: a press goes through to it */

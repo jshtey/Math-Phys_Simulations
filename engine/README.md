@@ -1,4 +1,4 @@
-# Land and water engine, V1
+# Land and water engine, V1.1
 
 One set of files for every terrain sim: land over millions of years, water over seconds. They run in a page, in a worker and in Node, with nothing to install.
 
@@ -10,7 +10,7 @@ One set of files for every terrain sim: land over millions of years, water over 
 | `rivers.js` | An add-on for V1 of mountain.js: rivers that also drop what they carry, over years to millions of years. |
 | `flood.js` | Opens a saved mountain and floods it, whole or a finer piece. |
 | `tests/` | `node engine/tests/all.js` runs everything. |
-| `test-page/` | The test page. |
+| `test-page/` | The test page. Holding down with Pour water is a spring that follows the pointer (`hose()` in `worker.js`), so it needs nothing new from `water.js`. The water lands with no speed of its own; the usual rate of each scene is chosen. |
 
 ## Use it in a sim
 
