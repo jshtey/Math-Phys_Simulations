@@ -229,3 +229,8 @@ table.plain{width:100%;border-collapse:collapse;font-size:14px;margin:2px 0 10px
 .sides{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px 18px;margin-top:6px}
 .side{display:grid;grid-template-columns:auto 1fr auto;gap:2px 8px;align-items:center}.side.gone{opacity:.5}.side .pic{display:inline-grid;place-items:center;width:44px;height:28px}.side i{grid-column:1/-1;height:6px;border-radius:9px;background:var(--rule);overflow:hidden}.side em{display:block;height:100%;background:var(--acc);border-radius:9px}
 @media(max-width:560px){.worldcards{grid-template-columns:1fr 1fr;gap:10px}.scene{height:78px;padding-inline:4px}.scene .mark{max-width:62px}.worldcard>b,.worldcard>small{padding:0 9px}.scene>b{font-size:12px;padding:1px 6px}.worldshead h2{font-size:19px}}
+.newshead{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#storybook{width:min(680px,calc(100vw - 20px));max-height:calc(100dvh - 24px);padding:0 18px 14px;border:1px solid var(--rule);border-radius:14px;background:var(--page);color:var(--ink);overflow:auto}#storybook::backdrop{background:#05070de0}
+.chapter{display:grid;grid-template-columns:52px 1fr;gap:12px;padding:12px 0;border-top:1px solid var(--rule)}.chapter .pic{padding-top:2px}.chapter h3{margin:0;font-size:17px}.chapter small{color:var(--mute);font-size:13px}.chapter p{margin:4px 0 0;overflow-wrap:anywhere}
+#storydo{position:sticky;bottom:0;padding:10px 0;background:var(--page)}
+@media(max-width:560px){#storyworlds{display:none}.chapter{grid-template-columns:40px 1fr;gap:8px}#storydo .btn{flex:1}}

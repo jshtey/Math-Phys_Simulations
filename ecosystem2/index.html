@@ -43,7 +43,7 @@
   <div class="toolbox" id="g-beings" role="tabpanel" aria-label="People and monsters" hidden><div id="stepin"><div class="being"><h3>People</h3><button class="btn" id="evolve">Evolve people</button><button class="btn" id="devolve">Devolve people</button></div><div class="being bad"><h3>Vorrgash</h3><button class="btn beastly" id="unleash">Release Vorrgash</button><button class="btn beastly" id="rampage" hidden>Rampage</button><button class="btn beastly" id="slay" hidden>Kill Vorrgash</button><label class="preybox">Vorrgash hunts <select id="prey"></select></label><p id="beastinfo" role="status" hidden></p></div><div class="being bad"><h3>Sweetmaw</h3><button class="btn beastly" id="sprout">Grow Sweetmaw</button><button class="btn beastly" id="unroot" hidden>Pull out Sweetmaw</button><p id="mawinfo" role="status" hidden></p></div></div></div>
   <div class="toolbox" id="g-world" role="tabpanel" aria-label="World" hidden><div class="row" id="life" role="group" aria-label="World"><button class="btn pri" id="toworlds2">Ready-made worlds</button><button class="btn" id="fresh" aria-label="New world">New world</button><button class="btn" id="restart">Restart ecosystem</button><button class="btn bad" id="killall">Kill all</button></div></div>
 </div>
-<div class="newsbox"><h3>What just happened</h3><ul id="news"></ul></div>
+<div class="newsbox"><div class="newshead"><h3>What just happened</h3><button class="btn" id="tostory">Story so far</button></div><ul id="news"></ul></div>
 <div id="under"></div>
 </div>
 <div class="ctl" id="panels">
@@ -320,6 +320,7 @@
 <details><summary>How it is tested</summary><p>Automatic tests check that matter and water add up, also with people, at both ends of every slider in the lab, 72 disasters and every kind of called-up weather, and while every kind of land is painted, that each animal's and each person's energy adds up from birth to death, and that species adapt to cold only when genes matter. With selection off, the variety of genes shrinks as fast as Malécot's kinship theory predicts from who had young with whom. In ideal generations it also shrinks by 1/(2<i>N</i>) each time, as Wright showed in 1931.</p></details>
 </section>
 <dialog id="worlds" aria-labelledby="worldstitle"><div class="worldshead"><h2 id="worldstitle">Ready-made worlds</h2><button class="btn pri" id="surprise">Surprise me</button><button class="ib" id="worldsclose" aria-label="Close">&#10005;</button></div><p class="hint">Pick one to start it. Your world now is replaced. Nobody is meant to win: every start is a little different.</p><div id="worldlist"></div></dialog>
+<dialog id="storybook" aria-labelledby="storytitle"><div class="worldshead"><h2 id="storytitle"></h2><button class="ib" id="storyclose" aria-label="Close">&#10005;</button></div><div id="storytext"></div><div class="row" id="storydo"><button class="btn pri" id="storygo">Keep watching</button><button class="btn" id="storycopy">Copy the story</button><button class="btn" id="storyworlds">Ready-made worlds</button></div><p class="hint">Made from what was counted in this world. Nothing is added.</p></dialog>
 <script src="world.js"></script>
 <script src="danger.js"></script>
 <script src="plants.js"></script>
@@ -333,6 +334,7 @@
 <script src="fauna.js"></script>
 <script src="book.js"></script>
 <script src="presets.js"></script>
+<script src="story.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

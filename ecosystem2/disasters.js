@@ -18,7 +18,7 @@
   function add(w) {
     const { W, H, N, rnd, a, grass, shrub, tree, litter, flesh, fungi, soil, water, snow, height } = w, out = (x, y) => x < 0 || y < 0 || x >= W || y >= H;
     w.news = []; w.marks = []; w.burning = new Set(); w.lava = new Float64Array(N); w.auto = false; w.sickNow = 0; w.going = []; D.add(w);        // going: disasters that last more than one day
-    const tell = w.tell = (text, x, y) => { w.news.push({ day: w.day, text, x, y }); if (w.news.length > 200) w.news.shift(); };
+    const tell = w.tell = (text, x, y) => { w.news.push({ day: w.day, text, x, y }); if (w.news.length > 200) w.news.shift(); if (w.onNews) w.onNews(text); };
     const strike = (x, y, R, why, chance, houses = 1) => {      // some of the animals, people and houses within R cells
       let n = 0; w.near(x, y, R, (i, d) => { if (rnd() < chance(d / R, i)) { w.kill(i, why); n++; } });
       if (w.people) n += w.people.strike(x, y, R, why, chance, houses);
