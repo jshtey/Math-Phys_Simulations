@@ -11,7 +11,7 @@
 <header class="band simhead"><h1>Land and water engine V1.1</h1><p>The test page. Water follows the shallow water equations over any ground; the land comes from the mountain simulator.</p></header>
 <main class="band app">
 <div class="stage">
-  <div class="cv" id="box"><canvas id="map" tabindex="0" aria-label="Map of the ground and the water, north at the top. With Look, a tap moves the cross-section to that row. With Pour water, Raise ground or Dig, hold down, or hold the space bar, to keep going. With Add a spring, tap to place one and tap it again to remove it. Scroll to change the width."></canvas><i id="brush" hidden></i><div id="note" role="status">Loading…</div><div id="key" hidden><span id="kname"></span><i></i><span><b id="k0"></b><b id="k1"></b></span></div></div>
+  <div class="cv" id="box"><canvas id="map" tabindex="0" aria-label="Map of the ground and the water, north at the top. With Look, a tap moves the cross-section to that row. With Pour water, Raise ground or Dig, hold down, or hold the space bar, to keep going. With Spring, every click places one. Scroll to change the width."></canvas><i id="brush" hidden></i><div id="note" role="status">Loading…</div><div id="key" hidden><span id="kname"></span><i></i><span><b id="k0"></b><b id="k1"></b></span></div></div>
   <div class="bar"><button class="ib pri" id="play" aria-label="Pause"><svg viewBox="0 0 24 24"><path id="pico" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button><button class="btn" id="again">Start over</button><span class="seg" id="speed" role="group" aria-label="Water time per second"><button data-v="1">Real</button><button data-v="10">10×</button><button data-v="60">60×</button><button data-v="600">600×</button></span><span id="clock"></span></div>
 </div>
 <section class="tools" aria-label="Change it while it runs"><h2>Change it while it runs</h2><div class="seg" id="tools" role="group" aria-label="Tool"><button data-v="look">Look</button><button data-v="pour" aria-label="Pour water">Pour</button><button data-v="spring" aria-label="Add a spring">Spring</button><button data-v="raise" aria-label="Raise ground">Raise</button><button data-v="dig">Dig</button><button data-v="rain">Rain</button></div>
@@ -19,7 +19,7 @@
   <div class="sl" id="raterow" hidden><label for="rate" id="ratename">Water poured</label><input type="range" id="rate" min="-10" max="10" step="1" value="0" aria-describedby="ratesay"><output id="rateout"></output></div>
   <div class="sl" id="sizerow" hidden><label for="size">Width</label><input type="range" id="size" min="0" max="1" step="0.01" value="0"><output id="sizeout"></output></div>
   <div class="sl" id="rainrow" hidden><label for="rain">Rain</label><input type="range" id="rain" min="0" max="100" step="5" value="30"><output id="rainout"></output></div>
-  <p class="hint" id="ratesay" hidden></p><button class="btn" id="dry" hidden>Remove all springs</button><p class="hint" id="toolsay"></p></section>
+  <p class="hint" id="ratesay" hidden></p><div id="dry" hidden><button class="btn" id="drylast">Remove the last spring</button> <button class="btn" id="dryall">Remove all</button></div><p class="hint" id="toolsay"></p></section>
 <div class="ctl">
 <section><h2>Scene</h2><div class="chips" id="scenes"></div><p class="hint" id="about"></p>
   <label class="tick" id="sedrow"><input type="checkbox" id="sed"> Let the flood move mud and gravel (starts over)</label></section>
