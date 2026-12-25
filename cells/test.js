@@ -103,7 +103,7 @@ const T = {
     // Resting plus running cost against size, to compare with DeLong and others 2010
     const w = World({ seed: 4 }); const x = [], y = []; for (let k = 0; k < 144 * 60 && w.pop; k++) w.tick();
     for (const i of w.list) { const q = w.c, V = q.V[i], share = 1 - q.grow[i]; const rest = P.REST * P.WET * V * (1 + P.CARRY_REST * w.types.get(q.g[i]).count), keep = P.KEEP * share * q.B[i] * P.ENERGY; x.push(Math.log(V)); y.push(Math.log(rest + keep)); }
-    const mx = x.reduce((p, v) => p + v, 0) / x.length, my = y.reduce((p, v) => p + v, 0) / y.length; let sxy = 0, sxx = 0; x.forEach((v, i) => { sxy += (v - mx) * (y[i] - my); sxx += (v - mx) ** 2; }); console.log(`     Not a check, just measured: after 60 days in one drop, energy use without growth goes as size to the power ${(sxy / sxx).toFixed(2)} (DeLong 2010: 1.0 to 1.1 in protists; after 1000 days 0.96 to 1.01 in all 35 drops that lived)`);
+    const mx = x.reduce((p, v) => p + v, 0) / x.length, my = y.reduce((p, v) => p + v, 0) / y.length; let sxy = 0, sxx = 0; x.forEach((v, i) => { sxy += (v - mx) * (y[i] - my); sxx += (v - mx) ** 2; }); console.log(`     Not a check, just measured: after 60 days in one drop, energy use without growth goes as size to the power ${(sxy / sxx).toFixed(2)} (DeLong 2010: 1.0 to 1.1 in protists; 0.91 to 1.03 in the 41 long runs that lived)`);
   }
 };
 const pick = process.argv[2];
