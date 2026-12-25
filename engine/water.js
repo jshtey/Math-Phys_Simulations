@@ -183,11 +183,13 @@ class Water {
         const c = j * nx + i, H = h[c]; dh[c] = dU[c] = dV[c] = out[c] = hx[c] = hy[c] = sx[c] = sy[c] = ux[c] = uy[c] = vx[c] = vy[c] = 0; if (hc) dC[c] = 0;
         if (H <= dry || fixed[c]) continue; const w = z[c] + H, U = u[c], V = v[c];
         // half the minmod-limited change across the cell. Past an open edge the ground goes on at the same slope with the same water on it; past a sea edge the surface is the sea's; past a wall nothing changes
-        if (i > 0 && i < nx - 1) { const l = c - 1, r = c + 1, hl = h[l] > dry ? h[l] : 0, hr = h[r] > dry ? h[r] : 0; hx[c] = half(H - hl, hr - H); const q = sx[c] = half(w - z[l] - hl, z[r] + hr - w);
-          if (hl && hr) { ux[c] = half(U - u[l], u[r] - U); vx[c] = half(V - v[l], v[r] - V); } dU[c] = -2 * G * H * q; }
+        // CHOSEN, a numerical rule and not physics: beside a gate, nothing slopes along that axis (first order, as at a wall). A slope drawn across a gate
+        // is taken from water that can hardly get through, and then rounding noise in still water grew to 0.5 m/s in 20 hours
+        if (i > 0 && i < nx - 1) { if (openX[c] >= 1 && openX[c + 1] >= 1) { const l = c - 1, r = c + 1, hl = h[l] > dry ? h[l] : 0, hr = h[r] > dry ? h[r] : 0; hx[c] = half(H - hl, hr - H); const q = sx[c] = half(w - z[l] - hl, z[r] + hr - w);
+          if (hl && hr) { ux[c] = half(U - u[l], u[r] - U); vx[c] = half(V - v[l], v[r] - V); } dU[c] = -2 * G * H * q; } }
         else if (soft[i ? 1 : 0]) { const p = i ? c - 1 : c + 1, s = i ? 1 : -1, q = sx[c] = h[p] > dry ? s * half(w - z[p] - h[p], this.edges[i ? 1 : 0] === 3 ? this.seaLevel - w : z[c] - z[p]) : 0; dU[c] = -2 * G * H * q; }
-        if (j > 0 && j < ny - 1) { const l = c - nx, r = c + nx, hl = h[l] > dry ? h[l] : 0, hr = h[r] > dry ? h[r] : 0; hy[c] = half(H - hl, hr - H); const q = sy[c] = half(w - z[l] - hl, z[r] + hr - w);
-          if (hl && hr) { uy[c] = half(U - u[l], u[r] - U); vy[c] = half(V - v[l], v[r] - V); } dV[c] = -2 * G * H * q; }
+        if (j > 0 && j < ny - 1) { if (openY[c] >= 1 && openY[c + nx] >= 1) { const l = c - nx, r = c + nx, hl = h[l] > dry ? h[l] : 0, hr = h[r] > dry ? h[r] : 0; hy[c] = half(H - hl, hr - H); const q = sy[c] = half(w - z[l] - hl, z[r] + hr - w);
+          if (hl && hr) { uy[c] = half(U - u[l], u[r] - U); vy[c] = half(V - v[l], v[r] - V); } dV[c] = -2 * G * H * q; } }
         else if (soft[j ? 3 : 2]) { const p = j ? c - nx : c + nx, s = j ? 1 : -1, q = sy[c] = h[p] > dry ? s * half(w - z[p] - h[p], this.edges[j ? 3 : 2] === 3 ? this.seaLevel - w : z[c] - z[p]) : 0; dV[c] = -2 * G * H * q; }
       } }
     let m = 0, cut = false; const rim = [];

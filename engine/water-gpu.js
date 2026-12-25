@@ -41,7 +41,8 @@ fn slopes(c: i32, y: bool) -> vec4f {
   let s = S[c]; if (s.x <= u.dry || isSea(c)) { return vec4f(0); }
   let i = select(c % u.nx, c / u.nx, y); let n = select(u.nx, u.ny, y); let st = select(1, u.nx, y);
   if (i > 0 && i < n - 1) {
-    let l = c - st; let r = c + st; let hl = deep(S[l].x); let hr = deep(S[r].x); var o = vec4f(half_(s.x - hl, hr - s.x), half_((s.x - hl) + rise(c, l), (hr - s.x) + rise(r, c)), 0, 0);
+    let l = c - st; let r = c + st; if (min(select(gate[c].x, gate[c].y, y), select(gate[r].x, gate[r].y, y)) < 1) { return vec4f(0); }      // beside a gate nothing slopes, as in water.js
+    let hl = deep(S[l].x); let hr = deep(S[r].x); var o = vec4f(half_(s.x - hl, hr - s.x), half_((s.x - hl) + rise(c, l), (hr - s.x) + rise(r, c)), 0, 0);
     if (hl > 0 && hr > 0) { let a = vel(c); let b = a - vel(l); let d = vel(r) - a; o.z = half_(b.x, d.x); o.w = half_(b.y, d.y); } return o; }
   let side = select(0, 1, i > 0) + select(0, 2, y); let k = u.kinds[side]; if (k == 0) { return vec4f(0); }
   let p = select(c + st, c - st, i > 0); let sg = select(-1.0, 1.0, i > 0); if (S[p].x <= u.dry) { return vec4f(0); }
