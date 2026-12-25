@@ -12,6 +12,8 @@
     }
     // One look at the numbers every so many steps. When there are too many, every second one goes.
     function look() { const s = w.count(); if (w.labs.length) s.lab = counts(); hist.push(s); if (hist.length > 700) { hist = hist.filter((_, i) => i % 2 === 0); every *= 2; post({ m: 'thin', hist: hist.slice() }); } else post({ m: 'look', s }); return s; }
+    // Seen from above: the mean over the height of the drop
+    function above(f) { const g = w.geo, W = g.W, out = new Float32Array(W * W); for (let z = 0; z < W; z++) for (let x = 0; x < W; x++) { let s = 0; for (let y = 0; y < g.Hn; y++) s += f[g.at(x, y, z)]; out[z * W + x] = s / g.Hn; } return out; }
     const labOf = i => w.kinds.get(w.types.get(w.c.g[i]).kind).lab || 0;
     function counts() { const n = w.labs.map(() => 0); for (const i of w.list) { const l = labOf(i); if (l) n[l - 1]++; } return n; }
     // How each design from the lab is doing, its changed descendants counted in
@@ -22,9 +24,9 @@
     }
     function price(genes) { const u = w.around(), at = Object.assign(u, { V: 4 / 3 * Math.PI * 27, store: 0.3, signal: 0 }); post({ m: 'price', b: Lab.budget(genes, at, w.phys), faults: Lab.faults(genes, w.o.eat) }); }
     function frame(full) {
-      if (!w) return; const L = w.list, c = w.c, n = L.length, a = new Float32Array(n * 7), ids = new Float64Array(n), looks = [], at = new Map(); let bonds = [];
+      if (!w) return; const L = w.list, c = w.c, n = L.length, a = new Float32Array(n * 10), ids = new Float64Array(n), looks = [], at = new Map(); let bonds = [];
       for (let k = 0; k < n; k++) {
-        const i = L[k], q = k * 7, u = i * 4, t = w.types.get(c.g[i]); at.set(i, k); ids[k] = c.id[i]; a[q] = c.x[i]; a[q + 1] = c.y[i]; a[q + 2] = c.r[i]; a[q + 3] = c.g[i]; a[q + 4] = t.kind;
+        const i = L[k], q = k * 10, u = i * 4, t = w.types.get(c.g[i]); at.set(i, k); ids[k] = c.id[i]; a[q] = c.x[i]; a[q + 1] = c.z[i]; a[q + 7] = c.y[i]; a[q + 8] = c.p[i]; a[q + 9] = c.q[i]; a[q + 2] = c.r[i]; a[q + 3] = c.g[i]; a[q + 4] = t.kind;
         const s = c.inc[u] + c.inc[u + 1] + c.inc[u + 2] + c.inc[u + 3]; let b = -1; if (s > 0) { b = 0; for (let j = 1; j < 4; j++) if (c.inc[u + j] > c.inc[u + b]) b = j; } a[q + 5] = b; a[q + 6] = c.R[i] / (c.R[i] + 0.25 * c.B[i]);
         if (!known.has(t.id)) { known.add(t.id); looks.push([t.id, Array.from(t.genes)]); }
       }
@@ -32,7 +34,7 @@
       if (known.size > 6000) known = new Set([...w.types.keys()].filter(k => known.has(k)));
       const msg = { m: 'frame', a, ids, looks, bonds: Int32Array.from(bonds), t: w.t, step: w.step, n, rate, speed, full: w.full, deaths: w.deaths, goal: goal && { from: goal.from, to: goal.to, gen: goal.gen } };
       const T = now(); if (full || T - lastTree > 900) {
-        lastTree = T; msg.dead = Float32Array.from(w.dead.c); msg.kinds = tree(); msg.labs = labs();
+        lastTree = T; msg.dead = above(w.dead.c); msg.kinds = tree(); msg.labs = labs();
       }
       if (w.labs.length) msg.lab = Uint16Array.from(L, labOf);
       if (picked) msg.pick = detail();
@@ -45,7 +47,7 @@
     function detail() {
       const c = w.c, i = w.list.find(k => c.id[k] === picked); if (i === undefined) { picked = 0; return { gone: true }; }
       const t = w.types.get(c.g[i]), b = w.bodyOf(i);
-      return { id: picked, type: t.id, kind: t.kind, lab: labOf(i), same: t.n, genes: Array.from(t.genes), age: w.t - c.born[i], gen: c.gen[i], r: c.r[i], v: c.v[i], y: c.y[i], store: c.R[i] / c.B[i], inc: Array.from(c.inc.subarray(i * 4, i * 4 + 4)), phi: Array.from(c.phi.subarray(i * 9, i * 9 + 9)), body: b.length, split: b.length > 1 ? w.division(b) : 0 };
+      return { id: picked, type: t.id, kind: t.kind, lab: labOf(i), same: t.n, genes: Array.from(t.genes), age: w.t - c.born[i], gen: c.gen[i], r: c.r[i], v: c.v[i], y: c.y[i], p: c.p[i], q: c.q[i], store: c.R[i] / c.B[i], inc: Array.from(c.inc.subarray(i * 4, i * 4 + 4)), phi: Array.from(c.phi.subarray(i * G.NA, i * G.NA + G.NA)), body: b.length, split: b.length > 1 ? w.division(b) : 0 };
     }
     function loop() {
       timer = null; if (!w || (!speed && !goal)) return;

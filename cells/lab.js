@@ -15,10 +15,11 @@
   /* Shares of protein and the bill, as parts of the cell's own weight a day. p: world.phys */
   function budget(genes, at, p) {
     const n = G.count(genes), lev = new Float64Array(NA), turn = new Float64Array(NS), V = at.V, r = Math.cbrt(3 * V / (4 * PI)); G.express(genes, senses(at), lev, turn);
-    const carry = P.CARRY * n, small = P.MINOR * (lev[A.divide] + lev[A.turn] + lev[A.send]), sum = 1 + lev[A.catch] + lev[A.uptake] + lev[A.digest] + lev[A.attack] + lev[A.stick] + lev[A.swim] + small + carry;
-    const core = Math.max(0, 1 - (P.CORE + P.GENE_ROOM * n) / V), grow = core / sum, push = P.THRUST * 4 * PI * r * r * lev[A.swim] / sum * core, v = push > 0 ? F.speed(p.eta, r, push) : 0, B = V * P.CARBON;
+    const carry = P.CARRY * n, small = P.MINOR * (lev[A.divide] + lev[A.turn] + lev[A.send] + lev[A.long] + lev[A.flat]), sum = 1 + lev[A.catch] + lev[A.uptake] + lev[A.digest] + lev[A.attack] + lev[A.stick] + lev[A.swim] + small + carry;
+    const long = F.stretch(lev[A.long]), flat = F.stretch(lev[A.flat]), f = [1, 1, 1]; F.form(long, flat, f); const area = 4 * PI * r * r * f[0], wall = P.WALL * (area - 4 * PI * r * r);
+    const core = Math.max(0, 1 - (P.CORE + P.GENE_ROOM * n + wall) / V), grow = core / sum, push = P.THRUST * area * lev[A.swim] / sum * core, v = push > 0 ? F.speed(p.eta, r * f[2], push) : 0, B = V * P.CARBON;
     const least = 1.2 * P.CORE + P.GENE_ROOM * n, share = { grow: 1 / sum, carry: carry / sum, small: small / sum }; for (const k of ['catch', 'uptake', 'digest', 'attack', 'stick', 'swim']) share[k] = lev[A[k]] / sum;
-    return { n, level: Array.from(lev), share, core, speed: v, splitAt: 2.4 * least,
+    return { n, level: Array.from(lev), share, core, speed: v, long, flat, form: f, wall: wall / V, splitAt: 2.4 * least,
       growMost: P.GROW * grow * p.wm * DAY,                                                                        // with all the sugar and minerals it can use
       rest: P.REST * P.WET / P.CARBON / P.ENERGY * p.wm * DAY, genes: P.REST * P.WET / P.CARBON / P.ENERGY * P.CARRY_REST * n * p.wm * DAY,
       keep: P.KEEP * (1 - grow / Math.max(1e-9, core)) * p.wm * DAY, swim: push * v * 1e-6 / P.SWIM_EFF / P.ENERGY / B * DAY };
@@ -54,6 +55,8 @@
     { name: 'Light catcher', genes: [S.light, A.catch, 0.8, 0, 6, S.food, A.uptake, 0.3, 0, 4, ...U] },
     { name: 'Scavenger', genes: [S.dead, A.digest, 0.6, 0, 6, S.food, A.uptake, 0.3, 0, 4, ...U] },
     { name: 'Hunter', genes: [S.food, A.attack, 0.5, 0, 4, S.food, A.uptake, 0.2, 0, 4, S.food, A.swim, 0.05, 0, 4, ...U] },
+    { name: 'Rod', genes: [S.food, A.uptake, 0.6, 0, 4, S.size, A.long, 1.4, 0, 0, ...U] },
+    { name: 'Leaf', genes: [S.light, A.catch, 0.5, 0, 6, S.food, A.uptake, 0.5, 0, 4, S.size, A.flat, 1.2, 0, 0, S.size, A.long, 0.6, 0, 0, ...U] },
     { name: 'Body builder', genes: [S.food, A.uptake, 0.6, 0, 4, S.food, A.stick, 0.6, 0, 4, ...U] }
   ];
   const api = { senses, budget, faults, trial, test, STARTS };

@@ -10,13 +10,13 @@
   const SRC = ['light', 'food', 'dead', 'cells'];
 
   function World(o) {
-    o = Object.assign({ seed: 1, light: 100, feed: 10, sticky: 1, temp: 20, start: 200, minerals: 10, soup: 20, eat: true, neutral: false, rates: null, max: CAP, dt: P.DT, mix: P.MIX, death: 1 }, o);
-    const rnd = Random(o.seed), geo = F.geometry(P.R, P.H, P.DEEP), VOL = geo.boxes * geo.vol, NB = geo.W * geo.Hn;
+    o = Object.assign({ seed: 1, light: 100, feed: 10, sticky: 1, temp: 20, start: 200, minerals: 10, soup: 20, eat: true, neutral: false, rates: null, max: CAP, dt: P.DT, mix: P.MIX, death: 1, form: true }, o);
+    const rnd = Random(o.seed), geo = F.geometry(P.R, P.H), VOL = geo.boxes * geo.vol, NB = geo.n;
     const MM = 12e-6, MMN = 14e-6;             // pg/um^3 in 1 mM of carbon, of nitrogen
     const can = G.ACTIONS.map((n, a) => a !== A.attack || o.eat);
     const f64 = n => new Float64Array(n), N = CAP;
     // One row for each cell. Slots are used again after a death.
-    const c = { x: f64(N), y: f64(N), px: f64(N), py: f64(N), B: f64(N), R: f64(N), n: f64(N), gut: f64(N), gutN: f64(N), r: f64(N), V: f64(N), v: f64(N), fall: f64(N), sig: f64(N), sig2: f64(N), touch: f64(N), scr: f64(N), g: new Int32Array(N), gen: new Int32Array(N), born: f64(N), alive: new Uint8Array(N), id: f64(N), body: new Int32Array(N), clan: new Int32Array(N), nb: new Int32Array(N * SLOTS).fill(-1), nbN: new Uint8Array(N), phi: f64(N * NA), grow: f64(N), inc: f64(N * 4), bin: new Int32Array(N) };
+    const c = { x: f64(N), y: f64(N), z: f64(N), px: f64(N), py: f64(N), pz: f64(N), p: f64(N), q: f64(N), fs: f64(N), fk: f64(N), fd: f64(N), B: f64(N), R: f64(N), n: f64(N), gut: f64(N), gutN: f64(N), r: f64(N), V: f64(N), v: f64(N), fall: f64(N), sig: f64(N), sig2: f64(N), touch: f64(N), scr: f64(N), g: new Int32Array(N), gen: new Int32Array(N), born: f64(N), alive: new Uint8Array(N), id: f64(N), body: new Int32Array(N), clan: new Int32Array(N), nb: new Int32Array(N * SLOTS).fill(-1), nbN: new Uint8Array(N), phi: f64(N * NA), grow: f64(N), inc: f64(N * 4), bin: new Int32Array(N) };
     let list = [], gone = [], free = Array.from({ length: N }, (_, i) => N - 1 - i), nextId = 1;
     const typeOf = new Array(N).fill(null);      // the genome of each cell
     const types = new Map(), kinds = new Map(); let nextType = 1, nextKind = 1;
@@ -41,8 +41,8 @@
     function prune(k) { while (k && !k.n && !k.kids && k.peak < 30 && !k.root) { kinds.delete(k.id); const p = kinds.get(k.parent); if (!p) break; p.kids--; k = p; } }
 
     function shape(i) { c.V[i] = c.B[i] / P.CARBON; c.r[i] = Math.cbrt(3 * c.V[i] / (4 * PI)); }
-    function spawn(x, y, B, R, n, type) {
-      const i = free.pop(); c.alive[i] = 1; c.x[i] = c.px[i] = x; c.y[i] = c.py[i] = y; c.B[i] = B; c.R[i] = R; c.n[i] = n; c.gut[i] = c.gutN[i] = 0; c.v[i] = c.sig[i] = c.touch[i] = 0; c.scr[i] = 1; c.nbN[i] = 0; c.gen[i] = 0; c.born[i] = W.t; c.id[i] = nextId++; c.body[i] = i; c.clan[i] = c.id[i];      // clan: which founder it descends from
+    function spawn(x, y, z, B, R, n, type) {
+      const i = free.pop(); c.alive[i] = 1; c.x[i] = c.px[i] = x; c.y[i] = c.py[i] = y; c.z[i] = c.pz[i] = z; c.p[i] = c.q[i] = c.fs[i] = c.fk[i] = c.fd[i] = 1; sec[i] = 0; c.B[i] = B; c.R[i] = R; c.n[i] = n; c.gut[i] = c.gutN[i] = 0; c.v[i] = c.sig[i] = c.touch[i] = 0; c.scr[i] = 1; c.nbN[i] = 0; c.gen[i] = 0; c.born[i] = W.t; c.id[i] = nextId++; c.body[i] = i; c.clan[i] = c.id[i];      // clan: which founder it descends from
       for (let q = 0; q < 4; q++) c.inc[i * 4 + q] = 0; for (let a = 0; a < NA; a++) c.phi[i * NA + a] = 0;
       shape(i); hold(i, type); list.push(i); return i;
     }
@@ -85,11 +85,11 @@
         const m = [i]; for (let h = 0; h < m.length; h++) { const j = m[h]; for (let k = 0; k < nbN[j]; k++) { const q = nb[j * SLOTS + k]; if (!seen[q]) { seen[q] = 1; c.body[q] = i; m.push(q); } } }
         members.push(m);
       }
-      for (const m of members) if (m.length < 60 || W.step % 6 === 0) for (const i of m) { let s = 0; for (const j of m) if (j !== i) { const dx = c.x[i] - c.x[j], dy = c.y[i] - c.y[j]; s += c.r[j] / Math.max(c.r[i] + c.r[j], Math.sqrt(dx * dx + dy * dy)); } c.scr[i] = 1 / (1 + s); }
+      for (const m of members) if (m.length < 60 || W.step % 6 === 0) for (const i of m) { let s = 0; for (const j of m) if (j !== i) { const dx = c.x[i] - c.x[j], dy = c.y[i] - c.y[j], dz = c.z[i] - c.z[j]; s += c.r[j] / Math.max(c.r[i] + c.r[j], Math.sqrt(dx * dx + dy * dy + dz * dz)); } c.scr[i] = 1 / (1 + s); }
     }
 
     function binCells() {
-      head.fill(0); for (const i of list) { c.bin[i] = geo.box(c.x[i], c.y[i]); head[c.bin[i] + 1]++; }
+      head.fill(0); for (const i of list) { c.bin[i] = geo.box(c.x[i], c.y[i], c.z[i]); head[c.bin[i] + 1]++; }
       for (let b = 0; b < NB; b++) head[b + 1] += head[b];
       const at = binCells.at || (binCells.at = new Int32Array(NB)); for (let b = 0; b < NB; b++) at[b] = head[b];
       for (const i of list) order[at[c.bin[i]]++] = i;
@@ -97,14 +97,16 @@
 
     // Light comes straight down and fades by what cells absorb on the way (Beer-Lambert). Gives each box the light at its top and what is absorbed for each um^2 of shadow.
     function shine(dt) {
-      const top = phys.lightC, area = geo.h * geo.deep;
-      for (let x = 0; x < geo.W; x++) {
+      const top = phys.lightC, area = geo.h * geo.h, col = geo.lines.y, W1 = geo.W;
+      for (let k = 0; k < col.length; k += 2) {
         let I = top;
-        for (let y = geo.colN[x] - 1; y >= 0; y--) { const b = y * geo.W + x, s = sigma[b]; I0[b] = I; const got = I * (1 - Math.exp(-s / area)); qLight[b] = s > 0 ? got * area / s : I; I -= got; }
-        L.lightIn += top * area * dt * (geo.colN[x] ? 1 : 0);
+        for (let b = col[k] + (col[k + 1] - 1) * W1; b >= col[k]; b -= W1) { const s = sigma[b]; I0[b] = I; const got = I * (1 - Math.exp(-s / area)); qLight[b] = s > 0 ? got * area / s : I; I -= got; }
+        L.lightIn += top * area * dt;
       }
     }
-    const grad = (f, b, dir) => { const x = b % geo.W, y = (b - x) / geo.W, d = dir ? geo.W : 1, lo = dir ? (y > 0 && geo.inside[b - d]) : (x > 0 && geo.inside[b - d]), hi = dir ? (y < geo.Hn - 1 && geo.inside[b + d]) : (x < geo.W - 1 && geo.inside[b + d]); const p = lo ? f(b - d) : f(b), q = hi ? f(b + d) : f(b), m = f(b); return m > 0 && (lo || hi) ? (q - p) / (m * geo.h * ((lo ? 1 : 0) + (hi ? 1 : 0))) : 0; };
+    // Slope of f at box b along x (0), height (1) or z (2), with no slope through the edge
+    const STEP = [1, geo.W, geo.W * geo.Hn], place = [0, 0, 0];
+    const grad = (f, b, dir) => { place[0] = b % geo.W; place[2] = Math.floor(b / STEP[2]); place[1] = (b % STEP[2] - place[0]) / geo.W; const d = STEP[dir], k = place[dir], lo = k > 0 && geo.inside[b - d], hi = k < (dir === 1 ? geo.Hn : geo.W) - 1 && geo.inside[b + d], m = f(b), p = lo ? f(b - d) : m, q = hi ? f(b + d) : m; return m > 0 && (lo || hi) ? (q - p) / (m * geo.h * ((lo ? 1 : 0) + (hi ? 1 : 0))) : 0; };
 
     W.tick = function () {
       const dt = o.dt, p = phys, v = geo.vol, foodC = food.c, minC = min.c, deadC = dead.c;
@@ -127,13 +129,16 @@
         // Shares of the cell's protein: all jobs and growth share one budget (LAW: they sum to 1. The sharing of growth with the rest is the measured growth law of Scott and others 2010)
         lev[A.divide] = c.grow[i] = lev[A.divide]; const minor = P.MINOR;
         const carry = P.CARRY * t.count;
-        const sum = 1 + lev[A.catch] + lev[A.uptake] + lev[A.digest] + lev[A.attack] + lev[A.stick] + lev[A.swim] + minor * (lev[A.divide] + lev[A.turn] + lev[A.send]) + carry;
+        const sum = 1 + lev[A.catch] + lev[A.uptake] + lev[A.digest] + lev[A.attack] + lev[A.stick] + lev[A.swim] + minor * (lev[A.divide] + lev[A.turn] + lev[A.send] + lev[A.long] + lev[A.flat]) + carry;
         for (let a = 0; a < NA; a++) c.phi[q + a] = lev[a] / sum;
         c.phi[q + A.divide] = lev[A.divide]; c.phi[q + A.turn] = lev[A.turn]; c.sig2[i] = lev[A.send] / (1 + lev[A.send]);
-        const core = Math.max(0, 1 - (P.CORE + P.GENE_ROOM * t.count) / V);              // room left for working machines
+        // Its form follows at once (SIMPLE). Surface beyond a ball's needs wall, which takes room from the working machines
+        const fp = c.p[i] = F.stretch(lev[A.long]), fq = c.q[i] = F.stretch(lev[A.flat]); if (o.form) F.form(fp, fq, shape3); else shape3[0] = shape3[1] = shape3[2] = 1; c.fs[i] = shape3[0]; c.fk[i] = shape3[1]; c.fd[i] = shape3[2];
+        const area = 4 * PI * r * r * shape3[0], wall = P.WALL * (area - 4 * PI * r * r);
+        const core = Math.max(0, 1 - (P.CORE + P.GENE_ROOM * t.count + wall) / V);              // room left for working machines
         c.grow[i] = core / sum; sec[i] = core; c.touch[i] = near;
         for (let s = 0; s < NS; s++) turns[i * NS + s] = turnv[s];
-        const s4 = 4 * PI * r * c.scr[i], area = 4 * PI * r * r;
+        const s4 = 4 * PI * r * c.fk[i] * c.scr[i];
         const fC = c.phi[q + A.uptake] * core, wantC = Math.max(0, 1 - c.R[i] / (P.STORE * B)), wantN = Math.max(0, 1 - c.n[i] / (0.5 * B / P.CN));
         kF[i] = kN[i] = kD[i] = 0;
         if (fC > 0) {
@@ -146,7 +151,7 @@
         if (fD > 0) { kD[i] = P.ENZYME * area * fD * p.wm * c.scr[i] / (deadC[b] + P.HALF_DEAD); dead.sink[b] += kD[i] / v; }
         const pig = c.phi[q + A.catch] * core;
         const u4 = i * 4; c.inc[u4] *= fade; c.inc[u4 + 1] *= fade; c.inc[u4 + 2] *= fade; c.inc[u4 + 3] *= fade;
-        lit[i] = pig > 0 ? PI * r * r * F.caught(P.PIGMENT * pig * 2 * r) : 0; sigma[b] += lit[i];
+        lit[i] = pig > 0 ? area / 4 * F.caught(P.PIGMENT * pig * 2 * r / shape3[0]) : 0;      // LAW (Cauchy): the average shadow of a rounded body is a quarter of its surface. SIMPLE: pigment then acts as in a ball with the same mean path of light, 4 V / S sigma[b] += lit[i];
       }
       shine(dt);
 
@@ -210,19 +215,19 @@
       W.list = list; W.pop = list.length;       // a slot is used again only after the step
     };
     const rs = o.rates || G.RATES, rateSum = rs.tweak + rs.copy + rs.lose + rs.sense + rs.action;     // mutIn: mutations that neutral theory expects to see in every cell; coal: chance that two cells' lines have met. Both only for the drift test
-    const lit = f64(N), swimC = f64(N);
+    const lit = f64(N), swimC = f64(N), shape3 = f64(3);
 
     function divide(i) {
       if (list.length >= o.max || !free.length) { W.full++; return; }
       const t = typeOf[i], mu = G.mutate(t.genes, rnd, o.rates, can), child = mu.made ? addType(mu.genes, t.id, mu.made) : t;
-      const a = rnd() * 2 * PI, h = 0.5;
-      const j = spawn(c.x[i], c.y[i], c.B[i] * h, c.R[i] * h, c.n[i] * h, child);
+      const a = rnd() * 2 * PI, up = 2 * rnd() - 1, flat = Math.sqrt(1 - up * up), h = 0.5;      // the daughter comes off in any direction
+      const j = spawn(c.x[i], c.y[i], c.z[i], c.B[i] * h, c.R[i] * h, c.n[i] * h, child);
       const n = list.length - 1; W.births++; W.mutIn += rateSum * t.count / (n + 1); W.coal += 2 / (n * (n + 1));
       c.B[i] *= h; c.R[i] *= h; c.n[i] *= h; c.gut[j] = c.gut[i] *= h; c.gutN[j] = c.gutN[i] *= h; shape(i); shape(j);
       for (let q = 0; q < 4; q++) c.inc[j * 4 + q] = c.inc[i * 4 + q] *= h;
-      for (let q = 0; q < NA; q++) c.phi[j * NA + q] = c.phi[i * NA + q];
+      for (let q = 0; q < NA; q++) c.phi[j * NA + q] = c.phi[i * NA + q]; sec[j] = sec[i]; c.p[j] = c.p[i]; c.q[j] = c.q[i]; c.fs[j] = c.fs[i]; c.fk[j] = c.fk[i]; c.fd[j] = c.fd[i];
       c.gen[j] = ++c.gen[i]; c.clan[j] = c.clan[i]; c.bin[j] = c.bin[i]; c.v[j] = c.v[i]; c.sig[j] = c.sig[i];
-      const d = c.r[i] + c.r[j]; c.x[j] += Math.cos(a) * d; c.y[j] += Math.sin(a) * d; c.px[j] = c.x[j]; c.py[j] = c.y[j];
+      const d = c.r[i] + c.r[j]; c.x[j] += Math.cos(a) * flat * d; c.y[j] += up * d; c.z[j] += Math.sin(a) * flat * d; c.px[j] = c.x[j]; c.py[j] = c.y[j]; c.pz[j] = c.z[j];
       for (let s = 0; s < NS; s++) turns[j * NS + s] = turns[i * NS + s];
       // Daughters stay together only if they make glue and have the same genome. CHOSEN: a changed cell doesn't fit its mother's glue, so a body is always one genome.
       if (!mu.made && c.phi[i * NA + A.stick] > 0.001 && nbN[i] < SLOTS) bond(i, j);
@@ -230,29 +235,31 @@
 
     // Where the pushes to turn point: up for light, up its gradient for food, dead matter and crowds, up for the inner senses.
     function aim(i, vel, out) {
-      const b = c.bin[i], T = i * NS, run = vel * P.RUN; let bx = 0, by = turns[T] + turns[T + 4] + turns[T + 5] + turns[T + 6];
-      if (turns[T + 1]) { const f = k => food.c[k]; bx += turns[T + 1] * run * grad(f, b, 0); by += turns[T + 1] * run * grad(f, b, 1); }
-      if (turns[T + 2]) { const f = k => dead.c[k]; bx += turns[T + 2] * run * grad(f, b, 0); by += turns[T + 2] * run * grad(f, b, 1); }
-      if (turns[T + 3]) { const f = k => head[k + 1] - head[k] + 0.5; bx += turns[T + 3] * run * grad(f, b, 0); by += turns[T + 3] * run * grad(f, b, 1); }
-      const m = Math.hypot(bx, by), k = m > 1e-9 ? Math.tanh(m) / m : 0; out[0] = bx * k; out[1] = by * k;
+      const b = c.bin[i], T = i * NS, run = vel * P.RUN; let bx = 0, by = turns[T] + turns[T + 4] + turns[T + 5] + turns[T + 6], bz = 0;
+      const follow = (w, f) => { w *= run; bx += w * grad(f, b, 0); by += w * grad(f, b, 1); bz += w * grad(f, b, 2); };
+      if (turns[T + 1]) follow(turns[T + 1], k => food.c[k]);
+      if (turns[T + 2]) follow(turns[T + 2], k => dead.c[k]);
+      if (turns[T + 3]) follow(turns[T + 3], k => head[k + 1] - head[k] + 0.5);
+      const m = Math.sqrt(bx * bx + by * by + bz * bz), k = m > 1e-9 ? Math.tanh(m) / m : 0; out[0] = bx * k; out[1] = by * k; out[2] = bz * k;
     }
-    const dirv = f64(2);
-    function drift(x, y, vx, vy, D, dt, out, pad) {
-      const R = Math.max(10, P.R - pad); y = Math.min(Math.max(y, 0), R);
-      const w = Math.sqrt(Math.max(0, R * R - y * y)); x = Math.min(Math.max(x, -w), w);
-      x = F.wander(x + w, vx, D, 2 * w, dt, rnd) - w; const h = Math.sqrt(Math.max(0, R * R - x * x));
-      y = F.wander(Math.min(y, h), vy, D, h, dt, rnd); out[0] = x; out[1] = y;
+    const dirv = f64(3);
+    // Drift and random motion inside the half ball, one direction after the other, each between the two walls it meets there
+    function drift(x, y, z, vx, vy, vz, D, dt, out) {
+      const R = P.R, R2 = R * R; y = Math.min(Math.max(y, 0), R); let w = Math.sqrt(R2 - y * y); const l = Math.sqrt(x * x + z * z); if (l > w) { x *= w / l; z *= w / l; }
+      w = Math.sqrt(Math.max(0, R2 - y * y - z * z)); x = F.wander(Math.min(2 * w, Math.max(0, x + w)), vx, D, 2 * w, dt, rnd) - w;
+      w = Math.sqrt(Math.max(0, R2 - y * y - x * x)); z = F.wander(Math.min(2 * w, Math.max(0, z + w)), vz, D, 2 * w, dt, rnd) - w;
+      const h = Math.sqrt(Math.max(0, R2 - x * x - z * z)); y = F.wander(Math.min(y, h), vy, D, h, dt, rnd); out[0] = x; out[1] = y; out[2] = z;
     }
-    function thrust(i) { return P.THRUST * 4 * PI * c.r[i] * c.r[i] * c.phi[i * NA + A.swim] * sec[i]; }
+    function thrust(i) { return P.THRUST * 4 * PI * c.r[i] * c.r[i] * c.fs[i] * c.phi[i * NA + A.swim] * sec[i]; }
     function move(dt) {
       const p = phys;
       for (const i of list) {
-        if (!c.alive[i]) continue; c.px[i] = c.x[i]; c.py[i] = c.y[i];
+        if (!c.alive[i]) continue; c.px[i] = c.x[i]; c.py[i] = c.y[i]; c.pz[i] = c.z[i];
         if (nbN[i]) continue;
-        const r = c.r[i], fo = thrust(i), vel = fo > 0 ? F.speed(p.eta, r, fo) : 0; const fall = c.fall[i] = F.speed(p.eta, r, F.weight(c.V[i])); let vx = 0, vy = -fall, D = p.mix + p.brown / r;
+        const r = c.r[i], fo = thrust(i), rk = r * c.fk[i], vel = fo > 0 ? F.speed(p.eta, r * c.fd[i], fo) : 0; const fall = c.fall[i] = F.speed(p.eta, rk, F.weight(c.V[i])); let vx = 0, vy = -fall, vz = 0, D = p.mix + p.brown / rk;      // it swims along its longest axis, and sinks and tumbles in every direction alike
         c.v[i] = vel; swimC[i] = fo * vel * 1e-6 / P.SWIM_EFF / P.ENERGY;
-        if (vel > 0) { aim(i, vel, dirv); vx += vel * dirv[0]; vy += vel * dirv[1]; D += vel * vel * P.RUN / 2 * (1 - dirv[0] * dirv[0] - dirv[1] * dirv[1]); }
-        drift(c.x[i], c.y[i], vx, vy, D, dt, dirv, 0); c.x[i] = dirv[0]; c.y[i] = dirv[1];
+        if (vel > 0) { aim(i, vel, dirv); vx += vel * dirv[0]; vy += vel * dirv[1]; vz += vel * dirv[2]; D += vel * vel * P.RUN / 3 * (1 - dirv[0] * dirv[0] - dirv[1] * dirv[1] - dirv[2] * dirv[2]); }
+        drift(c.x[i], c.y[i], c.z[i], vx, vy, vz, D, dt, dirv); c.x[i] = dirv[0]; c.y[i] = dirv[1]; c.z[i] = dirv[2];
       }
       // Bodies move as one. All swimmers in a body push the same way (SIMPLE).
       for (const i of list) seen[i] = 0;
@@ -260,17 +267,17 @@
         if (!c.alive[i0] || !nbN[i0] || seen[i0]) continue;
         const m = [i0]; seen[i0] = 1; for (let h = 0; h < m.length; h++) for (let k = 0; k < nbN[m[h]]; k++) { const q = nb[m[h] * SLOTS + k]; if (!seen[q]) { seen[q] = 1; m.push(q); } }
         relax(m);
-        let X = 0, Y = 0, fo = 0, Vt = 0, Rh = 0, ax = 0, ay = 0; for (const i of m) { X += c.x[i]; Y += c.y[i]; fo += thrust(i); Vt += c.V[i]; Rh += c.r[i] * c.scr[i]; }
-        X /= m.length; Y /= m.length; Rh = Math.max(Rh, Math.cbrt(3 * Vt / (4 * PI)));
-        const vel = fo > 0 ? F.speed(p.eta, Rh, fo) : 0; const vy0 = -F.speed(p.eta, Rh, F.weight(Vt)); let vx = 0, vy = vy0, D = p.mix + p.brown / Rh;
-        if (vel > 0) for (const i of m) { const ti = thrust(i); if (ti > 0) { aim(i, vel, dirv); ax += dirv[0] * ti / fo; ay += dirv[1] * ti / fo; } }
-        vx += vel * ax; vy += vel * ay; if (vel > 0) D += vel * vel * P.RUN / 2 * Math.max(0, 1 - ax * ax - ay * ay);
+        let X = 0, Y = 0, Z = 0, fo = 0, Vt = 0, Rh = 0, ax = 0, ay = 0, az = 0; for (const i of m) { X += c.x[i]; Y += c.y[i]; Z += c.z[i]; fo += thrust(i); Vt += c.V[i]; Rh += c.r[i] * c.fk[i] * c.scr[i]; }
+        X /= m.length; Y /= m.length; Z /= m.length; Rh = Math.max(Rh, Math.cbrt(3 * Vt / (4 * PI)));
+        const vel = fo > 0 ? F.speed(p.eta, Rh, fo) : 0; const vy0 = -F.speed(p.eta, Rh, F.weight(Vt)); let vx = 0, vy = vy0, vz = 0, D = p.mix + p.brown / Rh;
+        if (vel > 0) for (const i of m) { const ti = thrust(i); if (ti > 0) { aim(i, vel, dirv); ax += dirv[0] * ti / fo; ay += dirv[1] * ti / fo; az += dirv[2] * ti / fo; } }
+        vx += vel * ax; vy += vel * ay; vz += vel * az; if (vel > 0) D += vel * vel * P.RUN / 3 * Math.max(0, 1 - ax * ax - ay * ay - az * az);
         for (const i of m) { swimC[i] = thrust(i) * vel * 1e-6 / P.SWIM_EFF / P.ENERGY; c.v[i] = vel; c.fall[i] = -vy0; }
-        drift(X, Y, vx, vy, D, dt, dirv, 0); const nx = dirv[0], ny = dirv[1];
-        for (const i of m) { c.x[i] += nx - X; c.y[i] += ny - Y; }
+        drift(X, Y, Z, vx, vy, vz, D, dt, dirv); const nx = dirv[0], ny = dirv[1], nz = dirv[2];
+        for (const i of m) { c.x[i] += nx - X; c.y[i] += ny - Y; c.z[i] += nz - Z; }
       }
     }
-    // Stuck cells settle side by side: bonds pull to touching, overlaps push apart. Only the layout; it carries no energy (SIMPLE: bodies are flat).
+    // Stuck cells settle side by side: bonds pull to touching, overlaps push apart. Only the layout; it carries no energy (SIMPLE: they sit as balls of their own volume, whatever their form).
     function relax(m) {
       const n = m.length, all = n <= 70 || W.step % 5 === 0;
       for (let it = 0; it < 3; it++) {
@@ -278,11 +285,11 @@
         if (all) for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) push(m[a], m[b], 0.5, false);
       }
       // Glue holds wherever two cells of a body touch, not only mother to daughter
-      if (all) for (let a = 0; a < n; a++) { const i = m[a]; if (nbN[i] >= SLOTS || c.phi[i * NA + A.stick] <= 0.001) continue; for (let b = a + 1; b < n && nbN[i] < SLOTS; b++) { const j = m[b]; if (nbN[j] >= SLOTS || c.phi[j * NA + A.stick] <= 0.001) continue; const dx = c.x[i] - c.x[j], dy = c.y[i] - c.y[j], d = 1.03 * (c.r[i] + c.r[j]); if (dx * dx + dy * dy < d * d && !stuckTo(i, j)) bond(i, j); } }
+      if (all) for (let a = 0; a < n; a++) { const i = m[a]; if (nbN[i] >= SLOTS || c.phi[i * NA + A.stick] <= 0.001) continue; for (let b = a + 1; b < n && nbN[i] < SLOTS; b++) { const j = m[b]; if (nbN[j] >= SLOTS || c.phi[j * NA + A.stick] <= 0.001) continue; const dx = c.x[i] - c.x[j], dy = c.y[i] - c.y[j], dz = c.z[i] - c.z[j], d = 1.03 * (c.r[i] + c.r[j]); if (dx * dx + dy * dy + dz * dz < d * d && !stuckTo(i, j)) bond(i, j); } }
     }
     function push(i, j, f, pull) {
-      let dx = c.x[j] - c.x[i], dy = c.y[j] - c.y[i]; const need = 0.95 * (c.r[i] + c.r[j]), d2 = dx * dx + dy * dy; if (!pull && d2 >= need * need) return;
-      let d = Math.sqrt(d2); if (d < 1e-6) { dx = rnd() - 0.5; dy = rnd() - 0.5; d = Math.hypot(dx, dy); } const s = f * (d - need) / d * 0.9; c.x[i] += dx * s; c.y[i] += dy * s; c.x[j] -= dx * s; c.y[j] -= dy * s;
+      let dx = c.x[j] - c.x[i], dy = c.y[j] - c.y[i], dz = c.z[j] - c.z[i]; const need = 0.95 * (c.r[i] + c.r[j]), d2 = dx * dx + dy * dy + dz * dz; if (!pull && d2 >= need * need) return;
+      let d = Math.sqrt(d2); if (d < 1e-6) { dx = rnd() - 0.5; dy = rnd() - 0.5; dz = rnd() - 0.5; d = Math.hypot(dx, dy, dz); } const s = f * (d - need) / d * 0.9; c.x[i] += dx * s; c.y[i] += dy * s; c.z[i] += dz * s; c.x[j] -= dx * s; c.y[j] -= dy * s; c.z[j] -= dz * s;
     }
 
     // 5. Hunting. How often cells meet is a law; what an attack does is chosen: what fits is swallowed whole, body and all, and what does not is drained.
@@ -294,11 +301,11 @@
         if (!c.alive[i]) continue; const f = c.phi[i * NA + A.attack] * sec[i]; if (f < 0.005) continue;
         for (let z = 0; z < TRIES; z++) {
           const room = P.GUT * c.B[i] - c.gut[i]; if (room < 0.05 * c.B[i]) break;
-          const w = rnd(), b0 = geo.box(c.px[i] + w * (c.x[i] - c.px[i]) + (rnd() - 0.5) * 2 * geo.h, c.py[i] + w * (c.y[i] - c.py[i]) + (rnd() - 0.5) * 2 * geo.h);
+          const w = rnd(), b0 = geo.box(c.px[i] + w * (c.x[i] - c.px[i]) + (rnd() - 0.5) * 2 * geo.h, c.py[i] + w * (c.y[i] - c.py[i]) + (rnd() - 0.5) * 2 * geo.h, c.pz[i] + w * (c.z[i] - c.pz[i]) + (rnd() - 0.5) * 2 * geo.h);
           const m = head[b0 + 1] - head[b0]; if (!m) continue; const j = order[head[b0] + Math.floor(rnd() * m)];
           if (j === i || !c.alive[j]) continue;
           if (nbN[i] && nbN[j] && bodyOf(i).includes(j)) continue;                               // not the cells it is stuck to
-          const rj = c.r[j], ri = c.r[i], kernel = F.meet(ri + rj, c.v[i], c.v[j], c.fall[i] - c.fall[j], p.brown / ri + p.brown / rj) * c.scr[i] * c.scr[j];
+          const rj = c.r[j], ri = c.r[i], kernel = F.meet(ri * Math.sqrt(c.fs[i]) + rj * Math.sqrt(c.fs[j]), c.v[i], c.v[j], c.fall[i] - c.fall[j], p.brown / (ri * c.fk[i]) + p.brown / (rj * c.fk[j])) * c.scr[i] * c.scr[j];
           if (rnd() > kernel * dt * m / geo.vol / TRIES) continue;
           const whole = nbN[j] ? bodyOf(j) : [j]; let Vt = 0, mass = 0; for (const q of whole) { Vt += c.V[q]; mass += c.B[q] + c.R[q] + c.gut[q]; }
           if (rnd() > f / (f + P.CATCH_HALF) * F.grasp(Math.cbrt(Vt / c.V[i]))) continue;
@@ -319,9 +326,9 @@
 
     // ---- What the page and the experiments count. None of it goes back into the drop.
     W.count = function () {
-      let genes = 0, gen = 0, muts = 0, stuck = 0, stuck4 = 0, r = 0, hunters = 0, act = f64(NA); const lives = [0, 0, 0, 0], n = list.length || 1, sizes = new Map();
+      let longs = 0, flats = 0, lp = 0, lq = 0, genes = 0, gen = 0, muts = 0, stuck = 0, stuck4 = 0, r = 0, hunters = 0, act = f64(NA); const lives = [0, 0, 0, 0], n = list.length || 1, sizes = new Map();
       for (const i of list) {
-        const t = typeOf[i]; genes += G.count(t.genes); gen += c.gen[i]; muts += t.muts; r += c.r[i];
+        const t = typeOf[i]; genes += G.count(t.genes); gen += c.gen[i]; muts += t.muts; r += c.r[i]; lp += Math.log(c.p[i]); lq += Math.log(c.q[i]); if (c.p[i] >= 2) longs++; if (c.q[i] >= 2) flats++;
         const u = i * 4, s = c.inc[u] + c.inc[u + 1] + c.inc[u + 2] + c.inc[u + 3]; if (s > 0) { let k = 0; for (let q = 1; q < 4; q++) if (c.inc[u + q] > c.inc[u + k]) k = q; lives[k]++; }
         for (let a = 0; a < NA; a++) if (t.mask >> a & 1) act[a]++;
       }
@@ -329,7 +336,7 @@
       for (const i of list) if (!nbN[i]) single++;
       for (const m of members) { bodies++; big = Math.max(big, m.length); stuck += m.length; if (m.length >= 4) { stuck4 += m.length; const d = division(m); if (d > worst) worst = d; if (d > 0.2) { jobs++; jobCells += m.length; } } }
       const fs = flow[0] + flow[1] + flow[2] + flow[3] || 1;
-      return { t: W.t, n: list.length, gen: gen / n, genes: genes / n, muts: muts / n, r: r / n, perBody: list.length / (single + bodies || 1), big, stuck: stuck / n, stuck4: stuck4 / n, jobs, jobCells: jobCells / n, split: worst, flow: Array.from(flow, x => x / fs), carbon: fs / o.dt * DAY, lives: lives.map(x => x / n), act: Array.from(act, x => x / n), kinds: [...kinds.values()].filter(k => k.n >= 10).length, types: types.size, food: food.total() / VOL / MM, min: min.total() / VOL / MMN, dead: dead.total() / VOL / MM };
+      return { t: W.t, n: list.length, gen: gen / n, genes: genes / n, muts: muts / n, r: r / n, long: longs / n, flat: flats / n, p: Math.exp(lp / n), q: Math.exp(lq / n), perBody: list.length / (single + bodies || 1), big, stuck: stuck / n, stuck4: stuck4 / n, jobs, jobCells: jobCells / n, split: worst, flow: Array.from(flow, x => x / fs), carbon: fs / o.dt * DAY, lives: lives.map(x => x / n), act: Array.from(act, x => x / n), kinds: [...kinds.values()].filter(k => k.n >= 10).length, types: types.size, food: food.total() / VOL / MM, min: min.total() / VOL / MMN, dead: dead.total() / VOL / MM };
     };
     /* Division of labor in one body: how far, on average, a cell's share of protein for each job is from its body's mean (total variation distance, 0 to 1). */
     function division(m) {
@@ -340,13 +347,17 @@
     W.division = division; W.members = () => members; W.bodyOf = bodyOf; W.SRC = SRC;
 
     // ---- The lab: cells designed by a person are put in from outside. From then on nothing here tells them from other cells. Their matter is counted as brought in.
+    // A place anywhere in the drop, or within some distance of a spot
+    function spot(near, wide) {
+      for (let k = 0; k < 400; k++) { const h = near ? wide : P.R, x = (near ? near.x : 0) + h * (2 * rnd() - 1), y = near ? near.y + h * (2 * rnd() - 1) : h * rnd(), z = (near ? near.z : 0) + h * (2 * rnd() - 1); if (y >= 0 && x * x + y * y + z * z < P.R * P.R && (!near || (x - near.x) ** 2 + (y - near.y) ** 2 + (z - near.z) ** 2 < h * h)) return [x, y, z]; }
+      return [0, P.R / 2, 0];
+    }
     W.labs = []; W.I0 = I0;
     W.release = function (genes, many, how) {
       how = how || {}; const t = addType(new Float64Array(genes), 0, 0, W.labs.length + 1), B0 = 80 * P.CARBON, room = Math.min(many, o.max - list.length, free.length), near = how.x !== undefined; let made = 0;
       for (; made < room; made++) {
-        let x, y, tries = 0; do { const a = near ? 2 * PI * rnd() : PI * rnd(), d = (near ? 60 : P.R) * Math.sqrt(rnd()); x = (near ? how.x : 0) + d * Math.cos(a); y = (near ? how.y : 0) + d * Math.sin(a); } while ((y < 0 || x * x + y * y > P.R * P.R) && ++tries < 200);
-        if (tries >= 200) { x = 0; y = P.R / 2; }
-        const B = B0 * (0.7 + 0.6 * rnd()); spawn(x, y, B, 0.3 * B0, 0.1 * B0 / P.CN, t); W.C0 += B + 0.3 * B0; W.N0 += B / P.CN + 0.1 * B0 / P.CN;
+        const q = spot(near ? how : null, 40);
+        const B = B0 * (0.7 + 0.6 * rnd()); spawn(q[0], q[1], q[2], B, 0.3 * B0, 0.1 * B0 / P.CN, t); W.C0 += B + 0.3 * B0; W.N0 += B / P.CN + 0.1 * B0 / P.CN;
       }
       if (!made) { const k = kinds.get(t.kind); types.delete(t.id); kinds.delete(k.id); return null; }
       W.list = list; W.pop = list.length; binCells(); const lab = { id: W.labs.length + 1, name: String(how.name || 'Lab cell').slice(0, 24), genes: Array.from(genes), type: t.id, kind: t.kind, t: W.t, n: made }; W.labs.push(lab); return lab;
@@ -354,31 +365,31 @@
     // What the living cells feel on average, for the lab's price list
     W.around = function () {
       const u = { light: 0, food: 0, dead: 0, near: 0 }; let n = 0; const add = b => { u.light += I0[b]; u.food += food.c[b]; u.dead += dead.c[b]; n++; };
-      if (list.length) for (const i of list) { add(geo.box(c.x[i], c.y[i])); if (!nbN[i]) u.near += c.touch[i]; } else for (let b = 0; b < NB; b++) if (geo.inside[b]) add(b);
+      if (list.length) for (const i of list) { add(geo.box(c.x[i], c.y[i], c.z[i])); if (!nbN[i]) u.near += c.touch[i]; } else for (let b = 0; b < NB; b++) if (geo.inside[b]) add(b);
       for (const k in u) u[k] /= n; return u;
     };
 
     // ---- Save and load
-    W.save = () => ({ v: 1, labs: W.labs, o: Object.assign({}, o), t: W.t, step: W.step, births: W.births, rnd: rnd.state(), ledger: Object.assign({}, L), C0: W.C0, N0: W.N0, next: [nextId, nextType, nextKind], I0: Array.from(I0),
+    W.save = () => ({ v: 2, labs: W.labs, o: Object.assign({}, o), t: W.t, step: W.step, births: W.births, rnd: rnd.state(), ledger: Object.assign({}, L), C0: W.C0, N0: W.N0, next: [nextId, nextType, nextKind], I0: Array.from(I0),
       fields: [food, min, dead].map(f => Array.from(f.c)), types: [...types.values()].map(t => Object.assign({}, t, { genes: Array.from(t.genes) })), kinds: [...kinds.values()],
-      cells: list.map(i => ['x', 'y', 'B', 'R', 'n', 'gut', 'gutN', 'v', 'sig', 'gen', 'born', 'id', 'g'].map(k => c[k][i]).concat(Array.from(c.inc.subarray(i * 4, i * 4 + 4)))), bonds: (() => { const at = new Map(list.map((i, k) => [i, k])), out = []; for (const i of list) for (let k = 0; k < nbN[i]; k++) { const j = nb[i * SLOTS + k]; if (j > i) out.push([at.get(i), at.get(j)]); } return out; })(),
-      more: { slots: list.slice(), free: free.slice(), nb: list.map(i => Array.from(nb.subarray(i * SLOTS, i * SLOTS + nbN[i]))), cols: ROW.map(k => list.map(i => c[k][i])), swim: list.map(i => swimC[i]), sec: Array.from(sec.subarray(0, sec.findLastIndex(v => v !== 0) + 1)), phi: list.map(i => Array.from(c.phi.subarray(i * NA, i * NA + NA))) } });   // what each cell felt in the last step, so that a loaded drop goes on exactly as the saved one would have
-    const ROW = ['px', 'py', 'fall', 'sig2', 'touch', 'scr', 'grow', 'clan', 'body'];
+      cells: list.map(i => ['x', 'y', 'z', 'B', 'R', 'n', 'gut', 'gutN', 'v', 'sig', 'gen', 'born', 'id', 'g'].map(k => c[k][i]).concat(Array.from(c.inc.subarray(i * 4, i * 4 + 4)))), bonds: (() => { const at = new Map(list.map((i, k) => [i, k])), out = []; for (const i of list) for (let k = 0; k < nbN[i]; k++) { const j = nb[i * SLOTS + k]; if (j > i) out.push([at.get(i), at.get(j)]); } return out; })(),
+      more: { slots: list.slice(), free: free.slice(), nb: list.map(i => Array.from(nb.subarray(i * SLOTS, i * SLOTS + nbN[i]))), cols: ROW.map(k => list.map(i => c[k][i])), swim: list.map(i => swimC[i]), sec: list.map(i => sec[i]), phi: list.map(i => Array.from(c.phi.subarray(i * NA, i * NA + NA))) } });   // what each cell felt in the last step, so that a loaded drop goes on exactly as the saved one would have
+    const ROW = ['px', 'py', 'pz', 'p', 'q', 'fs', 'fk', 'fd', 'fall', 'sig2', 'touch', 'scr', 'grow', 'clan', 'body'];
     function load(s) {
       if (s.labs) W.labs = JSON.parse(JSON.stringify(s.labs));
       const more = s.more; if (more) free = more.free.concat(more.slots.slice().reverse());
       Object.assign(L, s.ledger); W.t = s.t; W.step = s.step; W.births = s.births; I0.set(s.I0); [food, min, dead].forEach((f, k) => f.c.set(s.fields[k]));
       for (const t of s.types) types.set(t.id, Object.assign({}, t, { genes: new Float64Array(t.genes), n: 0 })); for (const k of s.kinds) kinds.set(k.id, Object.assign({}, k, { n: 0 }));
-      for (const q of s.cells) { const i = spawn(q[0], q[1], q[2], q[3], q[4], types.get(q[12])); c.gut[i] = q[5]; c.gutN[i] = q[6]; c.v[i] = q[7]; c.sig[i] = q[8]; c.gen[i] = q[9]; c.born[i] = q[10]; c.id[i] = q[11]; for (let k = 0; k < 4; k++) c.inc[i * 4 + k] = q[13 + k]; }
+      for (const q of s.cells) { const i = spawn(q[0], q[1], q[2], q[3], q[4], q[5], types.get(q[13])); c.gut[i] = q[6]; c.gutN[i] = q[7]; c.v[i] = q[8]; c.sig[i] = q[9]; c.gen[i] = q[10]; c.born[i] = q[11]; c.id[i] = q[12]; for (let k = 0; k < 4; k++) c.inc[i * 4 + k] = q[14 + k]; }
       if (!more) for (const [a, b] of s.bonds) bond(list[a], list[b]);
-      else sec.set(more.sec), list.forEach((i, k) => { more.nb[k].forEach((j, q) => { nb[i * SLOTS + q] = j; }); nbN[i] = more.nb[k].length; ROW.forEach((name, q) => { c[name][i] = more.cols[q][k]; }); swimC[i] = more.swim[k]; c.phi.set(more.phi[k], i * NA); });
+      else list.forEach((i, k) => { sec[i] = more.sec[k]; more.nb[k].forEach((j, q) => { nb[i * SLOTS + q] = j; }); nbN[i] = more.nb[k].length; ROW.forEach((name, q) => { c[name][i] = more.cols[q][k]; }); swimC[i] = more.swim[k]; c.phi.set(more.phi[k], i * NA); });
       [nextId, nextType, nextKind] = s.next; rnd.state(s.rnd); W.C0 = s.C0; W.N0 = s.N0; W.list = list; W.pop = list.length; binCells();
     }
     if (o.from) { const s = o.from; delete o.from; load(s); }
     else {
       const named = o.ancestor && o.lab, t = addType(founder, 0, 0, named ? 1 : 0), B = 80 * P.CARBON;      // lab: the name of a designed first cell
       if (named) W.labs.push({ id: 1, name: String(o.lab).slice(0, 24), genes: Array.from(founder), type: t.id, kind: t.kind, t: 0, n: o.start });
-      for (let k = 0; k < o.start; k++) { const a = PI * rnd(), d = P.R * Math.sqrt(rnd()); spawn(d * Math.cos(a), d * Math.sin(a), B * (0.7 + 0.6 * rnd()), 0.3 * B, 0.1 * B / P.CN, t); }
+      for (let k = 0; k < o.start; k++) { const q = spot(null); spawn(q[0], q[1], q[2], B * (0.7 + 0.6 * rnd()), 0.3 * B, 0.1 * B / P.CN, t); }
       I0.fill(phys.lightC); W.list = list; W.pop = list.length; W.C0 = W.carbon(); W.N0 = W.nitrogen(); binCells();
     }
     return W;

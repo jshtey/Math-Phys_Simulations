@@ -15,7 +15,7 @@
 <main class="band app">
   <div class="stage">
     <div class="cv" id="cv">
-      <canvas id="drop" role="img" aria-label="The drop of water with its cells, seen from the side"></canvas>
+      <canvas id="drop" role="img" aria-label="The drop of water with its cells, seen from above through a microscope"></canvas>
       <div class="hud"><b id="hDay">Day 0</b><span id="hN"></span><span id="hGen"></span></div>
       <div class="zoom"><button id="zIn" aria-label="Zoom in">+</button><button id="zOut" aria-label="Zoom out">−</button></div>
       <div class="scale"><i id="barLen"></i><span id="barTxt"></span></div>
@@ -30,6 +30,7 @@
       <button id="toLab">Lab</button>
       <div class="seg" id="paint" role="group" aria-label="Color cells by"><button data-v="genes">Genes</button><button data-v="lives">What they live on</button></div>
     </div>
+    <div class="lens"><div class="seg" id="lens" role="group" aria-label="Lens"><button data-v="1">Whole drop</button><button data-v="4">Closer</button><button data-v="14">Cells</button></div><canvas id="side" aria-hidden="true"></canvas><div><label for="focus">Focus <output id="oFocus"></output></label><input type="range" id="focus" min="0" max="300" step="1" value="20"></div><button id="autoFocus">Auto</button></div>
     <p class="note" id="rate"></p>
     <div class="legend" id="legend"></div>
   </div>
@@ -87,6 +88,7 @@
     <figure><figcaption>Genes in a cell, average</figcaption><svg id="cGenes"></svg></figure>
     <figure><figcaption>Cells per body, average</figcaption><svg id="cBody"></svg></figure>
     <figure><figcaption>Cells in the drop</figcaption><svg id="cPop"></svg></figure>
+    <figure><figcaption>Form of the cells, average</figcaption><div class="keys"><span style="--k:#8fe3e0">Length to width</span><span style="--k:#c98500">Width to thickness</span></div><svg id="cForm"></svg></figure>
   </div>
   <details><summary>The same numbers as a table</summary><div class="scroll"><table id="numbers"></table></div></details>
 </section>
@@ -127,8 +129,9 @@
     <div><h3>Solved from laws</h3><ul>
       <li>Food and minerals spread by diffusion, with nothing lost at the edge.</li>
       <li>Light fades as cells above absorb it.</li>
-      <li>A cell's uptake is limited by its surface and by how fast food can reach a ball that size. Neighbors in a body screen each other (first-order formula, 4% off for a pair).</li>
-      <li>Swimming and sinking against drag in thick water, for single cells and bodies.</li>
+      <li>A cell's uptake is limited by its surface and by how fast food can reach a body of its size and form. Neighbors in a body screen each other (first-order formula, 4% off for a pair).</li>
+      <li><b>What form does.</b> A cell is a rounded body with length, width and thickness, and the volume of its matter. Its surface, the food that reaches it, its drag along its length, its drag tumbling in all directions (Oberbeck 1876, Perrin 1936) and its average shadow (Cauchy) follow exactly.</li>
+      <li>Swimming and sinking against drag in thick water. It swims lengthwise.</li>
       <li>How often cells meet, from their size, swimming, sinking and random motion.</li>
       <li>Carbon, nitrogen and energy are never made or lost: light and broth in, heat out.</li>
       <li>One protein budget: what goes to one job is missing for the others and for growth.</li></ul></div>
@@ -137,17 +140,21 @@
       <li>Swimming gear, set so that a 5 μm cell with 30% gear swims 127 μm/s, the median of flagellates (Lisicki 2019). About 1% of the fuel becomes motion.</li>
       <li>Hunters catch prey best at a third of their length (Hansen 1994).</li>
       <li>10 photons for each carbon, 106 carbon for each 16 nitrogen, about 60% of food built in at best, warmth speeding life up (0.65 eV) and photosynthesis less (0.32 eV).</li>
+      <li>Cell wall 0.12 μm thick, as in yeast. A form with more surface than a ball needs more wall, and that takes room from its working machines.</li>
       <li>Diffusion of sugar and minerals, and how water thickens in the cold.</li></ul></div>
     <div><h3>Chosen, or simplified</h3><ul>
       <li>The list of senses and actions, the shape of a gene, and what carrying and using it costs.</li>
       <li>Mutation, about 1.7% for each gene at each copy, far more than in nature, because real drops hold far more cells.</li>
       <li>Speeds of pumps, enzymes, light catchers and growth; accidental death of 35% a day.</li>
       <li>What fits inside is swallowed, body and all. What doesn't is drained slowly. No cell knows its own kind.</li>
-      <li>Glue holds only cells with the same genome. Bodies are flat, and their cells swim the same way.</li>
+      <li>Glue holds only cells with the same genome. In bodies, cells sit as if they were balls, and swim the same way.</li>
+      <li>Genes set form through two actions, grow long and grow flat, up to 10 to 1 each. Form follows at once. What a hunter can swallow goes by volume, not by form.</li>
       <li>Every cell needs a 10 μm³ core, so these are cells like yeast, not bacteria. A real drop would hold many more.</li>
       <li>Lab cells: you choose the genes, the number and the place. They arrive as young cells with some sugar, and that matter is counted as brought in. The cost list is for one cell 6 μm wide, alone, with the light and food that cells here feel on average.</li>
-      <li>The drop is a slice 1.6 mm wide and 0.06 mm thick. Oxygen, acidity and night are left out.</li></ul></div>
+      <li>The drop is half a ball, 0.6 mm wide and 0.3 mm high, 57 nanoliters. A drop you could see is thousands of times larger. Oxygen, acidity and night are left out.</li></ul></div>
   </div>
+  <h3>Only drawn</h3>
+  <p class="note">Bends, points and lobes of a cell come from its genes, so relatives look alike, but they do nothing. Tails, spines and dots show what gear it carries. Colors are made up. Cells are drawn lying flat, though in the water they tumble. Blur shows height: a real microscope blurs much more, so you would see fewer cells at once. Light shines straight down, along your line of sight.</p>
 </section>
 <script src="random.js"></script>
 <script src="genome.js"></script>

@@ -10,8 +10,7 @@
   const DAY = 86400, KB = 1.380649e-23, EV = 8.617333e-5, T0 = 293.15;
   const P = {
     // The drop
-    R: 800,                // CHOSEN: um. A small drop is a round cap, because surface tension beats gravity below about 2.7 mm. Here half a circle
-    DEEP: 60,              // CHOSEN: um, how thick the slice is that we look at
+    R: 300,                // CHOSEN: um. A small drop on glass is a round cap, because surface tension beats gravity below about 2.7 mm. Here half a ball, 57 nanoliters, small enough to follow every cell
     H: 25,                 // um, one box of the grid for food, minerals and dead matter
     DT: 600,               // s, one step
     MIX: 100,              // CHOSEN: um^2/s, slow stirring by flows in the drop. It moves everything alike
@@ -52,6 +51,10 @@
     THRUST: 0.127e-12,     // From MEASURED: N for each um^2 of surface full of swimming gear; it makes a cell of 5 um radius with 30% gear swim 127 um/s, the median of flagellates (Lisicki and others 2019)
     SWIM_EFF: 0.01,        // MEASURED: about 1% of the fuel becomes motion in small swimmers
     RUN: 2,                // CHOSEN: s that a swimmer keeps its direction
+    // Form
+    FORM: 3,               // CHOSEN: length : width = 1 + 3 * push to grow long, and width : thickness the same for growing flat
+    FORM_MAX: 10,          // CHOSEN: most of either
+    WALL: 0.12,            // MEASURED: um, thickness of a yeast cell wall (0.115 to 0.12 by atomic force microscopy). CHOSEN: surface beyond that of a ball takes this much cell from the working part
     // Hunting
     FIT: 0.7,              // CHOSEN: a cell can swallow what is less than 0.7 of its own radius. Real hunters take prey from 1:1 to 1:8 in length (Hansen and others 1994)
     BEST: 1 / 3,           // MEASURED: hunting flagellates catch prey best at a third of their own length (Hansen and others 1994; 1:1 in dinoflagellates, 1:8 in ciliates)
@@ -113,20 +116,39 @@
     return flip ? h - x : x;
   }
 
-  /* Food, minerals and dead matter in the half-round drop. LAW: Fick's second law with no way out through the edge, solved with an implicit step in x and then in y.
+  /* The form of a cell: an ellipsoid with length : width = p, width : thickness = q, and the volume of a ball of radius r.
+     LAW, exact: Carlson's symmetric integrals. Surface and capacity: DLMF 19.33. Drag along the longest axis: Oberbeck 1876. Drag averaged over all directions is 6 pi viscosity times the capacity (Perrin 1936),
+     and diffusion brings 4 pi D times the capacity. */
+  function RF(x, y, z) { for (;;) { const l = Math.sqrt(x * y) + Math.sqrt(y * z) + Math.sqrt(z * x); x = (x + l) / 4; y = (y + l) / 4; z = (z + l) / 4; const m = (x + y + z) / 3, X = 1 - x / m, Y = 1 - y / m, Z = -X - Y; if (Math.max(Math.abs(X), Math.abs(Y), Math.abs(Z)) < 2e-3) { const e2 = X * Y - Z * Z, e3 = X * Y * Z; return (1 - e2 / 10 + e3 / 14 + e2 * e2 / 24 - 3 * e2 * e3 / 44) / Math.sqrt(m); } } }
+  function RD(x, y, z) { let sum = 0, f = 1; for (;;) { const l = Math.sqrt(x * y) + Math.sqrt(y * z) + Math.sqrt(z * x); sum += f / (Math.sqrt(z) * (z + l)); f /= 4; x = (x + l) / 4; y = (y + l) / 4; z = (z + l) / 4; const m = (x + y + 3 * z) / 5, X = 1 - x / m, Y = 1 - y / m, Z = 1 - z / m; if (Math.max(Math.abs(X), Math.abs(Y), Math.abs(Z)) < 1.5e-3) { const a = X * Y, b = Z * Z, c = a - b, d = a - 6 * b, e = d + 2 * c; return 3 * sum + f * (1 + d * (-3 / 14 + 9 / 88 * d - 4.5 / 26 * Z * e) + Z * (e / 6 + Z * (-9 / 22 * c + 3 / 26 * Z * a))) / (m * Math.sqrt(m)); } } }
+  const RG = (x, y, z) => { if (z === 0) [x, z] = [z, x]; return 0.5 * (z * RF(x, y, z) - (x - z) * (y - z) / 3 * RD(x, y, z) + Math.sqrt(x * y / z)); };
+  /* Against a ball of the same volume: s surface, k capacity, d drag along the longest axis */
+  function exactForm(p, q) {
+    if (p === 1 && q === 1) return [1, 1, 1];
+    const b = Math.cbrt(q / p), a = p * b, c = b / q; return [RG(1 / (c * c), 1 / (b * b), 1 / (a * a)), 1 / RF(a * a, b * b, c * c), 4 / 3 / (RF(a * a, b * b, c * c) + a * a * RD(b * b, c * c, a * a) / 3)];
+  }
+  // The same from a table, for speed: 97 by 97 places, even in the logarithm of p and q
+  const FN = 96, FMAX = Math.log(P.FORM_MAX), table = new Float64Array((FN + 1) * (FN + 1) * 3);
+  for (let i = 0; i <= FN; i++) for (let j = 0; j <= FN; j++) table.set(exactForm(Math.exp(FMAX * i / FN), Math.exp(FMAX * j / FN)), (i * (FN + 1) + j) * 3);
+  function form(p, q, out) {
+    if (p === 1 && q === 1) { out[0] = out[1] = out[2] = 1; return; }
+    const x = Math.min(FN, Math.log(p) / FMAX * FN), y = Math.min(FN, Math.log(q) / FMAX * FN), i = Math.min(FN - 1, x | 0), j = Math.min(FN - 1, y | 0), u = x - i, v = y - j, t = (i * (FN + 1) + j) * 3, w = t + (FN + 1) * 3;
+    for (let m = 0; m < 3; m++) out[m] = (1 - u) * ((1 - v) * table[t + m] + v * table[t + 3 + m]) + u * ((1 - v) * table[w + m] + v * table[w + 3 + m]);
+  }
+  const stretch = level => Math.min(P.FORM_MAX, 1 + P.FORM * level);
+
+  /* Food, minerals and dead matter in the drop, a half ball. LAW: Fick's second law with no way out through the edge, solved with an implicit step along each of the three directions in turn.
      What cells take is part of the same step, so nothing can go below zero and nothing is lost. */
   function Field(D, C0, geo) {
-    const n = geo.W * geo.Hn, c = new Float64Array(n), a = new Float64Array(n), sink = new Float64Array(n);
+    const n = geo.W * geo.Hn * geo.W, c = new Float64Array(n), a = new Float64Array(n), sink = new Float64Array(n), HW = geo.Hn * geo.W;
     for (let i = 0; i < n; i++) if (geo.inside[i]) c[i] = C0;
     const cp = new Float64Array(Math.max(geo.W, geo.Hn)), dp = new Float64Array(cp.length);
-    /* fall: speed downwards, um/s */
-    function line(first, step, m, lam, dt, down) {
-      // (1 + dt sink/2) c + flux out - flux in = old
+    /* share: part of the sink that this pass takes. down = dt * speed / h, from box j to j - 1 */
+    function line(first, step, m, lam, take, down) {
       let i = first;
-      const f = down;                          // down = dt * speed / h, from box j to j - 1
       for (let j = 0; j < m; j++, i += step) {
         const lo = j > 0 ? lam : 0, up = j < m - 1 ? lam : 0;
-        const A = -lo, B = 1 + 0.5 * dt * sink[i] + lo + up + (j > 0 ? f : 0), C = -up - (j < m - 1 ? f : 0);
+        const A = -lo, B = 1 + take * sink[i] + lo + up + (j > 0 ? down : 0), C = -up - (j < m - 1 ? down : 0);
         const q = j ? B - A * cp[j - 1] : B;
         cp[j] = C / q; dp[j] = (c[i] - (j ? A * dp[j - 1] : 0)) / q;
       }
@@ -137,32 +159,37 @@
       c, sink, seen: a,                        // seen: the level that sinks took from, over the last step
       D,
       step(dt, D, fall) {
-        const lam = D * dt / (geo.h * geo.h), W = geo.W;
-        for (let y = 0; y < geo.Hn; y++) if (geo.rowN[y]) line(y * W + geo.row0[y], 1, geo.rowN[y], lam, dt, 0);
+        const lam = D * dt / (geo.h * geo.h), W = geo.W, L = geo.lines;
+        for (let k = 0; k < L.x.length; k += 2) line(L.x[k], 1, L.x[k + 1], lam, 0.5 * dt, 0);
         a.set(c);
-        for (let x = 0; x < W; x++) if (geo.colN[x]) line(x, W, geo.colN[x], lam, dt, (fall || 0) * dt / geo.h);
+        for (let k = 0; k < L.z.length; k += 2) line(L.z[k], HW, L.z[k + 1], lam, 0, 0);
+        for (let k = 0; k < L.y.length; k += 2) line(L.y[k], W, L.y[k + 1], lam, 0.5 * dt, (fall || 0) * dt / geo.h);
         for (let i = 0; i < n; i++) a[i] = 0.5 * (a[i] + c[i]);
       },
       total() { let s = 0; for (let i = 0; i < n; i++) s += c[i]; return s * geo.vol; }
     };
   }
 
-  /* The boxes of the half circle. y = 0 is the floor. */
-  function geometry(R, h, deep) {
-    const W = Math.round(2 * R / h), Hn = Math.round(R / h), inside = new Uint8Array(W * Hn), row0 = new Int32Array(Hn), rowN = new Int32Array(Hn), colN = new Int32Array(W), near = new Int32Array(W * Hn);
-    for (let y = 0; y < Hn; y++) for (let x = 0; x < W; x++) {
-      const X = (x + 0.5) * h - R, Y = (y + 0.5) * h; if (X * X + Y * Y >= R * R) continue;
-      inside[y * W + x] = 1; if (!rowN[y]) row0[y] = x; rowN[y]++; colN[x]++;
+  /* The boxes of the half ball. y is the height, y = 0 the glass; x and z lie along the glass. Box (x, y, z) has number (z * Hn + y) * W + x. */
+  const made = new Map();
+  function geometry(R, h) {
+    const key = R + ':' + h; if (made.has(key)) return made.get(key);
+    const W = Math.round(2 * R / h), Hn = Math.round(R / h), n = W * Hn * W, inside = new Uint8Array(n), near = new Int32Array(n), at = (x, y, z) => (z * Hn + y) * W + x, ok = [], mid = q => (q + 0.5) * h - R;
+    for (let z = 0; z < W; z++) for (let y = 0; y < Hn; y++) for (let x = 0; x < W; x++) if (mid(x) ** 2 + ((y + 0.5) * h) ** 2 + mid(z) ** 2 < R * R) { inside[at(x, y, z)] = 1; ok.push(x, y, z); }
+    for (let z = 0; z < W; z++) for (let y = 0; y < Hn; y++) for (let x = 0; x < W; x++) {
+      const b = at(x, y, z); if (inside[b]) { near[b] = b; continue; }
+      let best = 1e9; for (let k = 0; k < ok.length; k += 3) { const d = (ok[k] - x) ** 2 + (ok[k + 1] - y) ** 2 + (ok[k + 2] - z) ** 2; if (d < best) { best = d; near[b] = at(ok[k], ok[k + 1], ok[k + 2]); } }
     }
-    let boxes = 0; for (const v of inside) boxes += v;
-    for (let y = 0; y < Hn; y++) for (let x = 0; x < W; x++) {
-      if (inside[y * W + x]) { near[y * W + x] = y * W + x; continue; }
-      let best = 1e9; for (let j = 0; j < Hn; j++) for (let i = 0; i < W; i++) if (inside[j * W + i]) { const d = (i - x) * (i - x) + (j - y) * (j - y); if (d < best) { best = d; near[y * W + x] = j * W + i; } }
-    }
-    return { W, Hn, h, R, deep, vol: h * h * deep, inside, row0, rowN, colN, near, boxes,
-      box(x, y) { let i = Math.floor((x + R) / h), j = Math.floor(y / h); i = i < 0 ? 0 : i >= W ? W - 1 : i; j = j < 0 ? 0 : j >= Hn ? Hn - 1 : j; return near[j * W + i]; } };
+    const lines = { x: [], y: [], z: [] }, run = (into, m, f) => { let first = -1, c = 0; for (let j = 0; j < m; j++) if (inside[f(j)]) { if (first < 0) first = f(j); c++; } if (c) into.push(first, c); };
+    for (let z = 0; z < W; z++) for (let y = 0; y < Hn; y++) run(lines.x, W, j => at(j, y, z));
+    for (let y = 0; y < Hn; y++) for (let x = 0; x < W; x++) run(lines.z, W, j => at(x, y, j));
+    for (let z = 0; z < W; z++) for (let x = 0; x < W; x++) run(lines.y, Hn, j => at(x, j, z));
+    const side = v => { const i = Math.floor((v + R) / h); return i < 0 ? 0 : i >= W ? W - 1 : i; };
+    const geo = { W, Hn, h, R, vol: h * h * h, n, inside, near, lines, boxes: ok.length / 3, at,
+      box(x, y, z) { let j = Math.floor(y / h); j = j < 0 ? 0 : j >= Hn ? Hn - 1 : j; return near[(side(z) * Hn + j) * W + side(x)]; } };
+    made.set(key, geo); return geo;
   }
 
-  const api = { P, DAY, KB, T0, viscosity, diffusion, warm, drag, speed, weight, caught, stirred, uptake, meet, grasp, wander, Field, geometry };
+  const api = { P, DAY, KB, T0, viscosity, diffusion, warm, drag, speed, weight, caught, stirred, uptake, meet, grasp, wander, RF, RD, RG, exactForm, form, stretch, Field, geometry };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.CellPhysics = api;
 })(typeof self !== 'undefined' ? self : globalThis);

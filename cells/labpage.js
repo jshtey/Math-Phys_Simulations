@@ -3,7 +3,7 @@
   'use strict';
   const G = root.CellGenome, L = root.CellLook, Lab = root.CellLab, LEN = G.LEN;
   const SENSE = ['Light', 'Dissolved food', 'Dead matter', 'Touching others', 'Signals', 'Own sugar', 'Own size'];
-  const ACT = ['Catch light', 'Pump in food', 'Digest dead matter', 'Attack other cells', 'Make glue', 'Divide', 'Swim', 'Turn', 'Send a signal'];
+  const ACT = ['Catch light', 'Pump in food', 'Digest dead matter', 'Attack other cells', 'Make glue', 'Divide', 'Swim', 'Turn', 'Send a signal', 'Grow long', 'Grow flat'];
   const SHARES = [['grow', 'Growing', '#5d7a86'], ['catch', 'Light catchers', '#1a9e5c'], ['uptake', 'Food pumps', '#4a90e2'], ['digest', 'Digesting enzymes', '#c98500'], ['attack', 'Hunting gear', '#e0528a'], ['stick', 'Glue', '#c9d6f2'], ['swim', 'Swimming gear', '#9a7be0'], ['carry', 'Carrying genes', '#8c5a3c'], ['small', 'Other', '#39525c']];
   const pct = x => (x >= 0.0995 ? Math.round(100 * x) : +(100 * x).toFixed(1)) + '%';
   root.CellLabPage = function (c) {
@@ -51,7 +51,7 @@
     function price(d) {
       const b = d.b, s = SHARES.filter(x => b.share[x[0]] >= 0.0005), row = (n, v) => `<li><span>${n}</span><b>${v}</b></li>`;
       $('price').innerHTML = `<div class="shares">${s.map(x => `<i style="flex:${b.share[x[0]]};background:${x[2]}"></i>`).join('')}</div><ul class="bill">${s.map(x => `<li><span style="--k:${x[2]}">${x[1]}</span><b>${pct(b.share[x[0]])}</b></li>`).join('')}</ul>
-        <ul class="bill plain">${row('Can grow, a day, with all it needs', pct(b.growMost))}${row('Rest, a day', pct(b.rest + b.genes))}${row('Keeping its gear running, a day', pct(b.keep))}${b.speed > 0.5 ? row(`Swimming at ${Math.round(b.speed)} μm/s, a day`, pct(b.swim)) : ''}</ul>
+        <ul class="bill plain">${row('Form', L.shape(b.long, b.flat))}${b.form[0] > 1.001 ? row('Against a ball: surface, food reaching it', `+${pct(b.form[0] - 1)}, +${pct(b.form[1] - 1)}`) + (b.speed > 0 ? row('Swims against', `${pct(b.form[2])} of the drag`) : '') + row('Room lost to more wall', pct(b.wall)) : ''}${row('Can grow, a day, with all it needs', pct(b.growMost))}${row('Rest, a day', pct(b.rest + b.genes))}${row('Keeping its gear running, a day', pct(b.keep))}${b.speed > 0.5 ? row(`Swimming at ${Math.round(b.speed)} μm/s, a day`, pct(b.swim)) : ''}</ul>
         <p class="note">Top: how it shares its protein. More of one is less of the others. Below: parts of its own weight. For a cell 6 μm wide, in light and food as cells here feel now.</p>${d.faults.map(f => `<p class="warn">${esc(f)}</p>`).join('')}`;
     }
 
@@ -63,7 +63,7 @@
     const out = how => c.send({ m: 'release', genes, many: +many, how: Object.assign({ name: title() }, how) });
     $('release').onclick = () => { if (where === 'tap') place(true); else out({}); top(); };
     $('placeNo').onclick = () => place(null);
-    function put(x, y) { if (y < 0 || x * x + y * y > 800 * 800) { $('placeTxt').textContent = 'Tap inside the drop.'; return; } place(null); out({ x, y }); }
+    function put(x, z, y) { const room = 300 * 300 - x * x - z * z; if (room <= 0) { $('placeTxt').textContent = 'Tap inside the drop.'; return; } place(null); out({ x, z, y: Math.min(y, 0.7 * Math.sqrt(room)) }); }
     $('startWith').onclick = () => { c.begin(genes, title()); $('labSay').textContent = `A new drop started with 200 ${title()} and nothing else.`; top(); };
     function released(d) { $('labSay').textContent = d.n ? `${num(d.n)} ${d.name} went in${d.n < +many ? '. The drop is full, so not all fit' : ''}. The others are dimmed: tap them under "Your cells" to undo that.` : 'The drop is full. Nothing was put in.'; }
 

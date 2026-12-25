@@ -10,7 +10,7 @@
 (function (root) {
   'use strict';
   const SENSES = ['light', 'food', 'dead', 'touch', 'signal', 'energy', 'size'];
-  const ACTIONS = ['catch', 'uptake', 'digest', 'attack', 'stick', 'divide', 'swim', 'turn', 'send'];
+  const ACTIONS = ['catch', 'uptake', 'digest', 'attack', 'stick', 'divide', 'swim', 'turn', 'send', 'long', 'flat'];     // long and flat are the cell's form: how stretched and how flattened it grows
   const S = Object.fromEntries(SENSES.map((n, i) => [n, i])), A = Object.fromEntries(ACTIONS.map((n, i) => [n, i]));
   const NS = SENSES.length, NA = ACTIONS.length, LEN = 5;
   const MAX_GENES = 64;                       // CHOSEN: room for growth, only there to protect the computer
