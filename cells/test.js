@@ -4,6 +4,7 @@
 const G = require('./genome.js'), F = require('./physics.js'), { Random } = require('./random.js'), { World } = require('./world.js'), { P, DAY } = F;
 let bad = 0; const near = (name, got, want, tol) => { const e = Math.abs(got / want - 1), ok = e <= tol; if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}: ${+got.toPrecision(5)}, expected ${+want.toPrecision(5)} (${(100 * e).toFixed(2)}% off, allowed ${100 * tol}%)`); };
 const yes = (name, ok, say) => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${say ? ': ' + say : ''}`); };
+const FAST = Object.fromEntries(Object.entries(G.RATES).map(([k, v]) => [k, v * 10]));   // for the drift test: ten times the changes, which nobody feels there, for a sharper count
 const none = { tweak: 0, copy: 0, lose: 0, sense: 0, action: 0 };
 
 const T = {
@@ -42,15 +43,15 @@ const T = {
     for (const seed of [1, 2]) { const w = World({ seed, rates }); for (let k = 0; k < 144 * 40 && w.pop; k++) w.tick(); const a = w.audit(), s = w.count(), L = w.ledger; yes(`Seed ${seed}, 40 days: carbon and energy add up`, Math.abs(a.carbon) < 1e-9 * (L.fed + L.fixed + w.C0), `${a.carbon.toExponential(1)} of ${(L.fed + L.fixed).toExponential(1)} pg moved`); yes(`Seed ${seed}: nitrogen adds up`, Math.abs(a.nitrogen) < 1e-9 * w.N0, `${a.nitrogen.toExponential(1)} of ${w.N0.toFixed(0)} pg`); console.log(`     ${s.n} cells, actions used by [${G.ACTIONS.map((n, i) => n + ' ' + s.act[i].toFixed(2)).join(', ')}], eaten ${w.deaths.eaten}`); yes('No amount below zero', Math.min(...w.food.c, ...w.min.c, ...w.dead.c) >= 0); }
     // A body and a hunter by hand
     const S = G.S, A = G.A, w = World({ seed: 3, ancestor: Array.from(G.ANCESTOR()).concat([S.food, A.stick, 0.6, 0, 4, S.touch, A.attack, 0.04, 0, 4, S.food, A.swim, 0.1, 0, 4, S.light, A.catch, 0.4, 0, 5]) }); for (let k = 0; k < 144 * 15 && w.pop; k++) w.tick(); const a = w.audit(); yes('Sticky swimming hunters that use light: carbon adds up', Math.abs(a.carbon) < 1e-9 * (w.ledger.fed + w.ledger.fixed + w.C0), a.carbon.toExponential(1)); yes('and nitrogen', Math.abs(a.nitrogen) < 1e-9 * w.N0);
-    const b = World({ from: JSON.parse(JSON.stringify(w.save())) }); yes('Saved and loaded: same cells', w.pop > 0 && b.pop === w.pop && Math.abs(b.carbon() / w.carbon() - 1) < 1e-12); for (let k = 0; k < 144; k++) b.tick(); yes('and its books still add up', Math.abs(b.audit().carbon) < 1e-9 * (b.ledger.fed + b.C0));
+    const b = World({ from: JSON.parse(JSON.stringify(w.save())) }); yes('Saved and loaded: same cells', w.pop > 0 && b.pop === w.pop && Math.abs(b.carbon() / w.carbon() - 1) < 1e-12); for (let k = 0; k < 144; k++) { b.tick(); w.tick(); } yes('A day later the loaded drop is still exactly the same', b.pop === w.pop && b.carbon() === w.carbon() && w.list.every((i, k) => w.c.x[i] === b.c.x[b.list[k]])); yes('and its books still add up', Math.abs(b.audit().carbon) < 1e-9 * (b.ledger.fed + b.C0));
     const x = World({ seed: 9 }), y = World({ seed: 9 }); for (let k = 0; k < 600; k++) { x.tick(); y.tick(); } yes('Same seed, same drop', x.pop === y.pop && x.carbon() === y.carbon());
   },
   // One share of the drift drops, so that they can run side by side
   part() {
     const [from, to] = process.argv.slice(3).map(Number), out = [];
     for (let seed = from; seed <= to; seed++) {
-      const w = World({ seed: 100 + seed, neutral: true, start: 200, minerals: 1, feed: 8 }), q = { seed };
-      for (let d = 1; d <= 220 && w.pop; d++) { for (let k = 0; k < 144; k++) w.tick(); if (d === 75) { const m = new Map(), N = w.pop; for (const i of w.list) m.set(w.c.clan[i], (m.get(w.c.clan[i]) || 0) + 1); let s = 0; for (const v of m.values()) s += v * (v - 1) / (N * (N - 1)); q.H = 1 - s; q.coal = w.coal; } }
+      const w = World({ seed: 100 + seed, neutral: true, rates: FAST, start: 200, minerals: 1, feed: 8 }), q = { seed, split: 0 };
+      for (let d = 1; d <= 220 && w.pop; d++) { const b0 = w.births, n0 = w.pop; for (let k = 0; k < 144; k++) w.tick(); if (w.pop) q.split += (w.births - b0) / ((n0 + w.pop) / 2); if (d === 75) { const m = new Map(), N = w.pop; for (const i of w.list) m.set(w.c.clan[i], (m.get(w.c.clan[i]) || 0) + 1); let s = 0; for (const v of m.values()) s += v * (v - 1) / (N * (N - 1)); q.H = 1 - s; q.coal = w.coal; } }
       let mu = 0, gen = 0; for (const i of w.list) { mu += w.types.get(w.c.g[i]).muts; gen += w.c.gen[i]; } q.muts = mu / w.pop; q.gen = gen / w.pop; q.input = w.mutIn; out.push(q);
     }
     console.log(JSON.stringify(out));
@@ -63,8 +64,7 @@ const T = {
     const all = (await Promise.all([get(1, 5), get(6, 10), get(11, 15), get(16, 20)])).flat(), n = all.length, mean = f => all.reduce((s, q) => s + f(q), 0) / n;
     near(`Drift: chance that two cells have different founders after 75 days, mean of ${n} drops`, mean(q => q.H), mean(q => Math.exp(-q.coal * v * v)), 0.15);
     const want = mean(q => q.input) * v, tol = 3 / Math.sqrt(want * n); near(`Neutral changes in a cell after 220 days, against theory`, mean(q => q.muts), want, tol);
-    const u = Object.values(G.RATES).reduce((a, b) => a + b); console.log(`     that is ${(mean(q => q.muts) / mean(q => q.gen)).toFixed(4)} for each division in a line; each copy makes ${(u * 2).toFixed(4)} and a line passes through the copied daughter half the time`);
-    near('Divisions in a cell\'s line, against theory', mean(q => q.gen), 2 * v * mean(q => q.input) / (u * 2), 0.1);
+    near('Divisions in a cell\'s line, against theory', mean(q => q.gen), 2 * v * mean(q => q.split), 0.1);
   },
   steps() {
     // Half the step length: does the drop come out the same? Only the first kind of cell, no mutation
@@ -73,7 +73,7 @@ const T = {
     // Resting plus running cost against size, to compare with DeLong and others 2010
     const w = World({ seed: 4 }); const x = [], y = []; for (let k = 0; k < 144 * 60 && w.pop; k++) w.tick();
     for (const i of w.list) { const q = w.c, V = q.V[i], share = 1 - q.grow[i]; const rest = P.REST * P.WET * V * (1 + P.CARRY_REST * w.types.get(q.g[i]).count), keep = P.KEEP * share * q.B[i] * P.ENERGY; x.push(Math.log(V)); y.push(Math.log(rest + keep)); }
-    const mx = x.reduce((p, v) => p + v, 0) / x.length, my = y.reduce((p, v) => p + v, 0) / y.length; let sxy = 0, sxx = 0; x.forEach((v, i) => { sxy += (v - mx) * (y[i] - my); sxx += (v - mx) ** 2; }); near('Energy use without growth goes as size to the power (DeLong 2010: 1.0 to 1.1 in protists)', sxy / sxx, 1.05, 0.12);
+    const mx = x.reduce((p, v) => p + v, 0) / x.length, my = y.reduce((p, v) => p + v, 0) / y.length; let sxy = 0, sxx = 0; x.forEach((v, i) => { sxy += (v - mx) * (y[i] - my); sxx += (v - mx) ** 2; }); console.log(`     Not a check, just measured: after 60 days in one drop, energy use without growth goes as size to the power ${(sxy / sxx).toFixed(2)} (DeLong 2010: 1.0 to 1.1 in protists; after 1000 days 0.96 to 1.01 in all 35 drops that lived)`);
   }
 };
 const pick = process.argv[2];

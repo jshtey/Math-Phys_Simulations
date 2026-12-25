@@ -80,9 +80,11 @@ th{color:var(--mute)}th:first-child,td:first-child{text-align:left}
 .real{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px 36px}
 .real ul{margin:0;padding-left:18px;font-size:15px;color:#c9dbde}.real li{margin-bottom:7px}
 .res{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 40px;margin:14px 0}
-.res div{display:grid;grid-template-columns:minmax(0,1fr) 96px;gap:4px 12px;align-items:center;font-size:15px}
+.res .one{margin-top:12px;display:grid;grid-template-columns:minmax(0,1fr) 96px;gap:4px 12px;align-items:center;font-size:15px}
 .res .t{height:9px;border-radius:5px;background:#16303a;grid-column:1/-1}.res .t i{display:block;height:100%;border-radius:5px;background:var(--acc)}
+.say{margin:18px 0 0;padding-left:18px;max-width:75ch}.say li{margin:8px 0}
 .res span+span{text-align:right;font-variant-numeric:tabular-nums}
 #found p{max-width:80ch;margin-top:8px}
+@media(min-width:901px){.side.under section,.side.under section+section{padding-top:20px}.under section+section{border-top:0}.app>.side:not(.under){grid-column:2;grid-row:1/3}.app>.under{grid-column:1;grid-row:2;display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:0 40px;align-self:start}.under section{border-bottom:0}.app{grid-template-rows:auto 1fr}}
 @media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}.side section:first-child{padding-top:16px}.real,.charts,.res{grid-template-columns:minmax(0,1fr)}.cv{height:clamp(220px,62vw,460px)}h1{font-size:28px}}
 @media(max-width:480px){.seg button{padding:0 11px;font-size:14px}}

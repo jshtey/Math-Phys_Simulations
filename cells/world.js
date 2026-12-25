@@ -342,12 +342,16 @@
     // ---- Save and load
     W.save = () => ({ v: 1, o: Object.assign({}, o), t: W.t, step: W.step, births: W.births, rnd: rnd.state(), ledger: Object.assign({}, L), C0: W.C0, N0: W.N0, next: [nextId, nextType, nextKind], I0: Array.from(I0),
       fields: [food, min, dead].map(f => Array.from(f.c)), types: [...types.values()].map(t => Object.assign({}, t, { genes: Array.from(t.genes) })), kinds: [...kinds.values()],
-      cells: list.map(i => ['x', 'y', 'B', 'R', 'n', 'gut', 'gutN', 'v', 'sig', 'gen', 'born', 'id', 'g'].map(k => c[k][i]).concat(Array.from(c.inc.subarray(i * 4, i * 4 + 4)))), bonds: (() => { const at = new Map(list.map((i, k) => [i, k])), out = []; for (const i of list) for (let k = 0; k < nbN[i]; k++) { const j = nb[i * SLOTS + k]; if (j > i) out.push([at.get(i), at.get(j)]); } return out; })() });
+      cells: list.map(i => ['x', 'y', 'B', 'R', 'n', 'gut', 'gutN', 'v', 'sig', 'gen', 'born', 'id', 'g'].map(k => c[k][i]).concat(Array.from(c.inc.subarray(i * 4, i * 4 + 4)))), bonds: (() => { const at = new Map(list.map((i, k) => [i, k])), out = []; for (const i of list) for (let k = 0; k < nbN[i]; k++) { const j = nb[i * SLOTS + k]; if (j > i) out.push([at.get(i), at.get(j)]); } return out; })(),
+      more: { slots: list.slice(), free: free.slice(), nb: list.map(i => Array.from(nb.subarray(i * SLOTS, i * SLOTS + nbN[i]))), cols: ROW.map(k => list.map(i => c[k][i])), swim: list.map(i => swimC[i]), sec: Array.from(sec.subarray(0, sec.findLastIndex(v => v !== 0) + 1)), phi: list.map(i => Array.from(c.phi.subarray(i * NA, i * NA + NA))) } });   // what each cell felt in the last step, so that a loaded drop goes on exactly as the saved one would have
+    const ROW = ['px', 'py', 'fall', 'sig2', 'touch', 'scr', 'grow', 'clan', 'body'];
     function load(s) {
+      const more = s.more; if (more) free = more.free.concat(more.slots.slice().reverse());
       Object.assign(L, s.ledger); W.t = s.t; W.step = s.step; W.births = s.births; I0.set(s.I0); [food, min, dead].forEach((f, k) => f.c.set(s.fields[k]));
       for (const t of s.types) types.set(t.id, Object.assign({}, t, { genes: new Float64Array(t.genes), n: 0 })); for (const k of s.kinds) kinds.set(k.id, Object.assign({}, k, { n: 0 }));
       for (const q of s.cells) { const i = spawn(q[0], q[1], q[2], q[3], q[4], types.get(q[12])); c.gut[i] = q[5]; c.gutN[i] = q[6]; c.v[i] = q[7]; c.sig[i] = q[8]; c.gen[i] = q[9]; c.born[i] = q[10]; c.id[i] = q[11]; for (let k = 0; k < 4; k++) c.inc[i * 4 + k] = q[13 + k]; }
-      for (const [a, b] of s.bonds) bond(list[a], list[b]);
+      if (!more) for (const [a, b] of s.bonds) bond(list[a], list[b]);
+      else sec.set(more.sec), list.forEach((i, k) => { more.nb[k].forEach((j, q) => { nb[i * SLOTS + q] = j; }); nbN[i] = more.nb[k].length; ROW.forEach((name, q) => { c[name][i] = more.cols[q][k]; }); swimC[i] = more.swim[k]; c.phi.set(more.phi[k], i * NA); });
       [nextId, nextType, nextKind] = s.next; rnd.state(s.rnd); W.C0 = s.C0; W.N0 = s.N0; W.list = list; W.pop = list.length; binCells();
     }
     if (o.from) { const s = o.from; delete o.from; load(s); }

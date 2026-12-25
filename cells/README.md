@@ -30,4 +30,24 @@ To grow bodies in the ecosystem later, use `genome.js` as it is: `express(genes,
 - Slow stirring no longer counts as cells meeting.
 - Steps went from 5 to 10 minutes after a comparison with 2.5 and 5 minutes agreed.
 
-Nothing was changed after the 60 drops began.
+No rule was changed after the 60 drops began. Saving was: it now keeps what each cell felt in the last step, so a loaded drop goes on exactly as the saved one would have. `World({ seed: 25, eat: true })` still gives the experiment's drop number for number.
+
+## Results
+
+60 drops, seeds 1 to 30 with and without eating, up to 1000 days (`results.json`). Bars for "appeared" are at the top of `experiment.js`.
+
+| | Can eat others | No eating |
+| --- | --- | --- |
+| Hunting | 27 of 30 | 0 of 30 |
+| Bodies of 4 or more | 2 of 30 (seeds 19 and 25) | 0 of 30 |
+| Division of labor | 0 of 30 | 0 of 30 |
+| Light, dead matter | 30 of 30 | 30 of 30 |
+| Died out | 25 of 30 | 0 of 30 |
+
+2 against 0 is not enough to say that hunters cause bodies (Fisher's exact test, p = 0.49). In both drops the bodies were gone again within months. The 9,000-cell limit was reached in 21 drops; the 11 with eating were run again with a limit of 20,000: hunting in 10, bodies in 0, 9 died out.
+
+## Known rough spots
+
+- A newborn's first 10-minute step uses the working share of whichever cell had its slot in memory before. It is one step in a life and moves no matter wrongly. Left in, so that the page repeats the 60 drops.
+- Energy use goes as size to the power 0.96 to 1.01 after 1000 days, but that is mostly built in, since costs are charged by weight. In the early weeks, with mixed genomes, one drop gave 0.7 to 0.8.
+- Diffusion near the round edge, and glue, are coarse (25 um boxes, flat bodies).

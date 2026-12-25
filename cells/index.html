@@ -34,6 +34,8 @@
   <div class="side">
     <section id="cellBox"><h2>One cell</h2><p class="note">Tap a cell in the drop to read its genes.</p></section>
     <section><h2>Living now</h2><div id="kinds"></div></section>
+  </div>
+  <div class="side under">
     <section><h2>The water</h2>
       <label for="light">Light <output id="oLight"></output></label><input type="range" id="light" min="0" max="500" step="10">
       <label for="feed">Food from the broth outside <output id="oFeed"></output></label><input type="range" id="feed" min="0" max="40" step="1">
@@ -63,7 +65,32 @@
   <p class="note">A new branch starts when a cell gains or loses a whole ability. Thickness shows how many are alive now. Tap a branch to find it in the drop.</p>
   <div class="scroll" id="treeBox"><svg id="tree"></svg></div>
 </section>
-<section class="band" id="found"><!--FOUND--></section>
+<section class="band" id="found">
+  <h2>What evolved in 60 long runs</h2>
+  <p class="note">Each run began with the first kind of cell and went on for 1,000 days, about 600 generations, or until the last cell died. What counts was written down before the runs: at least 5% of the carbon income, or 10% of cells in bodies, held for 50 days.</p>
+  <div class="res">
+    <div><h3>Cells can come to eat others</h3>
+      <div class="one"><span>Living on dead matter</span><span>30 of 30</span><span class="t"><i style="width:100%"></i></span></div>
+      <div class="one"><span>Catching light</span><span>30 of 30</span><span class="t"><i style="width:100%"></i></span></div>
+      <div class="one"><span>Hunting</span><span>27 of 30</span><span class="t"><i style="width:90%"></i></span></div>
+      <div class="one"><span>Living in bodies of 4 or more</span><span>2 of 30</span><span class="t"><i style="width:7%"></i></span></div>
+      <div class="one"><span>Division of labor in a body</span><span>0 of 30</span><span class="t"><i style="width:0%"></i></span></div></div>
+    <div><h3>No eating</h3>
+      <div class="one"><span>Living on dead matter</span><span>30 of 30</span><span class="t"><i style="width:100%"></i></span></div>
+      <div class="one"><span>Catching light</span><span>30 of 30</span><span class="t"><i style="width:100%"></i></span></div>
+      <div class="one"><span>Hunting</span><span>0 of 30</span><span class="t"><i style="width:0%"></i></span></div>
+      <div class="one"><span>Living in bodies of 4 or more</span><span>0 of 30</span><span class="t"><i style="width:0%"></i></span></div>
+      <div class="one"><span>Division of labor in a body</span><span>0 of 30</span><span class="t"><i style="width:0%"></i></span></div></div>
+  </div>
+  <ul class="say">
+    <li><b>No lasting life in bodies.</b> Bodies held in 2 of 30 drops with hunters, for about 80 and 135 days, then were gone. The biggest had 159 cells. Two against none could be chance.</li>
+    <li><b>No division of labor</b>, in any drop.</li>
+    <li><b>Hunting is deadly for the drop.</b> 25 of the 30 drops with hunters died out, 14 of them within a year. None of the others did.</li>
+    <li><b>Hunted cells grew big.</b> The average cell was 3 to 12 μm in radius in the 5 drops that lived, against 2.4 μm without hunters.</li>
+    <li><b>In the lab</b>, green algae formed bodies in 2 of 5 populations with a hunter and in none without, in 50 weeks (Herron 2019). The direction is the same, but here it was rarer and did not last.</li>
+    <li><b>The 9,000-cell limit</b> of the computer was reached in 21 of the 60. The 11 with hunters were run again with room for 20,000: 9 died out and none kept bodies.</li>
+  </ul>
+</section>
 <section class="band">
   <h2>What is real here</h2>
   <div class="real">
@@ -76,7 +103,7 @@
       <li>Carbon, nitrogen and energy are never made or lost: light and broth in, heat out.</li>
       <li>One protein budget: what goes to one job is missing for the others and for growth.</li></ul></div>
     <div><h3>Measured, or a fit</h3><ul>
-      <li>Resting cost: 1 W per kg, inside the 0.3 to 9 found across life (Makarieva 2008). It comes out close to size to the power 1, as DeLong 2010 finds for protists (1.0 to 1.1). Bacteria (1.7 to 2.0) and animals (about 0.8) are not reproduced.</li>
+      <li>Resting cost: 1 W per kg, inside the 0.3 to 9 found across life (Makarieva 2008). Because it is charged by weight, energy use goes as size to the power 0.96 to 1.01 in the 35 drops that lived, close to protists (1.0 to 1.1, DeLong 2010). Bacteria (1.7 to 2.0) and animals (about 0.8) are not reproduced.</li>
       <li>Swimming gear, set so that a 5 μm cell with 30% gear swims 127 μm/s, the median of flagellates (Lisicki 2019). About 1% of the fuel becomes motion.</li>
       <li>Hunters catch prey best at a third of their length (Hansen 1994).</li>
       <li>10 photons for each carbon, 106 carbon for each 16 nitrogen, about 60% of food built in at best, warmth speeding life up (0.65 eV) and photosynthesis less (0.32 eV).</li>
