@@ -112,6 +112,41 @@
     const { mass } = V.sim; return Float64Array.from(V.modes, (m, j) => { let s = 0; for (let i = 0; i < f.length; i++) s += mass[i] * f[i] * m.f[i]; return s * V.unit[j]; });
   }
 
+  /* ---- how each mode is moving in the picture ----
+     gatherer: from heights at the mesh's corners to how much of each mode is in them (the sum of mass * height * mode). It reads two
+     pictures at once, as a generator, so that the page can spread the work over several frames. On the drum only modes up to k = FINE are read. */
+  const FINE = 32;
+  function gatherer(V, sim) {
+    const { mass, mesh } = sim, n = mesh.n, pos = mesh.pos;
+    if (!V.flat) {
+      const F = V.modes.map((m, j) => Float32Array.from(m.f, (f, i) => f * mass[i] * V.unit[j]));
+      return function* (p, u) { const P = new Float64Array(F.length), U = new Float64Array(F.length); for (let j = 0; j < F.length; j++) { const f = F[j]; let a = 0, b = 0, c = 0, d = 0, i = 0; for (; i + 1 < n; i += 2) { const s = f[i], t = f[i + 1]; a += s * p[i]; b += s * u[i]; c += t * p[i + 1]; d += t * u[i + 1]; } if (i < n) { a += f[i] * p[i]; b += f[i] * u[i]; } P[j] = a + c; U[j] = b + d; if (j % 6 === 5) yield; } return [P, U]; };
+    }
+    const { shape, basis, held, modes } = V.P, split = (c, top) => Float64Array.from(V.list, j => { const { ix, vec, k } = modes[j]; if (k > top) return 0; let s = 0; for (let i = 0; i < ix.length; i++) s += c[ix[i]] * vec[i]; return s; });
+    if (shape.r) {   // first around each of 300 rings (a corner is shared between the two nearest), then along the radius
+      const RINGS = 300, M = Math.min(basis.M, FINE), W = 2 * (M + 1), at = new Uint16Array(n), part = new Float32Array(n), far = new Uint8Array(n), cs = new Float32Array(n * W), unit = m => 1 / Math.sqrt(m ? Math.PI : 2 * Math.PI);
+      // Near the middle, modes with many lines across are flat: J_m(k r) is nothing for m well above k r. far: where to stop.
+      for (let i = 0; i < n; i++) { const x = pos[3 * i], y = pos[3 * i + 1], r = Math.min(1, Math.hypot(x, y)), t = Math.atan2(y, x); at[i] = Math.min(RINGS - 1, Math.floor(r * RINGS)); part[i] = r * RINGS - at[i]; far[i] = 2 * Math.min(M + 1, Math.ceil(FINE * r) + 9); for (let m = 0; m <= M; m++) { cs[i * W + 2 * m] = Math.cos(m * t) * unit(m) * mass[i]; cs[i * W + 2 * m + 1] = Math.sin(m * t) * unit(m) * mass[i]; } }
+      const rows = basis.rows.slice(0, M + 1), R = rows.map((o, m) => { const t = Array.from({ length: RINGS + 1 }, (_, i) => W2.radials(m, o.K - 1, i / RINGS)); return Array.from({ length: o.K }, (_, k) => Float64Array.from(t, r => r[k])); });
+      return function* (p, u) {
+        const A = new Float64Array((RINGS + 1) * W), B = new Float64Array((RINGS + 1) * W), a = new Float64Array(basis.size), b = new Float64Array(basis.size);
+        for (let i = 0; i < n; i++) { const p1 = p[i] * part[i], p0 = p[i] - p1, u1 = u[i] * part[i], u0 = u[i] - u1, g = at[i] * W, q = i * W, end = far[i]; for (let m = 0; m < end; m++) { const c = cs[q + m]; A[g + m] += p0 * c; A[g + W + m] += p1 * c; B[g + m] += u0 * c; B[g + W + m] += u1 * c; } if (i % 1500 === 1499) yield; }
+        for (let m = 0; m <= M; m++) { const { K, cos, sin } = rows[m]; for (let k = 0; k < K; k++) { const t = R[m][k]; let ac = 0, as = 0, bc = 0, bs = 0; for (let i = 0, g = 2 * m; i <= RINGS; i++, g += W) { const w = t[i]; ac += w * A[g]; as += w * A[g + 1]; bc += w * B[g]; bs += w * B[g + 1]; } a[cos + k] = ac; b[cos + k] = bc; if (m) { a[sin + k] = as; b[sin + k] = bs; } } if (m % 8 === 7) yield; }
+        return [split(a, FINE), split(b, FINE)];
+      };
+    }
+    const { a, b } = shape, { mx, my } = basis, line = (L, N, z) => held ? Float64Array.from({ length: N }, (_, m) => Math.sin((m + 1) * Math.PI * (z / L + 1) / 2) / Math.sqrt(L)) : W2.legendres(N - 1, z / L).map(q => q / Math.sqrt(L));
+    const find = (d, L, N) => { const seen = new Map(), at = new Uint32Array(n), list = []; for (let i = 0; i < n; i++) { const z = pos[3 * i + d], k = Math.round(z * 1e5); let q = seen.get(k); if (q === undefined) { seen.set(k, q = list.length); list.push(line(L, N, z)); } at[i] = q; } return { at, list }; }, X = find(0, a, mx), Y = find(1, b, my);
+    const one = u => { const c = new Float64Array(basis.size), G = new Float64Array(Y.list.length * mx); for (let i = 0; i < n; i++) { const h = u[i] * mass[i]; if (!h) continue; const p = X.list[X.at[i]], o = Y.at[i] * mx; for (let m = 0; m < mx; m++) G[o + m] += h * p[m]; } Y.list.forEach((p, y) => { for (let m = 0; m < mx; m++) { const g = G[y * mx + m]; for (let k = 0; k < my; k++) c[m * my + k] += g * p[k]; } }); return split(c, Infinity); };
+    return function* (p, u) { const P = one(p); yield; return [P, one(u)]; };
+  }
+  // A mode's movement: its speed over its frequency, so that at full speed it equals how far it swings. From two neighboring steps of the triangles,
+  // at the moment that is `part` of the way from the first to the second. turn: how far the mode turns in one step.
+  const movement = (q0, q1, turn, part) => Math.abs(turn) < 1e-9 ? 0 : (q1 * Math.cos(part * turn) - q0 * Math.cos((1 - part) * turn)) / Math.sin(turn);
+
+  // When waves pile up: a level l is heard as less, never more than MOST. The factor for that; it is 1 for quiet sound.
+  const MOST = 0.1, turnDown = l => 1 / (1 + (l / MOST) ** 4) ** 0.25;
+
   /* ---- everything the ear needs ----
      V: from above; o: realObject; w: the page's frequency of each mode; muffle: extra fading, 1/s.
      Gives for each mode its real frequency w (with the air's weight on flat shapes), fading rate g, and for each ear the
@@ -150,6 +185,6 @@
     };
     s.energy = () => energy() + s.beta * grad() ** 2 / 4; return s;
   }
-  Object.assign(W2, { AIR, SKIN, HEAT, EARS, HEARING: [LOW, HIGH], realObject, stretch, zener, bessels, sphericals, spectra, airLoad: load, flatModes, curvedModes, quickModes, amounts, hear, StretchSim });
+  Object.assign(W2, { AIR, SKIN, HEAT, EARS, HEARING: [LOW, HIGH], realObject, stretch, zener, bessels, sphericals, spectra, airLoad: load, flatModes, curvedModes, quickModes, amounts, gatherer, movement, turnDown, hear, StretchSim });
   if (typeof module !== 'undefined') module.exports = W2;
 })(typeof window === 'undefined' ? globalThis : window);

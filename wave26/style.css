@@ -109,6 +109,8 @@ body[data-view=chladni] .on-w,body[data-view=waves] .on-c{display:none!important
 #sound[aria-pressed=true]{background:var(--acc);color:#080d18;border-color:var(--acc)}
 #moved{right:64px}
 #law .small{font-size:15px;color:var(--mute)}
-#note{min-height:4.4em}
+#note{min-height:2.9em}
+#listenrow{grid-template-columns:7.4em minmax(0,1fr)}
+#listen{justify-self:start}
 /* Six equations in one row on a phone: Klein–Gordon takes two lines. */
 @media (max-width:480px){#equations{gap:3px}#equations .chip{padding:0 4px;font-size:12px;line-height:1.15;flex:none}#equations [data-k=kg]{white-space:normal;width:min-content}}

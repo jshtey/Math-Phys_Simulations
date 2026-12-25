@@ -146,7 +146,7 @@
     else if (running && bends()) { /* its modes are still being worked out */ }
     else if (running && eq === 'heat') { owed += dt * spread / sim.heatDt; for (; owed >= 1; owed--) sim.heat(); }
     else if (running) { sim.damp = playing ? 0 : fade / speed; owed += dt * speed / sim.dt; for (; owed >= 1; owed--) sim.step(); }
-    let top = 0; const { u, prev } = sim, { pos, val } = skin; if (plate) plate.heights(val); else for (let i = 0; i < mesh.n; i++) val[i] = prev[i] + (u[i] - prev[i]) * owed;
+    sound.flow(dt); let top = 0; const { u, prev } = sim, { pos, val } = skin; if (plate) plate.heights(val); else for (let i = 0; i < mesh.n; i++) val[i] = prev[i] + (u[i] - prev[i]) * owed;
     for (let i = 0; i < mesh.n; i++) { const v = val[i] = val[i] + (held ? held.now * held.f[i] : 0); if (v > top) top = v; else if (-v > top) top = -v; }
     if (playing) top = TALL;   // a standing wave keeps one scale all the way through its swing
     amp += (Math.max(0.3, 0.6 * top) - amp) * 0.15;   // colors follow the biggest wave slowly, so that they don't flicker
@@ -163,7 +163,8 @@
   /* ---- hands ---- */
   function resize(k) { size = Math.max(least, Math.min(40, size + k)); show = 0.9; stage.nudge(); sync(); }
   const eye = () => view === 'waves' ? cam : stage.cam, zoom = k => { const cam = eye(); cam.zoom = Math.max(0.5, Math.min(8, cam.zoom * k)); }, turn = (a, b) => { const cam = eye(); cam.yaw += a; cam.pitch = Math.max(-1.57, Math.min(1.57, cam.pitch + b)); };
-  const place = e => { const r = box.getBoundingClientRect(); return { x: 2 * (e.clientX - r.left) / r.width - 1, y: 1 - 2 * (e.clientY - r.top) / r.height, touch: e.pointerType === 'touch' }; };
+  // The tiny shift keeps a press on the exact middle from slipping between triangles.
+  const place = e => { const r = box.getBoundingClientRect(); return { x: 2 * (e.clientX - r.left) / r.width - 1 + 1.3e-5, y: 1 - 2 * (e.clientY - r.top) / r.height + 0.7e-5, touch: e.pointerType === 'touch' }; };
   // Take hold of the patch under the pointer. It comes up by 1 (or down, with the other tool), and then follows the
   // hand: dragging up the screen pulls it out of the surface, dragging down pushes it in. It keeps up
   // with the hand at first, and then rises less and less toward the most it can.
@@ -264,7 +265,10 @@
   const sound = W2.Sound({ $, eq: () => eq, limp, shown: () => view === 'waves', curved: () => id === 'own' || !(W2.SURFACES[id] || {}).plate, law: () => ({ speed, stiff, tension, mass, E: young }), skin: flatSkin, resized: elastic,
     source: () => { if (!mesh) return null; if (bends()) return plate && !job ? { P: plate.P } : null; return id !== 'own' && W2.SURFACES[id].plate ? { id } : { sim, name: id }; },
     rate: (k, w2) => eq === 'stretchy' ? Math.sqrt(tension) * k : bends() ? Math.sqrt(w2) : rate(k),
-    pluck: () => { if (!mesh || eq === 'heat' || limp()) return; if (playing) sing(); else if (!held && (plate || !bends())) start(); } });
+    // What moves now, for the ear. Nothing while the picture stands still.
+    motion: () => !running || eq === 'heat' || limp() ? null : bends() ? plate && { plate } : { sim, speed, part: owed },
+    moving: () => { for (let i = 0; i < mesh.n; i += 7) if (Math.abs(sim.u[i]) > 1e-6 || Math.abs(sim.prev[i]) > 1e-6) return true; return false; },
+    pluck: flow => { if (!mesh || eq === 'heat' || limp()) return; if (flow && W2.page.up > 0.5) return; if (playing) sing(); else if (!held && (plate || !bends())) start(); } });
   new ResizeObserver(fit).observe(box); makeRenderer(/plain/.test(location.search)); fromHash(); requestAnimationFrame(frame);
   W2.page = { get playing() { return playing; }, get working() { return !!work; }, get picks() { return picks; }, get size() { return size; }, get cam() { return view === 'waves' ? cam : stage.cam; }, get view() { return view; }, get eq() { return eq; }, get plate() { return plate; }, get building() { return !!job; }, stage, sound, get up() { let t = 0; for (const v of skin.val) t = Math.max(t, Math.abs(v)); return t; }, get sim() { return sim; }, get mesh() { return mesh; }, reach: (x, y) => !!brush.hit(W2.ray(lens(), x, y), skin.pos), get held() { return held && held.now; }, get skin() { return skin.pos; }, get still() { return still; }, get ring() { return ring.count; }, get by() { return renderer.name; }, get id() { return id; } };
 })();
