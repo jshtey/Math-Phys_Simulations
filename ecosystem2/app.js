@@ -319,9 +319,26 @@
   // Vorrgash: always large, whatever the zoom, with a glow that beats. Its last run is a fading trail.
   const beastAt = new Map();
   // Sweetmaw's heart: a big flower that breathes, with rings of scent while it calls. It stands where most of the plant is. DESIGN
+  // A charge at a person: a red streak and a burst, for a second of real time whatever the speed. DESIGN
+  let charged = [], chargeDay = -1, chargeW = null; const HITS = 14;
+  function drawCharges() {
+    const now = performance.now(), k = cv.width / cv.getBoundingClientRect().width; if (chargeW !== w) { chargeW = w; charged = []; chargeDay = w.day; }
+    if (w.day !== chargeDay) { for (const q of w.people.charges || []) if (q.day > chargeDay && charged.length < HITS) charged.push({ q, t: now }); chargeDay = w.day; } charged = charged.filter(c => now - c.t < 1000);
+    for (const { q, t } of charged) { const u = (now - t) / 1000, x = SX(q.X), y = SY(q.Y), r = (5 + 9 * u) * k; ctx.globalAlpha = 1 - u; ctx.lineCap = 'round'; ctx.strokeStyle = '#ff4040'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.moveTo(SX(q.x), SY(q.y)); ctx.lineTo(x, y); for (let j = 0; j < 8; j++) { const a = j * 0.7854; ctx.moveTo(x + 0.5 * r * Math.cos(a), y + 0.5 * r * Math.sin(a)); ctx.lineTo(x + r * Math.cos(a), y + r * Math.sin(a)); } ctx.stroke(); } ctx.globalAlpha = 1;
+  }
+  // While it fights Sweetmaw, Vorrgash is drawn beside the flower, so that both can be seen. DESIGN
+  const beside = b => b.fight && w.maw && w.beasts.length === 1 && Math.hypot(b.x - w.maw.x, b.y - w.maw.y) < 9 ? (w.maw.x < w.W / 2 ? 1 : -1) : 0;
+  const aside = b => { const k = cv.width / cv.getBoundingClientRect().width, q = beside(b); return q ? [SX(w.maw.x) + q * (small ? 44 : 50) * k * Math.pow(cam.z, 0.4), SY(w.maw.y)] : [SX(b.x), SY(b.y)]; };
+  // Vines from the heart to what they hold, and the green drops it spits at Vorrgash. DESIGN
+  function drawVines(b, x, y, k, t) {
+    const vine = (u, v, wide, bend) => { const dx = u - x, dy = v - y, s = bend * (1 + 0.25 * Math.sin(t * 5)); ctx.beginPath(); ctx.moveTo(x, y); ctx.bezierCurveTo(x + 0.3 * dx - s * dy, y + 0.3 * dy + s * dx, x + 0.7 * dx + s * dy, y + 0.7 * dy - s * dx, u, v); ctx.strokeStyle = '#1c0716'; ctx.lineWidth = (wide + 2) * k; ctx.stroke(); ctx.strokeStyle = '#a04fb8'; ctx.lineWidth = wide * k; ctx.stroke(); };
+    ctx.lineCap = 'round'; for (const v of (b.vines || []).slice(-20)) vine(SX(v.x), SY(v.y), 3, 0.25); const foe = w.beasts.find(q => q.fight && Math.hypot(q.x - b.x, q.y - b.y) < 20); if (!foe) return; const [FX, FY] = aside(foe);
+    if (b.hold > 0) for (const s of [-0.5, -0.2, 0.2, 0.5]) vine(FX, FY, 5, s); if (b.spat >= w.day - 1) { ctx.fillStyle = '#b6ff4a'; for (let q = 0; q < 6; q++) { const u = calm ? (q + 1) / 7 : (t * 1.5 + q / 6) % 1; ctx.beginPath(); ctx.arc(x + (FX - x) * u, y + (FY - y) * u - 30 * k * u * (1 - u), 3.5 * k, 0, 6.2832); ctx.fill(); } }
+  }
   function drawMaw() {
     const b = w.maw; if (!b) return; const k = cv.width / cv.getBoundingClientRect().width, t = calm ? 0 : performance.now() / 1000, at_ = held && held.maw ? held : b, x = SX(at_.x), y = SY(at_.y), h = (small ? 30 : 34) * k * Math.pow(cam.z, 0.45) * Math.min(1.35, 0.75 + (b.kg || 200) / 1500);
-    if (!calm) for (let q = 0; q < 3; q++) { const u = (t / 3 + q / 3) % 1; ctx.globalAlpha = 0.45 * (1 - u); ctx.strokeStyle = '#ff9ccc'; ctx.lineWidth = 2 * k; ctx.beginPath(); ctx.arc(x, y, h * 0.6 + u * h * 1.9, 0, 6.2832); ctx.stroke(); }
+    drawVines(b, x, y, k, t); const wide1 = b.big > w.day ? 2 : 1;
+    if (!calm) for (let q = 0; q < 3; q++) { const u = (t / 3 + q / 3) % 1; ctx.globalAlpha = 0.45 * (1 - u); ctx.strokeStyle = '#ff9ccc'; ctx.lineWidth = 2 * k; ctx.beginPath(); ctx.arc(x, y, h * 0.6 + u * h * 1.9 * wide1, 0, 6.2832); ctx.stroke(); }
     ctx.globalAlpha = 1; ctx.save(); ctx.translate(x, y); const s = h / 2 * (1 + 0.05 * Math.sin(t * 2.4)); ctx.scale(s, s); ctx.fillStyle = 'rgba(20,4,16,.45)'; ctx.beginPath(); ctx.ellipse(0.05, 0.75, 1.05, 0.32, 0, 0, 6.2832); ctx.fill(); ctx.lineCap = 'round';
     for (const [c, W] of [['#1c0716', 0.3], ['#6f3a86', 0.18]]) { ctx.strokeStyle = c; ctx.lineWidth = W; ctx.beginPath(); for (let q = 0; q < 6; q++) { const a = q * 1.047 + 0.3, w1 = 0.18 * Math.sin(t * 1.7 + q); ctx.moveTo(0.3 * Math.cos(a), 0.3 * Math.sin(a) + 0.1); ctx.quadraticCurveTo(1.05 * Math.cos(a + 0.35), 1.0 * Math.sin(a + 0.35) + 0.1, 1.3 * Math.cos(a + w1), 1.15 * Math.sin(a + w1) + 0.05); } ctx.stroke(); }
     for (const [n, R, len, C] of [[8, 0.62, 0.42, ['#b32a72', '#cf3d86']], [7, 0.44, 0.34, ['#ff78b8', '#ff9ccc']]]) for (let q = 0; q < n; q++) { const a = q * 6.2832 / n + (n === 7 ? 0.4 : 0); ctx.fillStyle = C[q & 1]; ctx.beginPath(); ctx.ellipse(R * Math.cos(a), R * Math.sin(a) * 0.9 - 0.05, len, 0.24, a, 0, 6.2832); ctx.fill(); }
@@ -338,7 +355,7 @@
       // It is drawn where it is on today's way, not only where the day ends.
       const s = beastAt.get(b) || [b.x, b.y, 1], way = b.trail.length > 1 ? b.trail : [[b.x, b.y], [b.x, b.y]], at = Math.max(0, Math.min(1, f === undefined ? 1 : f)) * (way.length - 1), j = Math.min(way.length - 2, Math.floor(at)), r = at - j, ex = way[j + 1][0] - way[j][0], ey = way[j + 1][1] - way[j][1]; s[0] = way[j][0] + ex * r; s[1] = way[j][1] + ey * r; if (Math.abs(ex) > 0.3) s[2] = ex < 0 ? -1 : 1; beastAt.set(b, s);
       ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = 'rgba(255,40,90,.5)'; ctx.lineWidth = 4 * k; ctx.lineCap = ctx.lineJoin = 'round'; ctx.beginPath(); let was = null; for (const [x, y] of b.trail) { if (was && Math.hypot(x - was[0], y - was[1]) < w.H / 2) ctx.lineTo(SX(x), SY(y)); else ctx.moveTo(SX(x), SY(y)); was = [x, y]; } ctx.stroke(); ctx.restore();
-      const h = (small ? 20 : 23) * k * Math.pow(cam.z, 0.35), beat = (b.rage > 0 ? 1.45 : 1) * (calm ? 1 : 1 + 0.12 * Math.sin(performance.now() / (b.rage > 0 ? 70 : 260))), x = Math.max(h * 1.1, Math.min(cv.width - h * 1.1, SX(s[0]))), y = Math.max(h * 0.75 + 34 * k, Math.min(cv.height - h * 0.75, SY(s[1]))); if (Math.abs(x - SX(s[0])) > h * 2 || Math.abs(y - SY(s[1])) > h * 2) continue;
+      const h = (small ? 20 : 23) * k * Math.pow(cam.z, 0.35), beat = (b.rage > 0 ? 1.45 : 1) * (calm ? 1 : 1 + 0.12 * Math.sin(performance.now() / (b.rage > 0 ? 70 : 260))), x = Math.max(h * 1.1, Math.min(cv.width - h * 1.1, beside(b) ? aside(b)[0] : SX(s[0]))), y = Math.max(h * 0.75 + 34 * k, Math.min(cv.height - h * 0.75, beside(b) ? aside(b)[1] : SY(s[1]))); if (beside(b)) s[2] = -beside(b); if (!beside(b) && (Math.abs(x - SX(s[0])) > h * 2 || Math.abs(y - SY(s[1])) > h * 2)) continue;
       const g = ctx.createRadialGradient(x, y, h * 0.2, x, y, h * 1.35 * beat); const mad = b.rage > 0; g.addColorStop(0, mad ? 'rgba(255,240,120,1)' : 'rgba(255,60,110,.95)'); g.addColorStop(0.45, mad ? 'rgba(255,50,0,.85)' : 'rgba(230,20,90,.6)'); g.addColorStop(1, mad ? 'rgba(255,0,0,0)' : 'rgba(200,0,90,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, h * 1.35 * beat, 0, 6.2832); ctx.fill();
       ctx.save(); ctx.translate(x, y); ctx.scale(s[2] * h / 11, h / 11); ctx.lineJoin = 'round'; for (const [p, c, line] of ART.MONSTER) {  const P2 = new Path2D(p); if (line) { ctx.strokeStyle = line; ctx.lineWidth = 0.5; ctx.stroke(P2); } ctx.fillStyle = c; ctx.fill(P2); } ctx.restore();
       if (b.health < 0.999) { const bw = h * 1.3, by = y - h * 0.9; ctx.fillStyle = '#0b0e18'; ctx.fillRect(x - bw / 2 - 2 * k, by - 2 * k, bw + 4 * k, 9 * k); ctx.fillStyle = '#4bd07a'; ctx.fillRect(x - bw / 2, by, bw * b.health, 5 * k); }
@@ -393,7 +410,7 @@
       }
     }
     ctx.globalAlpha = 1; if (ways) drawTies(z, false);
-    drawPeople(f); drawActs(f); drawPlane(); drawMarks(z); drawWatch(); drawMaw(); drawMonster(f); drawHand();
+    drawPeople(f); drawActs(f); drawPlane(); drawMarks(z); drawWatch(); drawCharges(); drawMaw(); drawMonster(f); drawHand();
     if (show === 'land') {
       const wet = w.now.rain;
       if (wet > 0.05 && !calm) {            // rain or snow, where it is falling
@@ -594,7 +611,7 @@
   $('atlas').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.pick) { PARTS.forEach((p, k) => { spot[p[0]] = +b.dataset.pick[k]; }); const low = $('grid').contains(b); drawAtlas(); if (low && !wide.matches) $('spot').scrollIntoView({ block: 'nearest' }); }
-    else if (b.dataset.make) { const g = lookWith(spot).genes; PARTS.forEach(p => { lab[p[1]] = Math.round(g[p[1]] * 100) / 100; }); typed = false; rename(); syncLab(); setLab('animals'); go('lab'); }
+    else if (b.dataset.make) { const g = lookWith(spot).genes; anger = null; PARTS.forEach(p => { lab[p[1]] = Math.round(g[p[1]] * 100) / 100; }); typed = false; rename(); syncLab(); setLab('animals'); go('lab'); }
   });
   function drawMix() {
     const p = w.pools(), v = MIX.map(m => m[2](p)), all = v.reduce((a, b) => a + b), t = x => { x /= 1000; return num(x, x < 10 ? 1 : 0) + ' t'; }, by = [0, 0, 0];
@@ -688,6 +705,7 @@
       html += `<div class="card"><h2>${icon(lookOf(chosen), 24)}${esc(s.name)}</h2><p>${s.n ? num(s.n) + ' alive' : 'Died out'}. Arrived in ${when(s.since)}. ${num(s.deaths.hunger)} starved, ${num(s.deaths.eaten)} were eaten, ${num(s.deaths.age)} died of old age.${(t => t.length ? ' Weather and disasters: ' + t.map(([q, n]) => `${HURT[q]} ${num(s.deaths[q])}`).join(', ') + '.' : '')(Object.entries(HURT).filter(([q]) => s.deaths[q]))}</p>
         ${care(Array.from(q.m))}
         ${s.real ? `<p>The first ones were set to be like a real ${esc(s.real.toLowerCase())}. They evolve like the rest. If they change too much to breed with the first ones, they get a new name.</p>` : s.was ? `<p>These come from ${esc(s.was.toLowerCase())} that changed too much to breed with the first ones.</p>` : ''}
+        <p>Hostility to people: ${num(100 * w.hostility(chosen))}%.${w.people.mauled && w.people.mauled[chosen] ? ` It has killed ${num(w.people.mauled[chosen])} ${w.people.mauled[chosen] === 1 ? 'person' : 'people'}.` : ''} You can change it in the lab: copy it there, move the slider and let some go. Then all of its kind get the new value.</p>
         ${changed(s, q)}
         <h3>Genes then and now</h3>${genesHere().map((g, k) => { const wide = Math.min(q.m[k], s.genes[k]) < 0 || Math.max(q.m[k], s.genes[k]) > 1, [lo, hi] = wide ? g.reach : [0, 1], at = v => 100 * Math.max(0, Math.min(1, (v - lo) / (hi - lo))); return `<div class="g"><span>${g.name}</span><div class="t"><div class="r" style="left:${at(q.m[k] - q.v[k])}%;width:${at(q.m[k] + q.v[k]) - at(q.m[k] - q.v[k])}%"></div><div class="n" style="left:${at(q.m[k])}%"></div><div class="f" style="left:${at(s.genes[k])}%"></div></div><output>${trait(k, q.m[k])}</output></div>`; }).join('')}
         <p>White outline: the founders. Blue: the average now, and the spread around it.</p>
@@ -701,7 +719,7 @@
   $('species').addEventListener('click', e => {
     if (e.target.closest('#treebox')) return;        // the tree has buttons of its own
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.lab) { lab = Array.from(w.species[b.dataset.lab].genes);        // as it arrived, so that the copy has the same icon
+    if (b.dataset.lab) { lab = Array.from(w.species[b.dataset.lab].genes); anger = w.hostility(+b.dataset.lab);        // as it arrived, so that the copy has the same icon
       syncLab(); typed = false; $('labname').value = w.species[b.dataset.lab].name; setLab('animals'); go('lab'); }
     else if (b.dataset.devolve) { const n = w.devolve(+b.dataset.devolve); say(num(n) + ' animals have the genes of their founders again'); drawSpecies(); }
     else if (b.dataset.wipe) { const id = +b.dataset.wipe; let n = 0; for (let i = 0; i < w.n; i++) if (w.a.sp[i] === id) { w.kill(i, 'you'); n++; } w.bury(); say(num(n) + ' died. Their bodies are now remains.'); drawSpecies(); }
@@ -803,12 +821,16 @@
   const geneRow = k => `<div class="sl"><label for="g${k}">${GENES[k].name}</label><input type="range" id="g${k}" min="${GENES[k].reach[0]}" max="${GENES[k].reach[1]}" step="0.01" style="${zone(GENES[k].reach)}"><output id="o${k}"></output></div>${WHY[k] ? `<p class="hint why">${WHY[k]}</p>` : ''}`;
   $('genes').innerHTML = FIRST6.map(geneRow).join('') + GROUPS.map(([t, ks]) => `<details class="fold"><summary>${t}<small>${ks.map(k => GENES[k].name.toLowerCase()).join(', ')}</small></summary>` + ks.map(geneRow).join('') + '</details>').join('');
   $('labfrom').innerHTML = '<option value="" hidden>Your own mix</option><option value="plain">A plain creature</option>' + EcoAnimals.GROUPS.map(q => `<optgroup label="${q}">${EcoAnimals.LIST.filter(x => x.group === q).map(x => `<option>${x.name}</option>`).join('')}</optgroup>`).join('');
-  $('labfrom').onchange = e => { const v = e.target.value; lab = v === 'plain' ? Eco.PLAIN.concat(Eco.WAY0) : EcoAnimals.LIST.find(x => x.name === v).genes.slice(); typed = false; rename(); syncLab(); };
+  $('labfrom').onchange = e => { const v = e.target.value; anger = null; lab = v === 'plain' ? Eco.PLAIN.concat(Eco.WAY0) : EcoAnimals.LIST.find(x => x.name === v).genes.slice(); typed = false; rename(); syncLab(); };
   GENES.forEach((g, k) => { $('g' + k).oninput = e => { lab[k] = +e.target.value; rename(); syncLab(); }; });
   // Real animals: each button loads the genes of one.
   const ZOO = EcoAnimals; $('zoolist').innerHTML = ZOO.GROUPS.map(q => `<h3>${q}</h3><div class="chips">${ZOO.LIST.filter(a => a.group === q).map(a => `<button class="chip beast" data-beast="${a.name}" aria-pressed="false">${icon(lookFor(a.genes), 20)}${a.name}</button>`).join('')}</div>`).join('');
-  $('zoolist').onclick = e => { const b = e.target.closest('[data-beast]'); if (!b) return; if (placing && b.getAttribute('aria-pressed') === 'true') return setPlacing(false); lab = ZOO.LIST.find(a => a.name === b.dataset.beast).genes.slice(); typed = false; rename(); syncLab(); setPlacing(true); };
+  $('zoolist').onclick = e => { const b = e.target.closest('[data-beast]'); if (!b) return; if (placing && b.getAttribute('aria-pressed') === 'true') return setPlacing(false); lab = ZOO.LIST.find(a => a.name === b.dataset.beast).genes.slice(); anger = null; typed = false; rename(); syncLab(); setPlacing(true); };
   // The name follows the genes, unless you typed one. Clear the box to get a made-up name again.
+  // How hostile the animal in the lab is: your own choice, or null for what this kind normally is.
+  let anger = null; const usual = () => { const a = ZOO.same(lab); return a ? a.hostile : EcoPeople.temper(lab); }, hostileNow = () => anger === null ? usual() : anger;
+  $('hostile').oninput = e => { anger = +e.target.value / 100; syncHostile(); };
+  function syncHostile() { const h = hostileNow(); $('hostile').value = Math.round(100 * h); $('hostileout').textContent = h ? num(100 * h) + '%' : 'never'; $('hostilesays').textContent = !h ? 'It never attacks people.' : (h < 0.15 ? 'It hardly ever attacks people.' : h < 0.35 ? 'It sometimes attacks people.' : h < 0.7 ? 'It attacks when you put it down close to people.' : 'It attacks people on sight.') + (anger !== null ? ` Normal for it is ${num(100 * usual())}%.` : '') + ' Made up.'; }
   let typed = false; const rename = () => { if (!typed) { const a = EcoAnimals.same(lab); $('labname').value = a ? a.name : w.newName(lab); } };
   $('labname').oninput = () => { typed = !!$('labname').value.trim(); drawBar(); }; $('labname').onblur = () => { rename(); drawBar(); };
   function syncZoo() {
@@ -818,20 +840,20 @@
     far.hidden = !out.length; if (out.length) far.textContent = `Beyond wild creatures here: ${out.map(k => `${GENES[k].name.toLowerCase()} ${trait(k, lab[k])}`).join(', ')}. The same formulas set the price${lab[0] > 0.965 ? ', but walking costs were measured only on animals up to 260 kg' : ''}. After a jump of 2 years or more, their numbers are less certain.`;
     out.length !== undefined && GENES.forEach((g, k) => $('o' + k).classList.toggle('far', lab[k] < 0 || lab[k] > 1));
   }
-  function syncLab() { syncZoo(); $('labicon').innerHTML = icon(lookFor(lab), 30); lab.forEach((v, k) => { $('g' + k).value = v; $('o' + k).textContent = trait(k, v); }); $('labwhat').textContent = Eco.describe(lab) + '.'; const same = EcoAnimals.same(lab); $('labfrom').value = same ? same.name : lab.every((v, k) => v === (k < NG ? Eco.PLAIN[k] : Eco.WAY0[k - NG])) ? 'plain' : ''; drawBudget(); drawBar(); }
+  function syncLab() { syncZoo(); syncHostile(); $('labicon').innerHTML = icon(lookFor(lab), 30); lab.forEach((v, k) => { $('g' + k).value = v; $('o' + k).textContent = trait(k, v); }); $('labwhat').textContent = Eco.describe(lab) + '.'; const same = EcoAnimals.same(lab); $('labfrom').value = same ? same.name : lab.every((v, k) => v === (k < NG ? Eco.PLAIN[k] : Eco.WAY0[k - NG])) ? 'plain' : ''; drawBudget(); drawBar(); }
   function drawBudget() {
     const T = w.T, b = Eco.budget(lab, T), rows = [['Resting', b.rest], ['Heat or cold', b.cold], ['Walking', b.walk], ['Seeing', b.see]], foods = [['plants', b.plants, b.uptake[0], 'dry '], ['meat', b.meat, b.uptake[1], ''], ['carrion', b.dead, b.uptake[2], '']].filter(f => f[2] > 0.08).sort((p, q) => q[2] - p[2]);
     const can = b.total <= b.limit && foods.length, near = Math.abs(T - GENES[4].to(lab[4])) <= GENES[9].to(lab[9]); $('labcan').className = can ? '' : 'no'; $('labcan').textContent = !foods.length ? 'It cannot live: its gut is bad at every food.' : !can ? `It cannot live at today's ${num(T)} °C: it would need more food than it can take in.` : near ? `Today's ${num(T)} °C suits it. Whether it lives depends on food, water and hunters.` : `Today's ${num(T)} °C is hard on it, but it can eat enough to stand it.`;
     $('budget').innerHTML = '<p class="hint">Speed is compared with a typical mammal of its size, and size at birth with an adult. The marker gene only sets the coat.</p>' + rows.map(([n, v]) => `<div class="g"><span>${n}</span><div class="t"><div class="v" style="width:${100 * v / b.total}%"></div></div><output>${num(v, 2)} MJ</output></div>`).join('')
       + `<p>A grown one uses ${num(b.total, 1)} MJ a day at today's ${num(T)} °C.${b.total > b.limit ? ' That is more than it can take in, so it cannot live in this weather.' : ''} ${foods.length ? 'Each day that takes ' + foods.map(f => `${num(f[1], f[1] < 10 ? 2 : 0)} kg of ${f[3]}${f[0]}`).join(', or ') + '.' : 'Its gut is bad at every food.'}</p><p>It can have ${b.litter === 1 ? 'one young' : 'up to ' + b.litter + ' young'} of ${num(b.baby, 1)} kg about every ${num(b.brood)} days, walks about ${num(b.day, 1)} km a day and can live ${num(b.life)} years at most.</p>`;
   }
-  const roll = () => { lab = GENES.map((g, k) => k === 21 ? Math.random() ** 3 : Math.random()); typed = false; rename(); syncLab(); };
+  const roll = () => { anger = null; lab = GENES.map((g, k) => k === 21 ? Math.random() ** 3 : Math.random()); typed = false; rename(); syncLab(); };
   $('roll').onclick = roll;
   const count = () => Math.max(2, Math.round(w.groupSize(lab) * group));
   function release(x, y) {
     const same = w.species.find(s => Array.from(s.genes).every((v, k) => v === lab[k])), before = w.n;       // the same genes are the same creature
     let name = $('labname').value.trim() || Eco.nameSpecies(lab); const base = name; for (let k = 2; w.species.some(s => s.name === name); k++) name = base + ' ' + k;      // another creature with this name gets a number
-    w.squeeze = true; const real = typed ? null : ZOO.same(lab), s = real ? ZOO.release(w, real, count(), x, y) : w.release(lab, count(), x, y, name); w.squeeze = false; setPlacing(false);
+    w.squeeze = true; const real = typed ? null : ZOO.same(lab), s = real ? ZOO.release(w, real, count(), x, y) : w.release(lab, count(), x, y, name); w.squeeze = false; if (!same || anger !== null) s.hostile = hostileNow(); setPlacing(false);
     chosen = s.id; say(w.n > before ? 'Released ' + (w.n - before) + (same ? ' more ' : ' ') + s.name : 'The world is full'); refresh();
   }
   // ---- People from the lab
@@ -882,7 +904,7 @@
   $('folkall').onclick = () => { const n = w.people.list.length; if (!n) return say('There are no people to change. Place a camp instead'); w.people.change(folk); say(EcoPeople.isPlain(folk) ? `All ${num(n)} people are ordinary again` : `Changed all ${num(n)} people`); folkWas = ''; refresh(); };
   $('folkplace').onclick = () => setPlacing(!placing);
   let crew = 12; $('crew').oninput = e => { crew = +e.target.value; $('crewout').textContent = crew + ' people'; }; $('crew').max = small ? 350 : 600;
-  function releaseFolk(x, y) { setPlacing(false); const room = w.people.cap - w.people.list.length, many = Math.min(room, crew); if (room < 12) return say('There is no room for more people'); const c = w.people.release(folk, x, y, many, folk.kind ? KIND[folk.kind].level : 0); say(`A camp of ${c.n} ${folk.kind ? folk.kind.toLowerCase() : 'people'} has started${many < crew ? '. There was no room for more' : ''}`); folkWas = ''; refresh(); }
+  function releaseFolk(x, y) { setPlacing(false); const room = w.people.cap - w.people.list.length, many = Math.min(room, crew); if (room < 12) return say('There is no room for more people'); const c = w.people.release(folk, x, y, many, folk.kind ? KIND[folk.kind].level : 0); w.provokeNear(x, y); say(`A camp of ${c.n} ${folk.kind ? folk.kind.toLowerCase() : 'people'} has started${many < crew ? '. There was no room for more' : ''}`); folkWas = ''; refresh(); }
   syncFolk();
   function setPlacing(on) { if (on && hand) setHand(false); if (on && brush) setBrush(null); placing = on; if (on) cv.scrollIntoView({ block: 'nearest' }); $('place').textContent = on ? 'Cancel' : 'Put on the map'; $('folkplace').textContent = on ? 'Cancel' : 'Put on the map'; cv.style.cursor = on ? 'crosshair' : ''; if (on) { $('hint').textContent = kind === 'people' ? `Tap the map to start a camp of ${crew} people there` : 'Tap the map to release ' + count() + ' animals there'; $('hint').hidden = false; note = 'x'; } else $('hint').hidden = true; }
   $('place').onclick = () => setPlacing(!placing);
@@ -894,7 +916,7 @@
   for (const id of ['learn', 'hunting', 'fierce', 'join', 'landshare']) $(id).oninput = rules;
   $('mut').oninput = e => { w.mutation = e.target.value / 1000; rules(); };
   $('group').oninput = e => { group = +e.target.value; rules(); };
-  $('suit').onclick = () => { const p = Eco.suited(w)[0]; lab = p[1].slice(); rename(); syncLab(); say('These genes suit the weather now'); };
+  $('suit').onclick = () => { const p = Eco.suited(w)[0]; lab = p[1].slice(); anger = null; rename(); syncLab(); say('These genes suit the weather now'); };
   $('drop').onclick = () => {        // a hunter is let go near something it can catch, because it sees only a small part of the map
     const m = GENES[0].to(lab[0]), food = lab[3] > 0.3 ? Array.from({ length: w.n }, (_, i) => i).filter(i => w.a.m[i] < 0.7 * m && w.a.m[i] > 0.02 * m) : [], i = food[(Math.random() * food.length) | 0];
     if (i === undefined) release(Math.random() * w.W, Math.random() * w.H); else release(w.a.x[i], w.a.y[i]);
@@ -976,6 +998,7 @@
     const H = held; if (!H) return; held = null; if (back) { held = H; carry(H.x0, H.y0); held = null; return; } if (Math.hypot(H.x - H.x0, H.y - H.y0) < 0.5) return; const land = (LANDNAME[w.landAt(w.cellOf(H.x, H.y))] || Eco.LANDS[w.landAt(w.cellOf(H.x, H.y))] || '').toLowerCase();
     if (H.maw) return moveMaw(H.x, H.y);
     if (H.camp) { if (w.water[w.cellOf(H.x, H.y)] > Eco.BUCKET + 30) return say('A camp cannot stand in water', 5); w.people.carry(H.camp, H.x, H.y); }
+    w.provokeNear(H.x, H.y);
     say(`You put ${H.name} down${land ? ' (' + land + ')' : ''}`, 5); w.tell(`A giant hand moved ${H.name}.`, H.x, H.y); refresh();
   }
   function drawHand() {
@@ -1027,8 +1050,10 @@
   function moveMaw(x, y) { const b = w.maw; if (!b) return; if (w.water[w.cellOf(x, y)] > Eco.BUCKET + 60) return say(EcoPlants.NAME + ' cannot stand in water', 5); if (w.moveMaw(x, y)) { w.tell(`${EcoPlants.NAME} was moved to another place.`, b.x, b.y); say(`You moved ${EcoPlants.NAME}`, 5); } plantsWas = null; coverWas = ''; painted = -1; refresh(); }
   $('sprout').onclick = $('mawmove').onclick = () => setAim(aim === 'maw' ? null : 'maw'); $('sproutauto').onclick = () => { if (aim) setAim(null); sprouted(w.sprout()); };
   $('unroot').onclick = () => { w.unroot(); plantsWas = null; coverWas = ''; painted = -1; say(EcoPlants.NAME + ' is gone'); refresh(); };
+  $('mawbig').onclick = () => { if (w.mawScent()) say(EcoPlants.NAME + ' smells twice as strong for 20 days', 5); drawMaw2(); }; $('mawgrab').onclick = () => { if (w.mawVines()) say(EcoPlants.NAME + ' throws out its vines', 5); drawMaw2(); };
+  $('mawwalk').onclick = () => { const b = w.maw; if (!b) return; b.walks = !b.walks; b.goal = null; say(b.walks ? EcoPlants.NAME + ' pulls up its roots and walks' : EcoPlants.NAME + ' stays where it is', 5); drawMaw2(); };
   $('mawinfo').onclick = e => { if (e.target.closest('button') && w.maw) choosePlant(w.maw.id); };
-  function drawMaw2() { const b = w.maw, s = b && w.sorts[b.id]; $('sprout').hidden = $('sproutauto').hidden = !!b; $('unroot').hidden = $('mawmove').hidden = !b; $('sprout').textContent = aim === 'maw' ? 'Cancel' : 'Grow ' + EcoPlants.NAME; $('mawmove').textContent = aim === 'maw' ? 'Cancel' : 'Move it'; $('mawinfo').hidden = !b; if (!b) { $('mawinfo').was = ''; return; } const t = `<span>${EcoPlants.NAME}</span> <span><b>${num(s.kills - b.k0)}</b> animals and <b>${num(s.folk - b.f0)}</b> people killed in ${num(w.day - b.since)} days. It weighs ${mass(b.kg)} and covers ${num(b.cells * 25)} m². ${b.angry > 0 ? 'People are cutting it down. ' : ''}Fire, frost, drought and axes hurt it.</span> <button class="link">See more</button>`; if (t !== $('mawinfo').was) $('mawinfo').innerHTML = $('mawinfo').was = t; }
+  function drawMaw2() { const b = w.maw, s = b && w.sorts[b.id]; $('sprout').hidden = $('sproutauto').hidden = !!b; $('unroot').hidden = $('mawmove').hidden = !b; $('sprout').textContent = aim === 'maw' ? 'Cancel' : 'Grow ' + EcoPlants.NAME; $('mawmove').textContent = aim === 'maw' ? 'Cancel' : 'Move it'; $('mawinfo').hidden = $('mawpow').hidden = !b; if (b) { const button = (id, name, on, next) => { const q = $(id), wait = next - w.day, t = on > w.day ? `${name}: ${num(on - w.day)} days left` : wait > 0 ? `${name} in ${num(wait)} days` : name; if (q.textContent !== t) q.textContent = t; q.disabled = wait > 0; }; button('mawbig', 'Strong scent', b.big, b.bigNext); button('mawgrab', 'Throw vines', b.grab, b.grabNext); $('mawwalk').textContent = b.walks ? 'Stop walking' : 'Let it walk'; $('mawwalk').setAttribute('aria-pressed', String(!!b.walks)); } if (!b) { $('mawinfo').was = ''; return; } const t = `<span>${EcoPlants.NAME}</span> <span><b>${num(s.kills - b.k0)}</b> animals and <b>${num(s.folk - b.f0)}</b> people killed in ${num(w.day - b.since)} days. It weighs ${mass(b.kg)} and covers ${num(b.cells * 25)} m². ${b.hold > 0 ? 'It holds Vorrgash in its vines! ' : ''}${b.angry > 0 ? 'People are cutting it down. ' : ''}Fire, frost, drought and axes hurt it.</span> <button class="link">See more</button>`; if (t !== $('mawinfo').was) $('mawinfo').innerHTML = $('mawinfo').was = t; }
   $('rampage').onclick = () => { if (w.rampage(w.beasts[0])) say(EcoBeast.NAME + ' is on a rampage!', 6); drawBeast(); refresh(); };
   /* What it hunts: null is everything, 'tap' waits for a tap on the map. */
   let sent = null, marking = false, preyWas = '';
@@ -1039,12 +1064,12 @@
     for (const c of w.people.camps) { const d = Math.hypot(w.apart(x, c.x, w.W), w.apart(y, c.y, w.H)) - 3; if (d < best) { best = d; t = { type: 'camp', id: c.id }; name = 'this settlement'; } }
     if (!t) return say('Nothing there. Tap closer to an animal or a settlement', 60); setMark(false); sent = t; const b = w.beasts[0]; if (b) { b.target = t; b.waits = false; } say(`${EcoBeast.NAME} hunts ${name} now`, 5); drawBeast();
   }
-  $('prey').onchange = e => { const [t, ...r] = e.target.value.split(':'), id = r.join(':'), b = w.beasts[0]; if (marking) setMark(false); sent = t === 'all' ? null : t === 'tap' ? 'tap' : { type: t, id: t === 'species' ? +id : t === 'people' ? undefined : id }; if (sent === 'tap') { if (b) setMark(true); } else if (b) { b.waits = false; b.target = sent; say(`${EcoBeast.NAME} hunts ${sent ? 'only ' + w.targetName(sent) : 'everything'} now`, 5); } drawBeast(); };
+  $('prey').onchange = e => { const [t, ...r] = e.target.value.split(':'), id = r.join(':'), b = w.beasts[0]; if (marking) setMark(false); sent = t === 'all' ? null : t === 'tap' ? 'tap' : { type: t, id: t === 'species' ? +id : t === 'people' || t === 'maw' ? undefined : id }; if (sent === 'tap') { if (b) setMark(true); } else if (b) { b.waits = false; b.target = sent; say(`${EcoBeast.NAME} hunts ${sent ? 'only ' + w.targetName(sent) : 'everything'} now`, 5); } drawBeast(); };
   function drawPrey() {
-    const b = w.beasts[0]; if (!b && sent && sent !== 'tap' && (sent.type === 'animal' || sent.type === 'camp' || (sent.type === 'species' && !(w.species[sent.id] && w.species[sent.id].n)))) sent = null; if (b && !marking) sent = b.target;
+    const b = w.beasts[0]; if (!b && sent && sent !== 'tap' && ((sent.type === 'maw' && !w.maw) || sent.type === 'animal' || sent.type === 'camp' || (sent.type === 'species' && !(w.species[sent.id] && w.species[sent.id].n)))) sent = null; if (b && !marking) sent = b.target;
     if (document.activeElement === $('prey')) return; const at = keyOf(sent), o = (v, t) => `<option value="${esc(v)}"${v === at ? ' selected' : ''}>${esc(t)}</option>`;
     const h = o('all', 'Everything') + (w.people.list.length ? o('people:', 'All people') + (w.people.mixed ? w.people.kinds().filter(q => q[0]).map(q => o('kind:' + q[0], q[0])).join('') : '') : '') + o('tap', 'Something I tap') + (sent && (sent.type === 'animal' || sent.type === 'camp') ? o(at, sent.type === 'camp' ? 'That settlement' : 'That animal') : '')
-      + w.species.filter(s => s.n || at === 'species:' + s.id).sort((p, q) => q.n - p.n).slice(0, 15).map(s => o('species:' + s.id, s.name)).join(''); if (h !== preyWas) { preyWas = h; $('prey').innerHTML = h; }
+      + (w.maw || at === 'maw:' ? o('maw:', EcoPlants.NAME) : '') + w.species.filter(s => s.n || at === 'species:' + s.id).sort((p, q) => q.n - p.n).slice(0, 15).map(s => o('species:' + s.id, s.name)).join(''); if (h !== preyWas) { preyWas = h; $('prey').innerHTML = h; }
   }
   // How it is doing, under the buttons.
   function drawBeast() {
@@ -1293,10 +1318,10 @@
   function begin(d) {
     newWorld(1);
     if (d && d.climate) w.climate = d.climate; if (d && d.lab && d.lab.length >= NG) lab = d.lab.concat(Eco.WAY0.slice(d.lab.length - NG));
-    typed = !!(d && d.name); $('labname').value = (d && d.name) || Eco.nameSpecies(lab); syncWeather(); syncLab(); syncPlant(); howTo(); rules(); for (const q of ['callpower', 'callsize', 'force', 'hazdays', 'howmany']) $(q).oninput({ target: $(q) }); $('ff').oninput(); $('power').oninput({ target: $('power') });
+    if (d && typeof d.anger === 'number') anger = d.anger; typed = !!(d && d.name); $('labname').value = (d && d.name) || Eco.nameSpecies(lab); syncWeather(); syncLab(); syncPlant(); howTo(); rules(); for (const q of ['callpower', 'callsize', 'force', 'hazdays', 'howmany']) $(q).oninput({ target: $(q) }); $('ff').oninput(); $('power').oninput({ target: $('power') });
     tab = (d && d.tab) || 'zoo'; place(); sync(); requestAnimationFrame(t => { last = t; frame(t); });
   }
   const hot = window.claude && window.claude.hot;       // on claude.ai, keep your settings when a new version loads
-  if (hot && hot.snapshot) hot.snapshot(() => ({ climate: w.climate, lab, name: typed ? $('labname').value : '', tab }));
+  if (hot && hot.snapshot) hot.snapshot(() => ({ climate: w.climate, lab, anger, name: typed ? $('labname').value : '', tab }));
   if (hot && hot.ready) hot.ready(begin); else begin(hot && hot.data);
 })();

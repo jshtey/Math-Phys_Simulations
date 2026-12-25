@@ -19,7 +19,7 @@
       if (w.beasts.length >= most) return null; const b = { x, y, px: x, py: y, m: LEAN, got: LEAN * E_WET, spent: 0, kills: 0, people: 0, since: w.day, kinds: {}, last: 0, trail: [], health: 1, target, rage: 0, ready: 0, fight: false, waits, way: 6.2832 * rnd() };
       w.beasts.push(b); w.added += DRY * b.m; weigh(); w.tell && w.tell(waits ? `${NAME} is here, and waits for you to choose what it hunts.` : `${NAME} is here. It hunts ${target ? 'only ' + w.targetName(target) : 'everything, people too'}.`, x, y); return b;
     };
-    w.targetName = t => !t ? 'everything' : t.type === 'people' ? 'people' : t.type === 'kind' ? 'the ' + t.id.toLowerCase() : t.type === 'species' ? 'the ' + (w.species[t.id] ? w.species[t.id].name : 'species') : t.type === 'maw' ? 'the deadly plant' : t.type === 'camp' ? 'one settlement' : 'one animal';
+    w.targetName = t => !t ? 'everything' : t.type === 'people' ? 'people' : t.type === 'kind' ? 'the ' + t.id.toLowerCase() : t.type === 'species' ? 'the ' + (w.species[t.id] ? w.species[t.id].name : 'species') : t.type === 'maw' ? 'Sweetmaw' : t.type === 'camp' ? 'one settlement' : 'one animal';
     const wants = (b, i) => { const t = b.target; return !t || (t.type === 'species' ? a.sp[i] === t.id : t.type === 'animal' && a.id[i] === t.id); };
     const wantsP = (b, p) => { const t = b.target; return !t || t.type === 'people' || (t.type === 'kind' ? !!p.tr && p.tr.kind === t.id : t.type === 'camp' && p.camp.id === t.id); };
     const lives = b => { for (let i = 0; i < w.n; i++) if (!a.dead[i] && wants(b, i)) return true; return !!w.people && w.people.list.some(p => !p.dead && wantsP(b, p)); };
@@ -79,14 +79,21 @@
     const GUT = Eco.uptake(0.5)[1];           // the share of meat a pure hunter here can use
     function eat(b, c, most) { const room = Math.max(0, LEAN * FAT - b.m) / GUT, kg = Math.min(w.flesh[c], DRY * Math.min(most, room)); if (kg <= 0) return; w.flesh[c] -= kg; b.m += kg / DRY * GUT; b.got += kg / DRY * GUT * E_WET; w.litter[c] += kg * (1 - GUT); }
     /* Two of them, or one and Sweetmaw. MADE UP, all of it. Two Vorrgashes smell each other from anywhere and fight to the end: each day together costs both 2 to 10% of their health, by chance.
-       Sweetmaw draws a Vorrgash that hunts everything from 24 squares away. It costs it up to 10% of its health a day, more when more of it stands around it, and the beast tramples and tears the plant. */
+       Sweetmaw draws a Vorrgash that hunts everything from 24 squares away, or twice that with its strong scent. It fights in four ways. It spits acid at up to 12 squares. It wraps the beast in its vines for 3 days: then every bite counts double and the beast tears a little less of it away. It bites every day, harder when more of it stands around the beast. And it drinks the blood of the beast and grows from it: that is matter moved from one to the other, none is made.
+       BITE is set so that a plant 300 days old takes three quarters of a healthy Vorrgash on average, as the person this was made for asked. */
+    const BITE = 0.076, SPIT = 0.03, HOLD = 3, REST2 = 5;
     // The thickest part of the plant, a little less so the further away.
     const thickest = (b, maw) => { let best = 0, at = maw; for (let i = 0; i < w.N; i++) if (w.kindS[i] === maw.id && w.shrub[i] > 0) { const x = i % W + 0.5, y = ((i / W) | 0) + 0.5, v = w.shrub[i] / (6 + far(b, { x, y })); if (v > best) { best = v; at = { x, y }; } } return at; };
     function rivals(b) {
-      const foe = w.beasts.find(q => q !== b), maw = w.maw && (!b.target || b.target.type === 'maw') ? w.maw : null, o = foe || (maw && (b.target || far(b, maw) < 24) ? thickest(b, maw) : null); if (!o || b.waits) return false;
+      const foe = w.beasts.find(q => q !== b), maw = w.maw && (!b.target || b.target.type === 'maw') ? w.maw : null, o = foe || (maw && (b.target || far(b, maw) < (w.day < maw.big ? 48 : 24)) ? thickest(b, maw) : null); if (!o || b.waits) return false;
       b.px = b.x; b.py = b.y; b.trail = [[b.x, b.y]]; const dx = w.apart(b.x, o.x, W), dy = w.apart(b.y, o.y, H), d = Math.hypot(dx, dy); if (d > 2) go(b, dx / d, dy / d, Math.min(ROAM, d - 1.5)); if (d > ROAM + 2) return true;
       if (foe) { b.health -= (0.02 + 0.08 * rnd()) * foe.m / LEAN; b.fight = true; if (b.health <= 0) { foe.won = (foe.won || 0) + 1; end(b, 'beaten', ' by the other one'); return 'over'; } return true; }
-      b.fight = true; let around = 0; w.cellsNear(b.x, b.y, 4, i => { if (w.kindS[i] === maw.id) around += w.shrub[i]; }); b.health -= 0.1 * rnd() * Math.min(1, around / 150); w.cellsNear(b.x, b.y, 2.5, i => { const v = 0.85 * w.shrub[i]; w.shrub[i] -= v; w.litter[i] += v; if (w.kindS[i] === maw.id) maw.torn = w.day; }); if (b.health <= 0) { w.sorts[maw.id].kills++; maw.beast = (maw.beast || 0) + 1; end(b, 'beaten', ` by ${root.EcoPlants ? root.EcoPlants.NAME : 'the plant'}`); return 'over'; } return true;
+      if (d > 2 && d < 12) { b.health -= SPIT * (0.5 + rnd()); maw.spat = w.day; }
+      b.fight = true; if (!(maw.hold > 0) && w.day >= (maw.grip || 0)) { maw.hold = HOLD; maw.grip = w.day + HOLD + REST2; if (!maw.held) w.tell && w.tell(`${root.EcoPlants ? root.EcoPlants.NAME : 'The plant'} has ${NAME} in its vines.`, b.x, b.y); maw.held = (maw.held || 0) + 1; }
+      const held = maw.hold > 0; if (held) maw.hold--; let around = 0; const mine = []; w.cellsNear(b.x, b.y, 4, i => { if (w.kindS[i] === maw.id) { around += w.shrub[i]; mine.push(i); } }); const full = Math.min(1, around / (150 * Math.min(1, (w.opt.matter || 1.05) / 1.05)));
+      b.health -= BITE * (0.5 + rnd()) * full * (held ? 2 : 1); if (mine.length) { const kg = 0.002 * b.m * full * DRY; b.m -= kg / DRY; b.spent += kg / DRY * E_WET; for (const i of mine) w.shrub[i] += kg / mine.length; maw.drunk = (maw.drunk || 0) + kg; weigh(); }
+      if (b.health > 0) w.cellsNear(b.x, b.y, 2.5, i => { const v = (held ? 0.7 : 0.85) * w.shrub[i]; w.shrub[i] -= v; w.litter[i] += v; if (w.kindS[i] === maw.id) maw.torn = w.day; });
+      if (b.health <= 0) { w.sorts[maw.id].kills++; maw.beast = (maw.beast || 0) + 1; end(b, 'beaten', ` by ${root.EcoPlants ? root.EcoPlants.NAME : 'the plant'}`); return 'over'; } return true;
     }
     w.extras.push(() => {
       if (!w.beasts.length) return;

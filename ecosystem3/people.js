@@ -96,6 +96,9 @@
   }
   function expect(from, ill, old = 1) { let l = 1, t = 0; for (let y = from; y < 115; y += 0.05) { t += l * 0.05; l *= Math.exp(-risk(y, ill, 1, old) * 0.05); } return t; }
 
+  const CALM = 0.02;        // MADE UP: how often an animal that nobody disturbed attacks, against an upset one
+  // MADE UP: how hostile a kind is that has no value of its own. Big and fearless ones more, and hunters more.
+  const temper = g => Math.max(0.02, Math.min(1, 0.45 * (1 - g[6]) * Math.min(1, Math.sqrt(Eco.GENES[0].to(g[0]) / 250)) + (Eco.GENES[3].to(g[3]) > 0.35 ? 0.15 : 0)));
   function add(w, opt) {
     const { W, H, N, rnd, a, grass, shrub, litter, flesh, soil, water, snow, height } = w, wx = w.foldX, wy = w.foldY;
     const P = { rare: RARE, list: [], camps: [], fierce: 1, roads: [], cap: (opt && opt.cap) || 800, learn: 1, hunting: 1, join: 1, land: 0.1, back: 0, returns: 0, births: 0, deaths: {}, best: 0, blocked: 0, onDeath: null, ruins: [], wrecked: 0, harvest: 1, field: new Uint8Array(N), peak: 0 };
@@ -406,11 +409,34 @@
     /* Animals that hunt can attack people. They choose by the same rule as for other animals: nothing over 1.5 times their own weight. So large hunters are a danger to all, and small ones only to children.
        CHOSEN: everything else. A hungry one within 3 cells attacks on 1% of days (fierce, from Rules, multiplies this), less often when others stand near. 4 in 10 attacks kill, and 3 in 10 cost the animal its life. With better weapons fewer people die and more animals do. */
     function danger() {
+      if (w.ways) return attacks();
       for (const p of P.list) {
         if (p.dead) continue; let foe = -1; w.near(p.x, p.y, 3, i => { if (w.gene(i, 3) > 0.45 && a.em[i] > 0.2 && p.m < 1.5 * a.m[i] && a.m[i] < 0.95 * a.fat[i] * a.lean[i]) foe = i; }); if (foe < 0) continue;
         let near = 0; for (const q of P.list) if (q !== p && !q.dead && q.age > 12 * YEAR && Math.abs(q.x - p.x) < 3 && Math.abs(q.y - p.y) < 3) near++;
         if (rnd() > 0.01 * P.fierce / (1 + near)) continue; P.attacks = (P.attacks || 0) + 1;
         const arms = ageOf(p.camp).arms, lost = rnd() < arms; if (rnd() < 0.3 + 1.6 * (0.4 - arms)) w.kill(foe, 'people'); if (lost) { bury(p, 'animals'); w.tell && w.tell(`A ${w.species[a.sp[foe]].name} killed a person.`, p.x, p.y); } else p.job = 'fighting off an animal';
+      }
+      sweep();
+    }
+
+    /* The same, for worlds with ways of living: any animal can attack, not only hunters. MADE UP: all of it, also how hostile each kind is.
+       Every kind has a hostility from 0 to 1. The real animals have theirs in animals.js, you can set it in the lab, and any other kind gets one from its size, its wariness and its food.
+       An animal put down close to people is upset for 30 days. It then attacks on 0.5 * hostility^1.5 of the days, and runs up to 10 squares to do so. After that, and for all others, it is CALM times as often, from up to 2 to 8 squares. A mother with young and a hungry hunter attack twice as often.
+       An attack kills as often as before, less often when the animal is lighter than the person. Many animals are killed as people defend themselves. Tame animals and sleeping ones do not attack. */
+    P.upset = {}; P.charges = [];
+    w.hostility = id => { const s = w.species[id]; if (s.hostile !== undefined) return s.hostile; const real = root.EcoAnimals && root.EcoAnimals.same(Array.from(s.genes)); return s.hostile = s.split && s.parent !== undefined ? w.hostility(s.parent) : real ? real.hostile : temper(s.genes); };
+    w.provoke = i => { if (P.list.some(p => !p.dead && Math.hypot(p.x - a.x[i], p.y - a.y[i]) < 14)) P.upset[a.id[i]] = w.day + 30; };
+    w.provokeNear = (x, y) => { for (let i = 0; i < w.n; i++) if (!a.dead[i] && Math.hypot(a.x[i] - x, a.y[i] - y) < 14) w.provoke(i); };
+    const release = w.release; w.release = (...q) => { const n = w.n, s = release(...q); if (w.ways && w.squeeze) for (let i = n; i < w.n; i++) w.provoke(i); return s; };
+    function attacks() {
+      if (P.charges.length) P.charges = P.charges.filter(q => w.day - q.day < 3); if (!(P.fierce > 0) || !P.list.length) return; const B = 10, grid = new Map(), at = (x, y) => Math.floor(x / B) + 1000 * Math.floor(y / B); for (const p of P.list) if (!p.dead) { const k = at(p.x, p.y), l = grid.get(k); if (l) l.push(p); else grid.set(k, [p]); }
+      for (const id in P.upset) if (P.upset[id] < w.day) delete P.upset[id]; const mild = w.species.map(s => s.n ? w.hostility(s.id) : 0);
+      for (let i = 0; i < w.n; i++) {
+        const h = mild[a.sp[i]]; if (!(h > 0) || a.dead[i] || a.tame[i] || a.nap[i] || a.m[i] < 0.3 * a.adult[i]) continue; const up = P.upset[a.id[i]] !== undefined, hungry = a.em[i] > a.ep[i] && a.m[i] < 0.95 * a.fat[i] * a.lean[i];
+        let p = null, D = up ? 10 : 2 + 6 * h; for (let u = -1; u < 2; u++) for (let v = -1; v < 2; v++) for (const q of grid.get(at(a.x[i] + u * B, a.y[i] + v * B)) || []) { const e = Math.hypot(q.x - a.x[i], q.y - a.y[i]); if (e < D && !q.dead) { D = e; p = q; } }
+        if (!p || rnd() > 0.5 * h ** 1.5 * (up ? 1 : CALM) * (hungry ? 2 : 1) * P.fierce) continue; P.attacks = (P.attacks || 0) + 1; P.charges.push({ x: a.x[i], y: a.y[i], X: p.x, Y: p.y, day: w.day, id: a.id[i] }); a.x[i] = p.x; a.y[i] = p.y;
+        const arms = ageOf(p.camp).arms, lost = rnd() < arms * Math.min(1, Math.sqrt(a.m[i] / p.m)), name = w.species[a.sp[i]].name; if (rnd() < 0.3 + 1.6 * (0.4 - arms)) w.kill(i, 'people');
+        if (lost) { bury(p, 'animals'); P.mauled = P.mauled || {}; P.mauled[a.sp[i]] = (P.mauled[a.sp[i]] || 0) + 1; const old = (w.news || []).slice(-8).find(n => n.sp === a.sp[i] && w.day - n.day < 30); if (old) { old.n++; old.day = w.day; old.text = `${name} killed ${old.n} people.`; } else if (w.tell) { w.tell(`${/^[AEIO]/.test(name) ? 'An' : 'A'} ${name} killed a person.`, p.x, p.y); const q = w.news && w.news[w.news.length - 1]; if (q) { q.sp = a.sp[i]; q.n = 1; } } } else p.job = 'fighting off an animal';
       }
       sweep();
     }
@@ -449,6 +475,6 @@
     P.townR = townR; P.killed = () => w.species.reduce((t, s) => t + (s.deaths.people || 0), 0);
     P.mass = () => P.list.reduce((t, p) => t + DRY * p.m, 0);
   }
-  root.EcoPeople = { add, TRAITS, KINDS, WALKS, isPlain, spends, AGES, ROADS, RAIL, TOP, dateOf, later, risk, expect, GROWN, PAL };
+  root.EcoPeople = { temper, add, TRAITS, KINDS, WALKS, isPlain, spends, AGES, ROADS, RAIL, TOP, dateOf, later, risk, expect, GROWN, PAL };
   if (typeof module !== 'undefined') module.exports = root.EcoPeople;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -36,6 +36,9 @@
   ];
   // CHOSEN: how much each one cares for its young, migrates, how pale its coat is (0 dark, 1 white), how deep it sleeps in winter, and its brain (0 is 2% of its resting energy, 1 is 12%). After how the animals are known to live, with no published number in the units of this model.
   const LIVES = { Rabbit: [.3, 0, .4, 0, .25], 'White-tailed deer': [.5, .15, .4, 0, .35], Elk: [.5, .6, .4, 0, .35], Moose: [.6, .2, .2, 0, .35], Bison: [.5, .7, .2, 0, .35], Zebra: [.5, .8, .5, 0, .35], Giraffe: [.5, .3, .6, 0, .35], 'African elephant': [.9, .6, .4, 0, .6], Camel: [.6, .5, .65, 0, .35], 'Mountain goat': [.5, .4, .95, 0, .35], Kangaroo: [.8, .2, .5, 0, .3], Lion: [.8, .1, .6, 0, .45], Tiger: [.8, .05, .45, 0, .45], Cheetah: [.7, .15, .6, 0, .4], Leopard: [.7, .05, .45, 0, .45], Jaguar: [.7, 0, .4, 0, .45], 'Snow leopard': [.7, .1, .85, 0, .45], Cougar: [.7, .1, .55, 0, .45], Wolf: [.8, .3, .5, 0, .5], 'Red fox': [.6, .05, .45, 0, .45], 'Polar bear': [.8, .4, 1, 0, .45], 'Grizzly bear': [.8, .1, .25, 1, .45], 'Wild boar': [.5, .05, .2, 0, .45], Raccoon: [.6, 0, .4, .35, .5] };
+  /* MADE UP: how hostile each one is to people, from 0 to 1, after how it is known to behave. No published scale was found. That bison are dangerous is known: they have injured more people in Yellowstone than any other animal (US National Park Service).
+     Real attacks are far rarer than here. */
+  const HOSTILE = { Rabbit: 0.02, 'White-tailed deer': 0.06, Elk: 0.25, Moose: 0.4, Bison: 0.45, Zebra: 0.2, Giraffe: 0.12, 'African elephant': 0.45, Camel: 0.12, 'Mountain goat': 0.12, Kangaroo: 0.18, Lion: 0.55, Tiger: 0.6, Cheetah: 0.12, Leopard: 0.4, Jaguar: 0.35, 'Snow leopard': 0.08, Cougar: 0.25, Wolf: 0.3, 'Red fox': 0.03, 'Polar bear': 0.65, 'Grizzly bear': 0.55, 'Wild boar': 0.35, Raccoon: 0.06 };
   const at = k => GENES.findIndex(g => g.key === k), G = (lo, ratio, v) => Math.log(v / lo) / Math.log(ratio);
   function genesOf([, , kg, litter, gap, life, [best, half], , , t]) {
     const g = Eco.PLAIN.slice(), set = (k, v) => { const [a, b] = GENES[at(k)].reach; g[at(k)] = Math.round(1000 * Math.max(a, Math.min(b, v))) / 1000; };
@@ -47,7 +50,7 @@
     set('wary', t.wary); set('herd', t.herd || 0); set('leaves', t.leaves === undefined ? 0.5 : t.leaves); set('fur', t.fur === undefined ? 0.252 : t.fur); set('fat', t.fat === undefined ? 0.5 : t.fat); set('saver', t.saver || 0); set('marker', (t.mark + 0.5) / 7);
     return g.concat(LIVES[arguments[0][0]]);
   }
-  const LIST = ROWS.map(r => ({ name: r[0], group: r[1], kg: r[2], litter: r[3], gap: r[4], life: r[5], from: r[7], chosen: r[8], genes: genesOf(r) }));
+  const LIST = ROWS.map(r => ({ name: r[0], group: r[1], kg: r[2], litter: r[3], gap: r[4], life: r[5], from: r[7], chosen: r[8], hostile: HOSTILE[r[0]], genes: genesOf(r) }));
   const same = g => LIST.find(a => a.genes.every((v, k) => k >= g.length || v === g[k])) || null;
   // Puts them into the world under their own name. If that kind still lives here unchanged, the new ones join it.
   function release(w, a, n, x, y) {

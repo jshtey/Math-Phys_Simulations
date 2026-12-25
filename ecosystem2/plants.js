@@ -77,7 +77,7 @@
     // ---- Sweetmaw
     w.sprout = (x, y) => {
       if (w.maw) return null; if (x === undefined) { let top = -1; for (let k = 0; k < 40; k++) { const u = 8 + rnd() * (W - 16), v = 8 + rnd() * (H - 16), i = w.cellOf(u, v); if (w.water[i] > Eco.BUCKET + 20 || w.warm[i] < -3) continue; let n = 0; w.near(u, v, 15, () => n++); if (n > top) { top = n; x = u; y = v; } } if (top < 0) { x = W / 2; y = H / 2; } }
-      const id = w.newPlant(Object.assign({ boss: true }, BOSS)); w.cellsNear(x, y, 2.5, i => put(id, i, 0.6)); w.maw = { id, x, y, since: w.day, k0: w.sorts[id].kills, f0: w.sorts[id].folk, cells: 0, kg: 0, ate: {}, angry: 0 }; w.tell && w.tell(`${NAME} has sprouted. It smells wonderful.`, x, y); return w.maw;
+      const id = w.newPlant(Object.assign({ boss: true }, BOSS)); w.cellsNear(x, y, 2.5, i => put(id, i, 0.6)); w.maw = { id, x, y, since: w.day, k0: w.sorts[id].kills, f0: w.sorts[id].folk, cells: 0, kg: 0, ate: {}, angry: 0, big: 0, bigNext: 0, grab: 0, grabNext: 0, walks: false, goal: null, hold: 0, grip: 0, vines: [], spat: -9 }; w.tell && w.tell(`${NAME} has sprouted. It smells wonderful.`, x, y); return w.maw;
     };
     const HOW = { fire: 'has burned down to the root', cold: 'has frozen', cut: 'has been cut down by people', you: 'is gone. You pulled it out', dry: 'has withered', torn: 'has been torn apart by Vorrgash' };
     function wither(why) {
@@ -85,14 +85,27 @@
       w.mawEnd = { why, days, kills: n, folk: f, day: w.day }; w.tell && w.tell(`${NAME} ${HOW[why]}. It lived ${days} day${days === 1 ? '' : 's'} and killed ${n} animal${n === 1 ? '' : 's'} and ${f} ${f === 1 ? 'person' : 'people'}.`, b.x, b.y);
     }
     /* Moves the whole plant, with its roots and its count of kills. Each square changes places with the one it lands on, so no matter is made or lost. */
-    w.moveMaw = (x, y) => {
+    w.moveMaw = (x, y, walk) => {
       const b = w.maw; if (!b) return false; const L = []; let x0 = W, x1 = 0, y0 = H, y1 = 0; for (let i = 0; i < N; i++) if (w.kindS[i] === b.id) { const u = i % W, v = (i / W) | 0; L.push([u, v, shrub[i]]); x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, v); y1 = Math.max(y1, v); } if (!L.length) return false;
       const dx = Math.max(-x0, Math.min(W - 1 - x1, Math.round(x - b.x))), dy = Math.max(-y0, Math.min(H - 1 - y1, Math.round(y - b.y))); if (!dx && !dy) return false;
       for (const [u, v] of L) { const i = v * W + u; shrub[i] = 0; w.kindS[i] = 1; } const out = []; for (const [u, v] of L) { const j = (v + dy) * W + u + dx; out.push([w.kindS[j], shrub[j]]); shrub[j] = 0; }
       for (const [u, v, kg] of L) { const j = (v + dy) * W + u + dx; w.kindS[j] = b.id; shrub[j] = kg; } const free = L.map(([u, v]) => v * W + u).filter(i => w.kindS[i] !== b.id); let k = 0;
       out.forEach(([kind, kg], n) => { const [u, v] = L[n], j = (v + dy) * W + u + dx, was = L.some(([p, q]) => p === u + dx && q === v + dy); if (!was) { const i = free[k++]; w.kindS[i] = kind; shrub[i] = kg; } });
-      b.x += dx; b.y += dy; for (const p of w.people ? w.people.list : []) p.lured = p.smelt = null; w.heights(); return true;
+      b.x += dx; b.y += dy; if (!walk) for (const p of w.people ? w.people.list : []) p.lured = p.smelt = null; w.heights(); return true;
     };
+    /* What Sweetmaw can do. MADE UP, all of it.
+       A strong scent reaches twice as far for 20 days, then it rests for 40. Vines catch animals up to 6 squares away for 8 days, then rest for 20. It also throws them by itself, about every two months. They leave people alone. And it can pull up its roots and walk, half a square a day, to where most animals and people are. */
+    w.mawScent = () => { const b = w.maw; if (!b || w.day < b.bigNext) return false; b.big = w.day + 20; b.bigNext = w.day + 60; w.tell && w.tell(`${NAME} smells twice as strong.`, b.x, b.y); return true; };
+    w.mawVines = () => { const b = w.maw; if (!b || w.day < b.grabNext) return false; b.grab = w.day + 8; b.grabNext = w.day + 28; w.tell && w.tell(`${NAME} throws out its vines.`, b.x, b.y); return true; };
+    function mawDay(b) {
+      b.vines = b.vines.filter(v => w.day - v.day < 2); if (w.day >= b.grabNext && rnd() < 1 / 40) w.mawVines(); const caught = new Set();
+      if (w.day < b.grab) w.near(b.x, b.y, 6, i => { if (rnd() < 0.35 * (1 - 0.5 * a.wary[i]) * Math.min(1, Math.sqrt(300 / a.m[i]))) { b.vines.push({ x: a.x[i], y: a.y[i], day: w.day }); a.x[i] = b.x; a.y[i] = b.y; caught.add(i); } });
+      if (b.walks && w.day % 2 === 0 && !(b.hold > 0)) {
+        if (!b.goal || w.day > b.goal.day || Math.hypot(b.goal.x - b.x, b.goal.y - b.y) < 3) { let top = -1; for (let k = 0; k < 16; k++) { const P = w.people && !w.people.list.length ? null : w.people, p = P && k % 4 === 0 ? P.list[(rnd() * P.list.length) | 0] : null, i = (rnd() * w.n) | 0; if (!p && !w.n) continue; const x = p ? p.x : a.x[i], y = p ? p.y : a.y[i]; let n = 0; w.near(x, y, 12, () => n++); if (P) for (const q of P.list) if (Math.hypot(q.x - x, q.y - y) < 12) n++; n /= 20 + Math.hypot(x - b.x, y - b.y); if (n > top) { top = n; b.goal = { x, y, day: w.day + 40 }; } } }
+        if (b.goal) { const dx = b.goal.x - b.x, dy = b.goal.y - b.y, d = Math.hypot(dx, dy) || 1, x = b.x + 1.2 * dx / d, y = b.y + 1.2 * dy / d; if (d < 2.5) b.goal.day = 0; else if (w.water[w.cellOf(Math.max(0, Math.min(W - 1, x)), Math.max(0, Math.min(H - 1, y)))] > Eco.BUCKET + 60 || !w.moveMaw(x, y, true)) b.goal = null; }
+      }
+      return caught;
+    }
     w.unroot = () => w.maw ? w.uproot(w.maw.id) : 0;
 
     /* Where a kind is common, the insects and fungi that live on it are common too, so rare kinds have it easier (Janzen 1970, Connell 1971). CHOSEN: how much. world.js uses it where two kinds meet. */
@@ -102,15 +115,15 @@
 
     // Each day: poison works, traps shut, lures call, and people fight back.
     w.extras.push(() => {
-      w.calls = []; if (!w.sown) return; if (w.day % 28 === 0) crowd(); if (w.opt.lands && w.arrivals && !w.still && rnd() < 4 / YEAR) seeds(); const S = w.sorts, P = w.people, sweet = w.maw;
+      w.calls = []; if (!w.sown) return; if (w.day % 28 === 0) crowd(); if (w.opt.lands && w.arrivals && !w.still && rnd() < 4 / YEAR) seeds(); const S = w.sorts, P = w.people, sweet = w.maw, reach = sweet && w.day < sweet.big ? 2 : 1, caught = sweet ? mawDay(sweet) : null;
       if (S.some(s => s.poison > 0)) for (let i = 0; i < w.n; i++) if (a.dose[i] > 0) { if (!a.dead[i] && rnd() < 0.02 * a.dose[i]) { w.kill(i, 'poison'); S[a.by[i]].kills++; } a.dose[i] = 0; }       // CHOSEN: a day of eating nothing but the most poisonous plant kills 1 in 50
       const bad = S.filter(s => s.trap > 0 || s.lure > 0); if (!bad.length) return; const isBad = new Uint8Array(S.length); for (const s of bad) isBad[s.id] = 1;
       // Where they stand. A few of the thickest squares of each do the calling, and Sweetmaw calls from its heart as well.
       const where = bad.map(() => []), at = Object.fromEntries(bad.map((s, k) => [s.id, k])); let cells = 0, kg = 0; for (let q = 0; q < 3; q++) for (let i = 0; i < N; i++) if (isBad[kinds[q][i]] && pools[q][i] > 0.05 * AREA) { where[at[kinds[q][i]]].push(i); if (sweet && kinds[q][i] === sweet.id) { cells++; kg += shrub[i]; } }
-      bad.forEach((s, k) => { const L = where[k]; if (!(s.lure > 0) || !L.length) return; const m = s.boss ? 3 : 6; for (let n = 0; n < m; n++) { const i = L[(rnd() * L.length) | 0]; w.calls.push({ x: i % W + 0.5, y: ((i / W) | 0) + 0.5, R: 3 + (s.boss ? 22 : 14) * s.lure, s: 0.5 * s.lure, id: s.id }); } });
+      bad.forEach((s, k) => { const L = where[k]; if (!(s.lure > 0) || !L.length) return; const m = s.boss ? 3 : 6; for (let n = 0; n < m; n++) { const i = L[(rnd() * L.length) | 0]; w.calls.push({ x: i % W + 0.5, y: ((i / W) | 0) + 0.5, R: (3 + (s.boss ? 22 : 14) * s.lure) * (s.boss ? reach : 1), s: 0.5 * s.lure, id: s.id }); } });
       const thick = i => { for (let q = 0; q < 3; q++) if (isBad[kinds[q][i]] && S[kinds[q][i]].trap > 0 && pools[q][i] > 0.05 * AREA) return q; return -1; };
       // The trap. CHOSEN: at most 30% a day at full strength for an animal of up to 60 kg, less for bigger and for wary ones. A quarter of the body turns into nutrients at once, the rest rots where it fell.
-      for (let i = 0; i < w.n; i++) { if (a.dead[i]) continue; const c = w.cellOf(a.x[i], a.y[i]), q = thick(c); if (q < 0) continue; const s = S[kinds[q][c]]; if (rnd() < 0.3 * s.trap * Math.min(1, pools[q][c] / (0.2 * AREA)) * Math.min(1, Math.sqrt(60 / a.m[i])) * (1 - 0.7 * a.wary[i])) { const food = 0.25 * DRY * a.m[i]; a.m[i] *= 0.75; soil[c] += food; w.kill(i, 'trap'); s.kills++; if (sweet && s.id === sweet.id) sweet.ate[a.sp[i]] = (sweet.ate[a.sp[i]] || 0) + 1; } }
+      for (let i = 0; i < w.n; i++) { if (a.dead[i]) continue; const c = w.cellOf(a.x[i], a.y[i]), q = thick(c); if (q < 0) continue; const s = S[kinds[q][c]]; if (rnd() < (caught && caught.has(i) ? 0.8 : 0.3) * s.trap * Math.min(1, pools[q][c] / (0.2 * AREA)) * Math.min(1, Math.sqrt(60 / a.m[i])) * (1 - 0.7 * a.wary[i])) { const food = 0.25 * DRY * a.m[i]; a.m[i] *= 0.75; soil[c] += food; w.kill(i, 'trap'); s.kills++; if (sweet && s.id === sweet.id) sweet.ate[a.sp[i]] = (sweet.ate[a.sp[i]] || 0) + 1; } }
       let took = 0; if (P) {
         for (const p of P.list) {
           if (p.dead) continue; const c0 = w.cellOf(p.x, p.y), child = p.age < 12 * YEAR; let c = c0, q = thick(c); const wise = 1 / (1 + 0.25 * Math.floor(p.camp.level));       // CHOSEN: later ages have heard of it and stay away more
@@ -118,8 +131,8 @@
              Those who are drawn walk there step by step (people.js moves them), and 99 in 100 die when they step in. The others keep clear of it. Children under 3 stay at home, and those born since it sprouted grow up warned. A visit ends after 90 days out of reach. */
           if (sweet) {
             const d = Math.hypot(sweet.x - p.x, sweet.y - p.y); if (p.smelt && p.smelt.id !== sweet.id) p.smelt = null;
-            if (p.smelt) { if (d < 50) p.smelt.day = w.day; else if (w.day - p.smelt.day > 90) p.smelt = null; }
-            else if (d < 50 && p.age > 3 * YEAR && rnd() < 0.2) { p.smelt = { id: sweet.id, day: w.day }; if (p.age > w.day - sweet.since && rnd() < DRAWN / (1 + 0.05 * Math.floor(p.camp.level))) p.lured = { x: sweet.x, y: sweet.y }; }
+            if (p.smelt) { if (d < 50 * reach) p.smelt.day = w.day; else if (w.day - p.smelt.day > 90) p.smelt = null; }
+            else if (d < 50 * reach && p.age > 3 * YEAR && rnd() < 0.2) { p.smelt = { id: sweet.id, day: w.day }; if (p.age > w.day - sweet.since && rnd() < DRAWN / (1 + 0.05 * Math.floor(p.camp.level))) p.lured = { x: sweet.x, y: sweet.y }; }
             if (p.lured) { p.lured.x = sweet.x; p.lured.y = sweet.y; if (d < 1) { p.lured = null; if (rnd() < DEADLY) { S[sweet.id].folk++; P.slay(p, 'trap'); took++; sweet.angry = 90; } } }
             if (q >= 0 && kinds[q][c] === sweet.id) continue;
           } else p.lured = null;
