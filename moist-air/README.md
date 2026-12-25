@@ -46,7 +46,7 @@ With rain off, the numbers are the same to the last digit as before rain was add
 
 **Rough:**
 
-- The squall line gives less rain than the published runs: 55 mm at the wettest spot after 9000 s, against 62 to 172 mm (and 85 mm for the published run with the same 250 m cells). Its first rain comes at 1740 s (published: about 1200 s in one paper, after 1500 s in the other). The published runs also disagree with each other by more than a factor of two.
+- The squall line gives less rain than the published runs: 55 mm at the wettest spot after 9000 s, against 62 to 172 mm (and 85 mm for the published run with the same 250 m cells). Its first rain comes at 1740 s (published: about 1200 s in one paper, after 1500 s in the other). Cells of 125 m give 51 mm, so cell size is not the reason, and the reason has not been found. The published runs also disagree with each other by more than a factor of two.
 - Rain on a mountain depends on the cells more than cloud does: with cells of 2000, 1000, 500 and 250 m, 52, 43, 36 and 33 tons per meter of ridge fell in 3 hours. The page's cells are 375 to 940 m, so expect it to show too much rain by some 10 to 30%. (The 250 m run takes minutes and is not in test 16.)
 
 ## What is solved, fit and simplified
