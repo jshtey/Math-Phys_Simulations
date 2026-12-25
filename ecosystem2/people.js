@@ -203,6 +203,8 @@
     /* field is 1 on farmland and 2 on built ground, where nothing is left to grow. From the Romans on there are roads. DESIGN: each settlement gets the shortest road that joins it to the others, and towns stand on built ground. */
     let paved = '';
     const townR = c => c.level >= ROADS && !c.goal ? 1.6 + 1.5 * Math.sqrt(c.houses.length) : 0;
+    // The giant hand (a made-up power): a whole camp is put down somewhere else, with its homes, its store and its people. Its fields stay behind.
+    P.carry = (c, x, y) => { const dx = x - c.x, dy = y - c.y; c.x = x; c.y = y; c.goal = null; c.hungry = 0; c.fields = []; markFields(); for (const p of P.list) if (p.camp === c) { p.x = p.px = wx(p.x + dx); p.y = p.py = wy(p.y + dy); p.tx = p.x; p.ty = p.y; } };
     function markFields() {
       P.field.fill(0); P.roads = []; const T = P.camps.filter(c => c.level >= ROADS && !c.goal); paved = T.map(c => c.id + ':' + c.houses.length).join();
       if (T.length) {

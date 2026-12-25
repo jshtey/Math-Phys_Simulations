@@ -25,7 +25,7 @@
     if (climate) w.climate = climate;
     looks = []; pickedPlant = null; plantsWas = null; if (brush && brush.startsWith('plant:')) setBrush(null); hist = []; every = 5; picked = chosen = lit = null; allKinds = false; lastBlocked = 0; $('arrivals').checked = arrivals; tree.z = tree.x = tree.y = 0; shown.clear(); cam = { x: w.W / 2, y: w.H / 2, z: 1 };
     if (preset) { w.arrivals = $('arrivals').checked = false; EcoPresets.build(w, preset); w.preset = preset; } else w.start(16);
-    pickedPerson = ahead = aim = null; $('ffsum').hidden = true; if (!preset && $('withpeople').checked) w.people.arrive(); w.beginStory(preset && preset.name, preset && preset.says); storyShown = 0; shadeLand(); paint(); record(); fit(); refresh();
+    if (hand) setHand(false); pickedPerson = ahead = aim = null; $('ffsum').hidden = true; if (!preset && $('withpeople').checked) w.people.arrive(); w.beginStory(preset && preset.name, preset && preset.says); storyShown = 0; shadeLand(); paint(); record(); fit(); refresh();
   }
   const PARTS = [       // name, gene, where its classes split, what each class is called
     ['shape', 3, [0.17, 0.35, 0.65, 0.83], ['eats plants', 'eats plants, some meat', 'hunts', 'hunts, eats remains', 'eats remains']],
@@ -392,7 +392,7 @@
       }
     }
     ctx.globalAlpha = 1; if (ways) drawTies(z, false);
-    drawPeople(f); drawActs(f); drawPlane(); drawMarks(z); drawWatch(); drawMaw(); drawMonster(f);
+    drawPeople(f); drawActs(f); drawPlane(); drawMarks(z); drawWatch(); drawMaw(); drawMonster(f); drawHand();
     if (show === 'land') {
       const wet = w.now.rain;
       if (wet > 0.05 && !calm) {            // rain or snow, where it is falling
@@ -425,7 +425,7 @@
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     if (ahead) { requestAnimationFrame(frame); return; }          // the skip screen is up, and the map rests
-    if (running) {
+    if (running && !held) {
       owed = Math.min(owed + dt * (rate === 6 && w.beasts.length ? 2 : rate), 40);     // Slow is slower still while Vorrgash walks, so its way can be followed
       const t0 = performance.now(); let n = 0;
       while (owed >= 1 && (n === 0 || performance.now() - t0 + stepMs < 11)) { const s = performance.now(); tick(); stepMs = mix(stepMs, performance.now() - s, 0.1); owed--; n++; }
@@ -875,7 +875,7 @@
   let crew = 12; $('crew').oninput = e => { crew = +e.target.value; $('crewout').textContent = crew + ' people'; }; $('crew').max = small ? 350 : 600;
   function releaseFolk(x, y) { setPlacing(false); const room = w.people.cap - w.people.list.length, many = Math.min(room, crew); if (room < 12) return say('There is no room for more people'); const c = w.people.release(folk, x, y, many, folk.kind ? KIND[folk.kind].level : 0); say(`A camp of ${c.n} ${folk.kind ? folk.kind.toLowerCase() : 'people'} has started${many < crew ? '. There was no room for more' : ''}`); folkWas = ''; refresh(); }
   syncFolk();
-  function setPlacing(on) { if (on && brush) setBrush(null); placing = on; if (on) cv.scrollIntoView({ block: 'nearest' }); $('place').textContent = on ? 'Cancel' : 'Place on the map'; $('folkplace').textContent = on ? 'Cancel' : 'Place a camp on the map'; cv.style.cursor = on ? 'crosshair' : ''; if (on) { $('hint').textContent = kind === 'people' ? `Tap the map to start a camp of ${crew} people there` : 'Tap the map to release ' + count() + ' animals there'; $('hint').hidden = false; note = 'x'; } else $('hint').hidden = true; }
+  function setPlacing(on) { if (on && hand) setHand(false); if (on && brush) setBrush(null); placing = on; if (on) cv.scrollIntoView({ block: 'nearest' }); $('place').textContent = on ? 'Cancel' : 'Place on the map'; $('folkplace').textContent = on ? 'Cancel' : 'Place a camp on the map'; cv.style.cursor = on ? 'crosshair' : ''; if (on) { $('hint').textContent = kind === 'people' ? `Tap the map to start a camp of ${crew} people there` : 'Tap the map to release ' + count() + ' animals there'; $('hint').hidden = false; note = 'x'; } else $('hint').hidden = true; }
   $('place').onclick = () => setPlacing(!placing);
   function rules() {
     $('mutout').textContent = +$('mut').value ? num($('mut').value / 12, 1) + '×' : 'none'; $('groupout').textContent = num(group, 1) + '×';
@@ -914,7 +914,7 @@
   for (const b of $('toolgroups').children) b.insertAdjacentHTML('afterbegin', ART.glyph('b-' + TOOLS[b.dataset.g]));
   function openGroup(g) { for (const b of $('toolgroups').children) { const on = b.dataset.g === g; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; $('g-' + b.dataset.g).hidden = !on; } toolNow = g; boxes(); }
   function boxes() { $('brushbox').hidden = !brush && (toolNow === 'beings' || toolNow === 'world'); $('strongbox').hidden = !(EcoStuff.KINDS[brush] || (!brush && toolNow === 'stuff')); $('brushoff').hidden = !brush; }
-  $('toolgroups').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (brush && !brush.startsWith('plant:')) setBrush(null); openGroup(b.dataset.g); };
+  $('toolgroups').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (brush && !brush.startsWith('plant:')) setBrush(null); if (hand) setHand(false); openGroup(b.dataset.g); };
   $('toolgroups').onkeydown = e => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!d) return; const L = [...$('toolgroups').children], n = L[(L.findIndex(b => b.getAttribute('aria-selected') === 'true') + d + L.length) % L.length]; n.click(); n.focus(); };
   $('toflora').onclick = () => open('flora'); $('brushoff').onclick = () => setBrush(null); $('wipe').onclick = () => setBrush(brush === 'clear' ? null : 'clear'); openGroup('land');
   for (const b of document.querySelectorAll('.brushes button')) { b.classList.add('pic'); b.insertAdjacentHTML('afterbegin', ART.glyph('b-' + b.dataset.brush)); }
@@ -950,13 +950,39 @@
   }
   // ---- Brushes: put water and plants on the map by tapping or dragging
   let brushAt = null;
-  function setBrush(k) { brush = k; brushAt = null; if (k && placing) setPlacing(false); if (k && aim) setAim(null); for (const b of document.querySelectorAll('.brushes button')) b.setAttribute('aria-pressed', String(b.dataset.brush === k)); boxes(); $('wipe').setAttribute('aria-pressed', String(k === 'clear')); $('stuffsays').textContent = EcoStuff.KINDS[k] ? EcoStuff.KINDS[k][1] : 'Pick one, then tap or drag on the map.'; const id = k && k.startsWith('plant:') ? +k.slice(6) : -1; for (const b of $('realplants').children) b.setAttribute('aria-pressed', String(id >= 0 && w.sorts[id].name === PL.REAL[+b.dataset.real].name)); $('plantput').textContent = id >= 0 ? 'Stop planting' : 'Plant it on the map'; if (id >= 0) cv.scrollIntoView({ block: 'nearest' }); cv.style.cursor = k ? 'crosshair' : ''; if (id >= 0) say(`Tap or drag on the map to plant ${w.sorts[id].name.toLowerCase()}`, 6); else if (k) say(wide.matches ? 'Tap or drag on the map. Tap the button again to stop' : 'Tap or drag on the map', 4); }
+  // ---- The giant hand: drag an animal or a person, or all of its group, to another place
+  let hand = false, held = null, handful = false;
+  function setHand(on) { hand = on; held = null; if (on) { if (brush) setBrush(null); if (placing) setPlacing(false); if (aim) setAim(null); if (marking) setMark(false); cv.scrollIntoView({ block: 'nearest' }); say('Drag an animal or a person', 6); } $('hand').textContent = on ? 'Put the hand away' : 'Pick someone up'; $('hand').setAttribute('aria-pressed', String(on)); cv.classList.toggle('hand', on); }
+  $('hand').onclick = () => setHand(!hand); $('handsize').onclick = e => { const b = e.target.closest('button'); if (!b) return; handful = b.dataset.g === '1'; for (const q of $('handsize').children) q.setAttribute('aria-pressed', String(q === b)); if (!hand) setHand(true); };
+  function grab(x, y) {
+    let bd = (24 * cv.width / cv.getBoundingClientRect().width / (cam.z * px)) ** 2, best = -1, who = null; const a = w.a;
+    for (let i = 0; i < w.n; i++) { const [u, v] = placeOf(i), d = (u - x) ** 2 + (v - y) ** 2; if (d < bd) { bd = d; best = i; } } for (const p of w.people.list) { const [u, v] = shown.get('p' + p.id) || [p.x, p.y], d = (u - x) ** 2 + (v - y) ** 2; if (d < bd) { bd = d; who = p; } }
+    if (who) { const c = handful ? who.camp : null, L = c ? w.people.list.filter(p => p.camp === c) : [who]; held = { x, y, x0: x, y0: y, who, camp: c, folk: c ? [] : L.map(p => [p, p.x - x, p.y - y]), ids: [], n: L.length, name: c ? 'the camp' : 'one person' }; return true; }
+    if (best < 0) return false; const s = a.sp[best], L = []; for (let i = 0; i < w.n; i++) if (i === best || (handful && a.sp[i] === s && Math.hypot(a.x[i] - a.x[best], a.y[i] - a.y[best]) < 5)) { const [u, v] = placeOf(i); L.push([i, u - x, v - y]); }
+    held = { x, y, x0: x, y0: y, ids: L, folk: [], n: L.length, name: L.length === 1 ? w.species[s].name : num(L.length) + ' × ' + w.species[s].name }; return true;
+  }
+  // The world waits while something is held, so the places in the lists stay right.
+  function carry(x, y) {
+    const H = held, a = w.a, in_ = (v, m) => Math.max(0.01, Math.min(m - 0.01, v)); H.x = in_(x, w.W); H.y = in_(y, w.H); const put = (id, u, v) => { const s = shown.get(id); if (s) { s[0] = u; s[1] = v; } };
+    for (const [i, dx, dy] of H.ids) { a.x[i] = a.px[i] = in_(H.x + dx, w.W); a.y[i] = a.py[i] = in_(H.y + dy, w.H); put(a.id[i], a.x[i], a.y[i]); if (w.ways) a.goal[i] = -1; } for (const [p, dx, dy] of H.folk) { p.x = p.px = in_(H.x + dx, w.W); p.y = p.py = in_(H.y + dy, w.H); put('p' + p.id, p.x, p.y); }
+  }
+  function drop(back) {
+    const H = held; if (!H) return; held = null; if (back) { held = H; carry(H.x0, H.y0); held = null; return; } if (Math.hypot(H.x - H.x0, H.y - H.y0) < 0.5) return; const land = (LANDNAME[w.landAt(w.cellOf(H.x, H.y))] || Eco.LANDS[w.landAt(w.cellOf(H.x, H.y))] || '').toLowerCase();
+    if (H.camp) { if (w.water[w.cellOf(H.x, H.y)] > Eco.BUCKET + 30) return say('A camp cannot stand in water', 5); w.people.carry(H.camp, H.x, H.y); }
+    say(`You put ${H.name} down${land ? ' (' + land + ')' : ''}`, 5); w.tell(`A giant hand moved ${H.name}.`, H.x, H.y); refresh();
+  }
+  function drawHand() {
+    if (!held) return; const k = cv.width / cv.getBoundingClientRect().width, x = SX(held.x), y = SY(held.y), s = 1.5 * k; ctx.fillStyle = 'rgba(8,10,18,.35)'; ctx.beginPath(); ctx.ellipse(x, y + 10 * k, 20 * k, 7 * k, 0, 0, 6.2832); ctx.fill();
+    ctx.save(); ctx.translate(x, y - 6 * k); ctx.scale(s, s); ctx.lineJoin = ctx.lineCap = 'round'; const P2 = new Path2D('M-5-34C-6-26-13-24-13-16C-13-10-11-4-8 1Q-5 3-4-1L-5-9L-3-10L-2 3Q0 6 2 3L2-10L4-10L6 1Q8 4 10 0L9-11L11-11L13-4Q15-2 16-5C16-14 13-19 10-23L9-34Z'); ctx.strokeStyle = '#2a1a12'; ctx.lineWidth = 2.4; ctx.stroke(P2); ctx.fillStyle = '#f2c79c'; ctx.fill(P2); ctx.fillStyle = '#5fa5ff'; ctx.fillRect(-6.5, -41, 17, 8); ctx.restore();
+    ctx.font = `600 ${12 * k}px "Segoe UI",system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.lineWidth = 3 * k; ctx.strokeStyle = 'rgba(11,14,24,.85)'; ctx.fillStyle = '#fff'; const t = held.camp ? `The camp, ${held.n} people` : held.name; ctx.strokeText(t, x, y + 32 * k); ctx.fillText(t, x, y + 32 * k);
+  }
+  function setBrush(k) { if (k && hand) setHand(false); brush = k; brushAt = null; if (k && placing) setPlacing(false); if (k && aim) setAim(null); for (const b of document.querySelectorAll('.brushes button')) b.setAttribute('aria-pressed', String(b.dataset.brush === k)); boxes(); $('wipe').setAttribute('aria-pressed', String(k === 'clear')); $('stuffsays').textContent = EcoStuff.KINDS[k] ? EcoStuff.KINDS[k][1] : 'Pick one, then tap or drag on the map.'; const id = k && k.startsWith('plant:') ? +k.slice(6) : -1; for (const b of $('realplants').children) b.setAttribute('aria-pressed', String(id >= 0 && w.sorts[id].name === PL.REAL[+b.dataset.real].name)); $('plantput').textContent = id >= 0 ? 'Stop planting' : 'Plant it on the map'; if (id >= 0) cv.scrollIntoView({ block: 'nearest' }); cv.style.cursor = k ? 'crosshair' : ''; if (id >= 0) say(`Tap or drag on the map to plant ${w.sorts[id].name.toLowerCase()}`, 6); else if (k) say(wide.matches ? 'Tap or drag on the map. Tap the button again to stop' : 'Tap or drag on the map', 4); }
   $('lands').onclick = $('stuff').onclick = $('brushes').onclick = e => { const b = e.target.closest('button'); if (b && !ahead) setBrush(brush === b.dataset.brush ? null : b.dataset.brush); };
   function stroke(cx, cy) {
     const [x, y] = at(cx, cy), R = +$('brush').value; if (x < 0 || y < 0 || x >= w.W || y >= w.H) { brushAt = null; return; } if (brushAt && Math.hypot(brushAt[0] - x, brushAt[1] - y) < Math.max(1, R * 0.4)) return;
     brushAt = [x, y]; const caught = w.paint(brush, x, y, R, $('strong').value / 100); if (brush === 'fire' && !caught) say('It is too wet or bare here for a fire to catch', 4); if (brush in Eco.LANDS || brush === 'clear' || brush === 'rock') shadeLand(); coverWas = ''; painted = -1;
   }
-  function setAim(k) { if (k && brush) setBrush(null); aim = k; for (const b of $('hazards').children) b.setAttribute('aria-pressed', String(b.dataset.haz === k)); for (const b of $('calls').children) b.classList.toggle('aiming', 'w:' + b.dataset.call === k); if (k) cv.scrollIntoView({ block: 'nearest' }); cv.style.cursor = k ? 'crosshair' : ''; if (k) { say('Tap the map to choose where', 60); } else { note = ''; $('hint').hidden = true; } }
+  function setAim(k) { if (k && hand) setHand(false); if (k && brush) setBrush(null); aim = k; for (const b of $('hazards').children) b.setAttribute('aria-pressed', String(b.dataset.haz === k)); for (const b of $('calls').children) b.classList.toggle('aiming', 'w:' + b.dataset.call === k); if (k) cv.scrollIntoView({ block: 'nearest' }); cv.style.cursor = k ? 'crosshair' : ''; if (k) { say('Tap the map to choose where', 60); } else { note = ''; $('hint').hidden = true; } }
   $('hazards').onclick = e => { const b = e.target.closest('button'); if (!b) return; const k = b.dataset.haz; if (placing) setPlacing(false); if (aim === k) setAim(null); else if ($('aimed').checked && EcoDisasters.KINDS[k][1]) setAim(k); else strike(k); };
   $('power').oninput = e => { const u = e.target.value / 100; $('powerout').textContent = u < 0.25 ? 'small' : u < 0.6 ? 'medium' : u < 0.9 ? 'big' : 'huge'; };
   $('force').oninput = e => { $('forceout').textContent = strengthSays(e.target.value / 100); }; $('hazdays').oninput = e => { $('hazdaysout').textContent = e.target.value === '1' ? '1 day' : e.target.value + ' days'; }; $('howmany').oninput = e => { $('howmanyout').textContent = e.target.value; };
@@ -998,7 +1024,7 @@
   /* What it hunts: null is everything, 'tap' waits for a tap on the map. */
   let sent = null, marking = false, preyWas = '';
   const keyOf = t => !t ? 'all' : t === 'tap' ? 'tap' : t.type + ':' + (t.id === undefined ? '' : t.id);
-  function setMark(on) { marking = on; if (on) { if (placing) setPlacing(false); if (aim) setAim(null); if (brush) setBrush(null); cv.scrollIntoView({ block: 'nearest' }); say('Tap an animal or a settlement for ' + EcoBeast.NAME, 60); } else { note = ''; $('hint').hidden = true; } cv.style.cursor = on ? 'crosshair' : ''; }
+  function setMark(on) { marking = on; if (on) { if (hand) setHand(false); if (placing) setPlacing(false); if (aim) setAim(null); if (brush) setBrush(null); cv.scrollIntoView({ block: 'nearest' }); say('Tap an animal or a settlement for ' + EcoBeast.NAME, 60); } else { note = ''; $('hint').hidden = true; } cv.style.cursor = on ? 'crosshair' : ''; }
   function markPrey(x, y) {
     let best = 5, t = null, name = ''; w.near(x, y, 5, (i, d) => { if (d < best) { best = d; t = { type: 'animal', id: w.a.id[i] }; name = 'one ' + w.species[w.a.sp[i]].name; } });
     for (const c of w.people.camps) { const d = Math.hypot(w.apart(x, c.x, w.W), w.apart(y, c.y, w.H)) - 3; if (d < best) { best = d; t = { type: 'camp', id: c.id }; name = 'this settlement'; } }
@@ -1026,7 +1052,7 @@
   function lock(on) { for (const q of ['.bar', '.tools', '#toworlds', '#matchbar', '#panels', '#side', '#atlas', '#under']) document.querySelectorAll(q).forEach(e => { e.inert = on; }); $('cv').classList.toggle('skip', on); $('ffbox').hidden = !on; }
   $('ffgo').onclick = () => {
     if (ahead) return; const days = SPANS[$('ff').value], jump = days > YEAR && !$('daily').checked, gap = Math.max(1, Math.round(days / 240));
-    if (placing) setPlacing(false); if (aim) setAim(null); note = ''; $('hint').hidden = $('ffsum').hidden = true;
+    if (hand) setHand(false); if (placing) setPlacing(false); if (aim) setAim(null); note = ''; $('hint').hidden = $('ffsum').hidden = true;
     const job = ahead = { all: days, left: days, from: performance.now(), marks: [[performance.now(), days]], was: census(), line: [[w.day, w.n, w.people.list.length]], stop: false, worker: null, jump };
     $('ffbox').classList.toggle('jump', jump);
     lock(true); progress(job, { left: days, day: w.day, n: w.n, people: w.people.list.length, recs: [] }); $('ffstop').focus({ preventScroll: true });
@@ -1130,19 +1156,21 @@
   const at = (X, Y) => { const r = cv.getBoundingClientRect(), k = cv.width / r.width; return [((X - r.left) * k - cv.width / 2) / (cam.z * px) + cam.x, ((Y - r.top) * k - cv.height / 2) / (cam.z * px) + cam.y]; };
   function zoom(f, X, Y) { const a = at(X, Y); cam.z = Math.max(1, Math.min(8, cam.z * f)); const b = at(X, Y); cam.x += a[0] - b[0]; cam.y += a[1] - b[1]; clampCam(); }
   const touch = new Map(); let travelled = 0, many = false;
-  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); if (!touch.size) { travelled = 0; many = false; } touch.set(e.pointerId, [e.clientX, e.clientY]); if (touch.size > 1) many = true; brushAt = null; if (brush && !ahead && !many) { const id = e.pointerId, p = [e.clientX, e.clientY]; setTimeout(() => { if (brush && !many && !brushAt) stroke(...p); }, 70); } });       // a short wait, so that two fingers can still zoom
+  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); if (!touch.size) { travelled = 0; many = false; } touch.set(e.pointerId, [e.clientX, e.clientY]); if (touch.size > 1) many = true; brushAt = null; if (many && held) drop(true); if (hand && !ahead && !many) { const p = at(e.clientX, e.clientY); grab(...p); } if (brush && !ahead && !many) { const id = e.pointerId, p = [e.clientX, e.clientY]; setTimeout(() => { if (brush && !many && !brushAt) stroke(...p); }, 70); } });       // a short wait, so that two fingers can still zoom
 
   cv.addEventListener('pointermove', e => {
     hover0 = aim ? at(e.clientX, e.clientY) : null;
     const p = touch.get(e.pointerId); if (!p) return;
     const q = [e.clientX, e.clientY], k = cv.width / cv.getBoundingClientRect().width / (cam.z * px);
-    if (touch.size === 1 && brush && !ahead) { if (!many) { const n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 6)); for (let j = 1; j <= n; j++) stroke(p[0] + (q[0] - p[0]) * j / n, p[1] + (q[1] - p[1]) * j / n); } }
+    if (held && touch.size === 1) carry(...at(e.clientX, e.clientY));
+    else if (touch.size === 1 && brush && !ahead) { if (!many) { const n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 6)); for (let j = 1; j <= n; j++) stroke(p[0] + (q[0] - p[0]) * j / n, p[1] + (q[1] - p[1]) * j / n); } }
     else if (touch.size === 1) { freeUntil = performance.now() + 5000; cam.x -= (q[0] - p[0]) * k; cam.y -= (q[1] - p[1]) * k; }
     else if (touch.size === 2) { const o = [...touch].find(([id]) => id !== e.pointerId)[1], before = Math.hypot(p[0] - o[0], p[1] - o[1]), after = Math.hypot(q[0] - o[0], q[1] - o[1]); cam.x -= (q[0] - p[0]) / 2 * k; cam.y -= (q[1] - p[1]) / 2 * k; if (before > 10) zoom(after / before, (q[0] + o[0]) / 2, (q[1] + o[1]) / 2); }
     travelled += Math.hypot(q[0] - p[0], q[1] - p[1]); touch.set(e.pointerId, q); clampCam();
   });
   const lift = e => {
-    if (ahead) { touch.clear(); return; }
+    if (ahead) { touch.clear(); held = null; return; }
+    if (held) { touch.delete(e.pointerId); drop(e.type === 'pointercancel'); return; }
     if (!touch.delete(e.pointerId) || e.type === 'pointercancel' || many || travelled > 8 || brush) return;
     const [x, y] = at(e.clientX, e.clientY); if (x < 0 || y < 0 || x >= w.W || y >= w.H) return;
     if (marking) return markPrey(x, y);
@@ -1166,7 +1194,7 @@
   addEventListener('keydown', e => {
     if (/INPUT|BUTTON|SELECT|SUMMARY/.test(e.target.tagName)) return;
     if (ahead) return;
-    if (e.code === 'Space') { e.preventDefault(); $('play').click(); } else if (e.key === 'Escape') { if (placing) setPlacing(false); if (aim) setAim(null); if (brush) setBrush(null); if (marking) { setMark(false); if (w.beasts[0]) w.beasts[0].waits = false; } }
+    if (e.code === 'Space') { e.preventDefault(); $('play').click(); } else if (e.key === 'Escape') { if (hand) setHand(false); if (placing) setPlacing(false); if (aim) setAim(null); if (brush) setBrush(null); if (marking) { setMark(false); if (w.beasts[0]) w.beasts[0].waits = false; } }
   });
   // With room, the key stands beside the map. On a phone it is the first tab, right under the map.
   const wide = matchMedia('(min-width:1100px)');

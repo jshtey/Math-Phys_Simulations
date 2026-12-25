@@ -234,3 +234,4 @@ table.plain{width:100%;border-collapse:collapse;font-size:14px;margin:2px 0 10px
 .chapter{display:grid;grid-template-columns:52px 1fr;gap:12px;padding:12px 0;border-top:1px solid var(--rule)}.chapter .pic{padding-top:2px}.chapter h3{margin:0;font-size:17px}.chapter small{color:var(--mute);font-size:13px}.chapter p{margin:4px 0 0;overflow-wrap:anywhere}
 #storydo{position:sticky;bottom:0;padding:10px 0;background:var(--page)}
 @media(max-width:560px){#storyworlds{display:none}.chapter{grid-template-columns:40px 1fr;gap:8px}#storydo .btn{flex:1}}
+canvas.hand{cursor:grab}canvas.hand:active{cursor:grabbing}
