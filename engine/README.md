@@ -43,11 +43,15 @@ await run.edit(w => w.setRain(0));  // change anything this way while it runs
 const m = new Mountain({ n: 128 }), r = Rivers.attach(m, { G: 1 }); m.step(10000);
 ```
 
-Edges, all alike or per side: `'wall'`, `'open'` (water leaves), `'through'` (what leaves one side enters the other), `'sea'` (held at `seaLevel`). Add `sediment: { mud: 1, gravel: 1 }` (meters of loose ground) to let the flood move them. Move the ground with `w.moveGround(meters, cell)`. `Flood.open` reads files of versions 1 and 2 and refuses others. On a saved map the outermost ring of cells is where the rivers leave, not land. In Node: `require` the files, then `Flood.use(Mountain, Water)`. The top of each file lists the rest.
+Edges, all alike or per side: `'wall'`, `'open'` (a river or lake that goes on past the map; water may leave), `'through'` (the same, but water may also come in), `'sea'` (held at `seaLevel`), `'fall'` (dry outside, so water drops off). With `'open'`, water standing level at the edge stays. With `'fall'` it drains, but a slow river is pulled down near the edge: 2 m of water on a slope of 0.002 falls to about 1.2 m there.
+
+A gate is a narrow place between two cells: `w.setGate(i, j, 'west', 0.4)` leaves 40% of that face open. 0 is shut, 1 is no gate, and it may change while water flows. For a cut 50 m wide in cells of 128 m, give 50 / 128 = 0.39.
+
+Add `sediment: { mud: 1, gravel: 1 }` (meters of loose ground) to let the flood move them. Move the ground with `w.moveGround(meters, cell)`. `Flood.open` reads files of versions 1 and 2 and refuses others. On a saved map the outermost ring of cells is where the rivers leave, not land. In Node: `require` the files, then `Flood.use(Mountain, Water)`. The top of each file lists the rest.
 
 ## What is solved, what is a fit, what is simplified
 
-**Solved from laws.** Conservation of water and momentum in two dimensions (the shallow water equations), second order in space and time. Conservation of rock in the rivers and in the flood.
+**Solved from laws.** Conservation of water and momentum in two dimensions (the shallow water equations), second order in space and time. Conservation of rock in the rivers and in the flood. Water falling off a `'fall'` edge: Ritter's exact flow onto dry ground.
 
 **Fits to measurements.**
 - Friction of the bed: Manning's formula.
@@ -56,7 +60,9 @@ Edges, all alike or per side: `'wall'`, `'open'` (water leaves), `'through'` (wh
 - Rivers cutting and dropping rock: the law of Davy & Lague (2009), solved in the implicit way of Yuan et al. (2019). G sets how readily they drop it.
 - Ice melt per warm day, rain and snow: the numbers of mountain.js.
 
-**Simplified.** One water speed from top to bottom, so no splashes, plunging or short waves. Nothing soaks into the ground. Muddy water weighs the same as clear. One size of mud and one of gravel. Mountain rivers have no width.
+**Simplified: gates.** The narrow place is smaller than a cell, so the flow in it is not solved. It follows the textbook laws of a short opening without friction: critical flow when the far side is low, and otherwise energy kept into the opening and momentum kept behind it, which gives the Borda-Carnot loss. The stream is taken to fill the opening. Behind sharp corners it narrows: with the opening drawn in fine cells, the same difference in energy drove 0.84 to 0.92 of the gate's flow when free, and about half when the far side was deep. Give a smaller share there. A long cut's own friction is not in it.
+
+**Simplified: the rest.** One water speed from top to bottom, so no splashes, plunging or short waves. Nothing soaks into the ground. Muddy water weighs the same as clear. One size of mud and one of gravel. Mountain rivers have no width.
 
 **Chosen, not measured.** Manning 0.035 if you give none; grain sizes, how fast mud lifts off and at what pull; 40% pores; the storm has the pattern of the yearly rain; rivers enter a piece at once with all rain from upstream; sea at height 0 stays level.
 
@@ -79,6 +85,8 @@ Edges, all alike or per side: `'wall'`, `'open'` (water leaves), `'through'` (wh
 | Friction step | Xia & Liang 2018, 10.1016/j.advwatres.2018.05.004 | Abstract |
 | Friction at second order | Chertock et al. 2015, 10.1137/151005798. The formula for Manning friction was worked out here | Other source: the authors' slides |
 | Manning 0.035 | Arcement & Schneider 1984, USGS WSP 2339 | Other source: the Solver map |
+| Gate, free flow | Critical flow, any open-channel text (Henderson 1966; Chow 1959) | No, reference only |
+| Gate, deep far side | Borda-Carnot loss | Other source: Wikipedia, which cites Chanson 2004 |
 | Rivers with sediment | Davy & Lague 2009, 10.1029/2008JF001146 | Other source: Landlab |
 | How they are solved | Yuan et al. 2019, 10.1029/2018JF004867 | Abstract, and the authors' FastScape code |
 | Mud | Partheniades 1965, 10.1061/JYCEAJ.0001165 | Other source |
@@ -107,6 +115,12 @@ Land tests use the V2 files in `land/`. For V1: `MOUNTAIN=mountain/mountain.js`.
 | Order in time, measured | 1.93 |
 | Flood onto a film of 0.1 mm, one step | 13 m/s; a free fall gives 52 |
 | 1,000 random floods over steps and films, top speed over the fastest possible front | 0.89, none faster |
+| Gate, nothing beyond, O 0.1 to 0.7: flow against O (2/3)^1.5 √g E^1.5 | 4e-12 |
+| Gate with 7 to 9.9 m of water beyond, against the full law | within 0.4% |
+| Lake at rest with a gate on most faces | 5e-16 m/s |
+| Pools cut by gates, 10 cm waves, 10 hours | energy never rises in any step |
+| 1,000 random floods through random gates, top speed over the fastest possible front | 0.85, none faster |
+| Water off a `'fall'` edge, 10 m deep, against 8/27 h √(gh) | 2e-5 |
 | Closed pool, 20 and 60 m deep, 10 cm waves, 10 hours | energy never rises in any step |
 | Standing wave period, 20 and 60 m deep | 0.07% short |
 | Water unaccounted for | 8e-13 of all water |
@@ -116,7 +130,7 @@ Land tests use the V2 files in `land/`. For V1: `MOUNTAIN=mountain/mountain.js`.
 
 | Graphics card against plain (a software card) | Result |
 |---|---|
-| Mean depth difference, eight scenes | 3e-8 to 1e-5 |
+| Mean depth difference, eleven scenes | 3e-8 to 1e-5 |
 | Flood onto a film of 0.1 mm, fastest water anywhere | 32 m/s |
 | Water and sediment unaccounted for | at most 3e-6 and 7e-8 |
 

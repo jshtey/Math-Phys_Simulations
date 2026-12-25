@@ -5,6 +5,7 @@
      w.fillTo(120, 40, 60);            // a lake up to 120 m around column 40, row 60
      w.setRain(20);                    // mm per hour, one number or one per cell
      w.addSpring(10, 12, 5);           // 5 m3/s at column 10, row 12
+     w.setGate(20, 7, 'west', 0.4);    // the west face of that cell is open for 40% of its width: a narrow cut, a bridge, a gate
      w.advance(600);                   // ten minutes
      w.h, w.z, w.speed(c)              // depth (m), ground (m), speed (m/s), row by row from the north-west corner
      w.budget()                        // where every cubic meter went
@@ -22,6 +23,9 @@
      correction is that of Chertock, Cui, Kurganov and Wu (2015); how it is applied to Manning's law here is our own
      algebra, checked by the convergence test. A single stage with sloped cells
      is not offered: it makes waves in deep water grow (the pool test).
+     Edges: 'wall'; 'open', where the water goes on past the map as it is at the edge; 'through', the same but water may also
+     come in that way; 'sea', held at seaLevel; 'fall', where it drops off a dry ledge: Ritter's flow, 8/27 h sqrt(g h) from rest.
+     Gates: see narrow() below.
    SOURCE: Delestre et al., FullSWOF, arXiv 1204.3210, eqs 7-12 and 15-22; checked: paper; 2026-12-24
    SOURCE: Audusse et al. 2004, 10.1137/S1064827503431090, eqs 2.9, 2.13, 2.16; checked: paper (by the Solver map, not here); its
            bed-step rule is too slow where cell x slope is more than the depth (arXiv 1206.4986), so the next one is used
@@ -37,7 +41,7 @@ const CFL = 0.42;       // share of a cell a wave may cross in one step. Below t
 const SLOWEST = 1;      // m/s. Steps are never longer than if some wave moved this fast, so new rain cannot jump cells. CHOSEN
 const STILL = 1e-6;     // m/s. A 10 by 10 tile rests when its water is slower than this, its surface is too level to bring it to this speed, and its neighbors are calm. CHOSEN
 const T = 10;
-const SIDES = ['west', 'east', 'north', 'south'], KINDS = ['wall', 'open', 'through', 'sea'];
+const SIDES = ['west', 'east', 'north', 'south'], KINDS = ['wall', 'open', 'through', 'sea', 'fall'];
 const half = (a, b) => a * b <= 0 ? 0 : 0.5 * (Math.abs(a) < Math.abs(b) ? a : b);
 
 /* Flood sediment (off unless asked for). Volumes of solid rock are in m; layers on the bed include their pores.
@@ -52,6 +56,35 @@ const half = (a, b) => a * b <= 0 ? 0 : 0.5 * (Math.abs(a) < Math.abs(b) ? a : b
    CHOSEN: grains of 0.03 mm (silt) and 30 mm (gravel), quartz at 2650 kg/m3, 40% pores, water viscosity 1e-6 m2/s (20 C) */
 const SEDIMENT = { mudSize: 3e-5, tauE: 0.5, M: 1e-4, gravelSize: 0.03, density: 2650, pores: 0.4, mud: 0, gravel: 0 };
 function settling(d, density) { const R = density / RHO - 1; return R * G * d * d / (18 * 1e-6 + Math.sqrt(0.75 * 1 * R * G * d * d * d)); }
+
+/* A gate: a face open for the share O of its width. The narrow place itself is smaller than a cell, so its flow is not solved
+   but follows the textbook laws of a short contraction without friction:
+     free     the opening runs at critical depth: q = O (2/3)^1.5 sqrt(g) E^1.5, E = the energy of the water before it over the sill
+     drowned  the far side stands higher than that depth: the energy before the gate = the far depth + speed^2 / 2g in the opening
+   Each side answers with one wave of speed w = |u| + sqrt(g h), which carries water and momentum as in the HLL flux of a wall:
+   depth = h + (h u - q) / w and push = h u2 + w (h u - q). So waves are partly thrown back, and O = 0 is exactly a wall. (A film
+   beyond the gate answers with the depth of the jet, not its own.) In steady flow the wave is zero.
+   No gate takes more than the cell would give to dry ground (Ritter), or than h u where the stream outruns its own waves; such a
+   stream goes through shallower than critical, with the energy it has. Beyond the gate the jet's momentum goes into the whole cell, and that gives the loss of a sudden widening (Borda and Carnot).
+   q is per meter of the whole face. y: depth; D: how much higher the near side stands once both have answered at q = 0.
+   SOURCE: critical flow and energy in a contraction: any open-channel text (Henderson 1966; Chow 1959); checked: no (reference only); 2026-12-25
+   SOURCE: Borda-Carnot loss (v1 - v2)^2 / 2g; checked: other source (Wikipedia, which cites Chanson 2004, p. 231); 2026-12-25
+   CHOSEN: the stream fills the whole opening. Behind sharp corners it narrows: with the opening drawn in fine cells, the same difference in energy
+           drove 0.84 to 0.92 of this flow when free and about half when drowned. Give a smaller O there
+   CHOSEN: 40 halvings, 8 rounds and 1.5001, numerical */
+const CRIT = Math.sqrt(8 / 27 * G); let throat = 0;      // throat: the depth of a free jet in the opening, left by narrow() for push()
+function narrow(O, h, u, over, hd, ud, D, tail) {          // near side: depth, speed toward the gate, level over the sill at q = 0; far side: depth, speed toward the gate, level at q = 0
+  if (!(O > 0 && h > 0 && over > 0 && D > 0)) return 0; const c = Math.sqrt(G * h), w = Math.abs(u) + c, E = q => { const y = Math.max(h + (h * u - q) / w, Math.cbrt(q * q / G)); return over - q / w + q * q / (2 * G * y * y); };
+  let lo = 0, hi = u > c ? h * u : Math.max(0, u + 2 * c) ** 3 / (27 * G); for (let k = 0; k < 40; k++) { const q = 0.5 * (lo + hi), e = E(q); if (e > 0 && O * CRIT * e * Math.sqrt(e) > q) lo = q; else hi = q; }
+  if (!(lo > 0)) return 0; const crit = Math.cbrt(lo * lo / (O * O * G)), e = E(lo); throat = crit; if (e > 1.5001 * crit) { let a = 0; for (let k = 0; k < 40; k++) { const t = 0.5 * (a + throat); if (t + lo * lo / (2 * G * O * O * t * t) > e) a = t; else throat = t; } }
+  if (!(hd > 0 && tail > 0)) return lo; const wd = Math.abs(ud) + Math.sqrt(G * Math.max(hd, crit)), b = 1 / w + 1 / wd; if (tail + lo / wd <= crit) return lo; let q = 0;
+  for (let k = 0; k < 8; k++) { const t = O * (tail + q / wd), y = Math.max(h + (h * u - q) / w, 0.1 * h), K = Math.max(0, (1 / (t * t) - 1 / (y * y)) / (2 * G)); q = 2 * D / (b + Math.sqrt(b * b + 4 * K * D)); }
+  return Math.min(q, lo); }
+// What the gate does to the momentum of the cell on one side: depth, speed toward the gate, level over the sill. into: the jet comes out on this side
+function push(O, q, h, u, tail, into) {
+  if (!into || q === 0) return h > 0 ? h * u * u + (Math.abs(u) + Math.sqrt(G * h)) * (h * u - q) : 0;
+  const crit = Math.cbrt(q * q / (O * O * G)), H = Math.max(h, crit), w = Math.abs(u) + Math.sqrt(G * H), t = Math.max(0, tail), far = h > 0 ? t + (h * u + q) / w : 0;
+  return far <= crit ? q * q / (O * throat) + 0.5 * G * O * (throat * throat - t * t) : q * q / (O * far) + (w - (q - h * u) / H) * (h * u + q); }
 
 class Water {
   constructor(o) {
@@ -68,6 +101,7 @@ class Water {
     this.fixed = new Uint8Array(n); this.seaLevel = o.seaLevel === undefined ? 0 : o.seaLevel;
     const e = o.edges || 'open'; this.edges = SIDES.map(s => { const k = KINDS.indexOf(typeof e === 'string' ? e : e[s] || 'open'); if (k < 0) throw new Error('Edges are ' + KINDS.join(', ')); return k; });
     for (const k of ['u', 'v', 'hx', 'hy', 'sx', 'sy', 'ux', 'uy', 'vx', 'vy', 'out', 'dh', 'dU', 'dV', 'h0', 'U0', 'V0', 'h1', 'U1', 'V1']) this[k] = new Float64Array(n);
+    this.openX = new Float64Array(n).fill(1); this.openY = new Float64Array(n).fill(1);   // open share of each cell's west and north face. Use setGate, or call wake() after changing them
     this.face = new Int32Array(2 * n); this.flux = new Float64Array(6 * n);
     this.tx = Math.ceil(nx / T); this.ty = Math.ceil(ny / T); this.hot = new Uint8Array(this.tx * this.ty).fill(1); this.act = new Uint8Array(this.tx * this.ty); this.wetSource = new Uint8Array(this.tx * this.ty); this.list = [];
     this.time = 0; this.steps = 0; this.dt = 0; this.dirty = true;
@@ -94,6 +128,9 @@ class Water {
     for (const c of q) { const d = Math.max(0, level - z[c] - h[c]); v += this.add(c, d); } return v; }
   // Put d meters of still water on a cell, or take it with d < 0 (never more than is there). Returns the cubic meters moved
   add(c, d) { if (this.fixed[c]) return 0; const { h } = this, was = h[c]; let now = was + d; if (now <= 0) now = this.hu[c] = this.hv[c] = 0; else if (d < 0) { this.hu[c] *= now / was; this.hv[c] *= now / was; } h[c] = now; this.books.added += (now - was) * this.A; this.wake(c); return (now - was) * this.A; }
+  // A narrow place between cell (i, j) and its neighbor to the 'west', 'east', 'north' or 'south': open for a share of the width, 0 (shut) to 1 (no gate). May change while water flows
+  setGate(i, j, side, open) { const s = SIDES.indexOf(side); if (s === 1) i++; if (s === 3) j++; const y = s > 1; if (s < 0 || !(y ? i >= 0 && i < this.nx && j > 0 && j < this.ny : j >= 0 && j < this.ny && i > 0 && i < this.nx)) throw new Error('A gate stands between two cells: ' + SIDES.join(', '));
+    if (!(open >= 0 && open <= 1)) throw new Error('A gate is open from 0 to 1'); const c = j * this.nx + i; (y ? this.openY : this.openX)[c] = open; this.wake(c); return this; }
   // The ground moves by d meters (a map, or one number at cell c). Water on it rides up or down with it, as in tsunami models
   moveGround(d, c) { const { z } = this; if (c !== undefined) { z[c] += d; if (this.rock) this.rock[c] += d; this.wake(c); } else { for (let k = 0; k < this.n; k++) { z[k] += d[k]; if (this.rock) this.rock[k] += d[k]; } this.wake(); } return this; }
   setGround(z) { return this.moveGround(Float64Array.from(z, (v, c) => v - this.z[c])); }
@@ -113,7 +150,7 @@ class Water {
   // Anything at x meters east and y meters south of the north-west cell, smooth between cells: heightAt(x, y) or heightAt(x, y, w.h)
   heightAt(x, y, what) { const a = what || this.z, { nx, ny, cell } = this, u = Math.max(0, Math.min(nx - 1.000001, x / cell)), v = Math.max(0, Math.min(ny - 1.000001, y / cell)), i = u | 0, j = v | 0, s = u - i, t = v - j, p = j * nx + i;
     return (a[p] * (1 - s) + a[p + 1] * s) * (1 - t) + (a[p + nx] * (1 - s) + a[p + nx + 1] * s) * t; }
-  save() { const o = { time: this.time, books: Object.assign({}, this.books), springs: this.springs.map(s => ({ cells: s.cells.slice(), q: s.q })) }; for (const k of ['z', 'h', 'hu', 'hv', 'rain', 'manning', 'fixed'].concat(this.sed ? ['rock', 'mud', 'gravel', 'hc'] : [])) o[k] = this[k].slice(); return o; }
+  save() { const o = { time: this.time, books: Object.assign({}, this.books), springs: this.springs.map(s => ({ cells: s.cells.slice(), q: s.q })) }; for (const k of ['z', 'h', 'hu', 'hv', 'rain', 'manning', 'fixed', 'openX', 'openY'].concat(this.sed ? ['rock', 'mud', 'gravel', 'hc'] : [])) o[k] = this[k].slice(); return o; }
   restore(o) { this.time = o.time; Object.assign(this.books, o.books); for (const k in o) if (o[k] && o[k].BYTES_PER_ELEMENT && this[k]) this[k].set(o[k]); this.springs = o.springs.map(s => ({ cells: s.cells.slice(), q: s.q })); this.mix(); this.wake(); return this; }
 
   /* ---------- time ---------- */
@@ -140,7 +177,7 @@ class Water {
 
   // Everything that crosses the faces, for the state (h, this.u, this.v): fills dh, dU, dV (and dC), to be multiplied by dt / cell
   rates(h, hc, dt, weight) {
-    const { nx, ny, cell, z, u, v, dh, dU, dV, fixed, act, tx, hx, hy, sx, sy, ux, uy, vx, vy, out, face, flux, dry, list: L } = this, R = dt / cell, dC = this.dC, soft = this.edges.map(k => k > 0);
+    const { nx, ny, cell, z, u, v, dh, dU, dV, fixed, act, tx, hx, hy, sx, sy, ux, uy, vx, vy, out, face, flux, dry, openX, openY, list: L } = this, R = dt / cell, dC = this.dC, soft = this.edges.map(k => k > 0);
     for (let k = 0; k < L.length; k++) { const a = L[k] % tx, b = L[k] / tx | 0, i1 = Math.min(nx, a * T + T), j1 = Math.min(ny, b * T + T);
       for (let j = b * T; j < j1; j++) for (let i = a * T; i < i1; i++) {
         const c = j * nx + i, H = h[c]; dh[c] = dU[c] = dV[c] = out[c] = hx[c] = hy[c] = sx[c] = sy[c] = ux[c] = uy[c] = vx[c] = vy[c] = 0; if (hc) dC[c] = 0;
@@ -167,7 +204,10 @@ class Water {
           const Pl = 0.5 * G * hl * hl, Pr = 0.5 * G * hr * hr, ql = hl * ul, qr = hr * ur; let F, M;
           if (sl >= 0) { F = ql; M = ql * ul + Pl; } else if (sr <= 0) { F = qr; M = qr * ur + Pr; }
           else { const w = 1 / (sr - sl); F = (sr * ql - sl * qr + sl * sr * (hr - hl)) * w; M = (sr * (ql * ul + Pl) - sl * (qr * ur + Pr) + sl * sr * (qr - ql)) * w; }
-          face[m] = 2 * c + d; flux[3 * m] = F; flux[3 * m + 1] = M - 0.5 * G * ((hl + hp) * (zp - zf) + hp * hp); flux[3 * m + 2] = M - 0.5 * G * ((hr + hq) * (zc - zf) + hq * hq); m++;
+          const O = d ? openY[c] : openX[c], k3 = 3 * m; face[m++] = 2 * c + d;
+          if (O < 1) { const sill = Math.max(zp, zc), bp = hp > 0 ? hp * ul / (Math.abs(ul) + Math.sqrt(G * hp)) : 0, bc = hq > 0 ? -hq * ur / (Math.abs(ur) + Math.sqrt(G * hq)) : 0, tp = sp - sill, tc = sc - sill, D = tp - tc + bp - bc;
+            const q = D > 0 ? narrow(O, hp, ul, tp + bp, hq, -ur, D, tc + bc) : narrow(O, hq, -ur, tc + bc, hp, ul, -D, tp + bp); F = D > 0 ? q : -q; flux[k3 + 1] = push(O, q, hp, ul, tp, D <= 0); flux[k3 + 2] = push(O, q, hq, -ur, tc, D > 0); }
+          else { flux[k3 + 1] = M - 0.5 * G * ((hl + hp) * (zp - zf) + hp * hp); flux[k3 + 2] = M - 0.5 * G * ((hr + hq) * (zc - zf) + hq * hq); } flux[k3] = F;
           if (F > 0) { if ((out[p] += F) * R > h[p] && !fixed[p]) cut = true; } else if ((out[c] -= F) * R > h[c] && !fixed[c]) cut = true; }
         if (i === 0 || j === 0 || i === nx - 1 || j === ny - 1) for (let s = 0; s < 4; s++) if (s === 0 ? i === 0 : s === 1 ? i === nx - 1 : s === 2 ? j === 0 : j === ny - 1) this.rim(s, c, h, rim); } }
     for (let k = 0; k < rim.length; k += 5) if (rim[k + 1] > 0 && (out[rim[k]] += rim[k + 1]) * R > h[rim[k]]) cut = true;
@@ -186,7 +226,7 @@ class Water {
   // One face of the map's edge: side 0 west, 1 east, 2 north, 3 south
   rim(side, c, h, rim) { const { z, u, v, fixed, dry } = this, kind = this.edges[side], y = side > 1, s = side & 1 ? 1 : -1, H = h[c]; if (fixed[c]) return; const wet = H > dry; if (!wet && kind !== 3) return;
     const sl = wet ? s * (y ? this.sy[c] : this.sx[c]) : 0, hi = H * wet, zi = z[c] + sl, ui = wet ? s * (y ? v[c] : u[c]) : 0;        // state inside, speed counted outward
-    let ho = hi, uo = ui; if (kind === 0 || (kind === 1 && ui < 0)) uo = -ui; else if (kind === 3) ho = Math.max(0, this.seaLevel - zi);
+    let ho = hi, uo = ui; if (kind === 0 || (kind === 1 && ui < 0)) uo = -ui; else if (kind === 3) ho = Math.max(0, this.seaLevel - zi); else if (kind === 4) ho = 0;
     if (hi <= 0 && ho <= 0) return; const ci = Math.sqrt(G * hi), co = Math.sqrt(G * ho); let a, b; if (hi <= 0) { a = uo - 2 * co; b = uo + co; } else if (ho <= 0) { a = ui - ci; b = ui + 2 * ci; } else { a = Math.min(ui - ci, uo - co); b = Math.max(ui + ci, uo + co); }
     const Pi = 0.5 * G * hi * hi, Po = 0.5 * G * ho * ho, qi = hi * ui, qo = ho * uo; let F, M; if (a >= 0) { F = qi; M = qi * ui + Pi; } else if (b <= 0) { F = qo; M = qo * uo + Po; } else { const w = 1 / (b - a); F = (b * qi - a * qo + a * b * (ho - hi)) * w; M = (b * (qi * ui + Pi) - a * (qo * uo + Po) + a * b * (qo - qi)) * w; }
     if (kind === 0 || (kind === 1 && ui < 0)) F = 0; rim.push(c, F, side, s * (M - Pi), F > 0 || kind === 2 ? (y ? u[c] : v[c]) : 0); }
@@ -223,7 +263,7 @@ class Water {
     if (look) { hot.fill(0); const lim = this.still * this.still; for (let k = 0; k < L.length; k++) { const a = L[k] % tx, b = L[k] / tx | 0, i1 = Math.min(nx, a * T + T), j1 = Math.min(ny, b * T + T); let busy = 0;
       for (let j = b * T; j < j1 && !busy; j++) for (let c = j * nx + a * T, e = j * nx + i1; c < e; c++) { const H = h[c]; if (hu[c] * hu[c] + hv[c] * hv[c] > lim * H * H || (sed && hc[c] > 1e-12)) { busy = 1; break; }
         // a wave at its turning point stands still too: a step d in the surface can bring water to the speed d sqrt(g / h)
-        if (H > dry) { const w = z[c] + H, e = (c + 1) % nx && h[c + 1] > dry ? w - z[c + 1] - h[c + 1] : 0, s = c + nx < this.n && h[c + nx] > dry ? w - z[c + nx] - h[c + nx] : 0; if (G * (e * e + s * s) > lim * H) { busy = 1; break; } } } if (busy) hot[L[k]] = 1; } }
+        if (H > dry) { const w = z[c] + H, e = (c + 1) % nx && h[c + 1] > dry && this.openX[c + 1] > 0 ? w - z[c + 1] - h[c + 1] : 0, s = c + nx < this.n && h[c + nx] > dry && this.openY[c + nx] > 0 ? w - z[c + nx] - h[c + nx] : 0; if (G * (e * e + s * s) > lim * H) { busy = 1; break; } } } if (busy) hot[L[k]] = 1; } }
     this.time += dt; this.steps++; this.dt = dt; return dt; }
 
   /* Erosion and settling after each step (split from the flow, first order in time). The bed moves by the solid volume
@@ -236,7 +276,7 @@ class Water {
       const lift = tau > S.tauE ? S.M / S.density * (tau / S.tauE - 1) : 0, full = lift * H / S.ws, now = full + (hc[c] - full) * Math.exp(-S.ws * dt / H), up = Math.min(now - hc[c], mud[c] * solid); hc[c] += up; mud[c] -= up / solid;   // exact for steady tau
       const over = tau / sub - 0.0495; if (over > 0 && gravel[c] > 0) { const b = 3.97 * over * Math.sqrt(over) * big, t = Math.abs(hu[c]) + Math.abs(hv[c]), room = gravel[c] * solid / (R * b * t / q), f = b / q * Math.min(1, room); qx[c] = f * hu[c]; qy[c] = f * hv[c]; } });
     let gone = 0; const near = (c, i, j, d) => { const k = ((j / T) | 0) * tx + ((i / T) | 0); return act[k]; };
-    each((c, i, j) => { if (qx[c] === 0 && qy[c] === 0) return; let away = 0; const send = (q, d, ok, edge, a, b) => { if (!(q > 0)) return; if (ok) { if (!near(d, a, b)) return; away += q; if (fixed[d]) gone += q; else gravel[d] += R * q / solid; } else if (this.edges[edge]) { away += q; gone += q; } };
+    each((c, i, j) => { if (qx[c] === 0 && qy[c] === 0) return; let away = 0; const send = (q, d, ok, edge, a, b) => { if (ok) q *= edge === 0 ? this.openX[c] : edge === 1 ? this.openX[d] : edge === 2 ? this.openY[c] : this.openY[d]; if (!(q > 0)) return; if (ok) { if (!near(d, a, b)) return; away += q; if (fixed[d]) gone += q; else gravel[d] += R * q / solid; } else if (this.edges[edge]) { away += q; gone += q; } };
       send(-qx[c], c - 1, i > 0, 0, i - 1, j); send(qx[c], c + 1, i < nx - 1, 1, i + 1, j); send(-qy[c], c - nx, j > 0, 2, i, j - 1); send(qy[c], c + nx, j < ny - 1, 3, i, j + 1); gravel[c] -= R * away / solid; });
     each(c => { if (gravel[c] < 0) gravel[c] = 0; z[c] = rock[c] + mud[c] + gravel[c]; }); this.books.sedLeft += gone * dt * cell; }
 }

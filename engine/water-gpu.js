@@ -22,6 +22,7 @@ struct P { top: atomic<u32>, dt: f32, left: f32, steps: u32 }
 @group(0) @binding(5) var<storage, read_write> misc: array<vec4f>;   // rain and springs, and water out over the edge, into the sea, sediment out
 @group(0) @binding(6) var<storage, read_write> P_: P;
 @group(0) @binding(7) var<uniform> u: U;
+@group(0) @binding(8) var<storage, read> gate: array<vec2f>;          // open share of each cell's west and north face
 const G = 9.81;
 fn cell(i: i32, j: i32) -> i32 { return j * u.nx + i; }
 fn fx(i: i32, j: i32) -> i32 { return j * (u.nx + 1) + i; }
@@ -51,6 +52,18 @@ fn hll(hl: f32, ul: f32, hr: f32, ur: f32) -> vec2f {
   let ql = hl * ul; let qr = hr * ur; let ml = ql * ul + 0.5 * G * hl * hl; let mr = qr * ur + 0.5 * G * hr * hr;
   if (a >= 0) { return vec2f(ql, ml); } if (b <= 0) { return vec2f(qr, mr); }
   let w = 1 / (b - a); return vec2f((b * ql - a * qr + a * b * (hr - hl)) * w, (b * ml - a * mr + a * b * (qr - ql)) * w); }
+// a gate: narrow() and push() of water.js. Fewer halvings, as many as 32-bit numbers can use. narrow gives the flow and the depth of a free jet
+fn narrow(O: f32, h: f32, v: f32, over: f32, hd: f32, vd: f32, D: f32, tail: f32) -> vec2f {
+  if (!(O > 0 && h > 0 && over > 0 && D > 0)) { return vec2f(0); } let c = sqrt(G * h); let w = abs(v) + c; let k0 = O * sqrt(8.0 / 27.0 * G); var lo = 0.0; let m = max(0, v + 2 * c); var hi = select(m * m * m / (27 * G), h * v, v > c); var e = 0.0;
+  for (var k = 0; k < 26; k++) { let q = 0.5 * (lo + hi); let y = max(h + (h * v - q) / w, third(q * q / G)); let E = over - q / w + q * q / (2 * G * y * y); if (E > 0 && k0 * E * sqrt(max(0, E)) > q) { lo = q; e = E; } else { hi = q; } }
+  if (!(lo > 0)) { return vec2f(0); } let crit = third(lo * lo / (O * O * G)); var jet = crit; if (e > 1.5001 * crit) { var a = 0.0; for (var k = 0; k < 26; k++) { let t = 0.5 * (a + jet); if (t + lo * lo / (2 * G * O * O * t * t) > e) { a = t; } else { jet = t; } } }
+  if (!(hd > 0 && tail > 0)) { return vec2f(lo, jet); } let wd = abs(vd) + sqrt(G * max(hd, crit)); let b = 1 / w + 1 / wd; if (tail + lo / wd <= crit) { return vec2f(lo, jet); } var q = 0.0;
+  for (var k = 0; k < 8; k++) { let t = O * (tail + q / wd); let y = max(h + (h * v - q) / w, 0.1 * h); let K = max(0, (1 / (t * t) - 1 / (y * y)) / (2 * G)); q = 2 * D / (b + sqrt(b * b + 4 * K * D)); }
+  return vec2f(min(q, lo), jet); }
+fn push(O: f32, q: f32, jet: f32, h: f32, v: f32, tail: f32, into: bool) -> f32 {
+  if (!into || q == 0) { if (h <= 0) { return 0; } return h * v * v + (abs(v) + sqrt(G * h)) * (h * v - q); }
+  let crit = third(q * q / (O * O * G)); let H = max(h, crit); let w = abs(v) + sqrt(G * H); let t = max(0, tail); let far = select(0, t + (h * v + q) / w, h > 0);
+  if (far <= crit) { return q * q / (O * jet) + 0.5 * G * O * (jet - t) * (jet + t); } return q * q / (O * far) + (w - (q - h * v) / H) * (h * v + q); }
 // a face between cells: water across, momentum taken from the first and given to the second, sideways speed carried
 fn inner(p: i32, c: i32, y: bool) -> vec4f {
   let Hp = S[p].x; let Hc = S[c].x; let wp = Hp > u.dry; let wc = Hc > u.dry; if ((!wp && !wc) || (isSea(p) && isSea(c))) { return vec4f(0); }
@@ -59,14 +72,17 @@ fn inner(p: i32, c: i32, y: bool) -> vec4f {
   let zp = sp - hp; let zc = sc - hq; let zf = min(max(zp, zc), min(sp, sc)); let hl = max(0, min(sp - zf, hp)); let hr = max(0, min(sc - zf, hq)); if (hl <= 0 && hr <= 0) { return vec4f(0); }
   let un = select(up.x, up.y, y); let uk = select(uc.x, uc.y, y);
   let ul = select(0, un + select(A.z, A.w, y) * (Hp - A.x) / Hp, wp); let ur = select(0, uk - select(B.z, B.w, y) * (Hc + B.x) / Hc, wc);
-  let f = hll(hl, ul, hr, ur); var t = 0.0;
+  let O = select(gate[c].x, gate[c].y, y); var f = vec3f(hll(hl, ul, hr, ur), 0); var t = 0.0;
+  if (O < 1) { let sill = max(zp, zc); var bp = 0.0; if (hp > 0) { bp = hp * ul / (abs(ul) + sqrt(G * hp)); } var bc = 0.0; if (hq > 0) { bc = -hq * ur / (abs(ur) + sqrt(G * hq)); } let tp = sp - sill; let tc = sc - sill; let D = (sp - sc) + (bp - bc); var g: vec2f;
+    if (D > 0) { g = narrow(O, hp, ul, tp + bp, hq, -ur, D, tc + bc); f.x = g.x; } else { g = narrow(O, hq, -ur, tc + bc, hp, ul, -D, tp + bp); f.x = -g.x; } f = vec3f(f.x, push(O, g.x, g.y, hp, ul, tp, D <= 0), push(O, g.x, g.y, hq, -ur, tc, D > 0)); }
+  else { f = vec3f(f.x, f.y - 0.5 * G * ((hl + hp) * (zp - zf) + hp * hp), f.y - 0.5 * G * ((hr + hq) * (zc - zf) + hq * hq)); }
   if (f.x > 0) { if (wp) { t = select(up.y + A.w, up.x + A.z, y); } } else if (wc) { t = select(uc.y - B.w, uc.x - B.z, y); }
-  return vec4f(f.x, f.y - 0.5 * G * ((hl + hp) * (zp - zf) + hp * hp), f.y - 0.5 * G * ((hr + hq) * (zc - zf) + hq * hq), t); }
+  return vec4f(f, t); }
 // a face on the map's edge, seen from its one cell
 fn rim(c: i32, side: i32) -> vec4f {
   let y = side > 1; let kind = u.kinds[side]; let sg = select(-1.0, 1.0, (side & 1) == 1); let H = S[c].x; let wet = H > u.dry; if (isSea(c) || (!wet && kind != 3)) { return vec4f(0); }
   let sl = select(0, sg * slopes(c, y).y, wet); let hi = select(0, H, wet); let v = vel(c); let ui = sg * select(v.x, v.y, y); var ho = hi; var uo = ui;
-  if (kind == 0 || (kind == 1 && ui < 0)) { uo = -ui; } else if (kind == 3) { ho = max(0, (u.sea - bed[c].x) - (bed[c].y + bed[c].z) - sl); }
+  if (kind == 0 || (kind == 1 && ui < 0)) { uo = -ui; } else if (kind == 3) { ho = max(0, (u.sea - bed[c].x) - (bed[c].y + bed[c].z) - sl); } else if (kind == 4) { ho = 0; }
   if (hi <= 0 && ho <= 0) { return vec4f(0); } var f = hll(hi, ui, ho, uo); if (kind == 0 || (kind == 1 && ui < 0)) { f.x = 0; }
   let M = sg * (f.y - 0.5 * G * hi * hi); let t = select(0, select(v.y, v.x, y), f.x > 0 || kind == 2); return vec4f(sg * f.x, M, -M, t); }
 
@@ -109,8 +125,8 @@ fn stage(c: i32, o: D) -> vec4f { let s = S[c]; if (isSea(c)) { return vec4f(s.x
       let over = tau / u.sub - 0.0495; let loose = max(0, have.y + bed[c].z); if (over > 0 && loose > 0) { let b = 3.97 * over * sqrt(over) * u.big; let t = abs(s.y) + abs(s.z); roll = vec4f(b / q * min(1, loose * u.solid * u.cell / (P_.dt * b * t / q)) * s.yz, 0, 0); } } }
   SO[c] = s; work[fx(i, j)] = roll; }
 @compute @workgroup_size(${WG}, ${WG}) fn gravel(@builtin(global_invocation_id) g: vec3u) { let i = i32(g.x); let j = i32(g.y); if (u.sed == 0 || i >= u.nx || j >= u.ny) { return; } let c = cell(i, j); let q = work[fx(i, j)].xy; var come = 0.0; var go = 0.0; var out = 0.0;
-  if (i > 0) { come += max(0, work[fx(i - 1, j)].x); go += max(0, -q.x); } else if (u.kinds.x > 0) { out += max(0, -q.x); } if (i < u.nx - 1) { come += max(0, -work[fx(i + 1, j)].x); go += max(0, q.x); } else if (u.kinds.y > 0) { out += max(0, q.x); }
-  if (j > 0) { come += max(0, work[fx(i, j - 1)].y); go += max(0, -q.y); } else if (u.kinds.z > 0) { out += max(0, -q.y); } if (j < u.ny - 1) { come += max(0, -work[fx(i, j + 1)].y); go += max(0, q.y); } else if (u.kinds.w > 0) { out += max(0, q.y); }
+  let o = gate[c]; if (i > 0) { come += o.x * max(0, work[fx(i - 1, j)].x); go += o.x * max(0, -q.x); } else if (u.kinds.x > 0) { out += max(0, -q.x); } if (i < u.nx - 1) { let e = gate[c + 1].x; come += e * max(0, -work[fx(i + 1, j)].x); go += e * max(0, q.x); } else if (u.kinds.y > 0) { out += max(0, q.x); }
+  if (j > 0) { come += o.y * max(0, work[fx(i, j - 1)].y); go += o.y * max(0, -q.y); } else if (u.kinds.z > 0) { out += max(0, -q.y); } if (j < u.ny - 1) { let e = gate[c + u.nx].y; come += e * max(0, -work[fx(i, j + 1)].y); go += e * max(0, q.y); } else if (u.kinds.w > 0) { out += max(0, q.y); }
   if (isSea(c)) { misc[c].w += come * P_.dt * u.cell; return; } misc[c].w += out * P_.dt * u.cell; bed[c].z += P_.dt / u.cell * (come - go - out) / u.solid; }
 // the fastest wave to expect during the next step, as in water.js
 @compute @workgroup_size(${WG}, ${WG}) fn fastest(@builtin(global_invocation_id) g: vec3u) { let i = i32(g.x); let j = i32(g.y); if (i >= u.nx || j >= u.ny) { return; } let c = cell(i, j); let H = S[c].x; if (H <= u.dry || isSea(c)) { return; } var d = vec2f(0);
@@ -128,13 +144,13 @@ const back16 = b => b ? 2 ** ((b >> 10) - 15) * (1 + (b & 1023) / 1024) : 0;
 class Card {
   constructor(w, dev) { this.w = w; this.dev = dev; this.kind = 'webgpu'; this.batch = 8; this.fresh = true; this.lost = false; dev.lost.then(() => { this.lost = true; });
     const n = w.n, faces = (w.nx + 1) * (w.ny + 1), B = GPUBufferUsage, S = B.STORAGE | B.COPY_DST | B.COPY_SRC, buf = (size, usage) => dev.createBuffer({ size: Math.ceil(size / 16) * 16, usage });
-    this.b = { S0: buf(16 * n, S), S1: buf(16 * n, S), S2: buf(16 * n, S), bed: buf(16 * n, S), work: buf(48 * faces, S), misc: buf(16 * n, S), P: buf(16, S), args: buf(32, S | B.INDIRECT), U: buf(80, B.UNIFORM | B.COPY_DST), size: buf(16, B.UNIFORM | B.COPY_DST), peek: buf(16, B.MAP_READ | B.COPY_DST), out: buf(48 * n + 16 * n, B.MAP_READ | B.COPY_DST) }; this.faces = faces; }
-  async build() { const { dev, b, w } = this, C = GPUShaderStage.COMPUTE, types = ['read-only-storage', 'read-only-storage', 'storage', 'storage', 'storage', 'storage', 'storage', 'uniform'];
+    this.b = { S0: buf(16 * n, S), S1: buf(16 * n, S), S2: buf(16 * n, S), bed: buf(16 * n, S), gate: buf(8 * n, S), work: buf(48 * faces, S), misc: buf(16 * n, S), P: buf(16, S), args: buf(32, S | B.INDIRECT), U: buf(80, B.UNIFORM | B.COPY_DST), size: buf(16, B.UNIFORM | B.COPY_DST), peek: buf(16, B.MAP_READ | B.COPY_DST), out: buf(48 * n + 16 * n, B.MAP_READ | B.COPY_DST) }; this.faces = faces; }
+  async build() { const { dev, b, w } = this, C = GPUShaderStage.COMPUTE, types = ['read-only-storage', 'read-only-storage', 'storage', 'storage', 'storage', 'storage', 'storage', 'uniform', 'read-only-storage'];
     const layout = dev.createBindGroupLayout({ entries: types.map((type, binding) => ({ binding, visibility: C, buffer: { type } })) }), module = dev.createShaderModule({ code }), pl = dev.createPipelineLayout({ bindGroupLayouts: [layout] }), pipe = {};
     const info = await module.getCompilationInfo(), err = info.messages.filter(m => m.type === 'error'); if (err.length) throw new Error('WGSL ' + err[0].lineNum + ': ' + err[0].message);
     for (const e of ['fastest', 'faces', 'share1', 'share2', 'stage1', 'stage2', 'finish', 'gravel']) pipe[e] = await dev.createComputePipelineAsync({ layout: pl, compute: { module, entryPoint: e } });
     this.pipe = pipe; this.planner = await dev.createComputePipelineAsync({ layout: 'auto', compute: { module: dev.createShaderModule({ code: plan }), entryPoint: 'main' } });
-    const group = (...s) => dev.createBindGroup({ layout, entries: [...s, 'bed', 'work', 'misc', 'P', 'U'].map((k, binding) => ({ binding, resource: { buffer: b[k] } })) });
+    const group = (...s) => dev.createBindGroup({ layout, entries: [...s, 'bed', 'work', 'misc', 'P', 'U', 'gate'].map((k, binding) => ({ binding, resource: { buffer: b[k] } })) });
     this.first = group('S0', 'S0', 'S1'); this.second = group('S1', 'S0', 'S2'); this.third = group('S2', 'S1', 'S0');
     this.planned = dev.createBindGroup({ layout: this.planner.getBindGroupLayout(0), entries: ['P', 'args', 'U', 'size'].map((k, binding) => ({ binding, resource: { buffer: b[k] } })) }); this.write(); return this; }
 
@@ -143,7 +159,7 @@ class Card {
     for (let c = 0; c < n; c++) { const p = 4 * c; s[p] = w.h[c]; s[p + 1] = w.hu[c]; s[p + 2] = w.hv[c]; s[p + 3] = S ? w.hc[c] : 0; g[p] = w.z[c]; g[p + 1] = low[c] = w.z[c] - g[p]; if (S) gi[p + 3] = down16(w.mud[c] - low[c]) | (down16(w.gravel[c]) << 16); k[8 * this.faces + p + 1] = w.fixed[c] ? -1 : w.manning[c]; m[p] = w.source[c]; }
     if (S) { this.mud0 = w.mud.slice(); this.gravel0 = w.gravel.slice(); }
     const u = new ArrayBuffer(80), f = new Float32Array(u), i = new Int32Array(u); i[0] = w.nx; i[1] = w.ny; f[2] = w.cell; f[3] = w.dry; f[4] = w.cfl; f[5] = w.slowest; f[6] = w.seaLevel; i[7] = S ? 1 : 0; i.set(w.edges, 8); if (S) { f[12] = S.ws; f[13] = S.tauE; f[14] = S.M / S.density; f[15] = 1 - S.pores; f[16] = (S.density - 1000) * 9.81 * S.gravelSize; f[17] = Math.sqrt((S.density / 1000 - 1) * 9.81 * S.gravelSize ** 3); }
-    q.writeBuffer(b.S0, 0, s); q.writeBuffer(b.bed, 0, g); q.writeBuffer(b.work, 0, k); q.writeBuffer(b.misc, 0, m); q.writeBuffer(b.U, 0, u); const x = v => Math.ceil(v / WG); this.groups = [x(w.nx), x(w.ny), x(w.nx + 1), x(w.ny + 1)]; q.writeBuffer(b.size, 0, new Uint32Array(this.groups));
+    q.writeBuffer(b.S0, 0, s); q.writeBuffer(b.bed, 0, g); q.writeBuffer(b.gate, 0, Float32Array.from({ length: 2 * n }, (_, k) => (k & 1 ? w.openY : w.openX)[k >> 1])); q.writeBuffer(b.work, 0, k); q.writeBuffer(b.misc, 0, m); q.writeBuffer(b.U, 0, u); const x = v => Math.ceil(v / WG); this.groups = [x(w.nx), x(w.ny), x(w.nx + 1), x(w.ny + 1)]; q.writeBuffer(b.size, 0, new Uint32Array(this.groups));
     this.touched = w.touched; this.fresh = true; this.since = 0; }
 
   // Run for some seconds of water time. Returns when the card is done
