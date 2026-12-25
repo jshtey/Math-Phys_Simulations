@@ -200,7 +200,7 @@
     $('pico').setAttribute('d', running ? 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z' : 'M8 5v14l11-7z'); $('play').setAttribute('aria-label', running ? 'Pause' : 'Play');
     document.querySelectorAll('#tool button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === tool)));
     document.querySelectorAll('#surfaces button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.k === id)));
-    $('brush').value = $('brushout').textContent = size; $('c').value = speed; $('cout').textContent = speed.toFixed(2); $('dampout').textContent = fade.toFixed(2);
+    $('brush').value = $('brushout').textContent = size; for (const [e, v] of [['c', speed], ['T', tension], ['D', stiff], ['m', mass], ['alpha', spread], ['damp', fade]]) $(e).value = v; $('cout').textContent = speed.toFixed(2); $('dampout').textContent = fade.toFixed(2);
     $('Dout').textContent = stiff.toFixed(1); $('Tout').textContent = tension.toFixed(2); $('mout').textContent = mass.toFixed(1); $('alphaout').textContent = spread.toFixed(3);
     const Q = W2.EQUATIONS[eq], flat = bends(); $('law').innerHTML = Q.html; $('look').textContent = limp() ? 'With no tension and no stiffness, nothing pulls the sheet back, so nothing moves.' : Q.look;
     document.querySelectorAll('#equations button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.k === eq))); for (const r of ['c', 'T', 'D', 'm', 'alpha', 'damp']) $(r).parentNode.hidden = !Q.rows.includes(r);
@@ -224,8 +224,16 @@
   /* ---- the menu ---- */
   const chip = (k, name) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.k = k; b.textContent = name; b.onclick = () => { history.replaceState(null, '', '#' + k); pick(k); }; $('surfaces').append(b); };
   for (const k in W2.SURFACES) chip(k, W2.SURFACES[k].name); chip('own', 'Your own');
-  for (const k in W2.EQUATIONS) { const b = document.createElement('button'); b.className = 'chip'; b.dataset.k = k; b.textContent = W2.EQUATIONS[k].name; b.onclick = () => law(k); $('equations').append(b); }
-  function law(k) { const was = id, typed = ownText; eq = k; if (bends() && !(W2.SURFACES[id] || {}).plate) { $('typed').hidden = true; complain(''); } choose(was, typed); if (id !== was) history.replaceState(null, '', '#' + id); }
+  for (const k in W2.EQUATIONS) { const b = document.createElement('button'); b.className = 'chip'; b.dataset.k = k; b.innerHTML = W2.EQUATIONS[k].name.replace('Stiff p', '<span>Stiff </span>p').replace('Stiff d', '<span>Stiff </span>d'); b.onclick = () => law(k); $('equations').append(b); }
+  // Changing the equation. Each one keeps its own sliders. Bending needs a flat shape: a curved surface waits in `home`
+  // and comes back with the next equation that can run on it, unless another shape was picked meanwhile.
+  const kept = {}, first_ = { speed, fade, stiff, tension, mass, spread }; let home = '', flatOne = 'square', telling = 0;
+  const called = k => k === 'own' ? 'your surface' : 'the ' + W2.SURFACES[k].name.toLowerCase(), tell = t => { $('moved').textContent = t; clearTimeout(telling); telling = setTimeout(() => { $('moved').textContent = ''; }, 6000); };
+  function law(k) {
+    if (k === eq) return; kept[eq] = { speed, fade, stiff, tension, mass, spread }; eq = k; ({ speed, fade, stiff, tension, mass, spread } = kept[k] || first_);
+    let to = id, say = ''; if (bends() && !(W2.SURFACES[id] || {}).plate) { home = id; to = flatOne; say = `Bending needs a flat shape, so this is ${called(to)}. Switch back and ${called(home)} returns.`; } else if (!bends() && home) { to = home; home = ''; say = `Back on ${called(to)}.`; }
+    $('typed').hidden = to !== 'own'; complain(''); choose(to, ownText); tell(say); if (location.hash !== '#' + id) history.replaceState(null, '', '#' + id);
+  }
   function show_(v) {
     if (v !== view) { view = v; held = point = null; document.body.dataset.view = v; document.querySelectorAll('#view button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v))); if (v === 'chladni') stage.open(); }
     sync();
@@ -233,7 +241,7 @@
   $('view').onclick = e => { const v = e.target.dataset.v; if (!v || v === view) return; history.replaceState(null, '', v === 'chladni' ? '#chladni' : '#' + (id || 'torus')); fromHash(); };
   const complain = t => { $('error').textContent = t; $('error').hidden = !t; };
   function own() { try { choose('own', $('equation').value); ownText = $('equation').value; complain(''); } catch (e) { complain(e.message); } }
-  function pick(k) { $('typed').hidden = k !== 'own'; complain(''); if (k === 'own') own(); else choose(k); }
+  function pick(k) { home = ''; if (bends() && (W2.SURFACES[k] || {}).plate) flatOne = k; tell(''); $('typed').hidden = k !== 'own'; complain(''); if (k === 'own') own(); else choose(k); }
   $('typed').onsubmit = e => { e.preventDefault(); own(); $('equation').blur(); };
   const fromHash = () => { const h = location.hash.slice(1), k = h === 'own' || W2.SURFACES[h] ? h : 'torus'; show_(h === 'chladni' ? 'chladni' : 'waves'); if (h !== 'chladni' && (k !== id || !mesh)) pick(k); };   // opens on waves; #chladni links to the plates
   addEventListener('hashchange', fromHash);

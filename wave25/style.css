@@ -79,7 +79,7 @@ input[type=text],select{height:44px;font-size:16px;padding:0 10px;border:1px sol
 /* Wave sim V2.5: two views */
 body[data-view=chladni] .on-w,body[data-view=waves] .on-c{display:none!important}
 .simhead #view{align-self:center;flex:none}
-#read{position:absolute;left:12px;top:10px;z-index:1;pointer-events:none;font-size:14px;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #0b0e18,0 0 6px #0b0e18}
+#read,#moved{position:absolute;left:12px;top:10px;z-index:1;pointer-events:none;font-size:14px;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #0b0e18,0 0 6px #0b0e18}
 #curve{display:block;width:100%;height:150px;border:1px solid var(--rule);border-radius:10px;background:var(--bg);cursor:pointer;touch-action:pan-y}
 .cap{margin:6px 0 4px}
 .row{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 6px}
@@ -92,6 +92,12 @@ body[data-view=chladni] .on-w,body[data-view=waves] .on-c{display:none!important
 #edgerow>span:first-child{color:inherit}
 #edgerow .seg{justify-self:start}
 .chip:disabled{opacity:.35}
-#touch button::first-letter{text-transform:uppercase}
-.on-w:has(#equations){border-top:0!important;padding-top:4px!important}
+#touch button::first-letter,#equations .chip::first-letter{text-transform:uppercase}
+#lawbox{border-top:0!important;padding-top:4px!important}
 @media (max-width:480px){#touch span{display:none}#law{font-size:18px}.simhead{gap:8px 16px}.simhead p{flex-basis:100%}}
+/* The equations sit on top of the figure, always in view, in one row. */
+#equations{margin:0 0 8px;flex-wrap:nowrap}
+#equations .chip{white-space:nowrap}
+#moved{right:12px}
+@media (min-width:961px){body[data-view=waves] .cv{height:clamp(340px,calc(100vh - 240px),720px)}}
+@media (max-width:480px){#equations{gap:4px;justify-content:space-between}#equations .chip{font-size:13px;padding:0 7px}#equations .chip span{display:none}}

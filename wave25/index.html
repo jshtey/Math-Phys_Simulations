@@ -18,7 +18,8 @@
 </header>
 <main class="band app">
 <section class="stage" aria-label="Simulation">
-  <div class="cv" id="cv" role="img" tabindex="0" aria-label="In the Chladni view, a vibrating plate with sand on it. In the Waves view, a surface with waves on it: press on it and drag up or down to pull it, and let go to make waves. Crests are gold and troughs are blue. Drag beside it to turn it."><div class="on-c" id="read"></div></div>
+  <div class="chips on-w" id="equations" role="group" aria-label="Equation"></div>
+  <div class="cv" id="cv" role="img" tabindex="0" aria-label="In the Chladni view, a vibrating plate with sand on it. In the Waves view, a surface with waves on it: press on it and drag up or down to pull it, and let go to make waves. Crests are gold and troughs are blue. Drag beside it to turn it."><div class="on-c" id="read"></div><div class="on-w" id="moved" role="status"></div></div>
   <div class="bar">
     <button class="ib pri" id="play" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="pico" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
     <span class="seg on-c" id="touch" role="group" aria-label="What pressing the plate does"><button data-v="sand" aria-pressed="true"><span>Add </span>sand</button><button data-v="driver" aria-pressed="false"><span>Move </span>driver</button></span>
@@ -48,7 +49,7 @@
   <div class="sl"><label for="side" id="sidename">Side</label><input type="range" id="side" min="16" max="40" step="1" value="24"><output id="sideout"></output></div>
   <div class="sl"><label for="thick">Thickness</label><input type="range" id="thick" min="0.5" max="2" step="0.1" value="1"><output id="thickout"></output></div>
 </section>
-<section class="on-w"><h2>Equation</h2><div class="chips" id="equations"></div>
+<section class="on-w" id="lawbox"><h2>Equation</h2>
   <p id="law"></p><p class="hint" id="look" aria-live="polite"></p>
   <div class="sl"><label for="c">Wave speed, <i>c</i></label><input type="range" id="c" min="0.1" max="1.6" step="0.05" value="0.8"><output id="cout"></output></div>
   <div class="sl"><label for="T">Tension, <i>T</i></label><input type="range" id="T" min="0" max="2.5" step="0.02" value="0.64"><output id="Tout"></output></div>
