@@ -297,7 +297,7 @@ class Mountain {
       this.z[i] = hot ? Plates.P.sea + o.bumps * bumps[i] : e === 0 ? 0 : Math.max(0.1, (o.plain + o.bumps * (0.6 + 0.4 * bumps[i])) * Math.min(1, e * cell / 6000)) + rand() * 0.5; }
     this.ice = new Float32Array(N); this.rainfall = new Float32Array(N); this.flow = new Float32Array(N); this.lake = new Float32Array(N); this.load = new Float32Array(N); this.loose = new Float32Array(N); this.area = new Float32Array(N); this.qs = new Float32Array(N); this.old = new Float32Array(N); this.mark = new Int32Array(N); this.loss = new Float64Array(N);
     this.surface = new Float32Array(N); this.router = new Router(n, cell, this.wall); this.glacier = new Ice(n, cell, this.c); this.glacier.wall = this.wall; this.water = new Float32Array(N); this.rainAge = 1e9;
-    this.bend = new Plates.Bend(n, cell, o.stiff || this.plate.Te, this.wall); this.sunk = new Float64Array(N); this.first = Float32Array.from(this.z); this.X = new Float64Array(N); this.q = new Float64Array(N); this.w = new Float64Array(N);
+    this.bend = new Plates.Bend(n + 2 * (this.plate.pad || 0), cell, o.stiff || this.plate.Te, this.wall); this.sunk = new Float64Array(N); this.first = Float32Array.from(this.z); this.X = new Float64Array(N); this.q = new Float64Array(N); this.w = new Float64Array(N);
     this.books = { start: this.total(this.z), added: 0, river: 0, slide: 0, glacier: 0, wind: 0, soil: 0, out: 0, dust: 0, away: 0 };   // rock cut by each cause (soil: by creep); then what left the map as debris and as dust; loose rock buried by lava or carried off with the plate
     this.ring(); this.rain(); this.drain();
   }
@@ -315,8 +315,14 @@ class Mountain {
     for (let turn = 0; turn < 2; turn++) {                              // the depth of the sea depends on the answer, so ask twice
       for (let i = 0; i < N; i++) { const now = X[i] - (turn ? w[i] : sunk[i]); q[i] = G * (R.crust * (X[i] - first[i]) + R.ice * ice[i] + R.water * (Math.max(0, -now) - Math.max(0, -first[i]))); }
       for (let k = 0; k < n; k++) for (const [i, j] of [[k, k + n], [(n - 1) * n + k, (n - 2) * n + k], [k * n, k * n + 1], [k * n + n - 1, k * n + n - 2]]) q[i] = q[j];
-      this.bend.run(q, w); }
+      if (plate.pad) this.bendWide(q, w, turn); else this.bend.run(q, w); }
     for (let i = 0; i < N; i++) { rise[i] -= (w[i] - sunk[i]) / dt; sunk[i] = w[i]; z[i] = X[i] - w[i]; if (this.loose[i] < 0) this.loose[i] = 0; } this.ring(); this.books.away += had - this.total(this.loose); }
+
+  // Volcanoes go on past the map's edge (plates.js, Hotspot), and so must their weight and the sea over them
+  bendWide(q, w, turn) { const { n, plate } = this, { pad, W, wide, sunkWide } = plate, R = Plates.P, Q = this.qWide || (this.qWide = new Float64Array(W * W)), S = this.wWide || (this.wWide = new Float64Array(W * W));
+    for (let i = 0; i < Q.length; i++) { const j = plate.inside(i); if (j >= 0) { Q[i] = q[j]; continue; } const col = wide[i] + sunkWide[i], now = col - (turn ? S[i] : sunkWide[i]); Q[i] = G * (R.crust * (col - R.sea) + R.water * (Math.max(0, -now) + R.sea)); }
+    this.bend.run(Q, S); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) w[y * n + x] = S[(y + pad) * W + x + pad];
+    if (turn) for (let i = 0; i < Q.length; i++) { wide[i] += sunkWide[i] - S[i]; sunkWide[i] = S[i]; } }
 
   rain() {
     const n = this.n, w = 64, f = (n - 1) / (w - 1), h = new Float32Array(w * w), r = Math.max(1, Math.round(f / 2));
@@ -439,7 +445,7 @@ class Mountain {
     for (let i = 0; i < N; i++) { const h = this.z[i] + this.ice[i]; f.z[i] = Math.max(0, (this.z[i] + 12000) * 3 + 0.5); f.ice[i] = Math.min(65535, this.ice[i] * 5 + 0.5); f.lake[i] = Math.min(65535, Math.max(0, this.lake[i]) * 3 + 0.5); f.cut[i] = Math.min(65535, this.cut[i]); f.sunk[i] = Math.max(0, (this.sunk[i] + 12000) * 3 + 0.5); f.loose[i] = Math.min(65535, this.loose[i] * 5 + 0.5);
       f.flow[i] = Math.min(255, 10 * Math.log(1 + this.flow[i])); f.rain[i] = Math.min(255, this.rainfall[i] * 20 + 0.5); f.way[i] = R.to[i] === i ? 8 : code.get(R.to[i] - i); f.rise[i] = Math.max(0, Math.min(255, Math.round(128 + this.rise[i] * 1e4)));
       const x = i % n; if (x === 0 || x === n - 1 || i < n || i >= N - n) continue; if (h > peak) peak = h; if (this.rise[i] > up) up = this.rise[i]; if (this.rise[i] < fall) fall = this.rise[i]; if (this.ice[i] > 5) iced++; if (h > 100) land++; }
-    f.peak = peak; f.up = up * 1000; f.fall = fall * 1000; f.iced = iced / Math.max(1, land); f.land = land * this.cell ** 2 / 1e6; f.snowline = this.snowline(); f.budget = this.budget(); if (this.plate.at) f.hot = { at: this.plate.at.slice(), live: this.plate.live }; return f; }
+    f.peak = peak; f.up = up * 1000; f.fall = fall * 1000; f.iced = iced / Math.max(1, land); f.land = land * this.cell ** 2 / 1e6; f.snowline = this.snowline(); f.budget = this.budget(); if (this.plate.at) f.hot = { at: this.plate.at.slice(), live: this.plate.near }; return f; }
   save() { const pack = (a, scale, low = 0) => { const u = new Uint16Array(a.length); for (let i = 0; i < u.length; i++) u[i] = Math.max(0, Math.min(65535, Math.round((a[i] - low) / scale))); return b64(new Uint8Array(u.buffer)); };
     return { format: 'mountain-terrain', version: 2, n: this.n, cell: this.cell, year: this.year, seed: this.seed, cause: this.cause, speed: this.speed, magma: this.magma, rain: this.rainRate, temp: this.temp, hardness: this.hardness, windFrom: this.windFrom, wind: this.wind, lapse: this.c.lapse,
       units: 'uint16 little-endian, base64, row by row from the north-west; value * scale = meters, plus low for z (rainfall: meters/year; flowLog: ln(1 + m3/year)). Height 0 is the sea', scale: { z: 0.3, ice: 0.2, loose: 0.2, lake: 0.3, rainfall: 0.001, flowLog: 0.001 }, low: -12000,

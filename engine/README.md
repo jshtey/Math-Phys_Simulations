@@ -4,7 +4,7 @@ One set of files for every terrain sim: land over millions of years, water over 
 
 | File | What it does |
 |---|---|
-| `land/` | The land: `plates.js` and `mountain.js` of Mountain simulator V2, page version 1798137750-54d4, copied as they are. They belong to that simulator. To swap in newer ones, copy both files here and run `node engine/tests/all.js land.js`. |
+| `land/` | The land: `plates.js` and `mountain.js` of Mountain simulator V2, page version 1798170217-286b, copied as they are. They belong to that simulator. To swap in newer ones, copy both files here and run `node engine/tests/all.js land.js`. |
 | `water.js` | The water: shallow water over any ground, any cell size. Also mud and gravel moved by a flood. |
 | `water-gpu.js` | The same steps on the graphics card (WebGPU), or `water.js` when there is none. |
 | `rivers.js` | An add-on for V1 of mountain.js: rivers that also drop what they carry, over years to millions of years. |
@@ -47,7 +47,7 @@ Edges, all alike or per side: `'wall'`, `'open'` (a river or lake that goes on p
 
 A gate is a narrow place between two cells: `w.setGate(i, j, 'west', 0.4)` leaves 40% of that face open. 0 is shut, 1 is no gate, and it may change while water flows. For a cut 50 m wide in cells of 128 m, give 50 / 128 = 0.39.
 
-Add `sediment: { mud: 1, gravel: 1 }` (meters of loose ground) to let the flood move them. Move the ground with `w.moveGround(meters, cell)`. `Flood.open` reads files of versions 1 and 2 and refuses others. On a saved map the outermost ring of cells is where the rivers leave, not land. In Node: `require` the files, then `Flood.use(Mountain, Water)`. The top of each file lists the rest.
+Add `sediment: { mud: 1, gravel: 1 }` (meters of loose ground) to let the flood move them. Move the ground with `w.moveGround(meters, cell)`. `Flood.open` reads files of versions 1 and 2 and refuses others. Call `m.drain()` before `m.save()`: each step moves the ground after it finds the lakes, so without it the file holds the lakes of one step earlier, and they can shift by tens of meters when opened. On a saved map the outermost ring of cells is where the rivers leave, not land. In Node: `require` the files, then `Flood.use(Mountain, Water)`. The top of each file lists the rest.
 
 ## What is solved, what is a fit, what is simplified
 
@@ -139,7 +139,8 @@ Land tests use the V2 files in `land/`. For V1: `MOUNTAIN=mountain/mountain.js`.
 | Settled river slopes against U(1+G)/(K√Q), middle cell, G 0.5, 1, 2 | 4e-6, 2e-5, 6e-4 | not tested here: V2 has its own river law |
 | Mean height against Landlab 2.12.0 | within 0.14% | within 0.08% (G = 0 only) |
 | Cell by cell against Landlab after 6 million years | 2.1 to 3.2% | 2.1% |
-| Rock unaccounted for | 6e-8 | 1.3e-7 |
+| Rock unaccounted for | 6e-8 | 3e-9 |
+| Grown hotspot ranges: sides wrongly closed; water moved in 20 minutes without rain | not tested | none; none |
 | Map turned 7 ways, mean and worst cell, of about 590 m | 0.03 and 7.6 m | 0.0005 and 0.25 m |
 | Lakes split in two, 60 maps | not tested | none |
 | G = 0 against mountain.js alone, mean | 0.0002 m | runs V2's own code |
