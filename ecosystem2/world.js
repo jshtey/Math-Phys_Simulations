@@ -204,7 +204,7 @@
   const FINE = 1024, EXP = Float64Array.from({ length: 16 * FINE + 2 }, (_, k) => Math.exp(-k / FINE));
   const fade = x => { if (x >= 16) return 0; const q = x * FINE, k = q | 0, a = EXP[k]; return a + (EXP[k + 1] - a) * (q - k); };
 
-  const tally = () => ({ hunger: 0, eaten: 0, age: 0, fire: 0, flood: 0, quake: 0, volcano: 0, lava: 0, meteor: 0, tornado: 0, plague: 0, poison: 0, trap: 0, storm: 0, lightning: 0, hail: 0, cold: 0, heat: 0, thirst: 0, people: 0, you: 0 });
+  const tally = () => ({ hunger: 0, eaten: 0, age: 0, fire: 0, flood: 0, quake: 0, volcano: 0, lava: 0, meteor: 0, tornado: 0, plague: 0, poison: 0, trap: 0, storm: 0, lightning: 0, hail: 0, cold: 0, heat: 0, thirst: 0, drown: 0, rock: 0, buried: 0, people: 0, you: 0 });
   /* Weather you can call up. Each one changes today's weather c and returns today's temperature. s is how strong it is, from 0 to 1. CHOSEN amounts: the first number is at a strength of a quarter, the second at full strength.
      The full strengths are near the worst that is known: about 70 m/s of wind as in the strongest hurricanes, and 300 mm of rain in a day. */
   const upTo = (now, top, s) => s <= 0.25 ? now * s * 4 : now * Math.pow(top / now, (s - 0.25) / 0.75);
@@ -360,7 +360,7 @@
       const sd = spread === undefined ? 0.03 : spread, R = 7;
       let count = 0;
       for (let k = 0; k < n && w.n < (w.squeeze ? ROOM : cap); k++, count++) {      // squeeze: animals from the lab still fit into a full world, up to 300. Births wait until there is room again
-        const r = R * Math.sqrt(rnd()), t = 2 * Math.PI * rnd(), i = born(foldX(x + r * Math.cos(t)), foldY(y + r * Math.sin(t)), s.id, 1, 0);
+        const r = R * Math.sqrt(rnd()), t = 2 * Math.PI * rnd(), i = born(foldX(x + r * Math.cos(t)), foldY(y + r * Math.sin(t)), s.id, 1, 0); if (w.ways && water[cellOf(A.x[i], A.y[i])] > BUCKET + 300 && water[cellOf(x, y)] <= BUCKET + 300) { A.x[i] = A.px[i] = foldX(x); A.y[i] = A.py[i] = foldY(y); }
         for (let g = 0; g < 2 * NG; g++) { const v = within(genes[g >> 1], g >> 1); A.genes[2 * NG * i + g] = reflect(v + sd * rnd.normal(), v, g >> 1); }
         if (w.ways) for (let g = 0; g < 2 * NX; g++) { const v = Math.abs(Math.max(0, Math.min(1, genes[NG + (g >> 1)])) + sd * rnd.normal()); A.more[2 * NX * i + g] = v > 1 ? 2 - v : v; }
         express(i);
@@ -500,6 +500,8 @@
         let pg = 1, ps = 1, pt = 1; if (w.sown) { const S_ = w.sorts; pg = dies(S_[kindG[i]], T, wet); ps = dies(S_[kindS[i]], T, wet); pt = dies(S_[kindT[i]], T, wet); }
         const dg = Math.min(0.5, DIE_G * age * pg) * grass[i], ds = Math.min(0.5, DIE_S * age * ps) * shrub[i]; kgs[6 * kindG[i] + 2] += dg; kgs[6 * kindS[i] + 2] += ds; grass[i] -= dg; shrub[i] -= ds; litter[i] += dg + ds;
         if (tree[i] > 0) { const dt = Math.min(0.5, DIE_T * age * (1 + 3 * (1 - wet)) * pt) * tree[i]; tree[i] -= dt; kgs[6 * kindT[i] + 2] += dt; litter[i] += dt; }        // CHOSEN: four times as fast on bone-dry ground
+        /* Under more than 30 cm of water the plants drown. MEASURED: most trees bear deep flooding from a few days to one growing season, a few kinds more than a year (Michigan State University Extension). CHOSEN: 7% of the grass, 3% of the shrubs and 1% of the trees die each day, and those that like water are spared. */
+        if (w.ways && water[i] > BUCKET + 300) { const S_ = w.sown && w.sorts, go = (pool, kind, k, share) => { if (!(pool[i] > 0) || (S_ && !S_[kind[i]].plain && S_[kind[i]].wetfeet > 0.6)) return; const q = share * pool[i]; pool[i] -= q; litter[i] += q; kgs[6 * kind[i] + 2] += q; }; go(grass, kindG, 0, 0.07); go(shrub, kindS, 1, 0.03); go(tree, kindT, 2, 0.01); }
       }
       if (spread) for (let i = 0; i < N; i++) for (let k = 0; k < 2; k++) {   // seeds, spores and seeping nutrients. CHOSEN rates
         const j = k ? down[i] : right[i]; let d = 0; if (kindG[i] !== kindG[j]) contest(grass, kindG, i, j, 0); else { d = 0.004 * (grass[i] - grass[j]); grass[i] -= d; grass[j] += d; }
@@ -621,8 +623,32 @@
        All links start at zero, which leaves the plain rules as they are. Every change comes from chance and selection. A larger brain makes the links count for more, and costs energy. MADE UP: the net itself. */
     const think = (i, k, a, b, c) => { const n = NET * i + 4 * k, q = 1.5 * A.brain[i]; return q * (A.net[n] * a + A.net[n + 1] * b + A.net[n + 2] * c + A.net[n + 3]); };
 
+    /* DEEP WATER. Only in worlds with ways of living. An animal stands in water up to 20 cm × (its weight in kg)^(1/3): 1 m for a deer, 3.4 m for an elephant. CHOSEN, near real heights at the shoulder.
+       Deeper than that it must swim to where it can stand. How far it gets: 0.25 km × kg^(1/3). CHOSEN: that power. FITTED to one number, the longest swim known of lions, 1.1 to 1.5 km (Braczkowski and others 2024). A polar bear has swum 687 km (Guinness).
+       A square stands for 900 m of real walking, as everywhere here, so 1.5 km are under 2 squares. Up to half its range it is safe, at 1.5 times its range it surely drowns. CHOSEN.
+       SIMPLIFIED: water up to 30 cm drowns nobody, since a square is 5 m wide and has drier spots. On their own, animals do not go in deeper than they can safely swim. */
+    const SHALLOW = 300, shoreD = w.shore = new Uint8Array(N); w.deepNow = false;
+    const swimsFar = id => { const s = w.species[id]; if (s.swims === undefined) { const Z = root.EcoAnimals, real = Z && Z.same(Array.from(s.genes)); s.swims = s.split && s.parent !== undefined ? swimsFar(s.parent) : (real && real.swims) || 0; } return s.swims; };
+    w.swimRange = (m, km) => Math.max(0.25 * Math.cbrt(m), km || 0) * 1000 / WINDING; w.tooDeep = (c, m) => shoreD[c] > 0 && water[c] - BUCKET > 200 * Math.cbrt(m); w.drowns = (D, range) => Math.max(0, Math.min(1, D / range - 0.5));
+    w.sound = () => {        // how many squares from each deep square to the nearest shallow one
+      let b = 0, a = 0; shoreD.fill(0); w.deepNow = false; if (!w.ways) return; for (let i = 0; i < N; i++) if (water[i] > BUCKET + SHALLOW) { shoreD[i] = 255; w.deepNow = true; } if (!w.deepNow) return;
+      const next = [1, -1, W, -W], ok = (i, k) => { const x = i % W; return k === 0 ? x < W - 1 : k === 1 ? x > 0 : k === 2 ? i < N - W : i >= W; };
+      for (let i = 0; i < N; i++) if (shoreD[i]) for (let k = 0; k < 4; k++) if (ok(i, k) && !shoreD[i + next[k]]) { shoreD[i] = 1; queue[b++] = i; break; }
+      while (a < b) { const i = queue[a++]; for (let k = 0; k < 4; k++) if (ok(i, k) && shoreD[i + next[k]] === 255) { shoreD[i + next[k]] = Math.min(254, shoreD[i] + 1); queue[b++] = i + next[k]; } }
+    };
+    // The nearest place where something of m kg can stand.
+    w.ashore = (x, y, m) => { for (let r = 1; r < W; r++) { let bd = 1e9, at = null; for (let v = -r; v <= r; v++) for (let u = -r; u <= r; u++) { if (Math.max(Math.abs(u), Math.abs(v)) !== r) continue; const X = Math.floor(x) + u, Y = Math.floor(y) + v; if (X < 0 || Y < 0 || X >= W || Y >= H || w.tooDeep(Y * W + X, m)) continue; const q = Math.hypot(u, v); if (q < bd) { bd = q; at = [X + 0.5, Y + 0.5, q]; } } if (at) return at; } return null; };
+    function swim(i, s, rest) {
+      const m = A.m[i], to = w.ashore(A.x[i], A.y[i], A.lean[i]), bin = Math.min(40, (A.age[i] / s.bin) | 0); A.act[i] = 17; A.px[i] = A.x[i]; A.py[i] = A.y[i]; s.seen[bin]++; A.age[i]++; A.wait[i]--; A.nap[i] = 0; if (w.thirst) A.dry[i] = -0.08;
+      if (!to || rnd() < w.drowns(to[2], w.swimRange(m, swimsFar(A.sp[i])))) return kill(i, 'drown');
+      A.x[i] = to[0]; A.y[i] = to[1]; const cost = Math.min(rest + walkCost(m, to[2] * WINDING), 0.5 * m * E_WET); A.spent[i] += cost; A.m[i] -= cost / E_WET; soil[cellOf(to[0], to[1])] += cost / E_DRY; if (A.m[i] < STARVE * A.lean[i]) kill(i, 'hunger');
+    }
+    // How much of a way can be walked without going in too deep: a share from 0 to 1.
+    function dryWay(i, x0, y0, tx, ty) { const d = Math.hypot(tx, ty), n = Math.ceil(d), safe = 0.5 * w.swimRange(A.m[i], swimsFar(A.sp[i])); for (let k = 1; k <= n; k++) { const f = Math.min(1, k / d), c = cellOf(foldX(x0 + tx * f), foldY(y0 + ty * f)); if (shoreD[c] > safe && w.tooDeep(c, A.lean[i])) return Math.max(0, (k - 1) / d); } return 1; }
+
     function live(i) {
       const s = w.species[A.sp[i]], m = A.m[i], cell0 = cellOf(A.x[i], A.y[i]), T = w.tempAt(cell0), rest = resting(m), x0 = A.x[i], y0 = A.y[i];
+      if (w.deepNow && w.tooDeep(cell0, A.lean[i])) return swim(i, s, rest);
       if (w.ways && A.sleep[i] > 0.3 && nap(i, s, rest)) return;
       const ways = w.ways, mom = ways && on.care ? momOf(i) : -1, team = ways ? gang(i, false) : 1;
       A.px[i] = x0; A.py[i] = y0;
@@ -711,7 +737,10 @@
       // Move.
       let near = true;
       if (go) {
-        const d = Math.hypot(tx, ty), f = d > reach ? reach / d : 1; near = d <= reach + 1; moved = Math.max(moved, d * f);
+        const d = Math.hypot(tx, ty); let f = d > reach ? reach / d : 1; near = d <= reach + 1; moved = Math.max(moved, d * f);
+        if (w.deepNow) {        // water in the way: along the shore, by the smallest turn that is free
+          let ok = dryWay(i, x0, y0, tx * f, ty * f); if (ok < 1) { near = false; const a = Math.atan2(ty, tx), L = d * f; let best = ok, turn = 0; for (const q of A.id[i] & 1 ? [0.6, -0.6, 1.2, -1.2, 1.8, -1.8] : [-0.6, 0.6, -1.2, 1.2, -1.8, 1.8]) { const v = dryWay(i, x0, y0, L * Math.cos(a + q), L * Math.sin(a + q)); if (v > best + 0.2) { best = v; turn = q; if (v === 1) break; } } f *= best; tx = d * Math.cos(a + turn); ty = d * Math.sin(a + turn); }
+        }
         const nx = x0 + tx * f, ny = y0 + ty * f; A.x[i] = foldX(nx); A.y[i] = foldY(ny);
         if (threatD < 1e9 || d > 1) A.dir[i] = Math.atan2(ty, tx);
         if (nx < 0 || nx >= W) A.dir[i] = Math.PI - A.dir[i]; if (ny < 0 || ny >= H) A.dir[i] = -A.dir[i];
@@ -765,7 +794,7 @@
         for (let k = 0; k < count; k++) {
           if (w.n >= cap) { w.blocked++; break; }
           const c = born(A.x[i], A.y[i], A.sp[i], baby, Math.max(A.gen[i], A.gen[mate]) + 1);
-          inherit(c, i, mate); express(c); if (ways) A.mom[c] = A.id[i]; A.tame[c] = A.tame[i]; if (w.onBirth) w.onBirth(c, i, mate); if (A.lean[c] > A.adult[c]) A.lean[c] = A.adult[c];
+          inherit(c, i, mate); express(c); if (ways) A.mom[c] = A.id[i]; if (w.deepNow && w.tooDeep(cell, baby)) { const to = w.ashore(A.x[c], A.y[c], baby); if (to) { A.x[c] = A.px[c] = to[0]; A.y[c] = A.py[c] = to[1]; } } A.tame[c] = A.tame[i]; if (w.onBirth) w.onBirth(c, i, mate); if (A.lean[c] > A.adult[c]) A.lean[c] = A.adult[c];
           A.m[i] -= baby; A.given[i] += baby * E_WET; A.kids[i]++; A.kids[mate]++; w.births++; s.born++;
           A.wait[i] = BROOD * A.gap[i] * Math.pow(A.adult[i], 0.25);
         }
@@ -822,6 +851,7 @@
     w.step = () => {
       w.day++;
       weather(); grow();
+      if (w.ways) w.sound();
       if (w.thirst) { raining = w.climate.rain > 0; w.dryDays = w.now.rain > 0 ? 0 : w.dryDays + 1; if (w.day % 3 === 0 || !w.springs.length && !w.dryDays) findWater(); }
       sortIntoBins(); sortByKind(); if (w.ways) prepare();
       const n = w.n, first = (rnd() * n) | 0;                 // nobody is always first to the food
@@ -999,7 +1029,7 @@
     for (let k = 2; ; k++) { const t = words[0][1][0] + ' ' + beasts[0] + ' ' + k; if (!used.has(t)) return t; }
   }
 
-  const ACTS = ['resting', 'eating plants', 'hunting', 'caught prey', 'running away', 'looking for food', 'looking for a mate', 'joining its herd', 'eating the dead', 'having young', 'staying with people', 'going to drink', 'drinking', 'drinking milk', 'sharing a kill', 'migrating', 'asleep for the winter'];
+  const ACTS = ['resting', 'eating plants', 'hunting', 'caught prey', 'running away', 'looking for food', 'looking for a mate', 'joining its herd', 'eating the dead', 'having young', 'staying with people', 'going to drink', 'drinking', 'drinking milk', 'sharing a kill', 'migrating', 'asleep for the winter', 'swimming ashore'];
 
   root.Eco = { World, LANDS, ACTS, ARRIVE, BUCKET, POND_MAX, SNOW_DIG, STARVE, PLAIN, resting, longest, broodOf, KIN, SKY, STUB, AREA, GENES, NG, WAYS, NX, NT, NET, WAY0, NURSE, Random, survival, budget, bestClimate, needs, describe, nameSpecies, heatFactor, walkCost, uptake, evaporation, clearSun, cloudDim, catchChance, YEAR, BUCKET, SNOW_FULL, E_WET, E_DRY, DRY, CELL, MATURE };
   if (typeof module !== 'undefined') module.exports = root.Eco;

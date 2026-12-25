@@ -117,7 +117,7 @@
       for (const t of TRAITS) o[t.key] = Math.max(t.lo, Math.min(t.hi, t.key === 'cold' ? o.cold + 0.2 * rnd.normal() : o[t.key] * Math.exp(0.02 * rnd.normal()))); if (mother.tr && mother.tr.kind) o.kind = mother.tr.kind; return o;
     };
     function person(c, years, sex, tr = null) {
-      const m = target(years, tr), t = 2 * Math.PI * rnd(), r = 3 * rnd(), x = wx(c.x + r * Math.cos(t)), y = wy(c.y + r * Math.sin(t));
+      const m = target(years, tr), t = 2 * Math.PI * rnd(), r = 3 * rnd(); let x = wx(c.x + r * Math.cos(t)), y = wy(c.y + r * Math.sin(t)); if (w.ways && water[w.cellOf(x, y)] > Eco.BUCKET + 300 && water[w.cellOf(c.x, c.y)] <= Eco.BUCKET + 300) { x = c.x; y = c.y; }
       const p = { id: nextId++, x, y, px: x, py: y, tx: x, ty: y, m, age: Math.round(years * YEAR), sex, camp: c, wait: 0, got: m * E_WET, spent: 0, given: 0, sick: 0, kids: 0, dead: false, tr };
       P.list.push(p); w.peopleMass += DRY * m; return p;
     }
@@ -241,7 +241,8 @@
 
     // How much food lies in reach of a place.
     const worth = (x, y, A) => { let t = 0; for (let k = 0; k < 40; k++) { const r = A.range * Math.sqrt(rnd()), q = 2 * Math.PI * rnd(), i = w.cellOf(wx(x + r * Math.cos(q)), wy(y + r * Math.sin(q))); t += (Math.max(0, grass[i] - Eco.STUB) + shrub[i]) * (water[i] > Eco.BUCKET + 20 ? 0 : 1) * (1 - Math.min(1, snow[i] / Eco.SNOW_DIG)); } return t; };
-    const place = (A, x0, y0, far) => { let best = null, bv = -1; for (let k = 0; k < 14; k++) { const x = rnd() * W, y = rnd() * H, d = x0 === undefined ? 0 : Math.hypot(w.apart(x0, x, W), w.apart(y0, y, H)); if (d < far) continue; const crowd = P.camps.some(c => Math.hypot(w.apart(c.x, x, W), w.apart(c.y, y, H)) < 16), wet = water[w.cellOf(x, y)] > Eco.BUCKET + 5, v = worth(x, y, A) * (crowd ? 0.2 : 1) * (wet ? 0.3 : 1); if (v > bv) { bv = v; best = [x, y]; } } return best; };
+    const dryAt = (x, y, A) => { if (!w.thirst || AGES.indexOf(A) >= FARM) return false; if (!w.springs.length) w.findWater(); const q = w.toWater[w.cellOf(x, y)]; return q < 0 || Math.hypot(q % W - x, ((q / W) | 0) - y) > 9; };
+    const place = (A, x0, y0, far) => { let best = null, bv = -1; for (let k = 0; k < 14; k++) { const x = rnd() * W, y = rnd() * H, d = x0 === undefined ? 0 : Math.hypot(w.apart(x0, x, W), w.apart(y0, y, H)); if (d < far) continue; const crowd = P.camps.some(c => Math.hypot(w.apart(c.x, x, W), w.apart(c.y, y, H)) < 16), wet = water[w.cellOf(x, y)] > Eco.BUCKET + 5, v = worth(x, y, A) * (crowd ? 0.2 : 1) * (wet ? 0.3 : 1) * (w.ways && water[w.cellOf(x, y)] > Eco.BUCKET + 300 ? 0 : 1) * (dryAt(x, y, A) ? 0.1 : 1); if (v > bv) { bv = v; best = [x, y]; } } return best; };
     /* For the jump. The number of people after so many years, and how far they have come. FITTED: the share of the room that they fill, and its spread, from the exact runs.
        If nobody lives here now, nobody will, unless a group was on its way. */
     P.leap = (years, fit) => {
@@ -370,10 +371,10 @@
       if (P.join > 0 && c.store > need * (rail ? 40 : farm ? 200 : 4) && n < A.camp && !c.fever && !(w.day - c.hurt < 2 * YEAR) && (c.level >= 2 || P.list.length < 70) && rnd() < P.join * A.pull * spare(c) * Math.sqrt(n / BAND) / (P.list.length < 10 ? 60 : farm ? 300 : 350) && P.list.length + 3 <= P.cap)
         for (let k = 0; k < 3; k++) { const p = person(c, k < 2 ? 18 + 14 * rnd() : 8 * rnd(), k & 1, P.mixed ? joiner(mine) : null); w.added += DRY * p.m; p.wait = 500 * rnd(); }
 
-      /* Thirst. Hunters carry water from up to 10 squares away, and follow it when there is none. CHOSEN: from the third day without any, 1 in 5 dies each day. From farming on they have wells: the oldest known, in Cyprus, are from about 8500 BC. */
+      /* Thirst. Hunters carry water from up to 10 squares away, and follow it when there is none. CHOSEN: thirsty people go straight for water, up to 10 squares a day, and choose places near it. From the fourth day without any, 1 in 5 dies each day. From farming on they have wells: the oldest known, in Cyprus, are from about 8500 BC. */
       if (w.thirst && c.level < FARM) {
         const i = w.cellOf(c.x, c.y), q = w.toWater[i], far = q < 0 ? 1e9 : Math.hypot(q % W - c.x, ((q / W) | 0) - c.y); if (far < 10 || w.snow[i] > 1 || (w.sky[i] > 0 && w.climate.rain > 0)) c.parched = 0;
-        else { c.parched = (c.parched || 0) + 1; if (q >= 0 && !c.goal) { const f = Math.max(0, 1 - 5 / far); c.goal = [c.x + (q % W - c.x) * f, c.y + (((q / W) | 0) - c.y) * f]; } if (c.parched > 3) for (const p of mine) if (!p.dead && rnd() < 0.2) bury(p, 'thirst'); }
+        else { c.parched = (c.parched || 0) + 1; if (q >= 0) { const f = Math.max(0, 1 - 5 / far); c.goal = [c.x + (q % W - c.x) * f, c.y + (((q / W) | 0) - c.y) * f]; } if (c.parched > 3) for (const p of mine) if (!p.dead && rnd() < 0.2) bury(p, 'thirst'); }
       }
 
       // Move on, or split.
@@ -382,8 +383,9 @@
       if (down.length && !c.goal && ((down.length > 0.6 * c.houses.length && c.store < 20 * need) || w.lava[here] > 0 || water[here] > Eco.BUCKET + 200)) {
         const s = place(A, c.x, c.y, 14); if (s) { ruin(c); c.goal = s; c.fields = []; markFields(); c.hungry = 0; w.tell && w.tell('A camp was wrecked. The people who lived have left it.', c.x, c.y); }
       }
+      if (w.deepNow && !c.goal && w.shore[here] > 0) { const s = place(A, c.x, c.y, 14); if (s) { ruin(c); c.goal = s; c.fields = []; markFields(); w.tell && w.tell('A camp stands under water. Its people have left it.', c.x, c.y); } }
       if (c.goal) {
-        const dx = w.apart(c.x, c.goal[0], W), dy = w.apart(c.y, c.goal[1], H), d = Math.hypot(dx, dy), f = Math.min(1, 4 / d); c.x = wx(c.x + dx * f); c.y = wy(c.y + dy * f); if (d <= 4) c.goal = null;
+        const dx = w.apart(c.x, c.goal[0], W), dy = w.apart(c.y, c.goal[1], H), d = Math.hypot(dx, dy), f = Math.min(1, (c.parched ? 10 : 4) / d); c.x = wx(c.x + dx * f); c.y = wy(c.y + dy * f); if (d <= 4) c.goal = null;
       } else if (c.hungry > (farm ? 150 : 3)) { c.goal = place(A, c.x, c.y, 12); c.hungry = 0; if (farm) { c.fields = []; markFields(); } }
       if (n > A.camp && (!farm || c.store > need * (rail ? 40 : 200)) && P.camps.length < MOST) {
         const s = place(A, c.x, c.y, 14);
@@ -394,14 +396,18 @@
         for (const h of c.houses) if (h.down && left > 0) { const q = Math.min(left, h.down); h.down -= q; left -= q; if (h.down < 1e-9) h.down = 0; } if (down.length) for (let k = 0; k < workers / 2; k++) if (able[k].job === 'resting' || able[k].job === 'farming') able[k].job = 'building'; } if (homeWet > 1e9) c.goal = null;
     }
 
+    /* Deep water and people, by the same rule as for animals (world.js). From the first farmers on they have boats, and neither drown nor turn back. The oldest boat known, the Pesse canoe, is from about 8000 BC, between the second and the third age here. SIMPLIFIED: everybody always has a boat at hand. */
+    const boats = p => p.camp.level >= FARM, sunk = p => w.deepNow && !boats(p) && w.tooDeep(w.cellOf(p.x, p.y), p.m);
+    function water1() { let n = 0; if (!w.deepNow) return; for (const p of P.list) if (!p.dead && sunk(p)) { const to = w.ashore(p.x, p.y, p.m); if (!to || rnd() < w.drowns(to[2], w.swimRange(p.m))) { bury(p, 'drown'); n++; } else { p.px = p.x; p.py = p.y; p.x = p.tx = to[0]; p.y = p.ty = to[1]; p.job = 'swimming ashore'; p.wet = w.day; } } if (n) { sweep(); w.tell && w.tell(n === 1 ? 'A person drowned.' : `${n} people drowned.`); } }
+
     // Where each person walks is only for show: food is gathered by the camp as a whole.
     function stroll(p) {
       const c = p.camp, A = ageOf(c), y = p.age / YEAR, R = y < 6 ? 1.5 : y < 12 ? 4 : c.level < 2 ? 0.55 * A.range : 5 + Math.sqrt(c.fields.length / 4);
-      p.px = p.x; p.py = p.y;
-      if (p.lured) { const dx = p.lured.x - p.x, dy = p.lured.y - p.y, d = Math.hypot(dx, dy); if (d > 0) { const f = Math.min(1, 3 / d); p.x = wx(p.x + dx * f); p.y = wy(p.y + dy * f); p.tx = p.x; p.ty = p.y; p.job = 'following a sweet smell'; return; } }        // Sweetmaw (plants.js) is calling
+      if (p.wet === w.day) return; p.px = p.x; p.py = p.y;
+      if (p.lured) { const dx = p.lured.x - p.x, dy = p.lured.y - p.y, d = Math.hypot(dx, dy); if (d > 0) { let f = Math.min(1, 3 / d); while (f < 1 && w.deepNow && !boats(p) && w.tooDeep(w.cellOf(p.x + dx * f, p.y + dy * f), p.m)) f = Math.min(1, f + 1 / d); p.x = wx(p.x + dx * f); p.y = wy(p.y + dy * f); p.tx = p.x; p.ty = p.y; p.job = 'following a sweet smell'; return; } }        // Sweetmaw (plants.js) is calling
       let dx = w.apart(p.x, p.tx, W), dy = w.apart(p.y, p.ty, H), d = Math.hypot(dx, dy);
       if (d < 0.6 || c.goal) { const away = rnd() < 0.5 && !c.goal, r = (away ? R : 2.2) * Math.sqrt(rnd()), t = 2 * Math.PI * rnd(); p.tx = wx(c.x + r * Math.cos(t)); p.ty = wy(c.y + r * Math.sin(t)); dx = w.apart(p.x, p.tx, W); dy = w.apart(p.y, p.ty, H); d = Math.hypot(dx, dy) || 1; }
-      const f = Math.min(1, 4.5 / d); p.x = wx(p.x + dx * f); p.y = wy(p.y + dy * f);
+      const f = Math.min(1, 4.5 / d), x1 = p.x, y1 = p.y; if (w.deepNow && !boats(p)) for (let k = 1; k < 6; k++) if (w.tooDeep(w.cellOf(wx(x1 + dx * f * k / 5), wy(y1 + dy * f * k / 5)), p.m)) { p.tx = p.x; p.ty = p.y; return; } p.x = wx(p.x + dx * f); p.y = wy(p.y + dy * f);
     }
 
     /* Animals that hunt can attack people. They choose by the same rule as for other animals: nothing over 1.5 times their own weight. So large hunters are a danger to all, and small ones only to children.
@@ -449,7 +455,7 @@
         for (const c of P.camps) if (c.need) c.crop = c.need * YEAR * SPARE * P.harvest;
         P.ruins = P.ruins.filter(r => w.day - r.day < 5 * YEAR);
       }
-      const today = P.list; for (const p of today) stroll(p);
+      water1(); const today = P.list; for (const p of today) stroll(p);
       for (const c of P.camps.slice()) campDay(c);
       if (w.day % 5 === 0) pave();
       // How things stood when this age began, to compare with later.

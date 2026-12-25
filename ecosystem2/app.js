@@ -177,7 +177,7 @@
   }
   const cloudAt = (x, y) => thick((y | 0) * w.W + (((x - skyAt) % w.W + w.W) % w.W | 0));
   const SX = x => (x - cam.x) * cam.z * px + cv.width / 2, SY = y => (y - cam.y) * cam.z * px + cv.height / 2;
-  const HURT = { storm: 'storm wind', lightning: 'lightning', hail: 'hail', cold: 'cold', heat: 'heat', thirst: 'thirst', poison: 'poisonous plants', trap: 'deadly plants', fire: 'fire', flood: 'flood', tornado: 'tornado', quake: 'earthquake', volcano: 'volcano', lava: 'lava', meteor: 'meteor', plague: 'plague' };
+  const HURT = { drown: 'drowned', rock: 'falling rock', buried: 'buried by snow', storm: 'storm wind', lightning: 'lightning', hail: 'hail', cold: 'cold', heat: 'heat', thirst: 'thirst', poison: 'poisonous plants', trap: 'deadly plants', fire: 'fire', flood: 'flood', tornado: 'tornado', quake: 'earthquake', volcano: 'volcano', lava: 'lava', meteor: 'meteor', plague: 'plague' };
   const sizeOf = m => (1.4 + 0.75 * Math.cbrt(m)) * px * Math.pow(cam.z, 0.62) * 0.29;       // half the height on the map is 1.25 of these, so that weight shows
   const icon = EcoFauna.icon, stamp = (l, r, left) => EcoFauna.stamp(l, r * 3.1, left);
   // People of a ready-made kind wear its color.
@@ -399,7 +399,7 @@
     const lists = w.species.map(() => null);
     for (let i = 0; i < w.n; i++) (lists[a.sp[i]] = lists[a.sp[i]] || []).push(i);
     settle(f); const ways = w.ways && show === 'land'; if (ways) drawTies(z, true);
-    if (lit !== null && !w.species[lit].n) lit = null;
+    if (lit !== null && !(w.species[lit] && w.species[lit].n)) lit = null; if (chosen !== null && !w.species[chosen]) chosen = null;
     const order = lists.map((l, id) => id).filter(id => lists[id]).sort((p, q) => (p === lit) - (q === lit) || lists[q].length - lists[p].length);
     for (const id of order) {
       const l = lookOf(id); ctx.globalAlpha = lit === null || lit === id ? 1 : 0.18;
@@ -723,9 +723,9 @@
       syncLab(); typed = false; $('labname').value = w.species[b.dataset.lab].name; setLab('animals'); go('lab'); }
     else if (b.dataset.devolve) { const n = w.devolve(+b.dataset.devolve); say(num(n) + ' animals have the genes of their founders again'); drawSpecies(); }
     else if (b.dataset.wipe) { const id = +b.dataset.wipe; let n = 0; for (let i = 0; i < w.n; i++) if (w.a.sp[i] === id) { w.kill(i, 'you'); n++; } w.bury(); say(num(n) + ' died. Their bodies are now remains.'); drawSpecies(); }
-    else if (b.dataset.best) { const s = w.species[chosen], c = Eco.bestClimate(Array.from(s.n ? stats()[chosen].m : s.genes)); setClimate({ temp: c.temp, swing: 0, rain: c.rain, cloud: c.cloud }); say('The weather now suits ' + s.name); drawSpecies(); }
+    else if (b.dataset.best && w.species[chosen]) { const s = w.species[chosen], c = Eco.bestClimate(Array.from(s.n ? stats()[chosen].m : s.genes)); setClimate({ temp: c.temp, swing: 0, rain: c.rain, cloud: c.cloud }); say('The weather now suits ' + s.name); drawSpecies(); }
     else if (b.dataset.close) { chosen = lit = null; drawSpecies(); }
-    else { chosen = lit = +b.dataset.id; if (picked !== null) { const i = find(picked); if (i < 0 || w.a.sp[i] !== chosen) picked = null; } drawSpecies(); $('detail').scrollIntoView({ block: 'start' }); }
+    else if (w.species[b.dataset.id]) { chosen = lit = +b.dataset.id; if (picked !== null) { const i = find(picked); if (i < 0 || w.a.sp[i] !== chosen) picked = null; } drawSpecies(); $('detail').scrollIntoView({ block: 'start' }); }
   });
 
   $('key').addEventListener('click', e => {
@@ -733,7 +733,7 @@
     if (d.show) { show = $('show').value = d.show; paint(); }
     else if (d.atlas) { page('about'); $('atlas').querySelector('details').open = true; $('atlas').scrollIntoView({ block: 'start' }); return; }
     else if (d.all) allKinds = !allKinds;
-    else if (d.kind) { const id = +d.kind; if (lit === id) lit = null; else { lit = chosen = id; picked = null; if (wide.matches) open('species'); } }
+    else if (d.kind && w.species[d.kind]) { const id = +d.kind; if (lit === id) lit = null; else { lit = chosen = id; picked = null; if (wide.matches) open('species'); } }
     drawKey();
   });
 
@@ -997,9 +997,9 @@
   function drop(back) {
     const H = held; if (!H) return; held = null; if (back) { held = H; carry(H.x0, H.y0); held = null; return; } if (Math.hypot(H.x - H.x0, H.y - H.y0) < 0.5) return; const land = (LANDNAME[w.landAt(w.cellOf(H.x, H.y))] || Eco.LANDS[w.landAt(w.cellOf(H.x, H.y))] || '').toLowerCase();
     if (H.maw) return moveMaw(H.x, H.y);
-    if (H.camp) { if (w.water[w.cellOf(H.x, H.y)] > Eco.BUCKET + 30) return say('A camp cannot stand in water', 5); w.people.carry(H.camp, H.x, H.y); }
+    if (H.camp) { if (w.water[w.cellOf(H.x, H.y)] > Eco.BUCKET + 30) { held = H; carry(H.x0, H.y0); held = null; return say('A camp cannot stand in water', 5); } w.people.carry(H.camp, H.x, H.y); }
     w.provokeNear(H.x, H.y);
-    say(`You put ${H.name} down${land ? ' (' + land + ')' : ''}`, 5); w.tell(`A giant hand moved ${H.name}.`, H.x, H.y); refresh();
+    say(w.ways && w.water[w.cellOf(H.x, H.y)] > Eco.BUCKET + 300 ? `You put ${H.name} into deep water` : `You put ${H.name} down${land ? ' (' + land + ')' : ''}`, 5); w.tell(`A giant hand moved ${H.name}.`, H.x, H.y); refresh();
   }
   function drawHand() {
     if (!held) return; const k = cv.width / cv.getBoundingClientRect().width, x = SX(held.x), y = SY(held.y), s = 1.5 * k; ctx.fillStyle = 'rgba(8,10,18,.35)'; ctx.beginPath(); ctx.ellipse(x, y + 10 * k, 20 * k, 7 * k, 0, 0, 6.2832); ctx.fill();
@@ -1031,7 +1031,7 @@
       const u = P.used(), e = P.era, wild = w.n - P.camps.reduce((t, c) => t + (c.herd || 0), 0), row = (t, a, b) => `<tr><th>${t}</th><td>${a}</td><td>${b}</td></tr>`, pc = v => num(100 * v) + '%';
       h += `<h3>Since this age began</h3><table class="era"><tr><th></th><td>then</td><td>now</td></tr>${row('People', num(e.people), num(P.list.length))}${row('Wild animals', num(e.wild), num(wild))}${row('Land they use', pc(e.used), pc(u[0] + u[1]))}${row('Animals killed', '', num(P.killed() - e.killed))}</table><p>A newborn of this age can expect to live ${num(EcoPeople.expect(0, AGES[k].ill, AGES[k].old))} years.${AGES[k].brought ? ` ${pc(AGES[k].brought)} of the food comes from outside the valley.` : ''}</p>`;
     }
-    const lost = Object.entries({ illness: 'Illness and accidents', fever: 'Fevers', hunger: 'Hunger', childbirth: 'Giving birth', age: 'Old age', animals: 'Animals', vorrgash: EcoBeast.NAME, trap: 'Deadly plants', thirst: 'Thirst', plague: 'Plague', fire: 'Fire', flood: 'Flood', tornado: 'Tornado', quake: 'Earthquake', volcano: 'Volcano', lava: 'Lava', meteor: 'Meteor', storm: 'Storm wind', lightning: 'Lightning', hail: 'Hail', cold: 'Cold', heat: 'Heat', you: 'Kill all' }).filter(([q]) => D[q]).sort((p, q) => D[q[0]] - D[p[0]]);
+    const lost = Object.entries({ illness: 'Illness and accidents', fever: 'Fevers', hunger: 'Hunger', childbirth: 'Giving birth', age: 'Old age', animals: 'Animals', vorrgash: EcoBeast.NAME, trap: 'Deadly plants', thirst: 'Thirst', drown: 'Drowning', rock: 'Falling rock', buried: 'Buried by snow', plague: 'Plague', fire: 'Fire', flood: 'Flood', tornado: 'Tornado', quake: 'Earthquake', volcano: 'Volcano', lava: 'Lava', meteor: 'Meteor', storm: 'Storm wind', lightning: 'Lightning', hail: 'Hail', cold: 'Cold', heat: 'Heat', you: 'Kill all' }).filter(([q]) => D[q]).sort((p, q) => D[q[0]] - D[p[0]]);
     if (lost.length) h += `<h3>What people died of</h3><p>${lost.map(([q, t]) => `${t} <b>${num(D[q])}</b>`).join(' · ')}</p>`;
     h += `<h3>The ages</h3><ol class="ages">${AGES.map((a, i) => !allAges && (i < k - 1 || i > Math.max(k, 0) + 2) ? '' : `<li class="${i < k ? 'past' : i === k ? 'now' : 'next'}">${ART.svg(ART.PEOPLE[i])}${ART.svg(ART.HOMES[i])}<div><b>${a.name}</b> <small>from ${a.from < 0 ? -a.from + ' BC' : 'AD ' + a.from}</small>${i === k ? (k === AGES.length - 1 ? '' : `<div class="t"><div style="width:${Math.min(100, 100 * (L.level - k))}%"></div></div>`) + `<i>They ${a.does}.</i>` : ''}</div></li>`).join('')}</ol><button class="link" data-ages>${allAges ? 'Show fewer' : 'Show all ' + AGES.length}</button>`;
     if (P.camps.length) h += `<h3>${k >= EcoPeople.ROADS ? 'Towns and villages' : 'Camps'}</h3>` + P.camps.map(c => `<p>${AGES[Math.floor(c.level)].name}: ${c.n} people, food for ${num(Math.min(999, c.store / Math.max(1e-9, c.need || 1)))} days${c.fields.length ? ', ' + num(c.fields.length) + ' field squares' : ''}${c.herd ? ', ' + c.herd + (c.herd > 1 ? ' tame animals' : ' tame animal') : ''}${c.fever ? ', a fever is going round' : ''}${c.houses.some(h => h.down) ? ', ' + c.houses.filter(h => h.down).length + ' of ' + c.houses.length + ' homes wrecked' : ''}.</p>`).join('');

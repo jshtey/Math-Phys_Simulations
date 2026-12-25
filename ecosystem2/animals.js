@@ -50,7 +50,7 @@
     set('wary', t.wary); set('herd', t.herd || 0); set('leaves', t.leaves === undefined ? 0.5 : t.leaves); set('fur', t.fur === undefined ? 0.252 : t.fur); set('fat', t.fat === undefined ? 0.5 : t.fat); set('saver', t.saver || 0); set('marker', (t.mark + 0.5) / 7);
     return g.concat(LIVES[arguments[0][0]]);
   }
-  const LIST = ROWS.map(r => ({ name: r[0], group: r[1], kg: r[2], litter: r[3], gap: r[4], life: r[5], from: r[7], chosen: r[8], hostile: HOSTILE[r[0]], genes: genesOf(r) }));
+  const LIST = ROWS.map(r => ({ name: r[0], group: r[1], kg: r[2], litter: r[3], gap: r[4], life: r[5], from: r[7], chosen: r[8], swims: r[0] === 'Polar bear' ? 687 : 0, hostile: HOSTILE[r[0]], genes: genesOf(r) }));
   const same = g => LIST.find(a => a.genes.every((v, k) => k >= g.length || v === g[k])) || null;
   // Puts them into the world under their own name. If that kind still lives here unchanged, the new ones join it.
   function release(w, a, n, x, y) {
