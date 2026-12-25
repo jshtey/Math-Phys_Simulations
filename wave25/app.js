@@ -235,7 +235,7 @@
   function own() { try { choose('own', $('equation').value); ownText = $('equation').value; complain(''); } catch (e) { complain(e.message); } }
   function pick(k) { $('typed').hidden = k !== 'own'; complain(''); if (k === 'own') own(); else choose(k); }
   $('typed').onsubmit = e => { e.preventDefault(); own(); $('equation').blur(); };
-  const fromHash = () => { const k = location.hash.slice(1), waves = k === 'own' || W2.SURFACES[k]; show_(waves ? 'waves' : 'chladni'); if (waves && (k !== id || !mesh)) pick(k); };
+  const fromHash = () => { const h = location.hash.slice(1), k = h === 'own' || W2.SURFACES[h] ? h : 'torus'; show_(h === 'chladni' ? 'chladni' : 'waves'); if (h !== 'chladni' && (k !== id || !mesh)) pick(k); };   // opens on waves; #chladni links to the plates
   addEventListener('hashchange', fromHash);
 
   const stage = W2.Stage({ $, box, camera: W2.camera, running: () => running, size: () => size / UNIT, draw: (items, c, gain) => renderer.draw(items, c, gain), pointer: () => point, turning: () => turning });
