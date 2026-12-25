@@ -12,15 +12,16 @@
 <nav class="band top"><a id="home" href="../index.html">&#8592; All simulations</a></nav>
 <header class="band simhead">
 <h1>Ecosystem simulator V2.5</h1>
-<p>Animals and people live here by simple rules, and nobody decides who wins. Change the weather, set off a disaster, or make a creature of your own.</p>
+<p>Animals and people live here by simple rules, and nobody decides who wins.<span> Change the weather, set off a disaster, or make a creature of your own.</span></p>
 <button class="btn pri" id="toworlds">Ready-made worlds</button>
+<button class="btn" id="toabout">How it works</button>
 </header>
 <main class="band app">
 <aside id="side"></aside>
 <div class="mid">
 <section class="stage" aria-label="Simulation">
   <div class="cv" id="cv"><canvas id="view" role="img" aria-label="Map of the world seen from above, with plants, water, snow and animals"></canvas>
-    <p id="sky"></p><p id="age" hidden></p><div id="zoom"><button aria-label="Zoom in" data-z="1.6">+</button><button aria-label="Zoom out" data-z="0.625">&#8722;</button></div><p id="hint" role="status" hidden></p>
+    <p id="sky"></p><p id="age" hidden></p><div id="zoom"><button id="hand" aria-pressed="false" aria-label="Giant hand: pick up an animal or a person" title="Giant hand: pick up an animal or a person"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12V5.500a1.500 1.500 0 0 1 3 0V11V4a1.500 1.500 0 0 1 3 0v7V5.500a1.500 1.500 0 0 1 3 0V14c0 4-2 7-6 7-3 0-4.500-1.500-6-4l-2.300-4a1.500 1.500 0 0 1 2.600-1.500z" fill="currentColor"/></svg><small>Hand</small></button><button aria-label="Zoom in" data-z="1.6">+</button><button aria-label="Zoom out" data-z="0.625">&#8722;</button></div><p id="hint" role="status" hidden></p>
     <div id="ffbox" hidden><p id="ffyear"></p><canvas id="ffline" aria-hidden="true"></canvas><p id="ffnow"></p><progress id="ffbar" max="1" value="0" aria-label="Fast forward"></progress><p id="fftext"></p><button class="btn" id="ffstop">Stop here</button></div>
     <div id="ffsum" role="status" hidden></div></div>
   <div class="bar">
@@ -29,32 +30,45 @@
     <select id="show" aria-label="What the map shows"><option value="land">Land</option><option value="water">Water</option><option value="temp">Temperature</option><option value="soil">Nutrients</option><option value="fungi">Fungi</option><option value="dead">Dead matter</option></select>
   </div>
   <p id="count" class="hint"></p>
+  <div id="brushbox" hidden><label>Size <input type="range" id="brush" min="1" max="12" step="1" value="4"></label><label id="strongbox">Strength <input type="range" id="strong" min="0" max="100" step="5" value="50"></label><button class="btn" id="brushoff">Done</button></div>
+  <div id="handbox" hidden><span class="seg" id="handsize" role="group" aria-label="What the hand takes"><button data-g="0" aria-pressed="true">One</button><button data-g="1" aria-pressed="false">Group</button></span><span>Drag an animal or a person. Group takes those close by, or a whole camp.</span><button class="btn" id="handoff">Done</button></div>
+  <div id="endbar" role="status" hidden><b>Nothing is left alive.</b><button class="btn pri" id="revive">Bring life back</button><button class="btn" id="endstory">Read the story</button></div>
   <div id="matchbar" hidden></div>
   <div id="followbar" role="status" hidden></div>
 </section>
 <div class="tools">
-  <div id="mini"></div>
   <div class="ff"><h3><label for="ff">Fast forward</label></h3><input type="range" id="ff" min="0" max="17" step="1" value="4"><output id="ffout"></output><button class="btn pri" id="ffgo">Go</button><label class="ck" id="ffdaily"><input type="checkbox" id="daily"> Work out every day (slow)</label></div>
-  <div class="toolgroups" id="toolgroups" role="tablist" aria-label="Change the world"><button role="tab" data-g="land" aria-controls="g-land">Land</button><button role="tab" data-g="plants" aria-controls="g-plants">Plants, water</button><button role="tab" data-g="stuff" aria-controls="g-stuff">Materials</button><button role="tab" data-g="beings" aria-controls="g-beings">Beings</button><button role="tab" data-g="world" aria-controls="g-world">World</button></div>
-  <div class="toolbox" id="g-land" role="tabpanel" aria-label="Land"><div class="brushes tiles" id="lands" role="group" aria-label="Paint a kind of land"></div></div>
-  <div class="toolbox" id="g-plants" role="tabpanel" aria-label="Plants and water" hidden><div class="row brushes" id="brushes" role="group" aria-label="Put on the map"><button class="chip" data-brush="tree">Trees</button><button class="chip" data-brush="shrub">Shrubs</button><button class="chip" data-brush="grass">Grass</button><button class="chip" data-brush="water">Water</button></div><p class="hint">For oak, cactus, clover and more, or a plant of your own, <button class="link" id="toflora">open Plants</button>.</p></div>
-  <div class="toolbox" id="g-stuff" role="tabpanel" aria-label="Materials" hidden><div class="brushes jars" id="stuff" role="group" aria-label="Put a material on the map"></div><p class="hint" id="stuffsays">Pick one, then tap or drag on the map.</p></div>
-  <div id="brushbox" hidden><label>Size <input type="range" id="brush" min="1" max="12" step="1" value="4"></label><label id="strongbox">Strength <input type="range" id="strong" min="0" max="100" step="5" value="50"></label><button class="chip" id="wipe" data-brush="clear">Clear</button><button class="btn" id="brushoff">Done</button></div>
-  <div class="toolbox" id="g-beings" role="tabpanel" aria-label="People and monsters" hidden><div id="stepin"><div class="being"><h3>Giant hand</h3><button class="btn" id="hand" aria-pressed="false">Pick someone up</button><span class="seg" id="handsize" role="group" aria-label="What the hand takes"><button data-g="0" aria-pressed="true">One</button><button data-g="1" aria-pressed="false">Group</button></span><p class="hint">Drag an animal or a person to another place. Group takes the animals close by, or the whole camp. The days wait while you hold it.</p></div><div class="being"><h3>People</h3><button class="btn" id="evolve">Evolve people</button><button class="btn" id="devolve">Devolve people</button></div><div class="being bad"><h3>Vorrgash</h3><button class="btn beastly" id="unleash">Release Vorrgash</button><button class="btn beastly" id="rampage" hidden>Rampage</button><button class="btn beastly" id="slay" hidden>Kill Vorrgash</button><label class="preybox">Vorrgash hunts <select id="prey"></select></label><p id="beastinfo" role="status" hidden></p></div><div class="being bad"><h3>Sweetmaw</h3><button class="btn beastly" id="sprout">Grow Sweetmaw</button><button class="btn beastly" id="unroot" hidden>Pull out Sweetmaw</button><p id="mawinfo" role="status" hidden></p></div></div></div>
-  <div class="toolbox" id="g-world" role="tabpanel" aria-label="World" hidden><div class="row" id="life" role="group" aria-label="World"><button class="btn pri" id="toworlds2">Ready-made worlds</button><button class="btn" id="fresh" aria-label="New world">New world</button><button class="btn" id="restart">Restart ecosystem</button><button class="btn bad" id="killall">Kill all</button></div></div>
 </div>
 <div class="newsbox"><div class="newshead"><h3>What just happened</h3><button class="btn" id="tostory">Story so far</button></div><ul id="news"></ul></div>
-<div id="under"></div>
 </div>
 <div class="ctl" id="panels">
-  <div class="tabs" role="tablist" id="tabs"><button role="tab" id="t-key" aria-controls="key">Key</button><button role="tab" id="t-weather" aria-controls="weather">Weather</button><button role="tab" id="t-hazard" aria-controls="hazard">Disasters</button><button role="tab" id="t-people" aria-controls="people">People</button><button role="tab" id="t-species" aria-controls="species">Animals</button><button role="tab" id="t-flora" aria-controls="flora">Plants</button><button role="tab" id="t-lab" aria-controls="lab">Lab</button><button role="tab" id="t-rules" aria-controls="rules">Rules</button><button role="tab" id="t-charts" aria-controls="charts">Charts</button></div>
+  <div class="menu" id="menu"><div class="tabs" role="tablist" id="tabs" aria-label="Everything you can do"><button role="tab" id="t-animals" data-t="zoo">Animals</button><button role="tab" id="t-people" data-t="people">People</button><button role="tab" id="t-plants" data-t="flora">Plants</button><button role="tab" id="t-land" data-t="land">Land</button><button role="tab" id="t-weather" data-t="weather">Weather</button><button role="tab" id="t-hazard" data-t="hazard">Disasters</button><button role="tab" id="t-monsters" data-t="monsters">Monsters</button><button role="tab" id="t-world" data-t="world">World</button><button role="tab" id="t-charts" data-t="charts">Charts</button><button role="tab" id="t-key" data-t="key">Key</button></div>
+  <div class="subs" id="subs" role="group" aria-label="More choices" hidden></div></div>
 
   <section id="key" aria-label="Key">
     <div id="keylist"></div>
-    <div id="mixslot"></div>
     <div id="howto"></div>
   </section>
-  <div id="mix"><h3>What the world is made of</h3><div id="mixbar" aria-hidden="true"></div><ul id="mixlist"></ul><p id="mixnote"></p></div>
+
+  <section id="zoo" role="tabpanel" aria-labelledby="t-animals" hidden>
+    <p class="hint" id="zoohint">Pick one, then tap the map to let a group go there.</p>
+    <p id="zooinfo" class="hint" hidden></p>
+    <div id="zooput"></div>
+    <div id="zoolist"></div>
+    <p class="hint">Each is the creature of this world most like that animal.</p>
+  </section>
+
+  <section id="land" role="tabpanel" aria-labelledby="t-land" hidden>
+    <h2>Paint the land</h2><p class="hint">Pick one, then tap or drag on the map. Size is under the map.</p>
+    <div class="brushes tiles" id="lands" role="group" aria-label="Paint a kind of land"><button class="chip" id="wipe" data-brush="clear">Clear</button></div>
+    <h2>Water and materials</h2><p class="hint" id="stuffsays">Pick one, then tap or drag on the map.</p>
+    <div class="brushes jars" id="stuff" role="group" aria-label="Put a material on the map"></div>
+  </section>
+
+  <section id="monsters" role="tabpanel" aria-labelledby="t-monsters" hidden>
+    <p class="hint">Both are made up. Everything else has to live with them.</p>
+    <div id="stepin"><div class="being bad"><h3>Vorrgash</h3><button class="btn beastly" id="unleash">Release Vorrgash</button><button class="btn beastly" id="rampage" hidden>Rampage</button><button class="btn beastly" id="slay" hidden>Kill Vorrgash</button><label class="preybox">Vorrgash hunts <select id="prey"></select></label><p id="beastinfo" role="status" hidden></p></div><div class="being bad"><h3>Sweetmaw</h3><button class="btn beastly" id="sprout">Grow Sweetmaw</button><button class="btn beastly" id="unroot" hidden>Pull out Sweetmaw</button><p id="mawinfo" role="status" hidden></p></div></div>
+  </section>
 
   <section id="weather" role="tabpanel" aria-labelledby="t-weather">
     <details class="fold" open><summary>Weather for some days</summary>
@@ -90,11 +104,11 @@
   </section>
 
   <section id="people" role="tabpanel" aria-labelledby="t-people" hidden>
-    <div class="row"><button class="btn pri" id="bring">Bring people</button><button class="btn" id="skip">Next age</button><button class="btn" id="back">Age before</button></div>
+    <div class="row"><button class="btn pri" id="bring">Bring people</button><button class="btn" id="evolve">Evolve people</button><button class="btn" id="devolve">Devolve people</button></div>
     <div id="folk"></div>
   </section>
 
-  <section id="species" role="tabpanel" aria-labelledby="t-species" hidden>
+  <section id="species" role="tabpanel" aria-labelledby="t-animals" hidden>
     <div id="detail"></div>
     <div id="treebox" hidden><div class="treetop"><h2>Family tree</h2><button class="btn" id="treeout" aria-label="Zoom out on the family tree">&#8722;</button><button class="btn" id="treein" aria-label="Zoom in on the family tree">+</button><button class="btn" id="treefit">Show all</button></div>
       <canvas id="tree" role="img" aria-label="When each species lived and which species it came from"></canvas><div class="ends"><span id="treefrom"></span><span id="treeto">now</span></div>
@@ -102,26 +116,24 @@
     <div id="list"></div>
   </section>
 
-  <section id="flora" role="tabpanel" aria-labelledby="t-flora" hidden>
+  <section id="flora" role="tabpanel" aria-labelledby="t-plants" hidden>
     <div id="plantcard"></div>
-    <h2>Plants growing now</h2>
-    <p class="hint">Tap one to see what it is, how much of it was eaten and how much died. You can also tap a plant on the map.</p>
+    <h2>Plant something</h2><p class="hint">Pick one, then tap or drag on the map.</p><div class="chips" id="realplants"></div>
+    <div class="row brushes" id="brushes" role="group" aria-label="Wild plants of this land"><span>Wild ones:</span><button class="chip" data-brush="tree">Trees</button><button class="chip" data-brush="shrub">Shrubs</button><button class="chip" data-brush="grass">Grass</button></div>
+    <h2>Growing now</h2><p class="hint">Tap one to see what it is and what eats it. You can also tap a plant on the map.</p>
     <div id="plantlist" class="kinds"></div>
-    <h3>Real plants</h3><p class="hint">Pick one, then tap or drag on the map to plant it.</p><div class="chips" id="realplants"></div>
-    <div class="row" style="margin-top:10px"><button class="btn" id="toplantlab">Make your own plant</button></div>
   </section>
 
-  <section id="lab" role="tabpanel" aria-labelledby="t-lab" hidden>
-    <div class="row"><span class="seg" id="labkind" role="group" aria-label="What to make"><button data-k="animals" aria-pressed="true">Animals</button><button data-k="people" aria-pressed="false">People</button><button data-k="plants" aria-pressed="false">Plants</button></span></div>
+  <section id="lab" role="tabpanel" hidden>
     <div id="labanimals">
-    <details class="fold" id="zoo"><summary>Real animals</summary><div id="zoolist"></div><p class="hint">Pick one to load it, then release it. Each is the creature of this world most like that animal.</p></details>
-    <p id="zooinfo" class="hint" hidden></p>
     <div class="row"><span id="labicon"></span><input type="text" id="labname" aria-label="Name of the species" maxlength="28" autocomplete="off" spellcheck="false"><button class="btn" id="roll">Random</button><button class="btn" id="suit">Suit this weather</button></div>
     <p id="labwhat" class="hint"></p>
     <p id="beyond" class="hint" role="status" hidden></p>
     <div id="genes"></div>
+    <div id="labput"><div id="putbox">
     <div class="sl"><label for="group">Group size</label><input type="range" id="group" min="0.1" max="5" step="0.1" value="1"><output id="groupout"></output></div>
     <div class="row"><button class="btn pri" id="place">Place on the map</button><button class="btn" id="drop">Release anywhere</button></div>
+    </div></div>
     <details class="fold" open><summary>What it costs to live</summary><div id="budget"></div></details>
     </div>
     <div id="labplants" hidden>
@@ -143,8 +155,10 @@
     </div>
   </section>
 
-  <section id="rules" role="tabpanel" aria-labelledby="t-rules" hidden>
-    <details class="fold" open><summary>Animals</summary>
+  <section id="world" role="tabpanel" aria-labelledby="t-world" hidden>
+    <div class="row worldbtns" id="life" role="group" aria-label="World"><button class="btn pri" id="toworlds2">Ready-made worlds</button><button class="btn" id="fresh">New world</button><button class="btn" id="restart">Restart ecosystem</button><button class="btn bad" id="killall">Kill all</button></div>
+    <p class="hint">New world starts over on new land. Restart ecosystem keeps this land and lets new animals go.</p>
+    <details class="fold" open><summary>Rules for animals</summary>
     <label class="tick"><input type="checkbox" id="arrivals" checked>Now and then a new random species arrives</label>
     <label class="tick"><input type="checkbox" id="mixedland" checked>New worlds have many kinds of land</label>
     <p class="hint">Switch this off for a world of grass, shrubs and water, as it was before.</p>
@@ -157,7 +171,7 @@
     <div class="sl"><label for="mut">Mutation</label><input type="range" id="mut" min="0" max="60" step="1" value="12"><output id="mutout"></output></div>
     <p class="hint">How much genes change from parent to child, against the normal rate.</p>
     </details>
-    <details class="fold" open><summary>People</summary>
+    <details class="fold"><summary>Rules for people</summary>
     <label class="tick"><input type="checkbox" id="withpeople" checked>New worlds start with people</label>
     <div class="sl"><label for="learn">Learning speed</label><input type="range" id="learn" min="-1" max="3" step="0.1" value="0"><output id="learnout"></output></div>
     <div class="sl"><label for="hunting">Hunting</label><input type="range" id="hunting" min="0" max="4" step="0.1" value="1"><output id="huntout"></output></div>
@@ -171,6 +185,7 @@
 
   <section id="charts" role="tabpanel" aria-labelledby="t-charts" hidden>
     <h2>Record book</h2><table class="plain book" id="records"></table><p class="hint">Best ever is kept on this device. Big jumps skip the days in between, so their records are not seen.</p>
+    <div id="mix"><h2>What the world is made of</h2><div id="mixbar" aria-hidden="true"></div><ul id="mixlist"></ul><p id="mixnote"></p></div>
     <h2>Animals of each species</h2><div class="chart"><canvas id="c-pop"></canvas></div><div class="legend" id="l-pop"></div>
     <h2>Where the matter is</h2><div class="chart"><canvas id="c-pool"></canvas></div><div class="legend" id="l-pool"></div>
     <h2>The space of life</h2>
@@ -180,19 +195,11 @@
   </section>
 </div>
 </main>
-<section class="band" id="atlas" aria-label="Map of icons">
-<details><summary>The map of icons</summary>
-<p>Every icon a creature can have. Seven genes pick it, and nothing else does. The 24 real animals have a picture of their own. Pick a coat, eyes and ears, tail and body, then look along the map: warmer to the right, and three speeds from slow to fast in each square. A blue frame means it is alive now.</p>
-<div id="picks"></div>
-<div id="grid"></div>
-<div id="spot"></div>
-</details>
-</section>
-<section class="band notes">
-<h2>How it works</h2>
+<dialog id="about" aria-labelledby="abouttitle"><div class="worldshead"><h2 id="abouttitle">How it works</h2><button class="ib" id="aboutclose" aria-label="Close">&#10005;</button></div>
+<section class="notes">
 <p>Each cell of the map holds soil nutrients, water, snow, grass, shrubs, trees, fungi and remains. Plants take nutrients from the soil. Animals eat plants, each other or the dead. Fungi break down what is left and give the nutrients back, so matter goes round in a loop and none is lost. One step is one day.</p>
 <p>A species is a point in a space of 18 genes, or 23 in worlds with the six ways of living below. Every animal carries two copies of each gene, gets one from each parent, and each copy changes a little on the way. No rule scores an animal. Resting, walking, seeing and keeping warm use energy, and an animal that runs out dies. One gene, the marker, only picks the coat on a species’ icon. It does nothing for the animal, so whatever happens to it is chance.</p>
-<p>Species you make in the lab pay the same costs. Release the same genes again and the newcomers join the same species. Random species mostly die out within a year or two, because most points in the space do not fit the world they land in.</p>
+<p>The lab is the page called Make your own, under Animals, People and Plants. Species you make there pay the same costs. Release the same genes again and the newcomers join the same species. Random species mostly die out within a year or two, because most points in the space do not fit the world they land in.</p>
 <details><summary>Laws and numbers taken from published work</summary><div class="scroll"><table id="laws"><thead><tr><th>What</th><th>Law or number</th><th>Source</th></tr></thead><tbody></tbody></table></div>
 <p>I checked these through search results that quote the papers, or through published code, not by reading every original paper. Growth is the least certain: the quoted text was partly unreadable.</p></details>
 <details><summary>Ready-made worlds: what is set and what is made up</summary><ul>
@@ -240,14 +247,14 @@
 <li>Made up: how much land each person needs, how much people gather, hunt and harvest in each age, that a field gives more in later ages, how camps split and move, and how many strangers join.</li>
 <li>Fewer foragers live where little grows. That link is measured (Tallavaara and others 2018). That their number follows plant growth in a straight line is my choice.</li>
 <li>Camps are small, about 6 to 15 people in the first ages, so that there can be many. Real groups were often larger.</li>
-<li>Hunting animals can attack people. They pick by the same rule as with other animals: nothing over 1.5 times their own weight. How often they attack and how it ends are made up. The slider Danger from animals under Rules changes it. So are all the numbers for taming: from the first farmers on, people tame plant eaters that live in herds, at most one for each person.</li>
+<li>Hunting animals can attack people. They pick by the same rule as with other animals: nothing over 1.5 times their own weight. How often they attack and how it ends are made up. The slider Danger from animals under World changes it. So are all the numbers for taming: from the first farmers on, people tame plant eaters that live in herds, at most one for each person.</li>
 <li>Real foragers need far more land than this map. Here they can eat about 2% of the plants in a square each time they pass.</li>
 <li>Left out: war, trade, religion, money, cities’ waste, families and choices.</li>
 <li>The trees, bushes, tufts, crops and ripples on the map are pictures. One is drawn for some of the squares, where the simulation really has that plant or water, and more of it makes it bigger.</li>
 <li>Every animal has its own icon. When there are many, the icons get smaller, and animals standing on one spot are drawn a little apart so you can see them. The icons glide after the animals, which can walk far in a day. Only the picture does this. A number at a camp, such as ×5, says how many people are at home; zoom in to see them.</li>
 <li>Zoom in to see a word under each one. For animals it is what they really did that day in the model. For people it is the work they did for their camp. Where each person walks is only for show.</li>
 <li>Names such as “Lone donkey” or “Snoozy badger” are nicknames made from the genes: the animal word from the food and size, the first word from how it lives and looks. In the lab the name changes as you change the genes, unless you type your own. The animals are invented, so a “pig” here is just a big plant eater. No two species in a world share a name.</li>
-<li>People clear animals that crowd their camp, from Stone Age hunters on. When more wild animals than people stand near, up to half the workers go after the extra ones, and each later age is better at it. No published rate was found, so these numbers are made up. The Hunting slider under Rules makes it stronger or stops it. For food, people hunt less in later ages, because they farm.</li>
+<li>People clear animals that crowd their camp, from Stone Age hunters on. When more wild animals than people stand near, up to half the workers go after the extra ones, and each later age is better at it. No published rate was found, so these numbers are made up. The Hunting slider under World makes it stronger or stops it. For food, people hunt less in later ages, because they farm.</li>
 <li>The ready-made people in the lab are made up: which traits each kind has, and how strong. Hunters, gatherers, farmers, herders and builders are ways of life, and giants, tiny people and the rest are fantasy. None stands for a real people. Several kinds can live here at once. A child is the kind its mother is.</li>
 <li>People from the lab: a bigger body costs more food by the same measured rule as for animals. Walking further costs what the measured walking formula says, on top of 8 km a day, which is made up. Longer life and standing more heat and cold cost upkeep, at the made-up prices of the animals. Hunting skill has no price, because I know no law for it. More children have none either, but each child’s body comes out of its mother’s.</li>
 <li>Children of lab people are halfway between their mother and a man of the camp, give or take about 2%. Real children vary more. People who join a camp are like the people in it. A jump keeps the average traits, but how many people there are afterwards comes from the formulas for ordinary people.</li>
@@ -291,7 +298,7 @@
 <li>My own numbers: every trait of the real plants, set from how they are known to live, and what thorns, poison, fruit and the other traits cost in growth. Each is the plant of this world most like the real one, not a copy.</li>
 <li>Sweetmaw is made up, and so are luring and trapping. Real plants that catch animals take insects, and at most something as small as a mouse. Its scent draws animals and people from up to 125 m. Wary animals resist it, heavy ones often get away, and later ages know better than to go near. The bodies feed its soil, so it grows more where it kills more.</li>
 <li>Ways to beat Sweetmaw: fire burns nearly all of it, frost and drought weaken it, and people cut it down once it has taken someone. Later ages do that much faster. Or pull it out yourself.</li>
-<li>In a world with many kinds of land, seeds of real plants blow in about four times a year. That number is made up. Newcomers under Rules switches it off too.</li>
+<li>In a world with many kinds of land, seeds of real plants blow in about four times a year. That number is made up. Newcomers under World switches it off too.</li>
 </ul></details>
 <details><summary>Kinds of land: what is real and what is made up</summary><ul>
 <li>You paint a kind of land once. After that nothing holds it in place. A forest that is eaten, burned or too dry thins out, and plants move in from the sides. The name of a square comes from what grows and lies there now.</li>
@@ -324,7 +331,7 @@
 <li>The fight with Vorrgash is made up too. Its form is Lanchester’s square law of combat (1916), in which twice as many fighters are worth four times as much. I set it so that about 300 monster hunters barely win. In 10 fights each, 275 hunters or fewer never won, 300 won 9 times with 24 to 110 left, and 325 always won. Ordinary people do almost nothing to it. Its health comes back slowly when nobody fights it.</li>
 <li>You can send Vorrgash after one species, one kind of people, one settlement or one animal. It leaves the rest alone, unless monster hunters attack it. When the last one is dead it vanishes, and the matter of its body settles over the whole valley as dust, so nothing is lost. It finds its target from anywhere on the map. On a rampage it runs four times as far, sees three times as far, kills up to 60 a day for 15 days without eating them, and burns its body six times as fast. Without a target it also wrecks homes and flattens plants on its way. With a target it still hurts nothing else. Then it needs 60 days of rest. All of that is made up.</li>
 <li>Restart also brings people back if there are none, at the stage they had reached.</li>
-<li>Kill all ends every animal and person, and nothing comes back by itself, in a jump either. Press Restart ecosystem or New world, release a creature from the lab, or tick new arrivals again under Rules. Their matter is not lost: bodies stay as remains, fungi break them down and plants grow from them.</li>
+<li>Kill all ends every animal and person, and nothing comes back by itself, in a jump either. Press Restart ecosystem or New world, release a creature under Animals, or tick new arrivals again under World. Their matter is not lost: bodies stay as remains, fungi break them down and plants grow from them.</li>
 </ul></details>
 <details><summary>How much can be simulated</summary><ul>
 <li>People: at most 700 on a laptop and 400 on a phone, also my choice.</li>
@@ -337,6 +344,15 @@
 <details><summary>How a species’ best climate is worked out</summary><p>It is calculated from this model’s rules and is not a fact about real animals. The temperature is on the warm side of the range where its body spends nothing on heat or cold, because grass grows faster in the warm, but it is never under 5 °C or over 30 °C. The rain is what grew the most grass under steady grazing at that temperature. More rain floods the low ground. </p><p>I tried it in test worlds where a species met a rival that differed only in the temperature it likes. Against a rival that likes it 16 °C colder, the species won in all 24 worlds. Against one that likes it 16 °C warmer, it was about even. A species that likes −8 °C lost, because the cold it wants is too cold for grass. A cold-loving species on its own can even be more numerous in warmer weather, simply because more grass grows there.</p></details>
 <details><summary>How it is tested</summary><p>Automatic tests check that matter and water add up, also with people, at both ends of every slider in the lab, 72 disasters and every kind of called-up weather, and while every kind of land is painted, that each animal's and each person's energy adds up from birth to death, and that species adapt to cold only when genes matter. With selection off, the variety of genes shrinks as fast as Malécot's kinship theory predicts from who had young with whom. In ideal generations it also shrinks by 1/(2<i>N</i>) each time, as Wright showed in 1931.</p></details>
 </section>
+<section id="atlas" aria-label="Map of icons">
+<details><summary>The map of icons</summary>
+<p>Every icon a creature can have. Seven genes pick it, and nothing else does. The 24 real animals have a picture of their own. Pick a coat, eyes and ears, tail and body, then look along the map: warmer to the right, and three speeds from slow to fast in each square. A blue frame means it is alive now.</p>
+<div id="picks"></div>
+<div id="grid"></div>
+<div id="spot"></div>
+</details>
+</section>
+</dialog>
 <dialog id="worlds" aria-labelledby="worldstitle"><div class="worldshead"><h2 id="worldstitle">Ready-made worlds</h2><button class="btn pri" id="surprise">Surprise me</button><button class="ib" id="worldsclose" aria-label="Close">&#10005;</button></div><p class="hint">Pick one to start it. Your world now is replaced. Nobody is meant to win: every start is a little different.</p><div id="worldlist"></div></dialog>
 <dialog id="storybook" aria-labelledby="storytitle"><div class="worldshead"><h2 id="storytitle"></h2><button class="ib" id="storyclose" aria-label="Close">&#10005;</button></div><div id="storytext"></div><div class="row" id="storydo"><button class="btn pri" id="storygo">Keep watching</button><button class="btn" id="storycopy">Copy the story</button><button class="btn" id="storyworlds">Ready-made worlds</button></div><p class="hint">Made from what was counted in this world. Nothing is added.</p></dialog>
 <script src="world.js"></script>
