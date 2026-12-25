@@ -586,3 +586,112 @@ const p = W.toMap(W.toXYZ(120000, -80000, 3286));       // meters east, meters s
 p.x   // = 120000
 p.alt   // = 3286
 ```
+
+## 81. Moist air over any ground
+
+```js
+const MoistAir = require('./moist-air/moist-air.js');
+const a = new MoistAir({
+  nx: 128, nz: 56, dx: 1000, dz: 250,                      // cells, and their size in meters
+  ground: x => 1000 / (1 + ((x - 50000) / 6000) ** 2),     // a 1 km mountain; an array of heights works too
+  air: MoistAir.standardAir({ T: 288.15, RH: 0.8 }), wind: 12,
+  sponge: { side: 15000, top: 4000, time: 100 }            // edges that let waves out
+});
+a.run(3600);                                               // one hour. a.fields() has T, p, vapor, cloud and wind
+const b = a.budget();
+Math.abs(b.waterError / b.water) < 1e-12   // = true
+Math.abs(b.energyError / b.energy) < 1e-12   // = true
+// 432 m is where this air must start to condense (82); a cell is 250 m high
+Math.abs(a.cloudBase() - 432) < 250   // = true
+```
+
+## 82. Moist air at one point
+
+```js
+const { Thermo } = require('./moist-air/moist-air.js'), t = new Thermo();
+// cloud base in meters: temperature in K, pressure in Pa, humidity
+t.lcl(288.15, 101325, 0.8)   // = 432, within 1%
+t.solve(t.h(283, 0.012, 0.002), 0.012, 90000);   // from heat, total water and pressure, back to:
+const { T, ql } = t;                             // temperature and cloud water
+t.h(T, 0.012, ql)   // = t.h(283, 0.012, 0.002)
+// the air holds exactly what it can hold
+0.012 - ql   // = t.qsat(T, 90000, 0.012)
+```
+
+## 83. Thin plates and stiff drumheads
+
+```js
+const W = require('./wave25/plate.js');
+const P = W.finish(W.plateModes({ a: 1, b: 1 }, { nu: 0.3, kmax: 12 }));   // a square with free edges; { r: 1 } is a round one
+// Leissa and Narita
+4 * Math.sqrt(P.modes.filter(m => m.w2 > 0)[0].w2)   // = 13.468, within 0.2%
+4 * Math.sqrt(P.modes.filter(m => m.w2 > 0)[5].w2)   // = 61.111, within 0.2%
+const S = W.PlateSim(P, Float64Array.of(0, 0));                            // watch the middle
+S.add(S.shape((x, y) => Math.exp(-(x * x + y * y) / 0.08))); const e = S.energy();
+S.advance(1);                                                              // any time, in one jump
+S.energy() / e   // = 1
+```
+
+## 84. Shaken plate and Chladni patterns
+
+```js
+const W = require('./wave25/plate.js'); require('./wave25/chladni.js');
+const plate = W.PLATES.round, metal = W.MATERIALS.aluminum, P = W.finish(W.plateModes(plate.shape, { nu: metal.nu, kmax: 30 }));
+const d = W.Driven(P, plate, metal, { size: 0.24, h: 0.001, eta: 0.02, force: 0.25, at: [0.3, 0.2] });   // SI units; "at" is the shaker
+const D = metal.E * 1e-9 / 12 / (1 - metal.nu ** 2), byHand = 5.196 * Math.sqrt(D / metal.rho / 0.001) / 0.12 ** 2 / (2 * Math.PI);
+// lowest frequency in Hz
+d.hz.find(v => v > 0)   // = byHand, within 0.2%
+// the first peak when you sweep
+d.peaks(d.curve())[0].f   // = byHand, within 0.5%
+```
+
+## 85. Heat and Klein-Gordon on any surface
+
+```js
+for (const f of ['exact', 'surface', 'shapes', 'harmonics']) require('./wave25/' + f + '.js');
+const W = require('./wave25/equations.js'), mesh = W.SURFACES.sphere.make();
+const s = W.EquationSim(mesh), z = Float64Array.from({ length: s.n }, (_, i) => mesh.pos[3 * i + 2]);
+const size = v => { let a = 0, b = 0; for (let i = 0; i < s.n; i++) { a += s.mass[i] * v[i] * z[i]; b += s.mass[i] * z[i] * z[i]; } return a / b; };
+s.u.set(z); while (s.time < 0.5) s.heat();                    // warm on top, cold below
+size(s.u)   // = Math.exp(-2 * s.time), within 0.2%
+const k = W.EquationSim(mesh); k.mu2 = 4; k.damp = 0; k.add(new Float64Array(k.n).fill(1));   // Klein-Gordon, m / c = 2
+for (let i = 0; i < 50; i++) k.step();
+k.u[0]   // = Math.cos(2 * k.time), within 1%
+```
+
+## 86. Sound from standing waves
+
+```js
+const Box = require('./wavesound/physics.js'), makeSound = require('./wavesound/engine.js');
+const b = Box(1.5), rate = 48000, e = makeSound(rate, b.N), on = Float64Array.from({ length: b.N }, (_, k) => k ? 0 : 1);
+// the second note of a 3 by 2 box
+b.freqs(440)[1] / 440   // = Math.sqrt((4 / 2.25 + 1) / (1 / 2.25 + 1))
+e.msg({ set: { vol: 1, run: 1, drum: 1 }, freqs: b.freqs(440), rates: b.rates(2, 0.3), left: on, right: on, kick: on });
+let x = []; for (let i = 0; i < 100; i++) { const L = new Float32Array(480); e.render(L, new Float32Array(480)); x.push(...L); }   // 1 second
+x = x.slice(rate / 4); let up = 0; for (let i = 1; i < x.length; i++) if (x[i - 1] < 0 && x[i] >= 0) up++;
+up / (x.length / rate)   // = 440, within 0.5%
+```
+
+## 87. Quadcopter that really flies
+
+```js
+const DroneEngine = require('./drone/drone-engine.js');
+const d = new DroneEngine({ at: [0, 60, 0], world: { ground: (x, z) => 0, gravity: 9.80665, air: 1.225, wind: () => [4, 0, 0] } });   // x east, y up, z south
+d.setMode('real');                                   // four rotors, weight, drag and wind move it
+for (let i = 0; i < 600; i++) d.step(1 / 60);        // 10 s with hands off
+// it leans into the wind and holds its place
+Math.hypot(...d.velocity) < 0.05   // = true
+// top speed in km/h. Its builders measured 131, still speeding up
+d.topSpeed(1.225, 9.80665) * 3.6   // = 131, within 10%
+```
+
+## 88. Exact places and a camera for any scale
+
+```js
+const DroneEngine = require('./drone/drone-engine.js'), { PC, Place } = DroneEngine;
+const star = new Place(1.2 * PC, 0.3 * PC, -0.8 * PC), pebble = star.clone().add([3, 0, 0]);   // meters
+// two things 3 m apart, 1.5 parsecs away
+pebble.sub(star)[0]   // = 3
+const d = new DroneEngine({ size: 1.7, world: {} }); d.flyTo(star, { stand: 10 }); while (d.trip) d.step(1 / 60);
+d.where.distance(star)   // = 10
+```

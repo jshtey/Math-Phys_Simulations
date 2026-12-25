@@ -1,9 +1,9 @@
 # Solvers
 
-The solvers behind the sims in one place, copied unchanged from the newest version of each on Dec 24, 2026. The numbers are those of the Solver map.
+The solvers behind the sims in one place, copied unchanged from the versions named below on Dec 24 and 25, 2026. The numbers are those of the Solver map.
 
 ```bash
-node test.js             # all 108 known-answer checks, about 10 seconds; exits with 1 if any fails
+node test.js             # all 127 known-answer checks, about 10 seconds; exits with 1 if any fails
 node test.js pendulum    # only the blocks with that word in their title
 ```
 
@@ -21,6 +21,8 @@ These files need more than that. They were left as they are.
 | `pages/star-nursery/stars.js` | `tracks.js` first in a page, or a global `TRACKS` in Node (block 35). `engine.js` needs the global `STARS` too as soon as there are stars. |
 | `wave2/harmonics.js` | `wave2/exact.js` and `wave2/surface.js` first, in Node and in a page. |
 | `wave2/shapes.js` | `wave2/surface.js` first, in Node and in a page. |
+| `wave25/chladni.js` | `wave25/plate.js` first, in Node and in a page. |
+| `wave25/equations.js` | `wave25/exact.js`, `surface.js`, `shapes.js` and `harmonics.js` first, in Node and in a page. |
 | `engine/land/mountain.js` | In a page, `engine/land/plates.js` first. |
 | `engine/flood.js` | In a page, `mountain.js` and `water.js` too. In Node, call `Flood.use(Mountain, Water)`. |
 | `rocket/parts.js`, `rocket/flight.js` | In a page, `rocket-physics.js` first, then `parts.js`, then `flight.js`. |
@@ -31,9 +33,11 @@ These files need more than that. They were left as they are.
 - `pages/space-sandbox/core.js` and `pages/star-nursery/engine.js`. Both put their names (`G`, `World`, `Engine` and more) straight into the page, and the second one stops with an error.
 - `mountain/mountain.js` and `engine/land/mountain.js`. Both make a global `Mountain`, and the last one loaded wins without a warning.
 
+`wave2/` and `wave25/` both use the global `W2`, and the four files that they have in common are the same, byte for byte. Load one set or the other: `wave2/shapes.js` after `wave25/equations.js` drops the square plate that `equations.js` adds, without a warning.
+
 ## The solvers
 
-Places are branches of this repo with the commit, or private pages with the version. `engine` is `claude/gallant-thompson-vroikk`, `mechanics` is `claude/hopeful-hopper-qn7cpf`, `rocket` is `claude/sleepy-wozniak-belfk8` and `ecosystem2` is `claude/cool-noether-1pptpe`. **Lifted** means that the solver sat inside a page or its script: its lines are unchanged, and a note, a wrapper and an export were added around them.
+Places are branches of this repo with the commit, or private pages with the version. `engine` is `claude/gallant-thompson-vroikk`, `mechanics` is `claude/hopeful-hopper-qn7cpf`, `rocket` is `claude/sleepy-wozniak-belfk8`, `ecosystem2` is `claude/cool-noether-1pptpe`, `moist-air` is `claude/happy-ritchie-ww4yxb`, `wave25` is `claude/festive-mccarthy-i2ksba`, `wavesound` is `claude/ecstatic-feynman-kkwfev` and `drone` is `claude/happy-sagan-cvt5ky`. **Lifted** means that the solver sat inside a page or its script: its lines are unchanged, and a note, a wrapper and an export were added around them.
 
 ### Motion
 
@@ -70,6 +74,10 @@ Places are branches of this repo with the commit, or private pages with the vers
 | 21 | Fourier arrows | `fourier_spirograph.js`, `Fourier` | A closed curve x(t), y(t), how many arrows | One arrow for each whole number | Curves that don't close, over 100 arrows | main 9bc1cab, lifted |
 | 70 | Quantum scattering | `quantum/scattering.js`, `SC` | A barrier, well or step, and an energy | The exact share that gets through | More than one dimension, a moving target | main 9bc1cab |
 | 75 | Light in air, drops and glass | `pages/light-simulator/light-engine.js`, `LightEngine` | A planet's air, haze, Sun height in radians | Light at 16 wavelengths, and its color | About 4% off in clean air, 20% in thick haze, 20 to 40% at twilight | Light simulator V1 1798098335-d65c |
+| 83 | Thin plates and stiff drumheads | `wave25/plate.js`, `W2.plateModes`, `PlateSim` | A flat rectangle or disc, stiffness, tension, how a stretched material thins (nu) | Its modes, and heights at any time | Thick plates, large bends, clamped edges (only free or hinged), other outlines | wave25 99c5dcf |
+| 84 | Shaken plate and Chladni patterns | `wave25/chladni.js`, `W2.Driven` | A free plate's metal, size, thickness, and the shaker's place and force | How far it swings at each frequency, its peaks, sand patterns | As 83; the sand is a simple rule, not real grains | wave25 99c5dcf |
+| 85 | Heat and Klein-Gordon on any surface | `wave25/equations.js`, `W2.EquationSim` | A mesh of 13 and a start shape | Heat or wave heights later | As 13; the Klein-Gordon pull m / c over 50 | wave25 99c5dcf |
+| 86 | Sound from standing waves | `wavesound/physics.js`, `WaveBox`; `engine.js`, `makeSoundEngine`; `melody.js`, `Melody` | A box's shape, a lowest pitch, taps or a typed curve | Pitches, fading, and sound samples | Boxes that aren't rectangles with held edges; the fading is chosen | wavesound 44fc3d4 |
 
 ### Land, water and gas
 
@@ -91,6 +99,8 @@ Places are branches of this repo with the commit, or private pages with the vers
 | 30 | Gas in 3D | `pages/star-nursery/engine.js`, `Engine`, with `gas-wasm.js` (C code in `source/`) | Density, momentum, energy in each cell | The same, later | Walls; any gas but 5/3, so not air | Star nursery 1798104876-0452 |
 | 31 | Gravity field on a grid | same, `forces`, `pull` | The density of 30 | The pull at any point | Finer than two cells | Star nursery 1798104876-0452 |
 | 32 | Star-gas heating and cooling | same, `balanceT` | Atoms per cubic centimeter | The temperature it settles at | Any gas but thin gas between stars | Star nursery 1798104876-0452 |
+| 81 | Moist air over any ground | `moist-air/moist-air.js`, `MoistAir` | Heights in m, the air's temperature and humidity, wind | Wind, temperature, pressure, vapor and cloud, with a water and energy budget | Out of a 2D slice; rain, ice, sunlight; wind over about 100 m/s | moist-air 257b78d |
+| 82 | Moist air at one point | same, `MoistAir.Thermo` | Temperature, pressure, humidity; or heat, water, pressure | Cloud base, what the air can hold, cloud water | Ice and rain | moist-air 257b78d |
 
 ### Stars and planets
 
@@ -115,6 +125,13 @@ Places are branches of this repo with the commit, or private pages with the vers
 | 54 | Random numbers and noise | `ecosystem2/world.js`, `Eco.Random` | A seed | The same random numbers every time | As geology: its land is a picture | ecosystem2 f548c30 |
 | 56 | Chain at a temperature | `n_pendulum.js`, `NPendulum.align`, `temperature` | Length times weight over warmth | How well links line up, or the temperature | Thick rods, or chains out of the plane | main 9bc1cab, lifted |
 
+### Drone
+
+| # | Solver | File, global | In | Out | Stops being valid | Copied from |
+| --- | --- | --- | --- | --- | --- | --- |
+| 87 | Quadcopter that really flies | `drone/drone-engine.js`, `DroneEngine`, mode `real` | Ground, gravity, air, wind, and the sticks | Place, speed, tilt, battery | Any drone but this one of 0.75 kg; its drag was measured only to 20 m/s | drone 62e4d5b |
+| 88 | Exact places and a camera for any scale | same, `DroneEngine.Place`, easy mode | Places in meters, up to light-years apart | Exact differences, a camera that flies there | As physics: it is a camera, with no forces | drone 62e4d5b |
+
 ### Input and shapes
 
 | # | Solver | File, global | In | Out | Stops being valid | Copied from |
@@ -125,6 +142,6 @@ Places are branches of this repo with the commit, or private pages with the vers
 | 61 | Spirograph geometry | `spirograph_generator.js`, `Spirograph` | Arrows, or gear teeth | Turns until the curve closes, its symmetry | Speed ratios that need a bottom number over 10,000, which count as never closing | main 9bc1cab, lifted |
 | 63 | Round-Earth coordinates | `pages/mount-baker-drone/world.js`, `RoundEarth` | Meters east and south of Mount Baker, height | A point on the round Earth, and back | Where Earth's flattening matters | Mount Baker drone 1798099918-0eab, lifted |
 
-**No check of their own:** 25, 26 and 71 only run as part of the mountain checks. 27 only runs inside the check of 72. `rocket/parts.js` and `rocket/flight.js` have none here.
+**No check of their own:** 25, 26 and 71 only run as part of the mountain checks. 27 only runs inside the check of 72. `rocket/parts.js` and `rocket/flight.js` have none here. `wavesound/melody.js` has none either.
 
 **Not here:** Thermosim (40 to 45), and the numbers that the map gives no code for.
