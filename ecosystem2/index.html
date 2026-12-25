@@ -29,7 +29,7 @@
     <span class="seg" id="speed" role="group" aria-label="Speed"><button data-v="6">Slow</button><button data-v="30">Normal</button><button data-v="1000">Fast</button></span>
     <select id="show" aria-label="What the map shows"><option value="land">Land</option><option value="water">Water</option><option value="temp">Temperature</option><option value="soil">Nutrients</option><option value="fungi">Fungi</option><option value="dead">Dead matter</option></select>
   </div>
-  <p id="count" class="hint"></p>
+  <div class="countrow"><p id="count" class="hint"></p><button class="link" id="t-key">Icon key</button></div>
   <div id="brushbox" hidden><label>Size <input type="range" id="brush" min="1" max="12" step="1" value="4"></label><label id="strongbox">Strength <input type="range" id="strong" min="0" max="100" step="5" value="50"></label><button class="btn" id="brushoff">Done</button></div>
   <div id="handbox" hidden><span class="seg" id="handsize" role="group" aria-label="What the hand takes"><button data-g="0" aria-pressed="true">One</button><button data-g="1" aria-pressed="false">Group</button></span><span>Drag an animal or a person. Group takes those close by, or a whole camp.</span><button class="btn" id="handoff">Done</button></div>
   <div id="endbar" role="status" hidden><b>Nothing is left alive.</b><button class="btn pri" id="revive">Bring life back</button><button class="btn" id="endstory">Read the story</button></div>
@@ -42,7 +42,7 @@
 <div class="newsbox"><div class="newshead"><h3>What just happened</h3><button class="btn" id="tostory">Story so far</button></div><ul id="news"></ul></div>
 </div>
 <div class="ctl" id="panels">
-  <div class="menu" id="menu"><div class="tabs" role="tablist" id="tabs" aria-label="Everything you can do"><button role="tab" id="t-animals" data-t="zoo">Animals</button><button role="tab" id="t-people" data-t="people">People</button><button role="tab" id="t-plants" data-t="flora">Plants</button><button role="tab" id="t-land" data-t="land">Land</button><button role="tab" id="t-weather" data-t="weather">Weather</button><button role="tab" id="t-hazard" data-t="hazard">Disasters</button><button role="tab" id="t-monsters" data-t="monsters">Monsters</button><button role="tab" id="t-world" data-t="world">World</button><button role="tab" id="t-charts" data-t="charts">Charts</button><button role="tab" id="t-key" data-t="key">Key</button></div>
+  <div class="menu" id="menu"><div class="tabs" role="tablist" id="tabs" aria-label="Everything you can do"><button role="tab" id="t-animals" data-t="zoo">Animals</button><button role="tab" id="t-people" data-t="people">People</button><button role="tab" id="t-plants" data-t="flora">Plants</button><button role="tab" id="t-land" data-t="land">Land</button><button role="tab" id="t-lab" data-t="lab">Lab</button><button role="tab" id="t-weather" data-t="weather">Weather</button><button role="tab" id="t-hazard" data-t="hazard">Disasters</button><button role="tab" id="t-monsters" data-t="monsters">Monsters</button><button role="tab" id="t-world" data-t="world">World</button><button role="tab" id="t-charts" data-t="charts">Charts</button></div>
   <div class="subs" id="subs" role="group" aria-label="More choices" hidden></div></div>
 
   <section id="key" aria-label="Key">
@@ -53,7 +53,7 @@
   <section id="zoo" role="tabpanel" aria-labelledby="t-animals" hidden>
     <p class="hint" id="zoohint">Pick one, then tap the map to let a group go there.</p>
     <p id="zooinfo" class="hint" hidden></p>
-    <div id="zooput"></div>
+    <div id="zooput"><div id="zoogroup"></div><div class="row"><span id="zoobtns"></span><button class="link" id="tolab">Change it in the Lab</button></div></div>
     <div id="zoolist"></div>
     <p class="hint">Each is the creature of this world most like that animal.</p>
   </section>
@@ -124,35 +124,44 @@
     <div id="plantlist" class="kinds"></div>
   </section>
 
-  <section id="lab" role="tabpanel" hidden>
+  <section id="lab" role="tabpanel" aria-labelledby="t-lab" hidden>
     <div id="labanimals">
-    <div class="row"><span id="labicon"></span><input type="text" id="labname" aria-label="Name of the species" maxlength="28" autocomplete="off" spellcheck="false"><button class="btn" id="roll">Random</button><button class="btn" id="suit">Suit this weather</button></div>
-    <p id="labwhat" class="hint"></p>
-    <p id="beyond" class="hint" role="status" hidden></p>
-    <div id="genes"></div>
-    <div id="labput"><div id="putbox">
-    <div class="sl"><label for="group">Group size</label><input type="range" id="group" min="0.1" max="5" step="0.1" value="1"><output id="groupout"></output></div>
-    <div class="row"><button class="btn pri" id="place">Place on the map</button><button class="btn" id="drop">Release anywhere</button></div>
-    </div></div>
-    <details class="fold" open><summary>What it costs to live</summary><div id="budget"></div></details>
+      <h2>1. Start with</h2>
+      <div class="labrow"><span id="labicon"></span><input type="text" id="labname" aria-label="Name of the species" maxlength="28" autocomplete="off" spellcheck="false"></div>
+      <div class="labstart"><select id="labfrom" aria-label="Start from a real animal"></select><button class="btn" id="roll">Random</button><button class="btn" id="suit">Suit this weather</button></div>
+      <p id="labwhat"></p><p id="labcan" role="status"></p>
+      <p id="beyond" class="hint" role="status" hidden></p>
+      <h2>2. Change it</h2>
+      <div id="genes"></div>
+      <details class="fold"><summary>What it costs to live</summary><div id="budget"></div></details>
+      <h2>3. Let it go</h2>
+      <div id="labgroup"><div class="sl" id="groupbox"><label for="group">Group size</label><input type="range" id="group" min="0.1" max="5" step="0.1" value="1"><output id="groupout"></output></div></div>
+    </div>
+    <div id="labpeople" hidden>
+      <h2>1. Start with</h2>
+      <div class="chips" id="folkkinds"></div><p id="folkinfo" class="hint"></p>
+      <div class="row"><button class="btn" id="folkreset">Back to ordinary</button></div>
+      <h2>2. Change them</h2><p class="hint">1× is an ordinary person of this world.</p>
+      <div id="traits"></div>
+      <div id="folkcost"></div>
+      <h2>3. Let them go</h2>
+      <div class="sl"><label for="crew">How many</label><input type="range" id="crew" min="12" max="600" step="1" value="12"><output id="crewout">12 people</output></div>
+      <p class="hint">More than 30 at once bring food for about two months. After that they need far more land than this map has. Change all turns everyone who lives here now into these.</p>
     </div>
     <div id="labplants" hidden>
-      <h3>Start from a real plant</h3><div class="chips" id="plantkinds"></div><p id="plantinfo" class="hint"></p>
-      <div class="row"><span id="planticon"></span><input type="text" id="plantname" aria-label="Name of the plant" maxlength="24" autocomplete="off" spellcheck="false"><button class="btn" id="plantroll">Random</button><button class="btn" id="plantsuit">Suit this weather</button></div>
+      <h2>1. Start with</h2>
+      <div class="labrow"><span id="planticon"></span><input type="text" id="plantname" aria-label="Name of the plant" maxlength="24" autocomplete="off" spellcheck="false"></div>
+      <div class="labstart two"><button class="btn" id="plantroll">Random</button><button class="btn" id="plantsuit">Suit this weather</button></div>
+      <div class="chips" id="plantkinds"></div><p id="plantinfo" class="hint"></p>
+      <h2>2. Change it</h2>
       <div class="row"><span class="seg" id="plantlayer" role="group" aria-label="How tall it grows"></span></div>
       <div id="planttraits"></div>
       <div id="plantcost"></div>
-      <div class="row"><button class="btn pri" id="plantput">Plant it on the map</button></div>
     </div>
-    <div id="labpeople" hidden>
-      <p class="hint">1× is an ordinary person of this world. Change what you like, then release a new camp or change everyone.</p>
-      <h3>Ready-made people</h3><div class="chips" id="folkkinds"></div><p id="folkinfo" class="hint"></p>
-      <div id="traits"></div>
-      <div class="sl"><label for="crew">How many</label><input type="range" id="crew" min="12" max="600" step="1" value="12"><output id="crewout">12 people</output></div>
-      <p class="hint">More than 30 at once bring food for about two months. After that they need far more land than this map has.</p>
-      <div class="row"><button class="btn pri" id="folkplace">Place a camp on the map</button><button class="btn" id="folkall">Change everyone</button><button class="btn" id="folkreset">Back to ordinary</button></div>
-      <div id="folkcost"></div>
-    </div>
+    <div id="labbar"><span id="baricon" aria-hidden="true"></span><b id="barname"></b>
+      <span class="barput" id="put-animals"><span id="putbtns"><button class="btn pri" id="place">Put on the map</button><button class="btn" id="drop">Anywhere</button></span></span>
+      <span class="barput" id="put-people" hidden><button class="btn pri" id="folkplace">Put on the map</button><button class="btn" id="folkall">Change all</button></span>
+      <span class="barput" id="put-plants" hidden><button class="btn pri" id="plantput">Put on the map</button></span></div>
   </section>
 
   <section id="world" role="tabpanel" aria-labelledby="t-world" hidden>
@@ -199,7 +208,7 @@
 <section class="notes">
 <p>Each cell of the map holds soil nutrients, water, snow, grass, shrubs, trees, fungi and remains. Plants take nutrients from the soil. Animals eat plants, each other or the dead. Fungi break down what is left and give the nutrients back, so matter goes round in a loop and none is lost. One step is one day.</p>
 <p>A species is a point in a space of 18 genes, or 23 in worlds with the six ways of living below. Every animal carries two copies of each gene, gets one from each parent, and each copy changes a little on the way. No rule scores an animal. Resting, walking, seeing and keeping warm use energy, and an animal that runs out dies. One gene, the marker, only picks the coat on a species’ icon. It does nothing for the animal, so whatever happens to it is chance.</p>
-<p>The lab is the page called Make your own, under Animals, People and Plants. Species you make there pay the same costs. Release the same genes again and the newcomers join the same species. Random species mostly die out within a year or two, because most points in the space do not fit the world they land in.</p>
+<p>Species you make in the Lab pay the same costs. Release the same genes again and the newcomers join the same species. Random species mostly die out within a year or two, because most points in the space do not fit the world they land in.</p>
 <details><summary>Laws and numbers taken from published work</summary><div class="scroll"><table id="laws"><thead><tr><th>What</th><th>Law or number</th><th>Source</th></tr></thead><tbody></tbody></table></div>
 <p>I checked these through search results that quote the papers, or through published code, not by reading every original paper. Growth is the least certain: the quoted text was partly unreadable.</p></details>
 <details><summary>Ready-made worlds: what is set and what is made up</summary><ul>

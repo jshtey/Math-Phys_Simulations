@@ -267,3 +267,15 @@ canvas.hand{cursor:grab}canvas.hand:active{cursor:grabbing}
 @media (max-width:600px){#endbar{padding:4px 10px;margin:4px 0 0;gap:6px}#endbar b{flex:1 1 70px;line-height:1.25;font-size:13px}#endbar .btn{min-height:38px;padding:0 10px;font-size:13px}}
 @media (max-width:960px){.newsbox{order:3}.simhead p span{display:none}}
 @media (max-width:600px){.simhead p{display:none}.simhead h1{flex-basis:100%;margin-bottom:4px}}
+
+/* The Lab: three steps, and a bar that always shows what you are making. */
+.countrow{display:flex;align-items:center;justify-content:space-between;gap:10px}.countrow .hint{margin:6px 0 0;min-height:1.45em;font-variant-numeric:tabular-nums}.countrow .link{margin-top:6px;font-size:13px;white-space:nowrap;min-height:26px}
+#lab{padding-bottom:0}#lab h2{margin:16px 0 8px}#lab>div>h2:first-child{margin-top:0}
+.labrow{display:flex;gap:10px;align-items:center}.labrow>span{flex:0 0 46px;display:grid;place-items:center}
+.labstart{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}.labstart select{grid-column:1/-1;border-radius:21px}
+#labwhat{margin:8px 0 2px}#labcan{margin:0 0 6px;font-size:14px;color:#8fe3b0}#labcan.no{color:#ff9d94}
+#lab .fold>summary{font-size:15px;flex-wrap:wrap;column-gap:4px;padding:5px 0}#lab .fold>summary small{flex:1 1 100%;padding-left:1.4em;font-weight:400;font-size:13px;line-height:1.3;color:var(--mute)}#lab .fold[open]>summary small{display:none}
+#labbar{position:sticky;bottom:-10px;z-index:2;display:flex;align-items:center;gap:8px;margin-top:14px;padding:8px 0 10px;background:var(--page);border-top:1px solid var(--acc)}#baricon{flex:none;display:grid;place-items:center;min-width:34px}#barname{flex:1 1 40px;overflow:hidden;font-size:14px;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.barput,#putbtns,#zoobtns{display:inline-flex;gap:6px;flex:none}.barput[hidden]{display:none}#labbar .btn{padding:0 11px;font-size:13.5px;min-height:40px}#zooput .row{align-items:center}
+@media (max-width:960px){#labbar{bottom:0}}
+@media (max-width:600px){.countrow .hint{font-size:13px}#labbar .btn{padding:0 10px}}
