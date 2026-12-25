@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Cells V1</title>
-<meta name="claude:search" content="Cells V1 is an artificial life simulator: a drop of water that starts with one kind of single cell, whose genes are small rules that mutate. A person plays, pauses and fast-forwards evolution, changes light, food, thickness of the water and temperature, taps a cell to read its genes, and follows a family tree and charts. Dark, like a microscope view. Similar to ALIEN or a digital Petri dish.">
+<meta name="claude:search" content="Cells V1 is an artificial life simulator: a drop of water that starts with one kind of single cell, whose genes are small rules that mutate. In a lab a person designs a cell from the same rules, sees its costs, tests it and releases it. A person plays, pauses and fast-forwards evolution, changes light, food, thickness of the water and temperature, taps a cell to read its genes, and follows a family tree and charts. Dark, like a microscope view. Similar to ALIEN or a digital Petri dish.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="band">
   <h1>Cells V1</h1>
-  <p>A drop of water starts with one kind of cell. Its genes are copied with small mistakes. Everything after that happens by itself.</p>
+  <p>A drop of water starts with one kind of cell. Its genes are copied with small mistakes. Everything after that happens by itself, unless you put in a cell from the lab.</p>
 </header>
 <main class="band app">
   <div class="stage">
@@ -21,11 +21,13 @@
       <div class="scale"><i id="barLen"></i><span id="barTxt"></span></div>
       <div class="veil" id="veil" hidden><p id="veilTxt"></p><button class="pri" id="veilBtn"></button></div>
     </div>
+    <div class="placing" id="placing" hidden><span id="placeTxt"></span><button id="placeNo">Cancel</button></div>
     <div class="bar">
       <button class="pri play" id="play" aria-label="Pause"><svg viewBox="0 0 20 20" aria-hidden="true"><path id="playIcon" d="M5 3h4v14H5zM11 3h4v14h-4z"/></svg></button>
       <div class="seg" id="speed" role="group" aria-label="Speed"><button data-v="1">Slow</button><button data-v="12">Normal</button><button data-v="72">Fast</button><button data-v="max">Max</button></div>
       <button id="jump">Skip 50 generations</button>
       <button id="reset">Reset</button>
+      <button id="toLab">Lab</button>
       <div class="seg" id="paint" role="group" aria-label="Color cells by"><button data-v="genes">Genes</button><button data-v="lives">What they live on</button></div>
     </div>
     <p class="note" id="rate"></p>
@@ -50,6 +52,34 @@
     </section>
   </div>
 </main>
+<section class="band" id="lab">
+  <h2>The lab</h2>
+  <p class="note">Design a cell from the same rules that evolve in the drop. It is designed, not evolved. Once in the water it pays the same costs, mutates the same way and gets no help.</p>
+  <div class="lab">
+    <div>
+      <div class="who"><canvas id="labPic"></canvas><div><label for="labName">Name</label><input type="text" id="labName" maxlength="24" autocomplete="off" spellcheck="false"></div></div>
+      <div class="chips" id="starts" role="group" aria-label="Start from"></div>
+      <h3>Its rules</h3>
+      <div id="rules"></div>
+      <button id="addRule">Add a rule</button>
+      <p class="note" id="ruleNote"></p>
+    </div>
+    <div>
+      <h3>What it costs</h3>
+      <div id="price"></div>
+      <h3>Put it in the drop</h3>
+      <div class="bar"><div class="seg" id="many" role="group" aria-label="How many"><button data-v="10">10</button><button data-v="50">50</button><button data-v="200">200</button></div>
+      <div class="seg" id="where" role="group" aria-label="Where"><button data-v="all">Everywhere</button><button data-v="tap">Where I tap</button></div></div>
+      <div class="bar"><button class="pri" id="release">Release</button><button id="startWith">Start a new drop with it</button></div>
+      <p class="note" id="labSay" role="status"></p>
+      <h3>Test tube</h3>
+      <p class="note">20 days in fresh drops with your water and no mutation: once alone, three times half and half with the first cell. Takes a few seconds.</p>
+      <button id="test">Test it</button>
+      <div id="testOut"></div>
+    </div>
+  </div>
+  <div id="mineBox" hidden><h3>Your cells in this drop</h3><div class="mine" id="mine"></div></div>
+</section>
 <section class="band">
   <h2>Over time</h2>
   <div class="charts">
@@ -87,7 +117,7 @@
     <li><b>No division of labor</b>, in any drop.</li>
     <li><b>Hunting is deadly for the drop.</b> 25 of the 30 drops with hunters died out, 14 of them within a year. None of the others did.</li>
     <li><b>Hunted cells grew big.</b> The average cell was 3 to 12 μm in radius in the 5 drops that lived, against 2.4 μm without hunters.</li>
-    <li><b>In the lab</b>, green algae formed bodies in 2 of 5 populations with a hunter and in none without, in 50 weeks (Herron 2019). The direction is the same, but here it was rarer and did not last.</li>
+    <li><b>In a real experiment</b>, green algae formed bodies in 2 of 5 populations with a hunter and in none without, in 50 weeks (Herron 2019). The direction is the same, but here it was rarer and did not last.</li>
     <li><b>The 9,000-cell limit</b> of the computer was reached in 21 of the 60. The 11 with hunters were run again with room for 20,000: 9 died out and none kept bodies.</li>
   </ul>
 </section>
@@ -115,6 +145,7 @@
       <li>What fits inside is swallowed, body and all. What doesn't is drained slowly. No cell knows its own kind.</li>
       <li>Glue holds only cells with the same genome. Bodies are flat, and their cells swim the same way.</li>
       <li>Every cell needs a 10 μm³ core, so these are cells like yeast, not bacteria. A real drop would hold many more.</li>
+      <li>Lab cells: you choose the genes, the number and the place. They arrive as young cells with some sugar, and that matter is counted as brought in. The cost list is for one cell 6 μm wide, alone, with the light and food that cells here feel on average.</li>
       <li>The drop is a slice 1.6 mm wide and 0.06 mm thick. Oxygen, acidity and night are left out.</li></ul></div>
   </div>
 </section>
@@ -122,8 +153,10 @@
 <script src="genome.js"></script>
 <script src="physics.js"></script>
 <script src="world.js"></script>
+<script src="lab.js"></script>
 <script src="host.js"></script>
 <script src="look.js"></script>
+<script src="labpage.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

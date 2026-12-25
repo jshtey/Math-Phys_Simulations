@@ -28,17 +28,17 @@
     const flow = W.flow = f64(4);              // carbon gained by cells this step from light, food, dead matter, other cells
 
     // ---- Kinds of genome
-    function addType(genes, parent, made) {
+    function addType(genes, parent, made, lab) {
       const mask = G.mask(genes), id = nextType++, up = parent ? types.get(parent) : null;
       const t = { id, parent: parent || 0, genes, count: G.count(genes), n: 0, mask, muts: up ? up.muts + made : 0, kind: 0 };
       if (up && up.mask === mask) t.kind = up.kind;
-      else { t.kind = nextKind++; kinds.set(t.kind, { id: t.kind, parent: up ? up.kind : 0, mask, genes: Array.from(genes), born: W.t, end: 0, n: 0, peak: 0, kids: 0 }); if (up && kinds.has(up.kind)) kinds.get(up.kind).kids++; }
+      else { t.kind = nextKind++; kinds.set(t.kind, { id: t.kind, parent: up ? up.kind : 0, mask, genes: Array.from(genes), born: W.t, end: 0, n: 0, peak: 0, kids: 0, lab: lab || (up && kinds.has(up.kind) && kinds.get(up.kind).lab) || 0, root: !!lab }); if (up && kinds.has(up.kind)) kinds.get(up.kind).kids++; }
       types.set(id, t); return t;
     }
     function hold(i, t) { c.g[i] = t.id; typeOf[i] = t; t.n++; const k = kinds.get(t.kind); k.n++; if (k.n > k.peak) { k.peak = k.n; k.genes = Array.from(t.genes); } }
     function release(i) { const t = typeOf[i], k = kinds.get(t.kind); t.n--; if (!t.n) types.delete(t.id); if (!--k.n) { k.end = W.t; prune(k); } }
     // Forget dead ends that never became common, so that the tree stays small.
-    function prune(k) { while (k && !k.n && !k.kids && k.peak < 30) { kinds.delete(k.id); const p = kinds.get(k.parent); if (!p) break; p.kids--; k = p; } }
+    function prune(k) { while (k && !k.n && !k.kids && k.peak < 30 && !k.root) { kinds.delete(k.id); const p = kinds.get(k.parent); if (!p) break; p.kids--; k = p; } }
 
     function shape(i) { c.V[i] = c.B[i] / P.CARBON; c.r[i] = Math.cbrt(3 * c.V[i] / (4 * PI)); }
     function spawn(x, y, B, R, n, type) {
@@ -339,13 +339,33 @@
     }
     W.division = division; W.members = () => members; W.bodyOf = bodyOf; W.SRC = SRC;
 
+    // ---- The lab: cells designed by a person are put in from outside. From then on nothing here tells them from other cells. Their matter is counted as brought in.
+    W.labs = []; W.I0 = I0;
+    W.release = function (genes, many, how) {
+      how = how || {}; const t = addType(new Float64Array(genes), 0, 0, W.labs.length + 1), B0 = 80 * P.CARBON, room = Math.min(many, o.max - list.length, free.length), near = how.x !== undefined; let made = 0;
+      for (; made < room; made++) {
+        let x, y, tries = 0; do { const a = near ? 2 * PI * rnd() : PI * rnd(), d = (near ? 60 : P.R) * Math.sqrt(rnd()); x = (near ? how.x : 0) + d * Math.cos(a); y = (near ? how.y : 0) + d * Math.sin(a); } while ((y < 0 || x * x + y * y > P.R * P.R) && ++tries < 200);
+        if (tries >= 200) { x = 0; y = P.R / 2; }
+        const B = B0 * (0.7 + 0.6 * rnd()); spawn(x, y, B, 0.3 * B0, 0.1 * B0 / P.CN, t); W.C0 += B + 0.3 * B0; W.N0 += B / P.CN + 0.1 * B0 / P.CN;
+      }
+      if (!made) { const k = kinds.get(t.kind); types.delete(t.id); kinds.delete(k.id); return null; }
+      W.list = list; W.pop = list.length; binCells(); const lab = { id: W.labs.length + 1, name: String(how.name || 'Lab cell').slice(0, 24), genes: Array.from(genes), type: t.id, kind: t.kind, t: W.t, n: made }; W.labs.push(lab); return lab;
+    };
+    // What the living cells feel on average, for the lab's price list
+    W.around = function () {
+      const u = { light: 0, food: 0, dead: 0, near: 0 }; let n = 0; const add = b => { u.light += I0[b]; u.food += food.c[b]; u.dead += dead.c[b]; n++; };
+      if (list.length) for (const i of list) { add(geo.box(c.x[i], c.y[i])); if (!nbN[i]) u.near += c.touch[i]; } else for (let b = 0; b < NB; b++) if (geo.inside[b]) add(b);
+      for (const k in u) u[k] /= n; return u;
+    };
+
     // ---- Save and load
-    W.save = () => ({ v: 1, o: Object.assign({}, o), t: W.t, step: W.step, births: W.births, rnd: rnd.state(), ledger: Object.assign({}, L), C0: W.C0, N0: W.N0, next: [nextId, nextType, nextKind], I0: Array.from(I0),
+    W.save = () => ({ v: 1, labs: W.labs, o: Object.assign({}, o), t: W.t, step: W.step, births: W.births, rnd: rnd.state(), ledger: Object.assign({}, L), C0: W.C0, N0: W.N0, next: [nextId, nextType, nextKind], I0: Array.from(I0),
       fields: [food, min, dead].map(f => Array.from(f.c)), types: [...types.values()].map(t => Object.assign({}, t, { genes: Array.from(t.genes) })), kinds: [...kinds.values()],
       cells: list.map(i => ['x', 'y', 'B', 'R', 'n', 'gut', 'gutN', 'v', 'sig', 'gen', 'born', 'id', 'g'].map(k => c[k][i]).concat(Array.from(c.inc.subarray(i * 4, i * 4 + 4)))), bonds: (() => { const at = new Map(list.map((i, k) => [i, k])), out = []; for (const i of list) for (let k = 0; k < nbN[i]; k++) { const j = nb[i * SLOTS + k]; if (j > i) out.push([at.get(i), at.get(j)]); } return out; })(),
       more: { slots: list.slice(), free: free.slice(), nb: list.map(i => Array.from(nb.subarray(i * SLOTS, i * SLOTS + nbN[i]))), cols: ROW.map(k => list.map(i => c[k][i])), swim: list.map(i => swimC[i]), sec: Array.from(sec.subarray(0, sec.findLastIndex(v => v !== 0) + 1)), phi: list.map(i => Array.from(c.phi.subarray(i * NA, i * NA + NA))) } });   // what each cell felt in the last step, so that a loaded drop goes on exactly as the saved one would have
     const ROW = ['px', 'py', 'fall', 'sig2', 'touch', 'scr', 'grow', 'clan', 'body'];
     function load(s) {
+      if (s.labs) W.labs = JSON.parse(JSON.stringify(s.labs));
       const more = s.more; if (more) free = more.free.concat(more.slots.slice().reverse());
       Object.assign(L, s.ledger); W.t = s.t; W.step = s.step; W.births = s.births; I0.set(s.I0); [food, min, dead].forEach((f, k) => f.c.set(s.fields[k]));
       for (const t of s.types) types.set(t.id, Object.assign({}, t, { genes: new Float64Array(t.genes), n: 0 })); for (const k of s.kinds) kinds.set(k.id, Object.assign({}, k, { n: 0 }));
@@ -356,7 +376,8 @@
     }
     if (o.from) { const s = o.from; delete o.from; load(s); }
     else {
-      const t = addType(founder, 0, 0), B = 80 * P.CARBON;
+      const named = o.ancestor && o.lab, t = addType(founder, 0, 0, named ? 1 : 0), B = 80 * P.CARBON;      // lab: the name of a designed first cell
+      if (named) W.labs.push({ id: 1, name: String(o.lab).slice(0, 24), genes: Array.from(founder), type: t.id, kind: t.kind, t: 0, n: o.start });
       for (let k = 0; k < o.start; k++) { const a = PI * rnd(), d = P.R * Math.sqrt(rnd()); spawn(d * Math.cos(a), d * Math.sin(a), B * (0.7 + 0.6 * rnd()), 0.3 * B, 0.1 * B / P.CN, t); }
       I0.fill(phys.lightC); W.list = list; W.pop = list.length; W.C0 = W.carbon(); W.N0 = W.nitrogen(); binCells();
     }

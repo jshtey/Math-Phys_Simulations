@@ -2,20 +2,20 @@
   const $ = id => document.getElementById(id), G = CellGenome, L = CellLook, NOW = () => performance.now();
   const TINTS = ['#1a9e5c', '#4a90e2', '#c98500', '#e0528a'], NONE = '#7d929a', DAY = 86400;
   const LIVES = ['Light', 'Dissolved food', 'Dead matter', 'Other cells'];
-  let send, geo = { R: 800 }, F = null, hist = [], kinds = [], looks = new Map(), glide = new Map(), playing = true, speed = '12', paint = 'genes', pick = 0, kindOn = 0, deadPic = null, opts = {}, goal = null, inWorker = false;
+  let send, geo = { R: 800 }, F = null, hist = [], kinds = [], looks = new Map(), glide = new Map(), playing = true, speed = '12', paint = 'genes', pick = 0, kindOn = 0, deadPic = null, opts = {}, goal = null, inWorker = false, labs = [], labOn = 0, page = null, SRC = null;
   const view = { z: 1, x: 0, y: 400 };
 
   // ---- The drop runs in a worker, so that the page stays smooth. If a worker can't start, it runs here in short turns.
   async function connect() {
     try {
-      const src = await Promise.all(['random.js', 'genome.js', 'physics.js', 'world.js', 'host.js'].map(f => fetch(f).then(r => { if (!r.ok) throw 0; return r.text(); })));
+      const src = SRC = await Promise.all(['random.js', 'genome.js', 'physics.js', 'world.js', 'lab.js', 'host.js'].map(f => fetch(f).then(r => { if (!r.ok) throw 0; return r.text(); })));
       const w = new Worker(URL.createObjectURL(new Blob([src.join('\n;\n') + '\n;const h = CellHost((m, t) => postMessage(m, t || [])); onmessage = e => h(e.data); postMessage({ m: "hello" });'], { type: 'text/javascript' })));
       await new Promise((ok, no) => { w.onmessage = ok; w.onerror = no; setTimeout(no, 4000); });
       w.onmessage = e => hear(e.data); w.onerror = e => console.error(e.message); send = d => w.postMessage(d); inWorker = true;
     } catch (e) { const h = CellHost(m => hear(m), 11); send = d => setTimeout(() => h(d), 0); }
   }
 
-  function begin(o) { glide.clear(); looks.clear(); F = null; pick = 0; kindOn = 0; $('veil').hidden = true; send({ m: 'start', o }); send({ m: 'speed', v: playing ? val(speed) : 0 }); showCell(null); }
+  function begin(o) { glide.clear(); looks.clear(); F = null; pick = 0; kindOn = 0; labOn = 0; labs = []; page.place(null); $('veil').hidden = true; send({ m: 'start', o }); send({ m: 'speed', v: playing ? val(speed) : 0 }); showCell(null); }
   const val = v => v === 'max' ? 'max' : +v;
   const water = () => ({ light: +$('light').value, feed: +$('feed').value, sticky: +$('sticky').value, temp: +$('temp').value });
   const fresh = () => begin(Object.assign({ seed: Math.max(1, +$('seed').value | 0), eat: $('eat').checked }, water()));
@@ -24,11 +24,13 @@
     if (d.m === 'new') { opts = d.o; geo = d.geo; hist = d.hist; drawCharts(); }
     else if (d.m === 'look') { hist.push(d.s); late(); }
     else if (d.m === 'thin') { hist = d.hist; late(); }
+    else if (d.m === 'price') page.price(d);
+    else if (d.m === 'released') { if (d.n) { $('veil').hidden = true; labOn = d.lab; kindOn = 0; } page.released(d); }
     else if (d.m === 'there') { goal = null; setPlay(false); jumpText(); }
     else if (d.m === 'empty') { setPlay(false); goal = null; jumpText(); $('veilTxt').textContent = `Every cell has died, on day ${Math.round(d.t / DAY)}. ${opts.eat ? 'This is common once cells hunt.' : ''}`; $('veilBtn').textContent = 'Start the next seed'; $('veil').hidden = false; }
     else if (d.m === 'frame') {
       for (const [id, g] of d.looks) looks.set(id, L.of(g)); if (looks.size > 9000) looks = new Map([...looks].slice(-6000));
-      F = d; goal = d.goal; if (d.dead) { deadPic = haze(d.dead); kinds = d.kinds; drawKinds(); if (NOW() - treeAt > 1500) drawTree(); }
+      F = d; goal = d.goal; if (d.dead) { deadPic = haze(d.dead); kinds = d.kinds; labs = d.labs; page.labs(labs, hist, labOn); drawKinds(); if (NOW() - treeAt > 1500) drawTree(); }
       if (d.pick) showCell(d.pick); steer(); heads();
     }
   }
@@ -71,7 +73,7 @@
       let ring = null;
       for (let i = 0; i < n; i++) {
         const x = X(pos[i * 2]), y = Y(pos[i * 2 + 1]), r = a[i * 7 + 2] * s; if (x < -40 || y < -40 || x > W + 40 || y > H + 40) continue;
-        const k = looks.get(a[i * 7 + 3]); g.globalAlpha = kindOn && a[i * 7 + 4] !== kindOn ? 0.13 : 1;
+        const k = looks.get(a[i * 7 + 3]); g.globalAlpha = (kindOn && a[i * 7 + 4] !== kindOn) || (labOn && F.lab && F.lab[i] !== labOn) ? 0.13 : 1;
         if (r < 3.2 || paint === 'lives' || !k) { g.fillStyle = paint === 'lives' ? (TINTS[a[i * 7 + 5]] || NONE) : k ? k.css : NONE; g.beginPath(); g.arc(x, y, Math.max(1.5, r), 0, 6.2832); g.fill(); if (paint === 'lives' && r > 5) { g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1; g.stroke(); } }
         else { const m = stamp(a[i * 7 + 3], k, r); g.drawImage(m, x - m.width / 2 / px, y - m.height / 2 / px, m.width / px, m.height / px); }
         if (F.ids[i] === pick) ring = [x, y, r];
@@ -94,10 +96,11 @@
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   cv.addEventListener('wheel', e => { e.preventDefault(); const p = spot(e); zoom(Math.exp(-e.deltaY * 0.0016), p[0], p[1]); }, { passive: false });
   $('zIn').onclick = () => { const p = pick && F && F.pos ? F.ids.indexOf(pick) : -1; if (p >= 0 && view.z === 1) { view.x = F.pos[p * 2]; view.y = F.pos[p * 2 + 1]; view.z = 2; } zoom(1.8, W / 2, H / 2); }; $('zOut').onclick = () => zoom(1 / 1.8, W / 2, H / 2);
-  function choose(p) { if (!F || !F.pos) return; let best = 30, id = 0; for (let i = 0; i < F.n; i++) { const d = Math.hypot(X(F.pos[i * 2]) - p[0], Y(F.pos[i * 2 + 1]) - p[1]) - F.a[i * 7 + 2] * S(); if (d < best) { best = d; id = F.ids[i]; } } pick = id; kindOn = 0; send({ m: 'pick', id }); if (!id) showCell(null); }
+  function choose(p) { if (page.placing()) { page.put(view.x + (p[0] - W / 2) / S(), view.y - (p[1] - H / 2) / S()); return; } if (!F || !F.pos) return; let best = 30, id = 0; for (let i = 0; i < F.n; i++) { const d = Math.hypot(X(F.pos[i * 2]) - p[0], Y(F.pos[i * 2 + 1]) - p[1]) - F.a[i * 7 + 2] * S(); if (d < best) { best = d; id = F.ids[i]; } } pick = id; kindOn = 0; labOn = 0; page.labs(labs, hist, labOn); send({ m: 'pick', id }); if (!id) showCell(null); }
 
   // ---- Words and numbers
   const num = x => Math.round(x).toLocaleString('en-US');
+  const labName = id => (labs.find(l => l.id === id) || {}).name || 'the lab', nick = k => { const l = labs.find(l => l.kind === k); return l ? l.name : L.nick(k); };
   function heads() {
     $('hDay').textContent = 'Day ' + num(F.t / DAY); $('hN').textContent = num(F.n) + ' cells'; const s = hist[hist.length - 1]; if (s) $('hGen').textContent = `generation ${num(goal ? goal.gen : s.gen)}`;
     $('rate').textContent = !playing && !goal ? 'Paused. One step is 10 minutes in the drop.' : `One second here is ${pace(speed === 'max' || goal ? F.rate : Math.min(+speed, F.rate > 2 ? F.rate : +speed))} in the drop${inWorker ? '' : ', in the page itself'}. ${num(F.n)} cells followed one by one, 9,000 at most${F.full ? `; the limit has stopped ${num(F.full)} divisions` : ''}.`;
@@ -114,18 +117,18 @@
     if (d.gone) { pick = 0; const n = box.querySelector('.state'); if (n) n.textContent = 'This cell has died.'; return; }
     if (box.dataset.id !== String(d.id)) {
       const list = []; for (let i = 0; i < d.genes.length; i += 5) list.push(L.words(d.genes.slice(i, i + 5)));
-      box.innerHTML = `<h2>One cell</h2><div class="who"><canvas></canvas><p><b>${esc(L.nick(d.kind))}</b><span class="state"></span></p></div><div class="now"></div><ul class="genes">${list.map(w => `<li class="${w.minus ? 'minus' : ''}"><i style="width:${Math.max(3, 44 * w.power)}px"></i><span>${esc(w.when)}, ${esc(w.what)}${w.how ? ' ' + w.how : ''}</span></li>`).join('')}</ul>`;
+      box.innerHTML = `<h2>One cell</h2><div class="who"><canvas></canvas><p><b>${esc(nick(d.kind))}</b><span class="state"></span></p></div><div class="now"></div><ul class="genes">${list.map(w => `<li class="${w.minus ? 'minus' : ''}"><i style="width:${Math.max(3, 44 * w.power)}px"></i><span>${esc(w.when)}, ${esc(w.what)}${w.how ? ' ' + w.how : ''}</span></li>`).join('')}</ul><button class="copy">Copy to the lab</button>`; box.querySelector('.copy').onclick = () => page.load(d.genes, d.lab && labs.find(l => l.kind === d.kind) ? labName(d.lab) : nick(d.kind) + ' copy');
       portrait(box.querySelector('canvas'), d.genes, 104); box.dataset.id = d.id;
     }
-    box.querySelector('.state').textContent = `${(2 * d.r).toFixed(1)} μm wide, ${d.age < DAY ? Math.round(d.age / 3600) + ' hours' : (d.age / DAY).toFixed(1) + ' days'} old, generation ${d.gen}${d.v > 0.5 ? `, swims ${Math.round(d.v)} μm/s` : ''}. ${d.body > 1 ? `In a body of ${d.body}. ` : 'Alone. '}${d.same > 1 ? `${num(d.same)} cells have these exact genes.` : 'The only one with these genes.'}`;
+    box.querySelector('.state').textContent = `${(2 * d.r).toFixed(1)} μm wide, ${d.age < DAY ? Math.round(d.age / 3600) + ' hours' : (d.age / DAY).toFixed(1) + ' days'} old, generation ${d.gen}${d.v > 0.5 ? `, swims ${Math.round(d.v)} μm/s` : ''}. ${d.body > 1 ? `In a body of ${d.body}. ` : 'Alone. '}${d.same > 1 ? `${num(d.same)} cells have these exact genes.` : 'The only one with these genes.'}${d.lab ? ` Descends from ${labName(d.lab)}, designed in the lab.` : ''}`;
     box.querySelector('.now').innerHTML = `<p class="note">It ${mainly(d.inc)}.</p>${mixBar(d.inc)}`;
   }
   let kindsAt = 0; function drawKinds() {
     const top = kinds.filter(k => k.n).sort((a, b) => b.n - a.n).slice(0, 5), box = $('kinds'); if (NOW() - kindsAt < 800 && box.children.length) return; kindsAt = NOW();
     while (box.children.length > top.length) box.lastChild.remove(); while (box.children.length < top.length) { const b = document.createElement('button'); b.className = 'kind'; b.innerHTML = '<canvas></canvas><span><b></b><small></small></span><em></em>'; b.onclick = () => onKind(+b.dataset.k); box.append(b); }
-    top.forEach((k, i) => { const b = box.children[i]; if (b.dataset.k !== String(k.id)) { b.dataset.k = k.id; portrait(b.querySelector('canvas'), k.genes, 44); } b.setAttribute('aria-pressed', kindOn === k.id); b.querySelector('b').textContent = L.nick(k.id); b.querySelector('small').textContent = L.name(k); b.querySelector('em').textContent = num(k.n); });
+    top.forEach((k, i) => { const b = box.children[i]; if (b.dataset.k !== String(k.id)) { b.dataset.k = k.id; portrait(b.querySelector('canvas'), k.genes, 44); } b.setAttribute('aria-pressed', kindOn === k.id); b.querySelector('b').textContent = nick(k.id); b.querySelector('small').textContent = L.name(k) + (k.root ? ', from the lab' : k.lab ? `, descends from ${labName(k.lab)}` : ''); b.querySelector('em').textContent = num(k.n); });
   }
-  function onKind(id) { kindOn = kindOn === id ? 0 : id; kindsAt = 0; drawKinds(); drawTree(); }
+  function onKind(id) { kindOn = kindOn === id ? 0 : id; labOn = 0; page.labs(labs, hist, labOn); kindsAt = 0; drawKinds(); drawTree(); }
 
   // ---- Charts
   const nice = m => { const p = Math.pow(10, Math.floor(Math.log10(m))); return [1, 2, 2.5, 5, 10].map(k => k * p).find(v => v >= m) || m; };
@@ -152,7 +155,7 @@
     const kids = new Map(); for (const id of keep) { const k = by.get(id); let p = k.parent; if (!keep.has(p)) p = 0; if (!kids.has(p)) kids.set(p, []); kids.get(p).push(k); }
     const rows = [], walk = p => { for (const k of (kids.get(p) || []).sort((a, b) => b.born - a.born)) { rows.push(k); walk(k.id); } }; walk(0);
     const slim = $('treeBox').clientWidth < 560, row = 26, l = 10, r = slim ? 150 : 340, x = t => l + (w - l - r) * t / T1, y = new Map(rows.map((k, i) => [k.id, 18 + i * row])); let s = '';
-    for (const k of rows) { const Yk = y.get(k.id), e = k.n ? T1 : k.end, look = L.of(k.genes), th = k.n ? Math.min(14, 2.5 + 2.2 * Math.log10(1 + k.n) * 1.6) : 2; s += `<g class="b ${kindOn === k.id ? 'on' : ''}" data-k="${k.id}" opacity="${k.n ? 1 : 0.55}"><rect x="0" y="${Yk - 13}" width="${w}" height="${row}" fill="transparent"/>${y.has(k.parent) ? `<path d="M${x(k.born)} ${y.get(k.parent)}V${Yk}" stroke="#46636d" fill="none"/>` : ''}<line x1="${x(k.born)}" x2="${Math.max(x(e), x(k.born) + 3)}" y1="${Yk}" y2="${Yk}" stroke="${look.css}" stroke-width="${th.toFixed(1)}" stroke-linecap="round"/><text x="${Math.max(x(e), x(k.born) + 3) + 10}" y="${Yk + 4.5}">${esc(L.nick(k.id))}${k.n ? ` · ${num(k.n)}${slim ? '' : ' · ' + esc(L.name(k))}` : slim ? '' : `, died out day ${num(k.end / DAY)}`}</text></g>`; }
+    for (const k of rows) { const Yk = y.get(k.id), e = k.n ? T1 : k.end, look = L.of(k.genes), th = k.n ? Math.min(14, 2.5 + 2.2 * Math.log10(1 + k.n) * 1.6) : 2; s += `<g class="b ${kindOn === k.id ? 'on' : ''}" data-k="${k.id}" opacity="${k.n ? 1 : 0.55}"><rect x="0" y="${Yk - 13}" width="${w}" height="${row}" fill="transparent"/>${y.has(k.parent) ? `<path d="M${x(k.born)} ${y.get(k.parent)}V${Yk}" stroke="#46636d" fill="none"/>` : ''}<line x1="${x(k.born)}" x2="${Math.max(x(e), x(k.born) + 3)}" y1="${Yk}" y2="${Yk}" stroke="${look.css}" stroke-width="${th.toFixed(1)}" stroke-linecap="round"/><text x="${Math.max(x(e), x(k.born) + 3) + 10}" y="${Yk + 4.5}">${esc(nick(k.id))}${k.root ? ' (lab)' : ''}${k.n ? ` · ${num(k.n)}${slim ? '' : ' · ' + esc(L.name(k))}` : slim ? '' : `, died out day ${num(k.end / DAY)}`}</text></g>`; }
     const h = rows.length * row + 14; el.setAttribute('viewBox', `0 0 ${w} ${h}`); el.style.height = h + 'px'; el.innerHTML = s;
   }
   $('tree').addEventListener('click', e => { const b = e.target.closest('.b'); if (b) onKind(+b.dataset.k); });
@@ -172,6 +175,10 @@
   $('evolved').onclick = async () => { $('evolvedNote').textContent = 'Opening...'; try { const d = await fetch('evolved.json').then(r => r.json()); setWater(d.save.o); $('seed').value = d.save.o.seed; $('eat').checked = d.save.o.eat; setPlay(true); speed = '1'; seg('speed', speed); begin(Object.assign({}, d.save.o, { from: d.save, history: d.history, every: d.every })); $('evolvedNote').textContent = d.note; } catch (e) { $('evolvedNote').textContent = 'It could not be opened.'; } };
   function legend() { $('legend').innerHTML = (paint === 'lives' ? LIVES : ['Light catchers', 'Food pumps', 'Digesting enzymes', 'Hunting gear']).map((n, i) => `<span style="--k:${TINTS[i]}">${n}</span>`).join('') + (paint === 'lives' ? '' : '<span style="--k:#e6f1f2">Zoom in to see parts</span>'); }
   $('keys').innerHTML = LIVES.map((n, i) => `<span style="--k:${TINTS[i]}">${n}</span>`).join('');
-  const ro = new ResizeObserver(() => { size(); hold(); drawCharts(); drawTree(); }); ro.observe($('cv')); ro.observe($('cIncome'));
+  page = CellLabPage({ $, esc, num, portrait, mainly, mixBar, send: d => send && send(d), source: () => SRC, water: () => Object.assign(water(), { eat: opts.eat !== false }),
+    show: id => { labOn = labOn === id ? 0 : id; kindOn = 0; kindsAt = 0; drawKinds(); page.labs(labs, hist, labOn); },
+    begin: (genes, name) => { setPlay(true); begin(Object.assign({ seed: Math.max(1, +$('seed').value | 0), eat: $('eat').checked, ancestor: genes, lab: name }, water())); } });
+  $('toLab').onclick = () => $('lab').scrollIntoView({ behavior: 'smooth' });
+  const ro = new ResizeObserver(() => { size(); hold(); drawCharts(); drawTree(); page.labs(labs, hist, labOn); }); ro.observe($('cv')); ro.observe($('cIncome'));
   setWater({ light: 100, feed: 10, sticky: 1, temp: 20 }); $('seed').value = 1; seg('speed', speed); seg('paint', paint); legend(); size(); hold(); paintDrop(); connect().then(fresh);
 }

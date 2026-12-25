@@ -8,8 +8,9 @@ A drop of water that starts with one kind of single cell. Genes are small rules:
 | `physics.js` | Laws and numbers, each marked LAW, MEASURED, CHOSEN or SIMPLE | nothing |
 | `random.js` | Seeded random numbers, solver 54 of the Solver map | nothing |
 | `world.js` | The drop: every cell, its matter and energy, bodies, hunting, books | the three above |
-| `host.js`, `look.js`, `app.js`, `index.html`, `style.css` | The page. `host.js` runs the drop in a worker | all |
-| `test.js` | Known-answer checks: `node test.js`, or one group: `laws`, `books`, `drift`, `steps` | Node |
+| `lab.js` | The lab: what a design costs, what can never work, test tubes | the four above |
+| `host.js`, `look.js`, `labpage.js`, `app.js`, `index.html`, `style.css` | The page. `host.js` runs the drop in a worker | all |
+| `test.js` | Known-answer checks: `node test.js`, or one group: `laws`, `books`, `drift`, `steps`, `lab` | Node |
 | `experiment.js` | Many seeds, with and without hunting; what counts as "appeared" is written at its top | Node |
 | `results.json` | What the 60 drops gave | |
 | `evolved.json` | A saved drop that the page can open | |
@@ -21,6 +22,12 @@ w.count(); w.audit();                       // what lives there; what matter is 
 ```
 
 To grow bodies in the ecosystem later, use `genome.js` as it is: `express(genes, sensed, levels, turn)` needs seven senses between 0 and 1, from any world.
+
+## The lab
+
+`w.release(genes, 50, { name, x, y })` puts designed cells in a running drop, near a spot or everywhere. They arrive like the first cells (about 80 um3, some sugar and minerals), and their matter is added to the books as brought in. After that the drop treats them like any other cell. Only the family tree remembers where they came from. `World({ ancestor: genes, lab: 'name' })` starts a drop with a design.
+
+`lab.js` has no rules of its own: `budget()` repeats the sums of `world.js` for one cell on its own (the test compares both, cell by cell), and `trial()` runs the real drop without mutation. No rule or number of the drop changed for the lab, and seed 25 still repeats the experiment.
 
 ## Changed after early trial runs, before the 60 drops
 

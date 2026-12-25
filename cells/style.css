@@ -85,6 +85,32 @@ th{color:var(--mute)}th:first-child,td:first-child{text-align:left}
 .say{margin:18px 0 0;padding-left:18px;max-width:75ch}.say li{margin:8px 0}
 .res span+span{text-align:right;font-variant-numeric:tabular-nums}
 #found p{max-width:80ch;margin-top:8px}
+.lab{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 48px;margin-top:16px}
+.lab h3{margin:22px 0 8px}.lab>div>h3:first-child{margin-top:4px}
+input[type=text],select{width:100%;min-height:44px;font-size:16px;border-radius:10px;border:1px solid var(--rule);background:var(--panel);padding:0 10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.rule{margin:0;border-top:1px solid #16303a}.rule:last-child{border-bottom:1px solid #16303a}
+.rule summary{display:grid;grid-template-columns:44px minmax(0,1fr) 20px;gap:10px;color:var(--ink);font-size:15px;list-style:none}
+.rule summary::-webkit-details-marker{display:none}
+.rule summary::after{content:"";width:8px;height:8px;border:solid var(--mute);border-width:0 2px 2px 0;transform:rotate(45deg)}.rule[open] summary::after{transform:rotate(-135deg)}
+.rule summary i{height:6px;border-radius:3px;background:var(--acc)}.rule .minus i{background:#6d8790}
+.rule .set{padding:2px 0 16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 16px}
+.rule .set label{display:block;margin-top:6px;color:var(--mute);font-size:14px}.rule .set output{float:right;color:var(--ink)}
+.rule .set .seg{width:100%}.rule .set .seg button{flex:1;padding:0 6px}.rule .set .row{grid-column:1/-1;margin-top:8px}
+#addRule{margin-top:12px}
+.shares{display:flex;gap:2px;height:16px;margin-bottom:8px}.shares i{border-radius:2px}
+.bill{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 24px;font-size:14.5px;margin:0;padding:0;list-style:none}
+.bill li{display:flex;justify-content:space-between;gap:8px;padding:3px 0}.bill b{font-weight:600;font-variant-numeric:tabular-nums}
+.bill span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--k);margin-right:6px}.bill.plain span::before{display:none}
+.bill.plain{margin-top:8px;padding-top:8px;border-top:1px solid #16303a;grid-template-columns:minmax(0,1fr)}
+.warn{margin-top:8px;font-size:15px;color:#ffc46b}
+#testOut svg{display:block;width:100%;height:130px;margin-top:6px}#testOut p{margin-top:12px;font-size:15px}
+.mine{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 48px}#mineBox h3{margin-top:26px}
+.batch{display:grid;grid-template-columns:56px minmax(0,1fr) 120px;gap:12px;align-items:center;text-align:left;border-radius:12px;padding:10px;line-height:1.35;background:none;border-color:transparent}
+.batch[aria-pressed=true]{background:#12262e;border-color:var(--rule)}.batch canvas{width:56px;height:56px}.batch b{font-weight:600}.batch small{display:block;color:var(--mute);font-size:14px}.batch svg{width:120px;height:44px}
+.copy{margin-top:10px}
+.placing{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:10px;padding:6px 6px 6px 16px;border-radius:26px;background:#12303a}
+#lab .note{margin-top:8px}#lab>.note{margin-top:0}#test{margin-top:10px}.rule select{color:var(--ink);margin-top:3px}.rule .set .seg{margin-top:3px}.rule .set input:disabled{opacity:.35}
 @media(min-width:901px){.side.under section,.side.under section+section{padding-top:20px}.under section+section{border-top:0}.app>.side:not(.under){grid-column:2;grid-row:1/3}.app>.under{grid-column:1;grid-row:2;display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:0 40px;align-self:start}.under section{border-bottom:0}.app{grid-template-rows:auto 1fr}}
-@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}.side section:first-child{padding-top:16px}.real,.charts,.res{grid-template-columns:minmax(0,1fr)}.cv{height:clamp(220px,62vw,460px)}h1{font-size:28px}}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}.side section:first-child{padding-top:16px}.lab>div>h3:first-child{margin-top:26px}.real,.charts,.res,.lab,.mine{grid-template-columns:minmax(0,1fr)}.cv{height:clamp(220px,62vw,460px)}h1{font-size:28px}.batch{grid-template-columns:48px minmax(0,1fr) 84px;padding:10px 4px}.batch canvas{width:48px;height:48px}.batch svg{width:84px}}
 @media(max-width:480px){.seg button{padding:0 11px;font-size:14px}}
