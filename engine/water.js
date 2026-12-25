@@ -131,8 +131,10 @@ class Water {
   // A narrow place between cell (i, j) and its neighbor to the 'west', 'east', 'north' or 'south': open for a share of the width, 0 (shut) to 1 (no gate). May change while water flows
   setGate(i, j, side, open) { const s = SIDES.indexOf(side); if (s === 1) i++; if (s === 3) j++; const y = s > 1; if (s < 0 || !(y ? i >= 0 && i < this.nx && j > 0 && j < this.ny : j >= 0 && j < this.ny && i > 0 && i < this.nx)) throw new Error('A gate stands between two cells: ' + SIDES.join(', '));
     if (!(open >= 0 && open <= 1)) throw new Error('A gate is open from 0 to 1'); const c = j * this.nx + i; (y ? this.openY : this.openX)[c] = open; this.wake(c); return this; }
-  // The ground moves by d meters (a map, or one number at cell c). Water on it rides up or down with it, as in tsunami models
-  moveGround(d, c) { const { z } = this; if (c !== undefined) { z[c] += d; if (this.rock) this.rock[c] += d; this.wake(c); } else { for (let k = 0; k < this.n; k++) { z[k] += d[k]; if (this.rock) this.rock[k] += d[k]; } this.wake(); } return this; }
+  // The ground moves by d meters (a map, or one number at cell c). Water on it rides up or down with it, as in tsunami models.
+  // Cells held at sea level (setSea) keep that level, and turn into ordinary dry land once their ground reaches it
+  moveGround(d, c) { const { z, h, fixed } = this; let land = false; const move = (k, v) => { z[k] += v; if (this.rock) this.rock[k] += v; if (fixed[k] && !(h[k] = Math.max(0, this.seaLevel - z[k]))) { fixed[k] = 0; land = true; } };
+    if (c !== undefined) { move(c, d); this.wake(c); } else { for (let k = 0; k < this.n; k++) move(k, d[k]); this.wake(); } if (land) this.mix(); return this; }
   setGround(z) { return this.moveGround(Float64Array.from(z, (v, c) => v - this.z[c])); }
   wake(c) { this.dirty = true; this.touched = (this.touched || 0) + 1; if (c === undefined) this.hot.fill(1); else this.hot[((c / this.nx | 0) / T | 0) * this.tx + ((c % this.nx) / T | 0)] = 1; }
   // Loose mud and gravel on the ground: { mud, gravel } in meters (a number or a map), and any of the SEDIMENT settings. It is laid inside the given heights, not on top
@@ -144,7 +146,7 @@ class Water {
   /* ---------- reading ---------- */
   volume() { let s = 0; const { h, fixed } = this; for (let c = 0; c < h.length; c++) if (!fixed[c]) s += h[c]; return s * this.A; }
   sedimentVolume() { if (!this.sed) return 0; let s = 0, m = 0; const { mud, gravel, hc } = this; for (let c = 0; c < this.n; c++) { s += mud[c] + gravel[c]; m += hc[c]; } return (s * (1 - this.sed.pores) + m) * this.A; }   // m3 of solid rock
-  budget() { const b = this.books, now = this.volume(), all = b.start + b.rained + Math.max(0, b.added), sed = this.sedimentVolume(); return { start: b.start, rained: b.rained, added: b.added, left: b.left, sea: b.sea, now, gap: (now + b.left + b.sea - b.start - b.rained - b.added) / Math.max(1e-9, all),
+  budget() { const b = this.books, now = this.volume(), all = b.start + b.rained + Math.max(0, b.added) + Math.max(0, -b.sea), sed = this.sedimentVolume(); return { start: b.start, rained: b.rained, added: b.added, left: b.left, sea: b.sea, now, gap: (now + b.left + b.sea - b.start - b.rained - b.added) / Math.max(1e-9, all),
       sedStart: b.sedStart, sedNow: sed, sedLeft: b.sedLeft, sedGap: this.sed ? (sed + b.sedLeft - b.sedStart) / Math.max(1e-9, b.sedStart) : 0 }; }
   speed(c) { const h = this.h[c]; return h > this.dry ? Math.hypot(this.hu[c], this.hv[c]) / h : 0; }
   // Anything at x meters east and y meters south of the north-west cell, smooth between cells: heightAt(x, y) or heightAt(x, y, w.h)
@@ -164,8 +166,12 @@ class Water {
   /* The fastest wave to expect during the next step. Water that is only starting to move will be faster by its end: no
      more than gravity can add in that time, and no more than Manning's speed for the slope of its surface (or what it has). */
   fastest(h) { const { nx, ny, tx, list: L, u, v, z, fixed, dry, manning, cell } = this; let top = this.slowest; const reach = this.cfl * cell;
+    // Held sea about to enter cell k over the ground between them: a wave on depth D, faster by the drop it still has. On dry ground that is Ritter's front, 2 sqrt(g D)
+    const enter = (w, zc, k) => { const D = w - Math.max(zc, z[k]), drop = w - z[k] - h[k]; if (D > dry && drop > 0) { const x = Math.sqrt(G * D) + Math.sqrt(G * Math.min(D, drop)); if (x > top) top = x; } };
     for (let k = 0; k < L.length; k++) { const a = L[k] % tx, b = L[k] / tx | 0, i1 = Math.min(nx, a * T + T), j1 = Math.min(ny, b * T + T);
-      for (let j = b * T; j < j1; j++) for (let i = a * T; i < i1; i++) { const c = j * nx + i, H = h[c]; if (H <= dry || fixed[c]) continue; const w = z[c] + H, U = u[c], V = v[c]; let dx = 0, dy = 0;
+      for (let j = b * T; j < j1; j++) for (let i = a * T; i < i1; i++) { const c = j * nx + i, H = h[c];
+        if (fixed[c]) { if (H > dry) { const w = z[c] + H; if (i > 0 && !fixed[c - 1]) enter(w, z[c], c - 1); if (i < nx - 1 && !fixed[c + 1]) enter(w, z[c], c + 1); if (j > 0 && !fixed[c - nx]) enter(w, z[c], c - nx); if (j < ny - 1 && !fixed[c + nx]) enter(w, z[c], c + nx); } continue; }
+        if (H <= dry) continue; const w = z[c] + H, U = u[c], V = v[c]; let dx = 0, dy = 0;
         if (i > 0) dx = w - z[c - 1] - h[c - 1]; if (i < nx - 1) dx = Math.max(dx, w - z[c + 1] - h[c + 1]); if (j > 0) dy = w - z[c - nx] - h[c - nx]; if (j < ny - 1) dy = Math.max(dy, w - z[c + nx] - h[c + nx]);
         dx = Math.max(0, dx); dy = Math.max(0, dy); const S = Math.sqrt(dx * dx + dy * dy) / cell, q = Math.sqrt(U * U + V * V), wave = Math.sqrt(G * H), most = q + G * S * reach / Math.max(this.slowest, q + wave), x = (S < 1e-12 ? q : Math.min(most, manning[c] > 0 ? Math.max(q, Math.cbrt(H * H) * Math.sqrt(S) / manning[c]) : most)) + wave; if (x > top) top = x; } }
     return top; }

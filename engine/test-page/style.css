@@ -70,3 +70,6 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:5px 0;border
 .notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:8px 32px}.notes h2{font-size:17px}.notes p{margin:4px 0 0;color:var(--mute)}
 @media (max-width:960px){.stage{position:static;border:0}.cv{max-height:none;max-width:min(100%,70vh)}}
 #key,#note{pointer-events:none}      /* they lie on the map: a press goes through to it */
+#brush{position:absolute;aspect-ratio:1;transform:translate(-50%,-50%);border:2px solid #ffffffb0;border-radius:50%;box-shadow:0 0 0 1px #0008,inset 0 0 0 1px #0008;pointer-events:none}#brush.on{border-color:#fff;background:#ffffff1f}
+#ratesay{margin:-8px 0 2px;text-align:right}
+@media (max-width:960px){.ctl{display:flex;flex-direction:column}.ctl section:nth-child(2){order:-1;border-top:0}.ctl section:first-child{border-top:1px solid var(--rule)}}      /* the tools come right under the map, so the circle stays in view */

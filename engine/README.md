@@ -10,7 +10,7 @@ One set of files for every terrain sim: land over millions of years, water over 
 | `rivers.js` | An add-on for V1 of mountain.js: rivers that also drop what they carry, over years to millions of years. |
 | `flood.js` | Opens a saved mountain and floods it, whole or a finer piece. |
 | `tests/` | `node engine/tests/all.js` runs everything. |
-| `test-page/` | The test page. Holding down with Pour water is a spring that follows the pointer (`hose()` in `worker.js`), so it needs nothing new from `water.js`. The water lands with no speed of its own; the usual rate of each scene is chosen. |
+| `test-page/` | The test page. Pour water, Raise ground and Dig work while you hold down (`hold()` in `worker.js`), over a circle you choose. Pouring is a spring that follows the pointer, in m³ per second of water time; the water lands with no speed of its own. Raising and digging call `moveGround` in meters per second of the user's own time. The usual rates and the round shape of the push are chosen. |
 
 ## Use it in a sim
 
@@ -47,7 +47,7 @@ Edges, all alike or per side: `'wall'`, `'open'` (a river or lake that goes on p
 
 A gate is a narrow place between two cells: `w.setGate(i, j, 'west', 0.4)` leaves 40% of that face open. 0 is shut, 1 is no gate, and it may change while water flows. For a cut 50 m wide in cells of 128 m, give 50 / 128 = 0.39.
 
-Add `sediment: { mud: 1, gravel: 1 }` (meters of loose ground) to let the flood move them. Move the ground with `w.moveGround(meters, cell)`. `Flood.open` reads files of versions 1 and 2 and refuses others. Call `m.drain()` before `m.save()`: each step moves the ground after it finds the lakes, so without it the file holds the lakes of one step earlier, and they can shift by tens of meters when opened. On a saved map the outermost ring of cells is where the rivers leave, not land. In Node: `require` the files, then `Flood.use(Mountain, Water)`. The top of each file lists the rest.
+Add `sediment: { mud: 1, gravel: 1 }` (meters of loose ground) to let the flood move them. Move the ground with `w.moveGround(meters, cell)`. Water on it moves with it. Sea from `setSea` keeps its level, and turns into dry land where the ground reaches it. `Flood.open` reads files of versions 1 and 2 and refuses others. Call `m.drain()` before `m.save()`: each step moves the ground after it finds the lakes, so without it the file holds the lakes of one step earlier, and they can shift by tens of meters when opened. On a saved map the outermost ring of cells is where the rivers leave, not land. In Node: `require` the files, then `Flood.use(Mountain, Water)`. The top of each file lists the rest.
 
 ## What is solved, what is a fit, what is simplified
 
@@ -117,6 +117,8 @@ Land tests use the V2 files in `land/`. For V1: `MOUNTAIN=mountain/mountain.js`.
 | 1,000 random floods over steps and films, top speed over the fastest possible front | 0.89, none faster |
 | Gate, nothing beyond, O 0.1 to 0.7: flow against O (2/3)^1.5 √g E^1.5 | 4e-12 |
 | Gate with 7 to 9.9 m of water beyond, against the full law | within 0.4% |
+| Sea floor raised to an island and dug away again: sea level off by | 0 m |
+| Sea entering dry ground 3 m below it, first 20 s on 50 m cells, against Ritter | 26% too much; its level an hour later is right to 2e-7 m |
 | Lake at rest with a gate on most faces | 5e-16 m/s |
 | Still water beside gates for 20 hours, resting off: 16 cells; 12 random lakes | 2e-13; 2e-8 m/s, fading |
 | Pools cut by gates, 10 cm waves, 10 hours | energy never rises in any step |
@@ -131,7 +133,7 @@ Land tests use the V2 files in `land/`. For V1: `MOUNTAIN=mountain/mountain.js`.
 
 | Graphics card against plain (a software card) | Result |
 |---|---|
-| Mean depth difference, twelve scenes | 3e-8 to 1e-5 |
+| Mean depth difference, thirteen scenes | 1e-9 to 1e-5 |
 | Flood onto a film of 0.1 mm, fastest water anywhere | 32 m/s |
 | Water and sediment unaccounted for | at most 3e-6 and 7e-8 |
 
@@ -154,7 +156,7 @@ Land tests use the V2 files in `land/`. For V1: `MOUNTAIN=mountain/mountain.js`.
 - **V2 is sensitive.** A nudge of 1 mm can move a river, and that changes the mean height by up to 1.7 m in a million years. Compare V2 maps as a whole, not cell by cell.
 - **Waves fade on their own.** The scheme takes energy out of them: a wave twice as long as a pool of 40 cells loses about 4% of its energy each swing with no friction at all. Shorter waves fade faster.
 - **Beside a gate the water is first order.** Nothing slopes inside a cell along the axis of its gate, as at a wall. Chosen, a numerical rule and not physics: with slopes, rounding noise in still water grew to 0.5 m/s in 20 hours.
-- **Still water can start to move beside `'sea'` edges.** Without friction and with resting off (`still: 0`), 50 of 960 small lakes at sea level started a current by themselves within 40 hours, up to 3.5 m/s. It needs no gate. The cause is how the edge holds its level, and it is not fixed yet.
+- **Still water can start to move beside `'sea'` edges.** Without friction and with resting off (`still: 0`), 50 of 960 small lakes at sea level started a current by themselves within 40 hours, up to 3.5 m/s. It needs no gate. The cause is how the edge holds its level, and it is not fixed yet. For the same reason a `'sea'` edge lets water onto dry ground too fast: 1.6 times Ritter's flow in the first 20 s of one test, and 3.3 times with shorter steps. The level it fills to is right. Sea cells from `setSea` do not have this fault.
 - **Friction is first order at a flood's edge.** The second-order fix is left out in any cell whose depth more than doubles between the first half of the step and its end. The limit of 2 is chosen: a numerical limit, not physics. Without it, water ran onto films at thousands of m/s.
 - **V2 cells are wide**, 0.6 to 2.7 km. Flood a finer piece; the test page uses 250 m or less.
 - **V2 files do not say which sides are closed.** `flood.js` finds them the way V2 does, from the seed. If V2 changes that rule, saved files should carry `wall`.
