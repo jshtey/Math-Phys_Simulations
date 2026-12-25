@@ -1,0 +1,17 @@
+{
+  "land/mountain.js": {
+    "from": "engine/land/mountain.js",
+    "branch": "claude/gallant-thompson-vroikk",
+    "commit": "61a24a6"
+  },
+  "land/plates.js": {
+    "from": "engine/land/plates.js",
+    "branch": "claude/gallant-thompson-vroikk",
+    "commit": "61a24a6"
+  },
+  "eco/world.js": {
+    "from": "ecosystem3/world.js",
+    "branch": "claude/cool-noether-1pptpe",
+    "commit": "9b11bea"
+  }
+}

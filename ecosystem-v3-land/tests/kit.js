@@ -1,0 +1,5 @@
+const p = require('path'), at = f => require(p.join(__dirname, '..', f)), M = at('land/mountain.js'), Eco = at('eco/world-land.js'), Handoff = at('handoff.js'), DayWater = at('daywater.js'), Visit = at('visit.js'), Region = at('region.js'), Sites = at('sites.js');
+let bad = 0; const check = (name, ok, note) => { if (!ok) bad++; console.log((ok ? 'ok    ' : 'FAIL  ') + name + (note !== undefined ? '  (' + note + ')' : '')); }, end = () => { if (bad) { console.log(bad + ' failed'); process.exit(1); } };
+const SIZE = { width: 800, height: 500, cell: 5 }, region = (seed, cause, o) => new Region(Object.assign({ seed, cause, Mountain: M, Handoff }, o)), visit = (L, s, o) => new Visit(L, Object.assign({ x: s.x, y: s.y, seed: 1, Eco, Router: M.Router }, o));
+const LAWS = Object.assign({ Router: M.Router, evaporation: Eco.evaporation, bucket: Eco.BUCKET, snowFull: Eco.SNOW_FULL }, Eco.LAWS), e = v => v.toExponential(1);
+module.exports = { M, Eco, Handoff, DayWater, Visit, Region, Sites, SIZE, LAWS, check, end, region, visit, e };

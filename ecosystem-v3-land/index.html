@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ecosystem V3 land test</title>
+<meta name="claude:search" content="A test page for terrain with a living patch on it. A 25 km region of mountains, lakes, rivers and sea grows and ages by up to millions of years. You drop an 800 by 500 meter patch anywhere on it and watch water, plants and herds live there day by day, with a lake that spills and a sea that keeps two herds apart. Dark look with a shaded map beside a close-up. Other names: landscape evolution simulator, ecosystem simulator, terrain sandbox.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="band simhead"><h1>Ecosystem V3 land test</h1><p>Step 1: the land. A 25 km region ages over millions of years. One patch of it, 800 m wide, lives day by day while you visit.</p></header>
+<main class="band duo">
+<section class="pane" aria-labelledby="h-land">
+  <div class="head"><h2 id="h-land">The region</h2><span id="year" class="big">Year 0</span></div>
+  <div class="cv sq"><canvas id="map" tabindex="0" aria-label="Map of the region, north at the top. Tap to move the patch there, or use the arrow keys."></canvas><div id="note" role="status">Loading…</div></div>
+  <p class="line" id="facts">&nbsp;</p>
+  <div class="card">
+    <div class="sl"><label for="years">Age the land by</label><input type="range" id="years" min="0" max="9" step="1" value="3"><output id="yearsout"></output></div>
+    <div class="bar"><button class="btn pri" id="age">Age the land</button><button class="btn" id="stop" hidden>Stop here</button><span class="line" id="eta"></span></div>
+    <div id="prog" hidden><i></i></div>
+    <p class="hint"><b>Life runs only while the patch is being visited.</b> When the land ages, the visit ends and nothing lives or evolves in between. Afterwards the patch starts again with new herds.</p>
+  </div>
+  <details class="card"><summary>Change the land</summary>
+    <div class="bar"><span class="seg" id="cause" role="group" aria-label="What moves the ground"><button data-v="stretch" aria-pressed="true">Pulled apart</button><button data-v="collide" aria-pressed="false">Pushed together</button></span><label class="seed" for="seed">Seed <input type="number" id="seed" value="2" min="1" max="9999" step="1" inputmode="numeric"></label><button class="btn" id="new">New land</button></div>
+    <div class="sl"><label for="pace">Plate speed</label><input type="range" id="pace" min="0" max="2" step="0.1" value="1"><output id="paceout"></output></div>
+    <div class="sl"><label for="rain">Rain</label><input type="range" id="rain" min="0.2" max="3" step="0.1" value="1.5"><output id="rainout"></output></div>
+    <div class="sl"><label for="temp">Warmth at the sea</label><input type="range" id="temp" min="-5" max="28" step="1" value="12"><output id="tempout"></output></div>
+    <p class="hint" id="causesay"></p>
+    <p class="hint">Glaciers are slow to solve on 100 m cells. In a cold land they can take seconds for each 10,000 years, on a phone longer. Stop here ends it after the step it is on.</p>
+  </details>
+</section>
+<section class="pane" aria-labelledby="h-patch">
+  <div class="head"><h2 id="h-patch">The patch</h2><span id="date" class="big">&nbsp;</span></div>
+  <div class="cv wide"><canvas id="patch" tabindex="0" aria-label="The living patch from above, 800 by 500 meters, north at the top. Tap to add animals when a kind is chosen below."></canvas><div id="veil" role="status">No visit yet</div><div id="scale"><i></i>100 m</div></div>
+  <p class="line" id="now">&nbsp;</p>
+  <div class="bar"><button class="ib pri" id="play" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="pico" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button><button class="btn" id="one">One day</button><span class="seg" id="speed" role="group" aria-label="Days per second"><button data-v="2">2 days/s</button><button data-v="30" aria-pressed="true">30 days/s</button><button data-v="2000">Fastest</button></span></div>
+  <div class="card"><h3>Go to</h3><div class="chips" id="sites"><button class="chip" data-v="strait">A sea between two shores</button><button class="chip" data-v="lake">A lake and its outlet</button><button class="chip" data-v="river">The largest river</button></div><p class="hint" id="sitesay">Or tap the region to put the patch anywhere.</p></div>
+  <div class="card"><h3>Try</h3><div class="chips" id="tools"><button class="chip" data-v="1" aria-pressed="false"><b class="dot a"></b>Add herd A</button><button class="chip" data-v="2" aria-pressed="false"><b class="dot b"></b>Add herd B</button><button class="chip" data-v="3" aria-pressed="false"><b class="dot c"></b>Add hunters</button><button class="chip" id="dry" aria-pressed="false">No rain</button><button class="chip" id="over">Start over</button></div><p class="hint" id="toolsay">Two herds of the same grazing animal, 40 each. The color shows which herd an animal descends from.</p></div>
+</section>
+</main>
+<section class="band three">
+  <div><h2>Herds</h2><div id="herds"></div><p class="hint" id="mixsay"></p></div>
+  <div><h2>Lake</h2><svg id="gauge" viewBox="0 0 300 96" role="img" aria-label="Lake level against its spill point"></svg><p class="hint" id="lakesay"></p></div>
+  <div><h2>The water adds up</h2><div id="books"></div><p class="hint" id="gap"></p></div>
+</section>
+<section class="band notes">
+  <div><h2>Solved from laws</h2><ul><li>Rock is conserved: what plates bring in, rivers, slides, creep, wind and ice move, and it is counted.</li><li>The plate bends and floats under the weight of rock, ice and sea.</li><li>Ice flows downhill under its own weight, and rain follows air that is pushed up over hills.</li><li>Every cubic meter of water in the patch, upstream of it and in its lakes is counted. A lake stands at the one level that holds its water, and spills when full.</li><li>Matter and energy of every plant and animal. Climbing costs body weight times height.</li></ul></div>
+  <div><h2>Fits to measurements</h2><ul><li>How fast rivers cut and drop rock, hillslope creep, how glaciers carve, sand in wind, and melt per warm day.</li><li>Evaporation (Makkink's formula in the patch, Holdridge's in the land engine).</li><li>River depth from Manning's formula, and river width from the square root of the flow. Its factor, 4, is chosen.</li><li>Upkeep, walking and growth of animals. Muscles climb with an efficiency of 0.25.</li></ul></div>
+  <div><h2>Simplified or chosen</h2><ul><li>Between the region's 100 m points the ground is straight lines. No detail is made up, so the patch looks smooth.</li><li>The land engine sends all rain on land to the rivers. The patch lets some dry up, so its rivers carry about a third to three quarters of the engine's.</li><li>Upstream land is a set of soil buckets by height, 100 m apart. No ground water. A day's water arrives the same day.</li><li>Animals stand in water up to 90 mm × the cube root of their weight in kg, about 20 cm for 10 kg. Nothing swims or flies yet, and salt water is not told apart for drinking, because thirst is off.</li><li>The region's plate speed is the engine's usual one, scaled to 25 km, so the crust thickens or thins at the usual rate. The land outside does not exist: its open sides are shores at sea level.</li><li>Ice in the patch lies still and melts. Life does not change the region yet.</li></ul></div>
+</section>
+<script src="page.js"></script>
+</body>
+</html>
