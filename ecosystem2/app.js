@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const $ = id => document.getElementById(id), { GENES, NG, YEAR } = Eco, { AGES } = EcoPeople, ART = EcoArt;
+  const $ = id => document.getElementById(id), { NG, NT, YEAR } = Eco, GENES = Eco.GENES.concat(Eco.WAYS), genesHere = () => w.ways ? GENES : Eco.GENES, geneAt = (i, k) => k < NG || w.ways ? w.gene(i, k) : 0, { AGES } = EcoPeople, ART = EcoArt;
   const small = Math.min(innerWidth, innerHeight) < 600, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   // An icon follows from genes alone: the same genes give the same icon in the lab, on the map and in every world. Living species play no part.
   // FROM THE GENES: which class each gene falls in. DESIGN: which picture stands for which class, and where the classes are split.
@@ -12,7 +12,7 @@
   const CLIMATES = { Mild: [11, 9, 2.2, 45], Rainforest: [25, 2, 7, 70], Savanna: [24, 4, 1.2, 25], Drought: [22, 8, 0.6, 10], Tundra: [1, 13, 0.5, 50], 'Ice age': [-2, 11, 0.5, 60] };
 
   let w, seed, looks, hist, every, running = true, rate = 30, show = 'land', picked = null, chosen = null, lit = null, allKinds = false, placing = false, note = '', noteEnd = 0, tab = 'key', lastBlocked = 0, fullUntil = 0;
-  let lab = Eco.PLAIN.slice(), group = 1, ahead = null, aim = null, pickedPerson = null, storyShown = 0;
+  let lab = Eco.PLAIN.concat(Eco.WAY0), group = 1, ahead = null, aim = null, pickedPerson = null, storyShown = 0;
   const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
   const num = (v, d = 0) => v.toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d }).replace(/^-(?=[0.]*$)/, '');
   const kg = v => v < 10 ? num(v, 1) : num(v);
@@ -20,7 +20,7 @@
   function newWorld(s, preset) {
     if (!preset && w && w.preset) { w.climate = null; $('arrivals').checked = arrivalsWas; w.still = false; }      // after a ready-made world, the usual climate comes back
     const climate = w && w.climate, arrivals = w && w.still ? w.arrivals : $('arrivals').checked, neutral = !$('selection').checked;
-    seed = s; w = Eco.World({ W: small ? 112 : 160, H: small ? 96 : 100, seed, cap: small ? 3500 : 6000, arrivals, neutral, lands: preset ? true : $('mixedland').checked, thirst: preset ? true : $('thirst').checked });
+    seed = s; w = Eco.World({ W: small ? 112 : 160, H: small ? 96 : 100, seed, cap: small ? 3500 : 6000, arrivals, neutral, lands: preset ? true : $('mixedland').checked, thirst: preset ? true : $('thirst').checked, ways: preset ? true : $('ways').checked });
     EcoPlants.add(w); EcoDisasters.add(w); EcoStuff.add(w); EcoPeople.add(w, { cap: small ? 400 : 700 }); EcoBeast.add(w); EcoPresets.add(w); EcoStory.add(w); EcoBook.add(w); w.auto = $('auto').checked; w.mutation = +$('mut').value / 1000; rules();
     if (climate) w.climate = climate;
     looks = []; pickedPlant = null; plantsWas = null; if (brush && brush.startsWith('plant:')) setBrush(null); hist = []; every = 5; picked = chosen = lit = null; allKinds = false; lastBlocked = 0; $('arrivals').checked = arrivals; tree.z = tree.x = tree.y = 0; shown.clear(); cam = { x: w.W / 2, y: w.H / 2, z: 1 };
@@ -350,7 +350,24 @@
     ctx.font = `${size}px "Segoe UI",system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.lineJoin = 'round'; ctx.lineWidth = 3 * k; ctx.strokeStyle = 'rgba(11,14,24,.85)';
     const word = (x, y, t, c) => { if (left <= 0 || x < 0 || y < 0 || x > cv.width || y > cv.height) return; const h = ctx.measureText(t).width / 2 + 3 * k; if (taken.some(q => Math.abs(q[0] - x) < q[2] + h && Math.abs(q[1] - y) < size * 1.25)) return; taken.push([x, y, h]); left--; ctx.strokeText(t, x, y); ctx.fillStyle = c; ctx.fillText(t, x, y); };
     for (const p of w.people.list) if (p.job) { const [x, y] = shown.get('p' + p.id) || [p.x, p.y]; word(SX(x), SY(y) + personSize(p) * 2.3, p.job, '#ffe2b0'); }
-    const order = [11, 4, 3, 2, 9, 8, 6, 7, 12, 1, 5, 0]; for (const q of order) for (let i = 0; i < w.n && left > 0; i++) if (a.act[i] === q) { const [x, y] = placeOf(i); word(SX(x), SY(y) + iconSize(a.m[i]) * 1.5, Eco.ACTS[q], q === 4 ? '#ffb3a6' : q > 10 ? '#9fd8ff' : q === 2 || q === 3 ? '#ffd27a' : '#ebeef7'); }
+    const order = [11, 4, 14, 13, 16, 15, 3, 2, 9, 8, 6, 7, 12, 1, 5, 0]; for (const q of order) for (let i = 0; i < w.n && left > 0; i++) if (a.act[i] === q) { const [x, y] = placeOf(i); word(SX(x), SY(y) + iconSize(a.m[i]) * 1.5, Eco.ACTS[q], q === 4 ? '#ffb3a6' : q > 10 ? '#9fd8ff' : q === 2 || q === 3 ? '#ffd27a' : '#ebeef7'); }
+  }
+  /* What the ways of living look like: a red line between hunters of one pack, a pink line from a young one to its mother, an arrow in front of an animal that migrates, and z over a sleeping one. DESIGN
+     Who belongs to whom is worked out once a day. */
+  let ties = { day: -1, w: null, packs: [], young: [], going: [], naps: [] };
+  function findTies() {
+    const a = w.a, at = new Map(), T = ties = { day: w.day, w, packs: [], young: [], going: [], naps: [] }, packs = new Map();
+    for (let i = 0; i < w.n; i++) { at.set(a.id[i], i); if (a.pack[i] > 1) { const l = packs.get(a.sp[i]); if (l) l.push(i); else packs.set(a.sp[i], [i]); } }
+    for (let i = 0; i < w.n; i++) { const id = a.id[i]; if (a.nap[i]) T.naps.push(id); if (a.act[i] === 15) T.going.push(id); if (a.act[i] === 13) { const m = at.get(a.mom[i]); if (m !== undefined) T.young.push([id, a.mom[i]]); } }
+    for (const l of packs.values()) for (let p = 1; p < Math.min(l.length, 150); p++) { let best = -1, bd = 8.5; for (let q = 0; q < p; q++) { const d = Math.hypot(a.x[l[p]] - a.x[l[q]], a.y[l[p]] - a.y[l[q]]); if (d < bd) { bd = d; best = l[q]; } } if (best >= 0) T.packs.push([a.id[l[p]], a.id[best]]); }
+  }
+  function drawTies(z, under) {
+    if (ties.w !== w || ties.day !== w.day) findTies();
+    const k = cv.width / cv.getBoundingClientRect().width, line = (L, c, wide) => { ctx.strokeStyle = c; ctx.lineWidth = wide * k; ctx.beginPath(); for (const [p, q] of L) { const u = shown.get(p), v = shown.get(q); if (u && v && Math.abs(u[0] - v[0]) + Math.abs(u[1] - v[1]) < 24) { ctx.moveTo(SX(u[0]), SY(u[1])); ctx.lineTo(SX(v[0]), SY(v[1])); } } ctx.stroke(); };
+    if (under) { ctx.lineCap = 'round'; line(ties.packs, 'rgba(255,107,107,.8)', 2.5); if (ties.young.length < 400 || cam.z > 2) line(ties.young, 'rgba(255,190,215,.85)', 1.5); return; }
+    const r = Math.max(least, 4 * k), a = w.a;
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.8 * k; ctx.lineCap = ctx.lineJoin = 'round'; ctx.beginPath(); if (ties.going.length < 300 || cam.z > 2) for (const id of ties.going) { const p = shown.get(id), i = p ? find(id) : -1; if (i < 0 || a.goal[i] < 0) continue; const [gx, gy] = w.zoneAt(a.goal[i]), t = Math.atan2(gy - p[1], gx - p[0]), x = SX(p[0]) + 2.6 * r * Math.cos(t), y = SY(p[1]) + 2.6 * r * Math.sin(t), h = 0.9 * r; for (const s of [2.5, -2.5]) { ctx.moveTo(x, y); ctx.lineTo(x + h * Math.cos(t + s), y + h * Math.sin(t + s)); } } ctx.stroke();
+    ctx.font = `700 ${Math.max(11 * k, 1.5 * r)}px "Segoe UI",system-ui,sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.lineWidth = 3 * k; ctx.strokeStyle = 'rgba(11,14,24,.85)'; ctx.fillStyle = '#cfe0ff'; for (const id of ties.naps.slice(0, 150)) { const p = shown.get(id); if (!p) continue; const x = SX(p[0]) + r, y = SY(p[1]) - r; ctx.strokeText('z z', x, y); ctx.fillText('z z', x, y); }
   }
   const drops = Array.from({ length: 260 }, () => [Math.random(), Math.random(), Math.random()]);
   function draw(f) {
@@ -363,7 +380,7 @@
     }
     const lists = w.species.map(() => null);
     for (let i = 0; i < w.n; i++) (lists[a.sp[i]] = lists[a.sp[i]] || []).push(i);
-    settle(f);
+    settle(f); const ways = w.ways && show === 'land'; if (ways) drawTies(z, true);
     if (lit !== null && !w.species[lit].n) lit = null;
     const order = lists.map((l, id) => id).filter(id => lists[id]).sort((p, q) => (p === lit) - (q === lit) || lists[q].length - lists[p].length);
     for (const id of order) {
@@ -371,10 +388,10 @@
       for (const i of lists[id]) {
         const [u, v] = placeOf(i), x = SX(u), y = SY(v), r = iconSize(a.m[i]), e = 4 * r;
         if (x < -e || y < -e || x > cv.width + e || y > cv.height + e) continue;
-        const c = stamp(l, r, facing(i)); ctx.drawImage(c, Math.round(x - c.width / 2), Math.round(y - c.height / 2));
+        const c = stamp(l, r, facing(i)); if (ways && lit === null) ctx.globalAlpha = a.nap[i] ? 0.6 : a.seen[i] > 0.9 ? 1 : 0.35 + 0.65 * a.seen[i]; ctx.drawImage(c, Math.round(x - c.width / 2), Math.round(y - c.height / 2));
       }
     }
-    ctx.globalAlpha = 1;
+    ctx.globalAlpha = 1; if (ways) drawTies(z, false);
     drawPeople(f); drawActs(f); drawPlane(); drawMarks(z); drawWatch(); drawMaw(); drawMonster(f);
     if (show === 'land') {
       const wet = w.now.rain;
@@ -524,15 +541,26 @@
   }
   // What changed most in a species since it came, in words. Not the marker, which does nothing.
   function changed(s, q) {
-    const c = GENES.map((g, k) => [k, q.m[k] - s.genes[k]]).filter(([k, d]) => GENES[k].key !== 'marker' && Math.abs(d) > 0.03).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 4);
+    const c = genesHere().map((g, k) => [k, q.m[k] - s.genes[k]]).filter(([k, d]) => GENES[k].key !== 'marker' && Math.abs(d) > 0.03).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 4);
     return `<h3>How it has changed since it came</h3><p>${c.length ? c.map(([k, d]) => `<b>${GENES[k].name}</b> toward ${GENES[k][d > 0 ? 'high' : 'low']}, from ${trait(k, s.genes[k])} to ${trait(k, q.m[k])}`).join('<br>') : 'Hardly at all so far.'}</p>`;
+  }
+  // How one animal lives: its pack, mother, hiding, travels, sleep and brain.
+  const DOES = ['Run from a hunter', 'Stay with the food here', 'Keep with its kind'], FEELS = ['hungry', 'near danger', 'in a crowd'];
+  function livingOf(i) {
+    const a = w.a, L = [], m = find(a.mom[i]), hid = a.seen[i], n = Eco.NET * i;
+    if (a.pack[i] > 1) L.push(`It hunts in a pack of ${a.pack[i] >= 11 ? '11 or more' : a.pack[i]}.`); else if (a.pack[i] === 1) L.push('It is a pack hunter, but alone now.');
+    if (w.momOf(i) >= 0) L.push(`Its mother${m >= 0 ? `, ${kg(a.m[m])} kg,` : ''} still feeds and guards it.`);
+    L.push(a.nap[i] ? 'It is asleep for the winter.' : `Its ${trait(20, a.tone[i])} coat ${hid < 0.75 ? 'matches the ground well' : hid < 0.95 ? 'matches the ground a little' : 'stands out here'}, so others see it from ${num(100 * hid)}% of the usual distance.`);
+    if (a.goal[i] >= 0) L.push('It is on its way to a part of the map with more food.');
+    const net = DOES.map((t, k) => { const v = Array.from(a.net.slice(n + 4 * k, n + 4 * k + 4)), top = FEELS.map((f, q) => [f, v[q]]).filter(([, x]) => Math.abs(x) > 0.15).sort((p, q) => Math.abs(q[1]) - Math.abs(p[1])); return `<b>${t}</b>: ${v[3] > 0.15 ? 'more than others' : v[3] < -0.15 ? 'less than others' : 'as usual'}${top.map(([f, x]) => `, ${x > 0 ? 'more' : 'less'} when ${f}`).join('')}`; });
+    return `<h3>How it lives</h3><p>${L.join(' ')}</p><h3>What its brain has learned to do</h3><p>Its brain takes ${num(100 * Eco.WAYS[4].to(a.brain[i]), 1)}% of its resting energy. These links were passed on by its parents.</p><p>${net.join('<br>')}</p>`;
   }
   function drawKey() {
     const living = w.species.filter(s => s.n).sort((a, b) => b.n - a.n), few = allKinds ? living : living.slice(0, 8), v = VIEWS[show];
     const sw = (c, t) => `<li><em style="background:${c}"></em>${t}</li>`;
     const land = v ? `<h3>${v[0]}</h3><div class="ramp" style="background:linear-gradient(90deg,${RAMPS[show].map(c => 'rgb(' + c + ')').join()})"></div><div class="ends"><span>${v[1]}</span><span>${v[2]}</span></div><button class="link" data-show="land">Back to the land</button>`
       : `<h3>Land</h3><div class="kinds landkey">${landKey()}</div><ul class="sw">${sw('#a08a42', 'Dry grass')}${sw('#5e4a34', 'Bare soil')}${sw('#20639a', 'Flooded')}${sw('#d3dcec', 'Snow')}${sw('#8b948d', 'Cloud')}${sw('#c4a24a', 'Farm field')}${sw('#8c847c', 'Built ground')}${sw('#ff9a1e', 'Fire')}${sw('#b04a2a', 'Lava')}</ul>
-        <p>Fungi and dead matter lie under the plants.</p><button class="link" data-show="fungi">Show fungi</button> <button class="link" data-show="dead">Show dead matter</button>`;
+        ${w.ways ? `<h3>Animals together</h3><ul class="sw">${sw('#ff6b6b', 'Line: one pack')}${sw('#ffbed7', 'Line: young and mother')}${sw('#ffffff', 'Arrow: migrating')}${sw('#cfe0ff', 'z z: winter sleep')}</ul><p>Faded animals match the ground, so others hardly see them.</p>` : ''}<p>Fungi and dead matter lie under the plants.</p><button class="link" data-show="fungi">Show fungi</button> <button class="link" data-show="dead">Show dead matter</button>`;
     const kinds = `<h3>Creatures alive now</h3>` + (living.length ? '' : '<p>None. Release some from the lab.</p>') + `<div class="kinds">` + few.map(s => `<button class="kind" data-kind="${s.id}" aria-pressed="${lit === s.id}">${icon(lookOf(s.id))}<b>${esc(s.name)}</b><span>${num(s.n)}</span><i>${LIKES(s.genes[3])}, likes ${num(GENES[4].to(s.genes[4]))} °C${living.some(o => o !== s && lookOf(o.id).key === lookOf(s.id).key) ? '. Not the only one with this icon' : ''}</i></button>`).join('') + '</div>'
       + (living.length > 8 ? `<button class="link" data-all="1">${allKinds ? 'Show fewer' : 'Show all ' + living.length}</button>` : '') + (living.length ? `<p>Tap one to pick it out on the map. Its best climate is then under Animals.</p>` : '');
     const grow = plantRows(), green = `<h3>Plants growing now</h3><div class="kinds">${grow.slice(0, 7).map(plantRow).join('')}</div>`;
@@ -575,13 +603,13 @@
     $('mixnote').textContent = `By dry weight, in metric tons. The soil holds another ${t(p.soil)} of nutrients. By head: ${num(by[0])} plant eaters, ${num(by[1])} hunters, ${num(by[2])} that eat remains. So far ${num(w.births)} animals were born, ${num(w.deaths.hunger)} starved, ${num(w.deaths.eaten)} were eaten and ${num(w.deaths.people)} were hunted by people.`;
   }
   function stats() {        // mean and spread of each gene in each species, now
-    const S = w.species.map(() => ({ m: new Float64Array(NG), v: new Float64Array(NG) }));
-    for (let i = 0; i < w.n; i++) { const s = S[w.a.sp[i]]; for (let k = 0; k < NG; k++) { const g = w.gene(i, k); s.m[k] += g; s.v[k] += g * g; } }
-    S.forEach((s, id) => { const n = w.species[id].n; for (let k = 0; k < NG; k++) { s.m[k] = n ? s.m[k] / n : w.species[id].genes[k]; s.v[k] = n ? Math.sqrt(Math.max(0, s.v[k] / n - s.m[k] ** 2)) : 0; } });
+    const L = genesHere().length, S = w.species.map(() => ({ m: new Float64Array(L), v: new Float64Array(L) }));
+    for (let i = 0; i < w.n; i++) { const s = S[w.a.sp[i]]; for (let k = 0; k < L; k++) { const g = w.gene(i, k); s.m[k] += g; s.v[k] += g * g; } }
+    S.forEach((s, id) => { const n = w.species[id].n; for (let k = 0; k < L; k++) { s.m[k] = n ? s.m[k] / n : w.species[id].genes[k]; s.v[k] = n ? Math.sqrt(Math.max(0, s.v[k] / n - s.m[k] ** 2)) : 0; } });
     return S;
   }
   const DIETS = d => d < 0.17 ? 'plants' : d < 0.35 ? 'plants, meat' : d < 0.65 ? 'meat' : d < 0.83 ? 'meat, carrion' : 'carrion';
-  const trait = (k, g) => { const v = GENES[k].to(g); return k === 0 ? kg(v) + ' kg' : k === 1 ? num(v, 1) + '×' : k === 2 ? num(v, 1) + ' cells' : k === 3 ? DIETS(v) : k === 4 ? num(v) + ' °C' : k === 5 ? num(v * 100) + '%' : k === 6 ? num(v * 100) + '%' : k === 7 ? num(v, 2) : k === 8 || k === 10 || k === 12 ? num(v, 1) + '×' : k === 9 ? '± ' + num(v) + ' °C' : k === 11 ? '+' + num(100 * (v - 1)) + '%' : k === 16 ? num(100 * v) + '%' : k === 15 ? (v < 0.35 ? 'grass' : v > 0.65 ? 'leaves' : 'both') : num(100 * v) + '%'; };
+  const trait = (k, g) => { const v = GENES[k].to(g); return k === 0 ? kg(v) + ' kg' : k === 1 ? num(v, 1) + '×' : k === 2 ? num(v, 1) + ' cells' : k === 3 ? DIETS(v) : k === 4 ? num(v) + ' °C' : k === 5 ? num(v * 100) + '%' : k === 6 ? num(v * 100) + '%' : k === 7 ? num(v, 2) : k === 8 || k === 10 || k === 12 ? num(v, 1) + '×' : k === 9 ? '± ' + num(v) + ' °C' : k === 11 ? '+' + num(100 * (v - 1)) + '%' : k === 16 ? num(100 * v) + '%' : k === 15 ? (v < 0.35 ? 'grass' : v > 0.65 ? 'leaves' : 'both') : k === 20 ? (v < 0.25 ? 'dark' : v < 0.6 ? 'brown' : v < 0.85 ? 'pale' : 'white') : k === 21 ? (v < 0.3 ? 'none' : num(100 * v) + '%') : num(100 * v) + '%'; };
   // The list is redrawn about once a second, but never under a finger, or the tap would be lost.
   let pressing = false, beat = 0;
   for (const id of ['species', 'key', 'atlas', 'people', 'weather']) $(id).addEventListener('pointerdown', () => { pressing = true; });
@@ -652,7 +680,7 @@
     if (picked !== null && i < 0) { picked = null; say('That animal has died.'); }
     if (i >= 0) {
       const a = w.a, fat = a.m[i] / a.lean[i];
-      html += `<div class="card"><h2>One animal</h2><p>${esc(w.species[a.sp[i]].name)}, ${num(a.age[i] / YEAR, 1)} years old, ${kg(a.m[i])} kg of ${kg(a.adult[i])} kg full grown. It is ${fat > 1.2 ? 'fat' : fat > 0.95 ? 'well fed' : fat > 0.75 ? 'thin' : 'starving'}, has ${a.kids[i]} young${a.kills[i] ? ' and has made ' + a.kills[i] + ' kills' : ''}. Generation ${a.gen[i]}.</p><p>In its life it took in ${num(a.got[i])} MJ, used ${num(a.spent[i])} MJ and gave ${num(a.given[i])} MJ to its young. The other ${num(a.m[i] * Eco.E_WET)} MJ is its body.</p>${w.thirst ? `<p>${(d => d < 0.1 ? 'It has had enough to drink.' : d < 0.4 ? 'It is a little thirsty.' : d < 0.75 ? 'It is thirsty.' : 'It is close to dying of thirst.')(a.dry[i] / w.bears(i))}</p>` : ''}${diary(a.id[i], false)}</div>`;
+      html += `<div class="card"><h2>One animal</h2><p>${esc(w.species[a.sp[i]].name)}, ${num(a.age[i] / YEAR, 1)} years old, ${kg(a.m[i])} kg of ${kg(a.adult[i])} kg full grown. It is ${fat > 1.2 ? 'fat' : fat > 0.95 ? 'well fed' : fat > 0.75 ? 'thin' : 'starving'}, has ${a.kids[i]} young${a.kills[i] ? ' and has made ' + a.kills[i] + ' kills' : ''}. Generation ${a.gen[i]}.</p><p>In its life it took in ${num(a.got[i])} MJ, used ${num(a.spent[i])} MJ and gave ${num(a.given[i])} MJ to its young. The other ${num(a.m[i] * Eco.E_WET)} MJ is its body.</p>${w.thirst ? `<p>${(d => d < 0.1 ? 'It has had enough to drink.' : d < 0.4 ? 'It is a little thirsty.' : d < 0.75 ? 'It is thirsty.' : 'It is close to dying of thirst.')(a.dry[i] / w.bears(i))}</p>` : ''}${w.ways ? livingOf(i) : ''}${diary(a.id[i], false)}</div>`;
     }
     if (chosen !== null && w.species[chosen]) {
       const s = w.species[chosen], q = S[chosen];
@@ -660,7 +688,7 @@
         ${care(Array.from(q.m))}
         ${s.real ? `<p>The first ones were set to be like a real ${esc(s.real.toLowerCase())}. They evolve like the rest. If they change too much to breed with the first ones, they get a new name.</p>` : s.was ? `<p>These come from ${esc(s.was.toLowerCase())} that changed too much to breed with the first ones.</p>` : ''}
         ${changed(s, q)}
-        <h3>Genes then and now</h3>${GENES.map((g, k) => { const wide = Math.min(q.m[k], s.genes[k]) < 0 || Math.max(q.m[k], s.genes[k]) > 1, [lo, hi] = wide ? g.reach : [0, 1], at = v => 100 * Math.max(0, Math.min(1, (v - lo) / (hi - lo))); return `<div class="g"><span>${g.name}</span><div class="t"><div class="r" style="left:${at(q.m[k] - q.v[k])}%;width:${at(q.m[k] + q.v[k]) - at(q.m[k] - q.v[k])}%"></div><div class="n" style="left:${at(q.m[k])}%"></div><div class="f" style="left:${at(s.genes[k])}%"></div></div><output>${trait(k, q.m[k])}</output></div>`; }).join('')}
+        <h3>Genes then and now</h3>${genesHere().map((g, k) => { const wide = Math.min(q.m[k], s.genes[k]) < 0 || Math.max(q.m[k], s.genes[k]) > 1, [lo, hi] = wide ? g.reach : [0, 1], at = v => 100 * Math.max(0, Math.min(1, (v - lo) / (hi - lo))); return `<div class="g"><span>${g.name}</span><div class="t"><div class="r" style="left:${at(q.m[k] - q.v[k])}%;width:${at(q.m[k] + q.v[k]) - at(q.m[k] - q.v[k])}%"></div><div class="n" style="left:${at(q.m[k])}%"></div><div class="f" style="left:${at(s.genes[k])}%"></div></div><output>${trait(k, q.m[k])}</output></div>`; }).join('')}
         <p>White outline: the founders. Blue: the average now, and the spread around it.</p>
         <h3>Share still alive at each age</h3><div class="chart" style="height:130px"><canvas id="c-life"></canvas></div>
         <div class="row" style="margin-top:8px"><button class="btn" data-lab="${s.id}">Copy to the lab</button>${s.n ? `<button class="btn" data-devolve="${s.id}">Back to the founders’ genes</button><button class="btn" data-wipe="${s.id}">Kill this species</button>` : ''}<button class="btn" data-close="1">Close</button></div></div>`;
@@ -750,13 +778,13 @@
     }
     { // The space of life
       const b = setup('c-space'), g = b.g, i = +$('ax').value, j = +$('ay').value; b.l = 10; b.w = b.W - 16;
-      const ends = k => { let lo = 0, hi = 1; for (let n = 0; n < w.n; n++) { const v = w.gene(n, k); if (v < lo) lo = v; if (v > hi) hi = v; } return [lo, hi]; }, [i0, i1] = ends(i), [j0, j1] = ends(j), ax = n => (w.gene(n, i) - i0) / (i1 - i0), ay = n => (w.gene(n, j) - j0) / (j1 - j0);
+      const ends = k => { let lo = 0, hi = 1; for (let n = 0; n < w.n; n++) { const v = geneAt(n, k); if (v < lo) lo = v; if (v > hi) hi = v; } return [lo, hi]; }, [i0, i1] = ends(i), [j0, j1] = ends(j), ax = n => (geneAt(n, i) - i0) / (i1 - i0), ay = n => (geneAt(n, j) - j0) / (j1 - j0);
       g.strokeStyle = '#36405c'; g.lineWidth = 1; g.strokeRect(b.l + 0.5, b.t + 0.5, b.w - 1, b.h - 1);
       for (let n = 0; n < w.n; n++) { g.fillStyle = colourOf(w.a.sp[n]); g.globalAlpha = 0.75; g.beginPath(); g.arc(b.l + b.w * ax(n), b.t + b.h * (1 - ay(n)), 2.5, 0, 6.2832); g.fill(); } g.globalAlpha = 1;
       g.fillStyle = '#a4afc8'; g.textAlign = 'left'; g.fillText(trait(i, i0), b.l, b.H - 4); g.textAlign = 'center'; g.fillText(GENES[i].name + ' →', b.l + b.w / 2, b.H - 4); g.textAlign = 'right'; g.fillText(trait(i, i1), b.W - b.r, b.H - 4);
       g.textAlign = 'left'; g.fillText('↑ ' + GENES[j].name + ': ' + trait(j, j1), b.l + 6, b.t + 15); g.fillText(trait(j, j0), b.l + 6, b.t + b.h - 7);
       const t = tips.get('c-space');
-      if (t) { let best = -1, bd = 200; for (let n = 0; n < w.n; n++) { const d = (b.l + b.w * ax(n) - t[0]) ** 2 + (b.t + b.h * (1 - ay(n)) - t[1]) ** 2; if (d < bd) { bd = d; best = n; } } tooltip('c-space', best < 0 ? '' : icon(lookOf(w.a.sp[best]), 14) + esc(w.species[w.a.sp[best]].name) + `<br>${GENES[i].name}: ${trait(i, w.gene(best, i))}<br>${GENES[j].name}: ${trait(j, w.gene(best, j))}`, t[0]); } else tooltip('c-space');
+      if (t) { let best = -1, bd = 200; for (let n = 0; n < w.n; n++) { const d = (b.l + b.w * ax(n) - t[0]) ** 2 + (b.t + b.h * (1 - ay(n)) - t[1]) ** 2; if (d < bd) { bd = d; best = n; } } tooltip('c-space', best < 0 ? '' : icon(lookOf(w.a.sp[best]), 14) + esc(w.species[w.a.sp[best]].name) + `<br>${GENES[i].name}: ${trait(i, geneAt(best, i))}<br>${GENES[j].name}: ${trait(j, geneAt(best, j))}`, t[0]); } else tooltip('c-space');
     }
   }
   function drawLife(s) {
@@ -767,8 +795,8 @@
   }
 
   // ---- The lab
-  const GROUPS = [['Body', [0, 14, 11]], ['Food and movement', [3, 15, 1]], ['Senses and company', [2, 6, 13]], ['Weather', [4, 9, 16]], ['Life and young', [8, 12, 5, 17, 10]], ['Looks', [7]]];
-  const WHY = { 8: 'A longer life costs more energy each day.', 9: 'A wide range costs more energy each day.', 14: 'Armor stops hunters, but it is slow and costs energy.', 11: 'Fat animals last longer without food, but must eat more before they can have young.', 13: 'Herds stay close, which makes partners easy to find and food run out sooner.' };
+  const GROUPS = [['Body', [0, 14, 11]], ['Food and movement', [3, 15, 1, 19]], ['Senses and company', [2, 6, 13, 22]], ['Weather', [4, 9, 16, 21]], ['Life and young', [8, 12, 5, 17, 10, 18]], ['Looks', [7, 20]]];
+  const WHY = { 8: 'A longer life costs more energy each day.', 9: 'A wide range costs more energy each day.', 14: 'Armor stops hunters, but it is slow and costs energy.', 11: 'Fat animals last longer without food, but must eat more before they can have young.', 13: 'Herds stay close, which makes partners easy to find and food run out sooner. Hunters with this gene live in packs, take bigger prey together and share it.', 18: 'Mothers feed their young with milk and fight for them. More care lasts longer and costs the mother energy.', 19: 'When it gets thin, it travels to the part of the map with the most food for each mouth.', 20: 'An animal that matches the ground is harder to find and to catch. White fits snow, pale fits sand, dark fits forest.', 21: 'It sleeps through the cold if it is fat enough, and uses up to 75% less energy. Being able to costs a little all year.', 22: 'A larger brain costs energy every day. Its links decide when to run, stay or keep together, and they evolve.' };
   // The bright part of a slider is the range of wild creatures here. Past it only the lab can go.
   const zone = ([lo, hi]) => `--a:${(-100 * lo / (hi - lo)).toFixed(1)}%;--b:${(100 * (1 - lo) / (hi - lo)).toFixed(1)}%`;
   $('genes').innerHTML = GROUPS.map(([t, ks]) => `<details class="fold"${t === 'Body' ? ' open' : ''}><summary>${t}</summary>` + ks.map(k => `<div class="sl"><label for="g${k}">${GENES[k].name}</label><input type="range" id="g${k}" min="${GENES[k].reach[0]}" max="${GENES[k].reach[1]}" step="0.01" style="${zone(GENES[k].reach)}"><output id="o${k}"></output></div>${WHY[k] ? `<p class="hint why">${WHY[k]}</p>` : ''}`).join('') + '</details>').join('');
@@ -792,11 +820,11 @@
     $('budget').innerHTML = rows.map(([n, v]) => `<div class="g"><span>${n}</span><div class="t"><div class="v" style="width:${100 * v / b.total}%"></div></div><output>${num(v, 2)} MJ</output></div>`).join('')
       + `<p>A grown one uses ${num(b.total, 1)} MJ a day at today's ${num(T)} °C.${b.total > b.limit ? ' That is more than it can take in, so it cannot live in this weather.' : ''} ${foods.length ? 'Each day that takes ' + foods.map(f => `${num(f[1], f[1] < 10 ? 2 : 0)} kg of ${f[3]}${f[0]}`).join(', or ') + '.' : 'Its gut is bad at every food.'}</p><p>It can have ${b.litter === 1 ? 'one young' : 'up to ' + b.litter + ' young'} of ${num(b.baby, 1)} kg about every ${num(b.brood)} days, walks about ${num(b.day, 1)} km a day and can live ${num(b.life)} years at most.</p>`;
   }
-  const roll = () => { lab = GENES.map(() => Math.random()); typed = false; rename(); syncLab(); };
+  const roll = () => { lab = GENES.map((g, k) => k === 21 ? Math.random() ** 3 : Math.random()); typed = false; rename(); syncLab(); };
   $('roll').onclick = roll;
   const count = () => Math.max(2, Math.round(w.groupSize(lab) * group));
   function release(x, y) {
-    const same = w.species.find(s => s.genes.every((v, k) => v === lab[k])), before = w.n;       // the same genes are the same creature
+    const same = w.species.find(s => Array.from(s.genes).every((v, k) => v === lab[k])), before = w.n;       // the same genes are the same creature
     let name = $('labname').value.trim() || Eco.nameSpecies(lab); const base = name; for (let k = 2; w.species.some(s => s.name === name); k++) name = base + ' ' + k;      // another creature with this name gets a number
     w.squeeze = true; const real = typed ? null : ZOO.same(lab), s = real ? ZOO.release(w, real, count(), x, y) : w.release(lab, count(), x, y, name); w.squeeze = false; setPlacing(false);
     chosen = s.id; say(w.n > before ? 'Released ' + (w.n - before) + (same ? ' more ' : ' ') + s.name : 'The world is full'); refresh();
@@ -1200,7 +1228,7 @@
 
   function begin(d) {
     newWorld(1);
-    if (d && d.climate) w.climate = d.climate; if (d && d.lab && d.lab.length === NG) lab = d.lab;
+    if (d && d.climate) w.climate = d.climate; if (d && d.lab && d.lab.length >= NG) lab = d.lab.concat(Eco.WAY0.slice(d.lab.length - NG));
     typed = !!(d && d.name); $('labname').value = (d && d.name) || Eco.nameSpecies(lab); syncWeather(); syncLab(); syncPlant(); howTo(); rules(); for (const q of ['callpower', 'callsize', 'force', 'hazdays', 'howmany']) $(q).oninput({ target: $(q) }); $('ff').oninput(); $('power').oninput({ target: $('power') });
     $('mini').innerHTML = `<ul>${icoRow({}, 'eats plants')}${icoRow({ shape: 2 }, 'hunts')}${icoRow({ shape: 4 }, 'eats the dead')}<li>${ART.svg(ART.PEOPLE[0], 24)}<span>person</span></li><li><em class="many">×5</em><span>people at home</span></li></ul><div>Color: likes <i style="background:${BANDS[0][0]}"></i>cold <i style="background:${BANDS[2][0]}"></i>mild <i style="background:${BANDS[4][0]}"></i>hot</div>`; tab = (d && d.tab) || 'key'; place(); sync(); requestAnimationFrame(t => { last = t; frame(t); });
   }

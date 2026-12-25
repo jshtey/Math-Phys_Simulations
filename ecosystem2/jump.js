@@ -64,8 +64,8 @@
     const years = days / YEAR, { W, H, N, rnd, a: A } = w, P = w.people, wood = w.landed ? w.tree.reduce((t, v) => t + v, 0) : 0, total = w.matter() - wood, added = w.added, end = w.day + days;
     const from = { day: w.day, n: w.n }, pool = w.pools(), arrivals = w.arrivals, open = arrivals && !w.still;
     // Who is there now.
-    const old = w.species.filter(s => s.n).map(s => ({ s, since: s.since, n: s.n, e: 0, genes: new Float64Array(NG) })), at = new Map(old.map(o => [o.s.id, o]));
-    for (let i = 0; i < w.n; i++) { const o = at.get(A.sp[i]); o.e += Math.pow(A.m[i], 0.75); for (let k = 0; k < NG; k++) o.genes[k] += w.gene(i, k) / o.n; }
+    const old = w.species.filter(s => s.n).map(s => ({ s, since: s.since, n: s.n, e: 0, genes: new Float64Array(NG), way: new Float64Array(w.ways ? Eco.NX : 0) })), at = new Map(old.map(o => [o.s.id, o]));
+    for (let i = 0; i < w.n; i++) { const o = at.get(A.sp[i]); o.e += Math.pow(A.m[i], 0.75); for (let k = 0; k < NG; k++) o.genes[k] += w.gene(i, k) / o.n; for (let k = 0; k < o.way.length; k++) o.way[k] += w.gene(i, NG + k) / o.n; }
 
     // Weather that was called up is over. Haze and cold from eruptions fade as they do each day.
     w.events = []; w.sky3 = []; w.dT = w.dR = null; w.going = []; if (w.ash) { w.ash.fill(0); w.scorch.fill(0); w.bolts = []; } w.marks = []; w.burning && w.burning.clear(); w.lava && w.lava.fill(0); w.sickNow = 0; w.later = null; w.haze *= Math.exp(-years); w.chill *= Math.exp(-years);
@@ -79,7 +79,7 @@
     for (const o of old) if (rnd() < lasts(o.n, years)) {
       // LAW: a random walk. FITTED: its step, and the slow trend where the exact runs show one (mostly toward eating plants). CHOSEN: the trend stops after 60 years, because nothing longer was tried.
       const g = Array.from(o.genes, (v, k) => reflect(v + FIT.trend[k] * Math.min(years, 60) / 10 + FIT.drift[k] * Math.sqrt(years / 10) * rnd.normal(), v, k)), k = Math.exp(-years / FIT.size.tau), diet = g[3] > 0.2 ? FIT.size.meat : FIT.size.plant;
-      e1 += o.e; o.gone = Infinity; now.push({ s: o.s, since: o.s.since, gone: Infinity, genes: g, z: diet + (Math.log(o.e) - diet) * k + FIT.size.sd * Math.sqrt(1 - k * k) * rnd.normal() });
+      e1 += o.e; o.gone = Infinity; now.push({ s: o.s, since: o.s.since, gone: Infinity, genes: g, way: o.way, z: diet + (Math.log(o.e) - diet) * k + FIT.size.sd * Math.sqrt(1 - k * k) * rnd.normal() });
     }
     // Later ages leave the animals less room, see people.js. Not in the formulas yet, so it is put on top of them.
     const wild = folk && folk.n ? P.ageOf(folk).wild : 1, crowd = Math.sqrt(wild) * Math.exp(dot(FIT.kinds, X)), come = open && P !== null ? poisson(crowd * (1 - FIT.fresh[0] * Math.exp(-years / FIT.fresh[1])), rnd) : 0;
@@ -114,7 +114,7 @@
     const good = o => { let best = null, top = -1; for (let k = 0; k < 8; k++) { const x = rnd() * W, y = rnd() * H, i = w.cellOf(x, y), v = w.water[i] > Eco.BUCKET + 30 ? 0 : w.grass[i] * (1 - o.genes[15] * 0.7) + w.shrub[i] * o.genes[15] + 1e-6; if (v > top) { top = v; best = [x, y]; } } return best; };
     const spots = []; now.sort((p, q) => p.genes[3] - q.genes[3]);
     for (const o of now) {
-      const known = o.s ? Array.from(o.s.genes) : o.genes, shift = o.genes.map((v, k) => v - known[k]);
+      const known = o.s ? Array.from(o.s.genes) : o.genes, shift = Array.from(o.genes, (v, k) => v - known[k]); if (o.s && w.ways && o.way.length) for (let k = 0; k < Eco.NX; k++) shift.push(o.way[k] - known[NG + k]);      // SIMPLIFIED: the genes of the six ways are carried over a jump as they were, without change
       for (let left = o.n; left > 0;) {
         const g = Math.min(left, 25), [x, y] = o.genes[3] > 0.35 && spots.length ? spots[(rnd() * spots.length) | 0] : good(o), i0 = w.n, s = w.release(known, g, x, y); left -= g; if (!o.s) { o.s = s; s.since = o.since; s.guess = true; } if (o.genes[3] <= 0.35) spots.push([x, y]); if (w.n === i0) break;
         w.settle(i0, shift);

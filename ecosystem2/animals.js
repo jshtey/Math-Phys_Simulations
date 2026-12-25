@@ -34,6 +34,8 @@
     ['Wild boar', 'Eat both', 100, 5.5, 365, 27, [13, 14], 'BioKIDS; National Geographic; Wildlife Online', '', { diet: 0.18, speed: 1, herd: 0.6, wary: 0.5, sight: 4, fur: 0.4, leaves: 0.3, mark: 5 }],
     ['Raccoon', 'Eat both', 6, 4, 365, 20, [13, 13], 'BioKIDS; Animal Diversity Web', '', { diet: 0.24, speed: 0.9, wary: 0.6, sight: 5, fur: 0.45, leaves: 0.4, mark: 2 }]
   ];
+  // CHOSEN: how much each one cares for its young, migrates, how pale its coat is (0 dark, 1 white), how deep it sleeps in winter, and its brain (0 is 2% of its resting energy, 1 is 12%). After how the animals are known to live, with no published number in the units of this model.
+  const LIVES = { Rabbit: [.3, 0, .4, 0, .25], 'White-tailed deer': [.5, .15, .4, 0, .35], Elk: [.5, .6, .4, 0, .35], Moose: [.6, .2, .2, 0, .35], Bison: [.5, .7, .2, 0, .35], Zebra: [.5, .8, .5, 0, .35], Giraffe: [.5, .3, .6, 0, .35], 'African elephant': [.9, .6, .4, 0, .6], Camel: [.6, .5, .65, 0, .35], 'Mountain goat': [.5, .4, .95, 0, .35], Kangaroo: [.8, .2, .5, 0, .3], Lion: [.8, .1, .6, 0, .45], Tiger: [.8, .05, .45, 0, .45], Cheetah: [.7, .15, .6, 0, .4], Leopard: [.7, .05, .45, 0, .45], Jaguar: [.7, 0, .4, 0, .45], 'Snow leopard': [.7, .1, .85, 0, .45], Cougar: [.7, .1, .55, 0, .45], Wolf: [.8, .3, .5, 0, .5], 'Red fox': [.6, .05, .45, 0, .45], 'Polar bear': [.8, .4, 1, 0, .45], 'Grizzly bear': [.8, .1, .25, 1, .45], 'Wild boar': [.5, .05, .2, 0, .45], Raccoon: [.6, 0, .4, .35, .5] };
   const at = k => GENES.findIndex(g => g.key === k), G = (lo, ratio, v) => Math.log(v / lo) / Math.log(ratio);
   function genesOf([, , kg, litter, gap, life, [best, half], , , t]) {
     const g = Eco.PLAIN.slice(), set = (k, v) => { const [a, b] = GENES[at(k)].reach; g[at(k)] = Math.round(1000 * Math.max(a, Math.min(b, v))) / 1000; };
@@ -43,10 +45,10 @@
     set('young', G(0.02, 15, 0.25 / litter));
     set('gap', G(0.5, 4, gap / Eco.broodOf(kg))); set('life', life ? G(0.4, 6.25, life * YEAR / Eco.longest(kg)) : 0.5);
     set('wary', t.wary); set('herd', t.herd || 0); set('leaves', t.leaves === undefined ? 0.5 : t.leaves); set('fur', t.fur === undefined ? 0.252 : t.fur); set('fat', t.fat === undefined ? 0.5 : t.fat); set('saver', t.saver || 0); set('marker', (t.mark + 0.5) / 7);
-    return g;
+    return g.concat(LIVES[arguments[0][0]]);
   }
   const LIST = ROWS.map(r => ({ name: r[0], group: r[1], kg: r[2], litter: r[3], gap: r[4], life: r[5], from: r[7], chosen: r[8], genes: genesOf(r) }));
-  const same = g => LIST.find(a => a.genes.every((v, k) => v === g[k])) || null;
+  const same = g => LIST.find(a => a.genes.every((v, k) => k >= g.length || v === g[k])) || null;
   // Puts them into the world under their own name. If that kind still lives here unchanged, the new ones join it.
   function release(w, a, n, x, y) {
     const s = w.release(a.genes, n, x, y, a.name); s.real = a.name; return s;

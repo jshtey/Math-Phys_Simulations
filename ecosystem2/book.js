@@ -10,6 +10,7 @@
     const note = (k, v, who) => { const b = w.book[k]; if (v > 0 || k === 'hot' || k === 'cold' || k === 'age') if (!b || (k === 'cold' ? v < b.v : v > b.v)) w.book[k] = { v, who, day: w.day }; };
     const find = id => { for (let i = 0; i < w.n; i++) if (a.id[i] === id) return i; return -1; }, name = i => w.species[a.sp[i]].name;
     // Follow an animal (its id), or a person.
+    const NOW = { 13: 'drank its mother\u2019s milk', 14: 'shared a kill with its pack', 15: 'set off for better land', 16: 'went to sleep for the winter' };
     w.follow = (id, person) => { if (id === null) { w.watch = null; return; } w.watch = { id, person: !!person, since: w.day, log: [], young: [], walked: 0, why: null, ended: 0, act: -1, kids: -1, kills: -1, thirst: false, thin: false, grown: null, name: '', age: 0, x: 0, y: 0 }; look(); return w.watch; };
     const say = t => { const L = w.watch.log; if (L.length && L[L.length - 1].t === t) { L[L.length - 1].n++; L[L.length - 1].day = w.day; return; } L.push({ day: w.day, t, n: 1 }); if (L.length > 60) L.shift(); };
     function look() {
@@ -21,7 +22,7 @@
       const i = find(q.id); if (i < 0 || a.dead[i]) { q.ended = w.day; say((q.why && ENDS[q.why]) || 'is gone'); return; }
       const full = a.m[i] / a.lean[i], grown = a.lean[i] >= Eco.MATURE * a.adult[i], act = a.act[i]; q.name = name(i); q.sp = a.sp[i]; q.age = a.age[i]; q.x = a.x[i]; q.y = a.y[i]; if (q.kids >= 0) q.walked += Math.hypot(a.x[i] - a.px[i], a.y[i] - a.py[i]);
       if (q.kids >= 0 && a.kids[i] > q.kids) say(`had ${a.kids[i] - q.kids} young`); q.kids = a.kids[i]; if (q.kills >= 0 && a.kills[i] > q.kills) say('caught prey'); q.kills = a.kills[i];
-      if (q.grown === false && grown) say('is full grown'); q.grown = grown; if (act === 4 && q.act !== 4) say('ran from a hunter'); q.act = act;
+      if (q.grown === false && grown) say('is full grown'); q.grown = grown; if (act === 4 && q.act !== 4) say('ran from a hunter'); if (NOW[act] && q.act !== act) say(NOW[act]); if (q.act === 16 && act !== 16) say('woke up'); q.act = act;
       if (w.thirst) { const dry = a.dry[i] / w.bears(i); if (!q.thirst && dry > 0.6) { q.thirst = true; say('is badly thirsty'); } else if (q.thirst && dry < 0.1) { q.thirst = false; say('found water'); } }
       if (!q.thin && full < 0.75) { q.thin = true; say('is starving'); } else if (q.thin && full > 0.95) { q.thin = false; say('is well fed again'); } if (a.sick[i] > 0 && !q.ill) say('caught the plague'); q.ill = a.sick[i] > 0;
     }
