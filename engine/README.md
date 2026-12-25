@@ -43,7 +43,7 @@ await run.edit(w => w.setRain(0));  // change anything this way while it runs
 const m = new Mountain({ n: 128 }), r = Rivers.attach(m, { G: 1 }); m.step(10000);
 ```
 
-Edges, all alike or per side: `'wall'`, `'open'` (a river or lake that goes on past the map; water may leave), `'through'` (the same, but water may also come in), `'sea'` (held at `seaLevel`), `'fall'` (dry outside, so water drops off). With `'open'`, water standing level at the edge stays. With `'fall'` it drains, but a slow river is pulled down near the edge: 2 m of water on a slope of 0.002 falls to about 1.2 m there.
+Edges, all alike or per side: `'wall'`, `'open'` (a river or lake that goes on past the map; water may leave), `'through'` (the same, but water may also come in), `'sea'` (held at `seaLevel`), `'fall'` (dry outside, so water drops off). With `'open'`, water standing level at the edge stays. With `'fall'` it drains, but a slow river is pulled down near the edge: 2 m of water on a slope of 0.002 falls to about 1.2 m there, and is over 1% low for the last 680 m.
 
 A gate is a narrow place between two cells: `w.setGate(i, j, 'west', 0.4)` leaves 40% of that face open. 0 is shut, 1 is no gate, and it may change while water flows. For a cut 50 m wide in cells of 128 m, give 50 / 128 = 0.39.
 

@@ -95,7 +95,7 @@ class Water {
     this.cfl = o.cfl || CFL; this.dry = o.dry || DRY; this.slowest = o.slowest || SLOWEST; this.still = o.still === undefined ? STILL : o.still;
     const F = v => { const a = new Float64Array(n); if (v !== undefined && v !== null) { if (typeof v === 'number') a.fill(v); else { if (v.length !== n) throw new Error('A map has ' + v.length + ' cells, the grid has ' + n); a.set(v); } } return a; };
     this.z = F(o.z); this.h = F(o.h); this.hu = F(); this.hv = F();
-    if (o.u) for (let c = 0; c < n; c++) this.hu[c] = this.h[c] * o.u[c]; if (o.v) for (let c = 0; c < n; c++) this.hv[c] = this.h[c] * o.v[c];
+    if (o.u) this.hu = F(o.u).map((u, c) => u * this.h[c]); if (o.v) this.hv = F(o.v).map((v, c) => v * this.h[c]);      // a number or a map, like the rest
     this.manning = F(o.manning === undefined ? 0.035 : o.manning);       // s/m^(1/3). CHOSEN: 0.035, a clean natural channel. SOURCE: Arcement & Schneider 1984, USGS WSP 2339, gravel 0.028 to 0.035, more with plants; checked: other source (Solver map); 2026-12-24
     this.rain = F(); this.springs = []; this.source = F();                // m/s
     this.fixed = new Uint8Array(n); this.seaLevel = o.seaLevel === undefined ? 0 : o.seaLevel;
