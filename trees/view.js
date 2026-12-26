@@ -2,7 +2,7 @@
    z is up in the growth code and y is up in here: (x, y, z) -> (x, z, -y). */
 (function () {
   'use strict';
-  const K = 19, T = THREE, small = Math.min(innerWidth, innerHeight) < 620 || navigator.maxTouchPoints > 1 && innerWidth < 1000, MOST = small ? 7000 : 16000;
+  const K = 19, T = THREE, small = Math.min(innerWidth, innerHeight) < 620 || navigator.maxTouchPoints > 1 && innerWidth < 1000, MOST = small ? 10000 : 32000;
   const hash = i => { const s = Math.sin(i * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
   /* One leaf: a pointed oval, folded along the middle and bent down. Length 1 along x. */
   function leafShape(rows) {
@@ -13,7 +13,7 @@
   const wood = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), blade = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: T.DoubleSide }), petal = new T.MeshStandardMaterial({ color: 0xe0527f, roughness: 0.6 });
   const glow = new T.MeshStandardMaterial({ roughness: 0.62, side: T.DoubleSide }); glow.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n#if NUM_DIR_LIGHTS > 0\n reflectedLight.directDiffuse += directionalLights[0].color * diffuseColor.rgb * vec3(0.75,0.95,0.35) * pow(max(dot(-geometryNormal, directionalLights[0].direction),0.),1.5) * 0.10;\n#endif'); };       // light that shines through a leaf (only for looks)
   function build(list, share = 1) {                                  // list: [{ pic, at }]. Returns one group.
-    const group = new T.Group(); let segs = 0, blades = 0, want = 0, buds = 0; for (const { pic } of list) for (let k = 0; k < pic.length; k += K) { segs++; if (pic[k + 10] > 0) blades++; if (pic[k + 8] > 0) want += Math.max(1, Math.min(9, pic[k + 8] / pic[k + 9])); if (pic[k + 14]) buds++; }
+    const group = new T.Group(); let segs = 0, blades = 0, want = 0, buds = 0; for (const { pic } of list) for (let k = 0; k < pic.length; k += K) { segs++; if (pic[k + 10] > 0) blades++; if (pic[k + 8] > 0) want += Math.max(1, Math.min(pic[k + 9] < 2e-4 ? 30 : 9, pic[k + 8] / pic[k + 9])); if (pic[k + 14]) buds++; }
     const S = segs > 9000 ? 4 : segs > 3500 ? 5 : 7, V = segs * (S + 1) * 2, pos = new Float32Array(V * 3), nor = new Float32Array(V * 3), col = new Float32Array(V * 3), idx = new Uint32Array(segs * S * 6); let v = 0, q = 0;
     const bp = new Float32Array(blades * 12), bc = new Float32Array(blades * 12), bi = new Uint32Array(blades * 6); let b = 0;
     const cap = Math.max(1, Math.round(MOST * share)), thin = Math.min(1, cap / want), N = Math.min(cap, Math.ceil(want * thin) + segs), M1 = [], C1 = [], M2 = [], C2 = [], c = new T.Color(), a = new T.Vector3(), d = new T.Vector3(), u = new T.Vector3(), w = new T.Vector3(), o = new T.Vector3(), up = new T.Vector3(), z = new T.Vector3(), m = new T.Matrix4(), flowers = [];
@@ -25,10 +25,10 @@
       if (p[k + 10] > 0) { const hw = p[k + 10] / 2, f = b * 4, tint = 0.9 + 0.2 * hash(i); [[x0, y0, z0, 1], [x0, y0, z0, -1], [x1, y1, z1, 1], [x1, y1, z1, -1]].forEach((g, j) => { const e = (f + j) * 3; bp[e] = g[0] + u.x * hw * g[3]; bp[e + 1] = Math.max(0.01, g[1] + u.y * hw * g[3]); bp[e + 2] = g[2] + u.z * hw * g[3]; bc[e] = 0.09 * tint; bc[e + 1] = 0.34 * tint; bc[e + 2] = 0.2 * tint; }); bi.set([f, f + 1, f + 2, f + 1, f + 3, f + 2], b * 6); b++; }
       if (p[k + 14]) flowers.push(x1, y1, z1, Math.min(0.09, 0.025 + r0));
       const L = p[k + 8]; if (L > 0) {
-        const size = p[k + 9], real = L / size, thinLeaf = size < 2e-4, n0 = Math.max(1, Math.min(thinLeaf ? 16 : 9, real)), n = n0 * thin, cnt = Math.floor(n) + (hash(i + 0.5) < n % 1 ? 1 : 0), one = L / Math.max(n0 * thin, 1e-3) / 0.42, l = Math.sqrt(one) * (thinLeaf ? 1.5 : 0.98), big = size > 0.12, tough = Math.min(1, Math.max(0, (p[k + 18] - 0.05) / 0.25));
+        const size = p[k + 9], real = L / size, thinLeaf = size < 2e-4, n0 = Math.max(1, Math.min(thinLeaf ? 30 : 9, real)), n = n0 * thin, cnt = Math.floor(n) + (hash(i + 0.5) < n % 1 ? 1 : 0), one = L / Math.max(n0 * thin, 1e-3) / 0.42, l = thinLeaf ? Math.min(0.32, Math.sqrt(one) * 1.7) : Math.sqrt(one) * 0.98, big = size > 0.12, tough = Math.min(1, Math.max(0, (p[k + 18] - 0.05) / 0.25));
         for (let e = 0; e < cnt; e++) {
           const t = i * 2.4 + e * 2.4 + hash(i * 3 + e) * 0.6, cs = Math.cos(t), sn = Math.sin(t); o.set(u.x * cs + w.x * sn + d.x * 0.45, u.y * cs + w.y * sn + d.y * 0.45 + 0.12, u.z * cs + w.z * sn + d.z * 0.45).normalize(); up.set(0.25 * (hash(i + e * 7) - 0.5), 1, 0.25 * (hash(i * 2 + e) - 0.5)); z.crossVectors(o, up); if (z.lengthSq() < 1e-4) z.set(1, 0, 0); z.normalize(); up.crossVectors(z, o);
-          const f = big ? 0 : (cnt > 1 ? e / cnt : 0.1) * len, W = big ? 0.75 : thinLeaf ? 0.4 : 1; m.set(o.x * l, up.x * l, z.x * l * W, x1 - d.x * f + o.x * r1, o.y * l, up.y * l, z.y * l * W, Math.max(0.01, y1 - d.y * f + o.y * r1), o.z * l, up.z * l, z.z * l * W, z1 - d.z * f + o.z * r1, 0, 0, 0, 1);
+          const f = big ? 0 : (cnt > 1 ? e / cnt : 0.1) * len, W = big ? 0.75 : thinLeaf ? 0.33 : 1; m.set(o.x * l, up.x * l, z.x * l * W, x1 - d.x * f + o.x * r1, o.y * l, up.y * l, z.y * l * W, Math.max(0.01, y1 - d.y * f + o.y * r1), o.z * l, up.z * l, z.z * l * W, z1 - d.z * f + o.z * r1, 0, 0, 0, 1);
           const hue = 0.255 + 0.05 * tough + 0.03 * (hash(i + e * 13) - 0.5), lit = 0.30 - 0.13 * tough + 0.07 * hash(i * 5 + e); c.setHSL(hue, 0.52, lit); (big ? M2 : M1).push(m.clone()); (big ? C2 : C1).push(c.clone());
         }
       }

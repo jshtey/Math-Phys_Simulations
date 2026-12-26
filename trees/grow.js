@@ -352,12 +352,14 @@
   function picture(t) {
     const kid = new Float64Array(t.n), from = new Int32Array(t.n), num = new Uint8Array(t.n), want = i => t.many[i] < 1.5 ? 1 : Math.min(6, Math.round(t.many[i])); let total = 0; for (let i = t.n - 1; i > 0; i--) if (t.area[i] / t.many[i] > kid[t.p[i]]) kid[t.p[i]] = t.area[i] / t.many[i];
     let even = 0; for (let i = 0; i < t.n; i++) even += want(i); const most = even > 9000 ? 9000 / even : 1; for (let i = 0; i < t.n; i++) { num[i] = Math.max(1, Math.round(want(i) * most)); from[i] = total; total += num[i]; }
-    const o = new Float32Array(total * SHOW), off = new Float32Array(total * 3);      // a bundle is drawn as up to 6 twigs, spread as far apart as the real ones; only for looks
+    const o = new Float32Array(total * SHOW), off = new Float32Array(total * 3), goal = new Float32Array(total * 3), deep = new Uint16Array(total), FAN = 4;      // a bundle is drawn as up to 6 twigs, spread as far apart as the real ones; only for looks
     for (let i = 0; i < t.n; i++) {
       const q = t.p[i], c = num[i], N = t.many[i], r = Math.sqrt(t.area[i] / PI / N), e = kid[i] ? Math.sqrt(Math.min(kid[i], t.area[i] / N) / PI) : r * 0.7;
       for (let m = 0; m < c; m++) {
         const k = (from[i] + m) * SHOW, w = (from[i] + m) * 3, pq = q < 0 ? 0 : (from[q] + m % num[q]) * 3; let ax = q < 0 ? 0 : off[pq], ay = q < 0 ? 0 : off[pq + 1], az = q < 0 ? 0 : off[pq + 2]; o[k] = (q < 0 ? 0 : t.x[q]) + ax; o[k + 1] = (q < 0 ? 0 : t.y[q]) + ay; o[k + 2] = (q < 0 ? 0 : t.z[q]) + az;
-        if (c > 1 && m && (q < 0 || N > 1.01 * t.many[q])) { const h = 1 - 2 * ((m * 0.618 + t.axis[i] * 0.37) % 1), a = t.axis[i] * 1.7 + m * 2.4, s = t.span[i] * 1.2, g = Math.sqrt(1 - h * h) * s; ax += g * Math.cos(a); ay += g * Math.sin(a); az = Math.max(az + h * s * 0.7, 0.05 - t.z[i]); }
+        const fresh = q < 0 || N > 1.01 * t.many[q]; let gx = 0, gy = 0, gz = 0, d = 1; if (!fresh) { gx = goal[pq]; gy = goal[pq + 1]; gz = goal[pq + 2]; d = deep[from[q] + m % num[q]] + 1; }
+        else if (c > 1 && m) { const h = 1 - 2 * ((m * 0.618 + t.axis[i] * 0.37) % 1), a = t.axis[i] * 1.7 + m * 2.4, s = t.span[i] * 1.2, g = Math.sqrt(1 - h * h) * s; gx = g * Math.cos(a); gy = g * Math.sin(a); gz = h * s * 0.7; }
+        goal[w] = gx; goal[w + 1] = gy; goal[w + 2] = gz; deep[from[i] + m] = d; if (d <= FAN) { ax += gx / FAN; ay += gy / FAN; az = Math.max(az + gz / FAN, 0.05 - t.z[i]); }
         off[w] = ax; off[w + 1] = ay; off[w + 2] = az; o[k + 3] = t.x[i] + ax; o[k + 4] = t.y[i] + ay; o[k + 5] = Math.max(0, t.z[i] + az); o[k + 6] = r; o[k + 7] = e; o[k + 8] = t.leaf[i] / c; o[k + 9] = t.size[i]; o[k + 10] = t.flat[i] / c; o[k + 11] = t.ux[i]; o[k + 12] = t.uy[i]; o[k + 13] = t.uz[i]; o[k + 14] = t.flower[i]; o[k + 15] = q; o[k + 16] = t.rho[i]; o[k + 17] = t.born[i]; o[k + 18] = t.lma[i];
       }
     }
