@@ -35,6 +35,8 @@ A 3D outdoor ant colony: `index.html` (needs a web server, for example `npx http
 
 The nest is a full 3D block of soil. "Look inside" draws all tunnels, or everything behind a cut that slides front to back. The ants do not know about the cut. The meadow, flowers, stones and butterflies are scenery: ants walk through them. There is no night.
 
+The drone is a camera. It flies through soil and shows the tunnels around it, or keeps to the tunnels ("Tunnels only"). The scroll wheel sets its speed, forward and back; F or a wheel press stops it; Shift and scroll zooms up to 4 times.
+
 `World.follow`, `note` and `why` keep one ant's diary and tell what she does from the same numbers her rules use.
 
 ## Limits of the new solvers

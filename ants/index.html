@@ -90,7 +90,7 @@ details{border-top:1px solid var(--line);padding:4px 0}summary{font:600 17px var
 .stick{position:fixed;bottom:100px;width:124px;height:124px;border-radius:50%;background:rgba(255,255,255,.35);border:2px solid rgba(255,255,255,.7);touch-action:none}.stick i{position:absolute;left:37px;top:37px;width:46px;height:46px;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.3)}
 #sl{left:18px}#sr{right:18px}
 #fly{left:50%;bottom:14px;transform:translateX(-50%);padding:10px 16px;display:flex;gap:14px;align-items:center;max-width:calc(100vw - 28px);font-size:15px}
-#fly input{width:120px}
+#fly>div{flex:1 1 260px}#fly .btn{white-space:nowrap;margin:0;flex:none}#fly{width:max-content}#fly label[hidden]{display:none}#fly input{width:120px}
 .flying #dock,.flying #hud,.flying #steps,.flying #cut,.flying #cam,.flying #time,.flying #who,.flying #tip,.flying #more,.flying #panel{display:none}
 #load{position:fixed;inset:0;display:grid;place-content:center;text-align:center;background:#dcecdf;z-index:9;gap:10px;padding:20px}#load h1{font-size:46px}
 #load[hidden]{display:none}
@@ -103,7 +103,7 @@ details{border-top:1px solid var(--line);padding:4px 0}summary{font:600 17px var
  #time{left:8px;bottom:84px;padding:3px}#time button{min-width:44px;padding:0 4px}#cam{right:8px;bottom:84px;padding:3px}#time small{left:4px}
  #cut,#tip,#more{bottom:144px;left:8px;right:8px;transform:none;width:auto;max-width:none}#cut{padding:4px 12px 4px 4px}#cut span{width:78px}.inside #tip{bottom:204px}#tip{justify-content:space-between}.tool{width:64px}
  #panel{left:8px;right:8px;top:auto;bottom:84px;width:auto;height:62vh;z-index:4}#who{left:8px;right:8px;top:auto;bottom:204px;width:auto;max-height:44vh;padding:8px 12px}#who h3{font-size:19px;margin-top:6px!important}#who .btn{margin-top:6px}body.watching:not(.inside) #who{bottom:144px}body.watching #say{display:none}
- #fly{flex-wrap:wrap;justify-content:center;gap:4px 12px;padding:8px 12px;bottom:auto;top:8px;left:8px;right:8px;transform:none;max-width:none;font-size:14px}.stick{bottom:40px}.flying #say{display:none!important}
+ #fly{flex-wrap:wrap;justify-content:center;gap:4px 12px;padding:8px 12px;bottom:auto;top:8px;left:8px;right:8px;transform:none;max-width:none;width:auto;font-size:14px}#fly>div{flex-basis:100%}.stick{bottom:40px}.flying #say{display:none!important}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
