@@ -22,7 +22,7 @@
 (function (root) {
 'use strict';
 const node = typeof module !== 'undefined' && module.exports, need = (f, k) => node ? require(f) : root[k];
-const Plates = need('./reused/plates.js', 'Plates'), Mountain = need('./reused/mountain.js', 'Mountain'), Dunes = need('./dunes.js', 'Dunes'), Climate = need('./climate.js', 'Climate'), Coast = need('./coast.js', 'Coast'), Slides = need('./slides.js', 'Slides');
+const Plates = need('./reused/plates.js', 'Plates'), Mountain = need('./reused/mountain.js', 'Mountain'), Dunes = need('./dunes.js', 'Dunes'), Climate = need('./climate.js', 'Climate'), Coast = need('./coast.js', 'Coast'), Slides = need('./slides.js', 'Slides'), Slip = need('./slip.js', 'Slip');
 const RAD = Math.PI / 180;
 const C = {
   turns: 0.0001, damp: 0.5,        // bare rock turns to soil at 0.1 mm a year, e times slower under each half meter of soil (form and size after Heimsath et al. 1997; from memory)
@@ -122,14 +122,10 @@ class Terrain {
     d.advance(years); for (let y = 0; y < M; y++) for (let x = 0; x < M; x++) { const i = (y + 1) * n + x + 1, k = y * M + x, q = d.sand[k] - sand[i]; sand[i] = d.sand[k]; z[i] += q; loose[i] = Math.max(sand[i], loose[i] + q); this.green[i] = d.plants ? d.plants[k] : 0; } this.m.ring(); }
   waves(years) { this.mark(); this.coast.advance(years, 0, this.cell > C.shore ? 0 : years <= 10 ? years : 1); this.share(0.7); this.m.ring(); }
 
-  /* A slope lets go. kind 'snow': the winter's snow on slopes of 30 to 50 degrees near (x, y). 'soil': soaked ground whose strength is less than its pull. 'rock': a deep scar.
-     Returns { run: Slides, take } to advance and draw; land(event) then lays down what came to rest. Needs cells of 60 m or less. wet: 0 to 1 */
-  letGo(kind, x, y, radius, wet) { const { n, z, ice, loose, cell, snow } = this, N = n * n, take = new Float32Array(N), g = this.p.gravity; let vol = 0; if (cell > 60) return { why: 'Cells of ' + Math.round(cell) + ' m are too wide for a slide. Zoom in first.' }; const top = Float32Array.from(z, (v, i) => v + ice[i]);
-    for (let b = 1; b < n - 1; b++) for (let a = 1; a < n - 1; a++) { const i = b * n + a, r = Math.hypot(a * cell - x, b * cell - y) / radius; if (r > 1 || this.lake[i] > 0.1) continue; const s = Math.hypot(top[i + 1] - top[i - 1], top[i + n] - top[i - n]) / (2 * cell), deg = Math.atan(s) / RAD; let d = 0;
-      if (kind === 'snow') { if (deg > 28 && deg < 55) d = Math.min(3, snow[i] * 3.3 * 0.6); } else if (kind === 'soil') { const h = Math.min(loose[i], 5); if (h > 0.1 && Slides.stability({ slope: s, soil: h, wet, phi: 33, cohesion: 1500 + 4000 * this.cover[i], g }) < 1) d = h; } else if (deg > 20) d = Math.min(0.12 * radius, 40) * (1 - r * r); take[i] = d; vol += d * cell * cell; }
-    if (!(vol > 0)) return { why: kind === 'snow' ? 'No snow on slopes steep enough there (28 to 55 degrees).' : kind === 'soil' ? 'That soil holds. Try a steeper slope or more water.' : 'Too flat there for a rock slide.' };
-    const bed = Float32Array.from(top); if (kind !== 'snow') for (let i = 0; i < N; i++) bed[i] -= take[i]; const mu = kind === 'snow' ? 0.2 : kind === 'soil' ? 0.12 : 0.15, xi = kind === 'snow' ? 2500 : 500; return { kind, take, vol, run: new Slides({ n, cell, z: bed, mu, xi, g }).release(take) }; }
-  land(e) { const { z, loose, sand, m } = this, h = e.run.h; if (e.kind === 'snow') { for (let i = 0; i < h.length; i++) this.fallen[i] = h[i]; return this; } let rock = 0; for (let i = 0; i < h.length; i++) { const t = e.take[i]; if (t > 0) { const l = Math.min(loose[i], t); loose[i] -= l; sand[i] = Math.min(sand[i], loose[i]); rock += t - l; } if (h[i] > 0) loose[i] += h[i]; z[i] += h[i] - t; } m.books.out += e.run.out / this.cell ** 2 + Terrain.rim(h, this.n); this.born += rock; this.look(); return this; }
+  /* A slope lets go: slip.js, for any size on any map. kind 'snow', 'soil' or 'rock', near (x, y), in a ring of `radius`. wet: 0 to 1. o: { deep, phi }.
+     Returns { run: Slip, take, vol } to advance and draw, or { why }; land(event) then lays down what came to rest */
+  letGo(kind, x, y, radius, wet, o) { const run = new Slip(this, kind, x, y, radius, Object.assign({ wet }, o)); return run.why ? { why: run.why } : { kind, vol: run.vol, run, get take() { return run.take; } }; }
+  land(e) { const { z, loose, sand, m } = this, h = e.run.h; if (e.kind === 'snow') { for (let i = 0; i < h.length; i++) this.fallen[i] = h[i]; return this; } let rock = 0; for (let i = 0; i < h.length; i++) { const t = e.take[i]; if (t > 0) { const l = Math.min(loose[i], t); loose[i] -= l; sand[i] = Math.min(sand[i], loose[i]); rock += t - l; } if (h[i] > 0) loose[i] += h[i]; z[i] += h[i] - t; } m.books.out += e.run.gone / this.cell ** 2 + Terrain.rim(h, this.n); this.born += rock; this.look(); return this; }
 
   // Hand tools: meters of ground, of one layer, over a round brush. layer: 'rock', 'sand', 'soil', 'ice'
   brush(layer, x, y, radius, meters) { const { n, cell, z, m } = this, r = Math.max(radius, cell * 0.8), a0 = Math.max(1, Math.floor((x - r) / cell)), a1 = Math.min(n - 2, Math.ceil((x + r) / cell)), b0 = Math.max(1, Math.floor((y - r) / cell)), b1 = Math.min(n - 2, Math.ceil((y + r) / cell)); for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) { const q = Math.hypot(a * cell - x, b * cell - y) / r; if (q >= 1) continue; const i = b * n + a, d = meters * (1 - q * q) ** 2; let was = 0;
@@ -165,6 +161,7 @@ const KEEP = new Set('z loose ice sunk first cut load C hold u v T wide sunkWide
 function squeeze(a) { let lo = 1e30, hi = -1e30; for (const v of a) { if (v < lo) lo = v; if (v > hi) hi = v; } if (lo === hi) return { n: a.length, lo, s: 0 }; const s = (hi - lo) / 65535, u = new Uint16Array(a.length), b = new Uint8Array(u.buffer); for (let i = 0; i < u.length; i++) u[i] = Math.round((a[i] - lo) / s); let t = ''; for (let i = 0; i < b.length; i += 8192) t += String.fromCharCode.apply(null, b.subarray(i, i + 8192)); return { n: a.length, lo, s, d: btoa(t) }; }
 function fill(a, q) { if (ArrayBuffer.isView(q)) { a.set(q); return; } if (!q.d) { a.fill(q.lo); return; } const t = atob(q.d), b = new Uint8Array(t.length); for (let i = 0; i < b.length; i++) b[i] = t.charCodeAt(i); const u = new Uint16Array(b.buffer); for (let i = 0; i < u.length; i++) a[i] = q.lo + u[i] * q.s; }
 // Meters lying in the outer ring of cells, which the books count as gone from the map
+Terrain.cubic = cubic;
 Terrain.rim = function (h, n) { let s = 0; for (let k = 0; k < n; k++) s += h[k] + h[(n - 1) * n + k] + (k && k < n - 1 ? h[k * n] + h[k * n + n - 1] : 0); return s; };
 Terrain.open = function (s) { const N = s.p.n ** 2, no = () => new Float32Array(N), t = new Terrain(s.p, s.p.cut ? { z: no(), loose: no(), sand: no(), ice: no() } : undefined), put = (o, q) => { for (const k in q) { const v = q[k]; if (typeof v !== 'object' || v === null) o[k] = v; else if (ArrayBuffer.isView(v) || v.n !== undefined && v.lo !== undefined) { if (!o[k] || o[k].length !== (v.n || v.length)) o[k] = new Float32Array(v.n || v.length); fill(o[k], v); } else if (Array.isArray(v)) o[k] = JSON.parse(JSON.stringify(v)); else if (v.list) { if (v.list.length) v.list.forEach((a, i) => { if (o[k][i]) o[k][i].set(a); else o[k][i] = a.slice(); }); } else if (o[k]) put(o[k], v); } };
   put(t.m, s.m); put(t, s.own); if (s.dunes && t.dunes) put(t.dunes, s.dunes); put(t.coast, s.coast); for (let i = 0; i < N; i++) t.sand[i] = Math.min(t.sand[i], t.loose[i]); t.melting = null; t.settle(s.p); t.look(); if (typeof (s.own.sand || {}).d === 'string') { t.m.books.start = t.m.total(t.m.z); for (const k in t.m.books) if (k !== 'start') t.m.books[k] = 0; Object.assign(t.coast, { lost: 0, cut: 0, out: 0, moved: 0 }); t.m.books.start += t.m.total(t.m.sunk) + t.m.total(t.m.load); } return t; };
@@ -210,6 +207,6 @@ const starts = {
   highland: S('High cold plateau', 'A wide plateau at 4,500 m: thin air, grass and frost.', 5e5, { width: 110000, low: 0, high: 350, rough: 170, base: 4400, uplift: 0.1, latitude: 33, warmer: 9, seaside: 0.1, rain: 0.35, rainSeason: 0.8 })
 };
 starts.polar = starts.lagoon; delete starts.lagoon;
-Object.assign(Terrain, { C, causes: CAUSES, base: BASE, starts, Climate, Dunes, Coast, Slides, Mountain });
+Object.assign(Terrain, { C, causes: CAUSES, base: BASE, starts, Climate, Dunes, Coast, Slides, Slip, Mountain });
 if (node) module.exports = Terrain; else root.Terrain = Terrain;
 })(typeof self !== 'undefined' ? self : this);

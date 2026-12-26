@@ -15,7 +15,8 @@ t.z, t.loose, t.sand, t.ice, t.lake, t.biome, t.cover, t.summary(), t.save()
 | Shared land, clock, starts, random, zoom, save | `engine/terrain.js` | `terrain.js`, `checklist.js` | any map | one height per cell: no caves |
 | Wind-blown sand and dunes, plants on dunes | `engine/dunes.js` | `dunes.js` | cells up to 20 m, side a power of 2 | slantwise dunes grow 40% too slowly |
 | Climate, plants, frozen ground | `engine/climate.js` | `climate.js` | any place on Earth | fits; 17 of 20 real places right |
-| Avalanches, landslides, slope strength | `engine/slides.js` | `slides.js` | cells up to 60 m | dry or fully mixed flow, no pick-up of new snow |
+| Avalanches, landslides, slope strength | `engine/slides.js` | `slides.js` | sheets wider than deep; the ring needs about 8 cells across | dry or fully mixed flow, no pick-up of new snow or ground, one pressure in all directions |
+| Slides of any size on a map of any cell | `engine/slip.js` | `slip.js` | rings from an eighth of a map cell up; 2,790 km³ and more ran | depth and grip of a rock slab are the caller's choice; friction fitted on Earth; at rest under 2% of its highest power |
 | Coasts: sand along the shore, cliffs | `engine/coast.js` | `coast.js` | sand: cells up to 150 m; cliffs: any | no tides, currents or wave-bending round islands |
 | Hands: pour, lift and drop water, streams, lift and drop land, on a clock of seconds | `engine/hands.js` | `hands.js` | any cells | no splash, crater, air drag or soaking in; a falling piece lands column by column |
 | Survey: peak, steepest slope, deepest water, shares of forest, rock, ice, sand and so on | `engine/survey.js` | `survey.js` | any map | slopes over two cells; the limits between soil, sand, rock and ice are choices |
