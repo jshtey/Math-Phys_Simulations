@@ -47,6 +47,7 @@ Limits found while building:
 | `node tests/act.js oil 24 5 1.5:water=0.05` | A ready-made fire with things done to it at set times |
 | `node tests/starters.js torch fir log` | One starter on one piece of fuel |
 | `node tests/build.js match 30 grass:armful:2 fir:twigs:4` | Fuel placed the way the page places it, then lit |
+| `node tests/skip.js` | Skip 10 min on the real page |
 | `node tests/speed.js 60` | The campfire's first minute at one speed; compare with 1 |
 | `node tests/air.js bellows 1` | A burning campfire with one air source |
 | `node tests/duo.js oak sticks` | The page's side-by-side recipe for one fuel |
