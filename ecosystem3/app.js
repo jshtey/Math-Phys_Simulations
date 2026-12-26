@@ -915,7 +915,7 @@
   const geneRow = k => `<div class="sl"><label for="g${k}">${GENES[k].name}</label><input type="range" id="g${k}" min="${GENES[k].reach[0]}" max="${GENES[k].reach[1]}" step="0.01" style="${zone(GENES[k].reach)}"><output id="o${k}"></output></div>${WHY[k] ? `<p class="hint why">${WHY[k]}</p>` : ''}`;
   $('genes').innerHTML = FIRST6.map(geneRow).join('') + GROUPS.map(([t, ks]) => `<details class="fold"><summary>${t}<small>${ks.map(k => GENES[k].name.toLowerCase()).join(', ')}</small></summary>` + ks.map(geneRow).join('') + '</details>').join('');
   $('labfrom').innerHTML = '<option value="" hidden>Your own mix</option><option value="plain">A plain creature</option>' + EcoAnimals.GROUPS.map(q => `<optgroup label="${q}">${EcoAnimals.LIST.filter(x => x.group === q).map(x => `<option>${x.name}</option>`).join('')}</optgroup>`).join('');
-  $('labfrom').onchange = e => { const v = e.target.value; anger = null; lab = v === 'plain' ? Eco.PLAIN.concat(Eco.WAY0) : EcoAnimals.LIST.find(x => x.name === v).genes.slice(); typed = false; rename(); syncLab(); };
+  $('labfrom').onchange = e => { const v = e.target.value; if (!v) return; anger = null; lab = v === 'plain' ? Eco.PLAIN.concat(Eco.WAY0) : EcoAnimals.LIST.find(x => x.name === v).genes.slice(); typed = false; rename(); syncLab(); };
   GENES.forEach((g, k) => { $('g' + k).oninput = e => { lab[k] = +e.target.value; rename(); syncLab(); }; });
   // Real animals: each button loads the genes of one.
   const ZOO = EcoAnimals; $('zoolist').innerHTML = ZOO.GROUPS.map(q => `<h3>${q}</h3><div class="chips">${ZOO.LIST.filter(a => a.group === q).map(a => `<button class="chip beast" data-beast="${a.name}" aria-pressed="false">${icon(lookFor(a.genes), 20)}${a.name}</button>`).join('')}</div>`).join('');
