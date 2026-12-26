@@ -46,6 +46,7 @@ Limits found while building:
 | `node tests/extinguish.js gasoline foam 24` | One extinguisher on one fire |
 | `node tests/act.js oil 24 5 1.5:water=0.05` | A ready-made fire with things done to it at set times |
 | `node tests/starters.js torch fir log` | One starter on one piece of fuel |
+| `node tests/build.js match 30 grass:armful:2 fir:twigs:4` | Fuel placed the way the page places it, then lit |
 | `node tests/air.js bellows 1` | A burning campfire with one air source |
 | `node tests/duo.js oak sticks` | The page's side-by-side recipe for one fuel |
 | `node tests/steps.js 1280 800 [new]` | Presses the page's real buttons; `new` does air, lab and side by side |

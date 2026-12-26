@@ -45,7 +45,7 @@ details{margin-top:14px}summary{cursor:pointer;min-height:44px;display:flex;alig
 #next{margin:8px 0 0;font-size:16px;line-height:1.35;min-height:2.7em;color:var(--ink)}
 .bar.main{margin-top:4px}.out:disabled{opacity:.45;cursor:default}
 h2 i{display:inline-grid;place-items:center;width:28px;height:28px;margin-right:10px;border-radius:50%;background:var(--ink);color:#12151c;font-style:normal;font-size:16px}
-.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.tabs button{min-height:44px;border-radius:8px;border:1px solid var(--rule);background:var(--bg);font-size:14px;padding:0 6px}
+.hint+.tabs,.hint+.cards,.hint+.chips{margin-top:10px}.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.tabs button{min-height:44px;border-radius:8px;border:1px solid var(--rule);background:var(--bg);font-size:14px;padding:0 6px}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,165px),1fr));gap:8px;margin-top:10px}
 .card{display:flex;flex-direction:column;justify-content:flex-start;text-align:left;border:1px solid var(--rule);border-radius:8px;background:var(--bg);padding:10px 12px;min-height:44px}.card b{display:block;font-weight:600;font-size:15px;line-height:1.25}.card span{display:block;font-size:13px;line-height:1.35;color:var(--mute);margin-top:3px}.card[aria-pressed=true] span{color:#3b3f49}.card:disabled{opacity:.45;cursor:default}
 @media (hover:hover){.card:not(:disabled):hover,.chip:not(:disabled):hover,.tabs button:hover{border-color:var(--mute)}}

@@ -1,0 +1,3 @@
+/* build.js: node tests/build.js starter seconds kind:cut:presses ... : places fuel the way the page's buttons do, then lights it. Prints heat output every 2 s. */
+const G = require('../gas.js'), W = require('../world.js'), [st, T, ...list] = process.argv.slice(2), n = 24, g = new G({ nx: n, ny: n, nz: 36, h: 1.3 / n }), w = new W(g); for (const l of list) { const [k, c, N] = l.split(':'); for (let i = 0; i < +N; i++) w.add(k, c, w.spot(k, c, w.mid[0], w.mid[1])); }
+w.step(0.02); w.light(st); let next = 0; const out = []; while (w.time < +T) { w.step(0.02); if (w.time > next) { next += 2; out.push((w.power / 1e3).toFixed(0)); } } console.log(st, list.join(' '), '| kW every 2 s:', out.join(' '), '| kg left', w.read().fuel.toFixed(2));

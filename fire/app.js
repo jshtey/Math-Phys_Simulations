@@ -51,7 +51,7 @@ function next(r) { const P = w.pool && w.pool.mass > 1e-3 ? w.pool : null, have 
   else if (!r.burning && w.starter.length) t = w.starter.some(q => q.wait > 0) ? 'Making the ember.' : w.starter.some(q => q.d && q.d.ember) && !w.air ? 'The ember glows. It can take half a minute.' : 'Lighting it. Give it a few seconds.';
   else if (!r.burning && r.hot > 700) t = 'No flames now, but it still glows. Add tiny fuel to bring it back, or pour water to finish it.';
   else if (!r.burning && !P && !have.has(0) && !have.has(1)) t = 'Thick wood will not light by itself. Add tiny and small fuel first.';
-  else if (!r.burning) t = 'Step 2: light it.';
+  else if (!r.burning) t = 'Place more fuel, or go to step 2 and light it.';
   else if (P && !w.wood.length) t = P.l.key === 'canola' ? 'The oil is burning. Try the lid. Water is the dangerous choice.' : 'The liquid is burning. Try a lid, foam or an extinguisher.';
   else if (top < 0) t = 'It just caught. Add more tiny fuel if it fades.';
   else if (top < 4 && !have.has(top + 1)) t = `The ${rankName[top]} fuel is burning. Add ${rankName[top + 1]} fuel next.`;
@@ -63,8 +63,8 @@ function rateText() { $('o-frate').textContent = amount(rates.fuel / 100 * FUELM
 function setPour() { if (!w) return; if (pouring && isFuel(what)) { if (w.pool && w.pool.mass > 0.01 && w.pool.l.key !== what) { say(`There is ${w.pool.l.name.toLowerCase()} here already, so more of that is poured.`); } else w.liquid = M.liquid(what); } w.pour = pouring ? { what: isFuel(what) ? 'fuel' : what, rate: rate() } : null; }
 function stopPour() { pouring = false; setPour(); if (draw) press(); }
 function cover(b) { const same = w.cover && !!w.cover.blanket === b; w.setCover(!same, b); if (!same) stopPour(); say(same ? 'Uncovered.' : b ? 'Blanket on. Little air gets in now.' : 'Lid on. Little air gets in now.'); press(); }
-function place(x, y) { if (w.list().length > 520) return say('The pile is as big as this sim can follow.'); if (cut === 'big' && box < 2) { box = boxes[2]; rebuild(true); } const made = M.solids[kind].made, m = made ? M.solids[kind].moisture : wet === 'dry' ? 0.1 : wet === 'damp' ? 0.25 : M.solids[kind].green / 100, many = cut === 'sticks' ? 3 : 1; let p;
-  for (let i = 0; i < many; i++) { const o = { moisture: m }; if (x !== undefined) { o.x = x + (i - (many - 1) / 2) * 0.05; o.y = y; } else { const r = cut === 'big' ? 0.18 : 0.07, a = w.nPiece * 2.4, k = w.wood.length ? 1 : 0; o.x = w.mid[0] + r * Math.cos(a) * k; o.y = w.mid[1] + r * Math.sin(a) * k; } p = w.add(kind, cut, o); }
+function place(x, y) { if (w.list().filter(s => !s.bit).length > 520) return say('The pile is full. More fits once some of it burns away.', 5); if (cut === 'big' && box < 2) { box = boxes[2]; rebuild(true); } const made = M.solids[kind].made, m = made ? M.solids[kind].moisture : wet === 'dry' ? 0.1 : wet === 'damp' ? 0.25 : M.solids[kind].green / 100, many = cut === 'sticks' ? 3 : 1; let p;
+  for (let i = 0; i < many; i++) p = w.add(kind, cut, { moisture: m, ...(x === undefined ? w.spot(kind, cut, w.mid[0], w.mid[1]) : w.spot(kind, cut, x, y, 0.8, 0.1)) });
   added = { p, name: fuelName(kind, cut) }; if (w.cover) w.setCover(true, w.cover.blanket); say(`Added: ${added.name}, ${made ? 'your own mix' : wet === 'green' ? 'fresh cut' : wet}.`, 3); gray(); }
 function empty() { endTest(); scene = 'empty'; again = empty; added = null; box = boxes[0]; rebuild(false); stopPour(); putting = 0; tab = 'tiny'; fuels(); say('Empty pit. Saved fires are still there.', 4); about(); }
 chips('scenes', Object.entries(scenes).map(([k, s]) => [k, s.name]), k => start(k, hot));
@@ -162,7 +162,7 @@ function boot(state) {
   if (!gl) { say('This page needs WebGL 2, which this browser does not offer.', 1e6); return; }
   try { draw = new FireDraw(gl, FireGasGPU.program); } catch (e) { say('The picture could not be set up on this graphics card.', 1e6); console.error(e); return; }
   view = { yaw: 0.7, pitch: 0.16, dist: phone ? 0.85 : 0.8, lift: 0.24 }; $('wind').oninput(); listSaves(); labKind('fuel'); listMade(); listTries(); airText2(); if (phone) { draw.scale = 0.42; draw.steps = 64; }
-  if (state && state.fire) { box = state.box; Object.assign(view, state.view); rebuild(false); w.load(state.fire); scene = ''; setSpeed(); again = () => start('camp', true); press(); say('', 0); } else start('camp', true); fuels();
+  if (state && state.fire) { box = state.box; Object.assign(view, state.view); rebuild(false); w.load(state.fire); scene = ''; setSpeed(); again = empty; press(); say('', 0); } else empty(); fuels(); if (!(state && state.fire)) say('', 0);
   icon(); if (!playing) say('Paused because your device asks for less motion. Press play.', 1e6); requestAnimationFrame(t => { last = t; frame(t); }); }
 globalThis.FireApp = { get w() { return w; }, get draw() { return draw; }, get view() { return view; }, start, get info() { return { ratio, n, gpuMs, most }; } };
 const hotApi = globalThis.claude && globalThis.claude.hot; if (hotApi && hotApi.snapshot) hotApi.snapshot(() => w ? { fire: w.save(), box, view: { ...view } } : null); if (hotApi && hotApi.ready) hotApi.ready(boot); else boot(hotApi && hotApi.data);
