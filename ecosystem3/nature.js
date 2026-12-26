@@ -53,6 +53,7 @@
       return dead;
     };
 
+    w.cut = new Float64Array(N); w.sparks = []; w.jumps = 0; w.jumpAt = -99;        // firebreaks, and sparks in the wind
     w.extras.push(() => {
       // Ice
       if (w.T < 12 || w.iced) { let any = false; for (let i = 0; i < N; i++) { if (water[i] <= BUCKET + 60) { if (w.ice[i]) w.ice[i] = 0; continue; } const T = w.tempAt(i), h = w.ice[i]; if (T < 0) w.ice[i] = Math.sqrt(h * h - C * C * T); else if (h > 0) w.ice[i] = Math.max(0, h - MELT * T); if (w.ice[i] > 0) any = true; } w.iced = any; }

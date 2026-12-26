@@ -35,7 +35,7 @@
     const AROUND = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 0.5], [1, -1, 0.5], [-1, 1, 0.5], [-1, -1, 0.5]];       // the same on all sides, so only wind (from the west) gives a fire a direction. CHOSEN: corners catch half as easily
     let fireDead = 0, fireDays = 0; w.blaze = { s: 0.25, wind: null, dir: 0 };        // how fierce the fire is, and its wind if you set one
     function spreadFire() {
-      const hot = w.blaze.s, wind = Math.min(1, (w.blaze.wind !== null ? w.blaze.wind : w.now ? w.now.wind : 15) / 80), wx = Math.cos(w.blaze.dir), wy = Math.sin(w.blaze.dir), rain = w.now ? w.now.rain : 0; fireDays++;
+      const hot = w.blaze.s, wind = Math.min(1, (w.blaze.wind !== null ? w.blaze.wind : w.now ? w.now.wind : 15) / 80), wx = Math.cos(w.blaze.dir), wy = Math.sin(w.blaze.dir), rain = w.now ? w.now.rain : 0; fireDays++; if (w.ways && w.people && w.people.readyFire) w.people.readyFire();
       for (let k = 0; k < 4 + 8 * hot && w.burning.size; k++) {
         const next = new Set();
         for (const i of w.burning) {
@@ -44,10 +44,16 @@
           for (const [dx, dy, near] of AROUND) {
             if (out(x + dx, y + dy)) continue; const j = (y + dy) * W + x + dx; if (w.burning.has(j) || fuel(j) < 0.08) continue;
             const p = (0.12 + 0.75 * dryness(j)) * Math.min(1, fuel(j) / 0.3) * near * (0.8 + 0.8 * hot) * Math.max(0, 1 + wind * (dx * wx + dy * wy)) * (rain > 8 ? 0.35 : 1) * (dryness(j) > 0 ? 1 : 0);
-            if (rnd() < p) next.add(j);
+            if (rnd() < p * (w.cut && w.cut[j] > w.day ? 0 : 1)) next.add(j);
+          }
+          /* SPARKS. Published: wind carries burning bits ahead of a fire, which light new fires there, called spotting (National Wildfire Coordinating Group). CHOSEN: how often, that they fly 3 to 9 squares, and that water under them does not stop them. */
+          if (w.ways && wind > 0.25 && rnd() < 0.02 * wind * (0.5 + hot)) {
+            const far = 3 + 6 * rnd() * wind, q = (rnd() - 0.5) * 0.6, X = x + far * (wx * Math.cos(q) - wy * Math.sin(q)), Y = y + far * (wy * Math.cos(q) + wx * Math.sin(q)), j = out(X | 0, Y | 0) || X < 0 || Y < 0 ? -1 : (Y | 0) * W + (X | 0);
+            if (j >= 0 && !w.burning.has(j) && fuel(j) >= 0.08 && rnd() < dryness(j) * (w.cut[j] > w.day ? 0 : 1)) { next.add(j); let wet = 0; for (let s = 1; s < 8; s++) if (water[w.cellOf(x + (X - x) * s / 8, y + (Y - y) * s / 8)] > Eco.BUCKET + 5) wet = 1; w.sparks.push({ x: x + 0.5, y: y + 0.5, X, Y, day: w.day }); if (w.sparks.length > 12) w.sparks.shift(); if (wet) { w.jumps++; if (w.day - w.jumpAt > 20) { w.jumpAt = w.day; tell('Wind carried sparks over the water, and the fire goes on there.', X, Y); } } }
           }
         }
         for (let n = 0; n < w.n; n++) if (!a.dead[n] && next.has(w.cellOf(a.x[n], a.y[n])) && rnd() < Math.min(0.6, (0.06 + 0.28 * hot) * (a.lean[n] < 0.5 * a.adult[n] ? 1.5 : 1) * Math.min(2, Math.pow(a.speed[n], -0.5)))) { w.kill(n, 'fire'); fireDead++; } else if (w.ways && !a.dead[n] && next.has(w.cellOf(a.x[n], a.y[n])) && rnd() < 0.25 * hot) w.wound(n, 0.2 + 0.4 * rnd());     // CHOSEN: most get away from a small fire, and the slow and the young least often
+        if (w.ways && w.people && w.people.quench) w.people.quench(next);
         w.burning = next;
       }
       if (!w.burning.size) { tell(`The fire is out after ${fireDays} day${fireDays > 1 ? 's' : ''}. It killed ${fireDead}.`); fireDead = fireDays = 0; }

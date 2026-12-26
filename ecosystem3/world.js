@@ -247,7 +247,7 @@
       ep: new Float64Array(ROOM), em: new Float64Array(ROOM), ed: new Float64Array(ROOM)
     };
     w.ways = !!o.ways; const on = w.waysOn = Object.assign({ pack: 1, care: 1, roam: 1, tone: 1, sleep: 1, brain: 1, scent: 1 }, typeof o.ways === 'object' ? o.ways : {});       // the single switches are for tests
-    if (w.ways) Object.assign(A, { care: new Float64Array(ROOM), roam: new Float64Array(ROOM), tone: new Float64Array(ROOM), sleep: new Float64Array(ROOM), brain: new Float64Array(ROOM), seen: new Float64Array(ROOM).fill(1), mom: new Int32Array(ROOM), pack: new Uint8Array(ROOM), nap: new Uint8Array(ROOM), goal: new Int8Array(ROOM).fill(-1), hurt: new Float64Array(ROOM),
+    if (w.ways) Object.assign(A, { look: new Float64Array(ROOM), alert: new Float64Array(ROOM), care: new Float64Array(ROOM), roam: new Float64Array(ROOM), tone: new Float64Array(ROOM), sleep: new Float64Array(ROOM), brain: new Float64Array(ROOM), seen: new Float64Array(ROOM).fill(1), mom: new Int32Array(ROOM), pack: new Uint8Array(ROOM), nap: new Uint8Array(ROOM), goal: new Int8Array(ROOM).fill(-1), hurt: new Float64Array(ROOM),
       more: new Float64Array(ROOM * 2 * NX), net: new Float64Array(ROOM * NET) });
     const scalars = Object.keys(A).filter(k => k !== 'genes' && k !== 'more' && k !== 'net');
     let nextId = 1;
@@ -340,7 +340,7 @@
     function born(x, y, sp, mass, gen) {
       const i = w.n++;
       A.x[i] = A.px[i] = x; A.y[i] = A.py[i] = y; A.dir[i] = rnd() * 2 * Math.PI; A.sp[i] = sp; A.m[i] = A.lean[i] = mass; A.age[i] = 0; A.wait[i] = 0;
-      A.got[i] = mass * E_WET; A.spent[i] = A.given[i] = 0; A.id[i] = nextId++; A.gen[i] = gen; A.kids[i] = A.kills[i] = A.dead[i] = A.sick[i] = A.tame[i] = A.dose[i] = A.dry[i] = 0; if (w.ways) { A.mom[i] = A.pack[i] = A.nap[i] = A.hurt[i] = 0; A.goal[i] = -1; A.seen[i] = 1; A.net.fill(0, NET * i, NET * (i + 1)); }
+      A.got[i] = mass * E_WET; A.spent[i] = A.given[i] = 0; A.id[i] = nextId++; A.gen[i] = gen; A.kids[i] = A.kills[i] = A.dead[i] = A.sick[i] = A.tame[i] = A.dose[i] = A.dry[i] = 0; if (w.ways) { A.look[i] = A.alert[i] = 0; A.mom[i] = A.pack[i] = A.nap[i] = A.hurt[i] = 0; A.goal[i] = -1; A.seen[i] = 1; A.net.fill(0, NET * i, NET * (i + 1)); }
       return i;
     }
 
@@ -690,7 +690,10 @@
     const LAME = 0.6, REST = 0.35, HEAL = 0.02;
     w.wound = (i, q) => { if (w.ways && q > 0) A.hurt[i] = Math.min(1, A.hurt[i] + q); };
     const mend = (i, lying) => { const q = HEAL * Math.pow(70 / A.adult[i], 0.25) * (A.m[i] > 0.85 * A.lean[i] ? 1 : 0.4) * (lying ? 2 : 1); A.hurt[i] = Math.max(0, A.hurt[i] - q); };
-    const fray = (i, j, got) => { if (!w.ways) return; if (!got && rnd() < 1 / 6) w.wound(j, 0.15 + 0.4 * rnd()); const r = A.m[j] ? A.m[j] / A.m[i] : 0; if (r > 0.5 && rnd() < 0.035 * Math.min(2, r)) w.wound(i, 0.15 + 0.45 * rnd()); };
+    /* For the map: who attacked whom today, from where, and whether it worked. Nothing in the world reads this list. */
+    if (w.ways) { w.fights = []; w.fightDay = -1; }
+    const noteFight = (i, j, got) => { if (w.fightDay !== w.day) { w.fightDay = w.day; w.fights = []; } if (w.fights.length < 40) w.fights.push({ x0: A.px[i], y0: A.py[i], x: A.x[j], y: A.y[j], sp: A.sp[i], prey: A.sp[j], m: A.m[i], q: A.m[j], got, n: Math.min(6, A.pack[i] || 1) }); };
+    const fray = (i, j, got) => { if (!w.ways) return; noteFight(i, j, got); if (!got && rnd() < 1 / 6) w.wound(j, 0.15 + 0.4 * rnd()); const r = A.m[j] ? A.m[j] / A.m[i] : 0; if (r > 0.5 && rnd() < 0.035 * Math.min(2, r)) w.wound(i, 0.15 + 0.45 * rnd()); };
 
     function live(i) {
       const s = w.species[A.sp[i]], m = A.m[i], frame = w.ways ? Math.max(m, A.lean[i]) : m, cell0 = cellOf(A.x[i], A.y[i]), T = w.tempAt(cell0), rest = resting(m), x0 = A.x[i], y0 = A.y[i];
@@ -702,7 +705,7 @@
       const room = Math.max(0, (full - m) * E_WET) + rest, r = canopy[cell0] > 0 ? A.sight[i] * (1 - DIM * canopy[cell0]) : A.sight[i], hunter = A.em[i] > 0.2, bite = Math.pow(m / 10, 0.75);
 
       // Look around.
-      let tx = 0, ty = 0, go = 0, best = 0, prey = -1, mate = -1, mateD = 1e9, threatD = 1e9, fx = 0, fy = 0, hx = 0, hy = 0, hn = 0;
+      let tx = 0, ty = 0, go = 0, best = 0, prey = -1, mate = -1, mateD = 1e9, threatD = 1e9, fx = 0, fy = 0, hx = 0, hy = 0, hn = 0, kept = 0, calves = 0;
       const aX = A.x, aY = A.y, aSp = A.sp, aDead = A.dead, aEm = A.em, aM = A.m, mySp = aSp[i], herds = A.herd[i] > 0.2, seeks = hunter && hungry && !(ways && m > SATED * full && A.ep[i] < 0.3), rr = r * r * 1.000001; let mateDD = Infinity;
       const bx0 = Math.max(0, Math.floor((x0 - r) / B)), bx1 = Math.min(BW - 1, Math.floor((x0 + r) / B)), by0 = Math.max(0, Math.floor((y0 - r) / B)), by1 = Math.min(BH - 1, Math.floor((y0 + r) / B));
       for (let by = by0; by <= by1; by++) for (let bx = bx0; bx <= bx1; bx++) {
@@ -716,7 +719,7 @@
           const dx = aX[j] - x0, dy = aY[j] - y0;
           const dd = dx * dx + dy * dy;
           if (kin) {
-            if (herds) { hx += dx; hy += dy; hn++; }
+            if (herds) { hx += dx; hy += dy; hn++; if (ways) { if (A.look[j]) kept = 1; if (A.lean[j] < 0.5 * A.adult[j]) calves++; } }
             if (!ready || dd > rr || dd > mateDD || A.lean[j] < MATURE * A.adult[j]) continue;        // the exact distance only for those that can matter
             const d = Math.hypot(dx, dy);
             if (d <= r && d < mateD && alike(i, j)) { mateD = d; mateDD = d * d * 1.000001; mate = j; }
@@ -766,8 +769,12 @@
       // A group of migrants on its way. It eats where the day ends.
       if (ways && A.goal[i] >= 0 && threatD === 1e9 && prey < 0 && mate < 0 && !(seeks && (best > 0.15 * rest || prey >= 0 || hunter && here_(i)))) { const z = A.goal[i], dx = (z % ZX + 0.5) * W / ZX - x0, dy = (((z / ZX) | 0) + 0.5) * H / ZY - y0; if (zoneOf(x0, y0) === z) A.goal[i] = -1; else { tx = dx; ty = dy; go = 1; act = 15; reach *= 1 + A.roam[i]; } }
       // Its brain may keep it with its kind even when it is hungry, or away from them.
-      if (!(together < -0.5) && (!go || together > 0.5) && hn && threatD === 1e9 && prey < 0 && act !== 15 && !(hungry && best > 0 && !(together > 0.5))) {     // herding: a fed animal walks toward the middle of the kin it sees
-        const d = Math.hypot(hx / hn, hy / hn); if (d > 1.5) { tx = hx / hn * A.herd[i]; ty = hy / hn * A.herd[i]; go = 1; act = 7; }
+      /* LOOKOUTS. In a herd of six or more plant eaters one grown, full animal looks out instead of eating. When it gets hungry another takes over. Published: in some mammals a few watch while the rest feed, and they take turns (sentinels). Plant-eating herds more often all look up now and then. CHOSEN: that herds here have a sentinel, all the numbers, and that an attack on a warned animal works 10% less often. */
+      if (ways) { A.look[i] = herds && !hunter && adult && !ready && !kept && hn >= 5 && threatD === 1e9 && mate < 0 && lame === 0 && act !== 15 && act !== 11 && m > (A.look[i] ? 0.93 : 0.97) * full ? 1 : 0; A.alert[i] = kept || A.look[i]; if (A.look[i]) { go = tx = ty = 0; act = 20; } }
+      if (!(ways && A.look[i]) && !(together < -0.5) && (!go || together > 0.5) && hn && threatD === 1e9 && prey < 0 && act !== 15 && !(hungry && best > 0 && !(together > 0.5))) {     // herding: a fed animal walks toward the middle of the kin it sees
+        const d = Math.hypot(hx / hn, hy / hn); if (ways && herds && !hunter && calves && hn >= 4) {        // THE YOUNG IN THE MIDDLE. They walk to the middle of the herd, and the grown stand round them. Published: musk oxen do this when wolves come. CHOSEN: that every herding plant eater does it, and the distances
+          const out = A.lean[i] < 0.5 * A.adult[i] ? 0 : 2; if (Math.abs(d - out) > 0.6) { const f = out ? (d - out) / Math.max(0.1, d) : 1; tx = d > 0.1 ? hx / hn * f : 1; ty = d > 0.1 ? hy / hn * f : 0; go = 1; act = 7; }
+        } else if (d > 1.5) { tx = hx / hn * A.herd[i]; ty = hy / hn * A.herd[i]; go = 1; act = 7; }
       }
 
       /* BAD WEATHER. In a storm, hail, heavy rain, great cold or heat, an animal that is not thin stops what it is doing. If it can walk out of the weather today it does. Otherwise it goes under the nearest trees it can see and stays there, and small ones stay in their holes. CHOSEN: all of it */
@@ -883,7 +890,7 @@
       if (ready && A.wait[i] > 0 && act !== 18 && act !== 19) act = 9;
       if (lying && act !== 11) act = 19; if (woe && act !== 11) act = 18;        // it may eat what grows where it waits
       A.act[i] = act;
-      const greens = act === 1 || (act !== 3 && act !== 8 && A.ep[i] > A.ed[i]), parched = w.thirst && sip(i, cell, T, Math.max(got, hungry ? 0 : rest) / (E_DRY * Math.max(0.2, greens ? A.ep[i] : A.ed[i])), greens);
+      if (ways && A.look[i] && (act === 1 || act === 0)) A.act[i] = act = 20; const greens = act === 1 || (act !== 3 && act !== 8 && A.ep[i] > A.ed[i]), parched = w.thirst && sip(i, cell, T, Math.max(got, hungry ? 0 : rest) / (E_DRY * Math.max(0.2, greens ? A.ep[i] : A.ed[i])), greens);
 
       // Life tables: days lived and deaths, by age.
       const bin = Math.min(40, (A.age[i] / s.bin) | 0); s.seen[bin]++;
@@ -894,7 +901,7 @@
 
     // How likely an attack works, with packs on either side. Prey that matches the ground is missed more often. A good match of the coat also lets a hunter come closer unseen. CHOSEN: up to a quarter better
     // A thin hunter keeps its frame, so it counts with its lean weight. Otherwise hunger alone would make it a hunter of small prey only.
-    const hits = (i, j) => { const f = Math.max(A.m[i], A.lean[i]), big = A.m[j] > 10 * f; return Math.min(0.95, A.seen[j] * catchPack(f, A.speed[i], A.m[j], A.speed[j], gang(i, big), A.nap[j] ? 1 : gang(j, false)) * (on.tone ? 1 + 0.25 * (1 - A.seen[i]) / (1 - SEEN) : 1) * (1 - 0.5 * A.hurt[i]) * (1 + 0.6 * A.hurt[j])); };
+    const hits = (i, j) => { const f = Math.max(A.m[i], A.lean[i]), big = A.m[j] > 10 * f; return Math.min(0.95, (A.alert[j] ? 0.9 : 1) * A.seen[j] * catchPack(f, A.speed[i], A.m[j], A.speed[j], gang(i, big), A.nap[j] ? 1 : gang(j, false)) * (on.tone ? 1 + 0.25 * (1 - A.seen[i]) / (1 - SEEN) : 1) * (1 - 0.5 * A.hurt[i]) * (1 + 0.6 * A.hurt[j])); };
     const guarded = j => { const q = on.care ? momOf(j) : -1; return q >= 0 && Math.hypot(A.x[q] - A.x[j], A.y[q] - A.y[j]) < 4 ? 1 - GUARD * A.care[q] : 1; };
     // The hungry ones of the pack within CALLED squares come to the kill, and so do their young. Each walks there and gets an equal part, as far as it is hungry.
     function callPack(i, whole) { const out = [], lo = kinStart[A.sp[i]], hi = kinStart[A.sp[i] + 1], most = Math.min(14, Math.floor(whole / (0.04 * A.m[i]))); for (let k = lo; k < hi && out.length < most; k++) { const j = kinList[k]; if (j !== i && !A.dead[j] && !A.nap[j] && A.em[j] > 0.2 && Math.abs(A.x[j] - A.x[i]) < CALLED && Math.abs(A.y[j] - A.y[i]) < CALLED && A.m[j] < 0.95 * A.fat[j] * A.lean[j]) out.push(j); } return out; }
@@ -1112,7 +1119,7 @@
     for (let k = 2; ; k++) { const t = words[0][1][0] + ' ' + beasts[0] + ' ' + k; if (!used.has(t)) return t; }
   }
 
-  const ACTS = ['resting', 'eating plants', 'hunting', 'caught prey', 'running away', 'looking for food', 'looking for a mate', 'joining its herd', 'eating the dead', 'having young', 'staying with people', 'going to drink', 'drinking', 'drinking milk', 'sharing a kill', 'migrating', 'asleep for the winter', 'swimming ashore', 'sheltering from the weather', 'resting a wound'];
+  const ACTS = ['resting', 'eating plants', 'hunting', 'caught prey', 'running away', 'looking for food', 'looking for a mate', 'joining its herd', 'eating the dead', 'having young', 'staying with people', 'going to drink', 'drinking', 'drinking milk', 'sharing a kill', 'migrating', 'asleep for the winter', 'swimming ashore', 'sheltering from the weather', 'resting a wound', 'keeping a lookout'];
 
   root.Eco = { World, LANDS, ACTS, ARRIVE, BUCKET, POND_MAX, SNOW_DIG, STARVE, PLAIN, resting, longest, broodOf, KIN, SKY, STUB, AREA, GENES, NG, WAYS, NX, NT, NET, WAY0, NURSE, Random, survival, budget, bestClimate, needs, describe, nameSpecies, heatFactor, walkCost, uptake, evaporation, clearSun, cloudDim, catchChance, YEAR, BUCKET, SNOW_FULL, E_WET, E_DRY, DRY, CELL, MATURE };
   if (typeof module !== 'undefined') module.exports = root.Eco;

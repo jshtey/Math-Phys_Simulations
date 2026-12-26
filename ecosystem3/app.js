@@ -11,7 +11,7 @@
   const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const CLIMATES = { Mild: [11, 9, 2.2, 45], Rainforest: [25, 2, 7, 70], Savanna: [24, 4, 1.2, 25], Drought: [22, 8, 0.6, 10], Tundra: [1, 13, 0.5, 50], 'Ice age': [-2, 11, 0.5, 60] };
 
-  let w, seed, looks, hist, every, running = true, rate = 30, show = 'land', picked = null, chosen = null, lit = null, allKinds = false, placing = false, begun = false, note = '', noteEnd = 0, tab = 'key', lastBlocked = 0, fullUntil = 0;
+  let w, seed, looks, hist, every, running = true, rate = 30, show = 'land', night = false, picked = null, chosen = null, lit = null, allKinds = false, placing = false, begun = false, note = '', noteEnd = 0, tab = 'key', lastBlocked = 0, fullUntil = 0;
   let lab = Eco.PLAIN.concat(Eco.WAY0), group = 1, ahead = null, aim = null, pickedPerson = null;
   const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
   const num = (v, d = 0) => v.toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d }).replace(/^-(?=[0.]*$)/, '');
@@ -252,16 +252,77 @@
   // Wounds: a red patch with a white cross, bigger for a bad one, and a hop in the walk.
   const limp = (id, hurt, r) => calm || !running ? 0 : r * 0.5 * hurt * Math.abs(Math.sin(performance.now() / 170 + id));
   function plaster(x, y, s, hurt) { const q = s * (0.75 + 0.5 * hurt); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, q * 1.18, 0, 6.2832); ctx.fill(); ctx.fillStyle = '#d6223a'; ctx.beginPath(); ctx.arc(x, y, q, 0, 6.2832); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillRect(x - q * 0.62, y - q * 0.2, q * 1.24, q * 0.4); ctx.fillRect(x - q * 0.2, y - q * 0.62, q * 0.4, q * 1.24); }
+  /* EXTRAS FOR THE EYE: things beside the homes, the fire in the middle, walls, a watchtower and torches. Only the wall is in the rules (c.wall), everything else is only drawn. DESIGN */
+  const flick = q => calm ? 1 : 0.86 + 0.1 * Math.sin(performance.now() / 90 + q * 2.1) + 0.07 * Math.sin(performance.now() / 37 + q);
+  function flame(x, y, s, q) { const t = flick(q); ctx.fillStyle = '#ff7a1e'; ctx.beginPath(); ctx.moveTo(x - 0.55 * s, y); ctx.quadraticCurveTo(x - 0.6 * s, y - 0.7 * s, x + 0.12 * s * (t - 0.9) * 8, y - 1.7 * s * t); ctx.quadraticCurveTo(x + 0.6 * s, y - 0.7 * s, x + 0.55 * s, y); ctx.fill(); ctx.fillStyle = '#ffe07a'; ctx.beginPath(); ctx.moveTo(x - 0.28 * s, y); ctx.quadraticCurveTo(x - 0.3 * s, y - 0.4 * s, x, y - 0.85 * s * t); ctx.quadraticCurveTo(x + 0.3 * s, y - 0.4 * s, x + 0.28 * s, y); ctx.fill(); }
+  const besideAt = c => { const R = w.people.ringOf(c), out = []; for (let j = 0; j < 2; j++) { const t = c.id * 1.7 + 0.6 + j * 2.6, x = c.x + (R - 0.4) * Math.cos(t), y = c.y + (R - 0.4) * Math.sin(t); if (x > 1 && y > 1 && x < w.W - 1 && y < w.H - 1 && w.water[w.cellOf(x, y)] < Eco.BUCKET + 40) out.push([x, y, j]); } return out; };
+  const wallSpots = (c, n) => { const R = w.people.ringOf(c) + 0.7; return Array.from({ length: n }, (_, j) => { const t = 0.9 + j * 6.2832 / n; return [c.x + R * Math.cos(t), c.y + R * Math.sin(t)]; }); };
+  function drawWall(c) {
+    const v = c.wall || 0; if (v < 0.04) return; const L = Math.floor(c.level), stone = L === 3 || L >= 7 && L !== 8, z = cam.z * px, R = (w.people.ringOf(c) + 0.7) * z, x = SX(c.x), y = SY(c.y), gap = 0.32, a0 = Math.PI / 2 + gap, a1 = a0 + (6.2832 - 2 * gap) * v, wd = Math.max(2.2, z * 0.42); ctx.lineCap = 'butt';
+    for (const [col, q, off] of [['rgba(8,6,20,.45)', wd * 1.5, wd * 0.5], [stone ? '#6f6a60' : '#5a4128', wd * 1.35, 0], [stone ? '#bdb6a6' : '#a5814f', wd * 0.8, -wd * 0.25]]) { ctx.strokeStyle = col; ctx.lineWidth = q; ctx.beginPath(); ctx.arc(x, y + off, R, a0, a1); ctx.stroke(); }
+    if (!stone) { ctx.strokeStyle = '#5a4128'; ctx.lineWidth = wd; ctx.setLineDash([Math.max(1, wd * 0.22), wd * 0.65]); ctx.beginPath(); ctx.arc(x, y - wd * 0.25, R, a0, a1); ctx.stroke(); ctx.setLineDash([]); }
+  }
+  function drawBeside(c, hs) {
+    const L = Math.floor(c.level), hut = Math.max(0.3 * hs, px * 0.5); if (!c.houses.length) return;
+    for (const [x, y, j] of besideAt(c)) { const [, p] = ART.PROPS[Math.min(L, ART.PROPS.length - 1)][j], s = ART.stamp(p, 'x' + L + '.' + j, hs * 0.85); ctx.drawImage(s, Math.round(SX(x) - s.width / 2), Math.round(SY(y) - s.height * 0.55)); }
+    if (L < 9 && !(w.now.rain > 8)) { const x = SX(c.x + 0.9), y = SY(c.y + 1.5); ctx.fillStyle = '#3b3230'; ctx.beginPath(); ctx.ellipse(x, y, hs * 1.05, hs * 0.4, 0, 0, 6.2832); ctx.fill(); flame(x, y, hs * 0.95, c.id); }
+    if ((c.wall || 0) > 0.6) { const [x, y] = wallSpots(c, 6)[4], t = ART.TOWER[L === 3 || L >= 7 && L !== 8 ? 'stone' : 'wood'], s = ART.stamp(t, 'w' + (t === ART.TOWER.wood), hs * 1.25); ctx.drawImage(s, Math.round(SX(x) - s.width / 2), Math.round(SY(y) - s.height * 0.6)); }
+    if ((c.wall || 0) > 0.3) for (const [k, [x, y]] of wallSpots(c, 6).entries()) if (k !== 4) flame(SX(x), SY(y) - hut * 1.2, hut, k + c.id);
+  }
+  /* FIGHTS. Each is an attack that did happen, with its real result, drawn over two seconds: a lone hunter chases while the prey jumps aside, and a pack closes in from all sides. The run itself is only a picture, because one step is a whole day. */
+  let duels = [], duelDay = -1, duelW = null;
+  function drawFights() {
+    if (!w.ways || show !== 'land') return; const now = performance.now(), k = cv.width / cv.getBoundingClientRect().width; if (duelW !== w) { duelW = w; duels = []; duelDay = w.day; }
+    if (w.day !== duelDay) { duelDay = w.day; if (w.fightDay >= w.day - 1 && !calm) for (const q of w.fights) { const x = SX(q.x), y = SY(q.y); if (duels.length >= (small ? 4 : 8)) break; if (x < 0 || y < 0 || x > cv.width || y > cv.height || !w.species[q.sp] || !w.species[q.prey]) continue; duels.push({ q, t: now, l: [lookOf(q.sp), lookOf(q.prey)], s: q.x * 7.1 % 1 < 0.5 ? -1 : 1 }); } }
+    duels = duels.filter(d => now - d.t < 2000);
+    for (const { q, t, l, s } of duels) {
+      const u = (now - t) / 2000, r = Math.max(iconSize(q.m), 5 * k), g = Math.max(iconSize(q.q), 4 * k), base = Math.atan2(q.y - q.y0, q.x - q.x0), X = SX(q.x), Y = SY(q.y), far = Math.max(26 * k, 7 * r), run = Math.min(1, u / 0.7), end = Math.max(0, (u - 0.7) / 0.3);
+      const path = v => { const a = base + s * 1.1 * v, j = Math.sin(v * 15) * r * 1.4 * (1 - v); return [X + far * (v - 1) * Math.cos(a) - j * Math.sin(a), Y + far * (v - 1) * Math.sin(a) + j * Math.cos(a)]; }, P0 = path(run), away = q.got ? 0 : end * far * 1.4, px1 = P0[0] + away * Math.cos(base + s), py1 = P0[1] + away * Math.sin(base + s);
+      ctx.globalAlpha = 1 - 0.8 * end; const put = (look, size, x, y, left) => { const c = stamp(look, size, left); ctx.drawImage(c, Math.round(x - c.width / 2), Math.round(y - c.height / 2)); };
+      ctx.strokeStyle = 'rgba(235,220,190,.5)'; ctx.lineWidth = 2 * k; ctx.beginPath(); for (let v = Math.max(0, run - 0.35); v <= run; v += 0.05) { const [a, b] = path(v); ctx.lineTo(a, b + g); } ctx.stroke();
+      if (!(q.got && end > 0.35)) put(l[1], g, px1, py1, Math.cos(base) < 0);
+      if (q.n > 1) for (let j = 0; j < q.n; j++) { const a = j * 6.2832 / q.n + run * 2.2 * s, d = far * (1.15 - run) * 0.8 + g + r * 0.8; put(l[0], r, P0[0] + d * Math.cos(a), P0[1] + d * Math.sin(a) * 0.75, Math.cos(a) > 0); }
+      else { const H0 = path(Math.max(0, run - 0.26 * (1 - run) - 0.05)); put(l[0], r, H0[0], H0[1], Math.cos(base) < 0); }
+      if (end > 0) { ctx.strokeStyle = q.got ? '#ff4040' : '#9be88f'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); const e = (6 + 9 * end) * k; if (q.got) for (let j = 0; j < 8; j++) { const a = j * 0.7854; ctx.moveTo(P0[0] + 0.5 * e * Math.cos(a), P0[1] + 0.5 * e * Math.sin(a)); ctx.lineTo(P0[0] + e * Math.cos(a), P0[1] + e * Math.sin(a)); } else ctx.arc(px1, py1, g * 1.4 + e * 0.4, 0, 6.2832); ctx.stroke(); }
+    } ctx.globalAlpha = 1;
+  }
+  // Fighting a fire: the cleared ring, people with water, and sparks in the wind.
+  function drawBrigade() {
+    if (!w.cut || show !== 'land') return; const z = cam.z * px, k = cv.width / cv.getBoundingClientRect().width, t = calm ? 0.5 : performance.now() / 1000;
+    for (const c of w.people.camps) {
+      if (c.ring && w.day - c.broke < 60) { ctx.strokeStyle = 'rgba(120,84,52,.85)'; ctx.lineWidth = z * 1.6; ctx.beginPath(); ctx.arc(SX(c.x), SY(c.y), (c.ring + 0.2) * z, 0, 6.2832); ctx.stroke(); }
+      if (w.burning.size && c.pails > 0 | w.day - c.haul < 2 && c.tap >= 0) { const x0 = SX(c.tap % w.W + 0.5), y0 = SY(((c.tap / w.W) | 0) + 0.5), x1 = SX(c.x), y1 = SY(c.y); for (let q = 0; q < 6; q++) { const u = (t * 0.45 + q / 6) % 1, x = x0 + (x1 - x0) * u, y = y0 + (y1 - y0) * u; ctx.fillStyle = '#e8c79c'; ctx.beginPath(); ctx.arc(x, y - 3 * k, 1.8 * k, 0, 6.2832); ctx.fill(); ctx.fillStyle = '#6d4d33'; ctx.fillRect(x - 1.6 * k, y - 1.5 * k, 3.2 * k, 4.5 * k); ctx.fillStyle = '#5fb4ff'; ctx.fillRect(x + 1.8 * k, y - 0.5 * k, 2.8 * k, 3 * k); } }
+    }
+    for (const q of w.sparks) if (w.day - q.day < 3) for (let j = 0; j < 3; j++) { const u = (t * 0.9 + j / 3) % 1, x = SX(q.x + (q.X - q.x) * u), y = SY(q.y + (q.Y - q.y) * u) - 14 * k * Math.sin(u * 3.14); ctx.fillStyle = j ? '#ffb02e' : '#fff0a0'; ctx.beginPath(); ctx.arc(x, y, 1.7 * k, 0, 6.2832); ctx.fill(); }
+  }
+  /* NIGHT VIEW. One step is a whole day, so night is a way to look at the map, chosen above it, and nothing sleeps because of it. The land is dark and what gives light shines, so every age can be told by its lights. DESIGN */
+  const GLOW = new Map(), glowOf = c => { if (!GLOW.has(c)) { const s = document.createElement('canvas'); s.width = s.height = 64; const g = s.getContext('2d'), q = g.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, `rgba(${c},.95)`); q.addColorStop(0.25, `rgba(${c},.5)`); q.addColorStop(1, `rgba(${c},0)`); g.fillStyle = q; g.fillRect(0, 0, 64, 64); GLOW.set(c, s); } return GLOW.get(c); };
+  function drawNight() {
+    const z = cam.z * px, P = w.people, hs = homeSize(); ctx.fillStyle = 'rgba(5,9,32,.74)'; ctx.fillRect(SX(0), SY(0), w.W * z, w.H * z); ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    const lamp = (x, y, r, c) => { if (x < -r || y < -r || x > cv.width + r || y > cv.height + r) return; ctx.drawImage(glowOf(c), x - r, y - r, 2 * r, 2 * r); }, FIRE = '255,140,50';
+    let n = 0; for (const i of w.burning) { if (n++ > 500) break; lamp(SX(i % w.W + 0.5), SY(((i / w.W) | 0) + 0.5), z * 2.4 * flick(i), FIRE); } if (w.flowing) for (let i = 0; i < w.N; i += 2) if (w.glow[i]) lamp(SX(i % w.W + 0.5), SY(((i / w.W) | 0) + 0.5), z * 2.2, '255,80,30');
+    for (const c of P.camps) {
+      ctx.globalAlpha = c.level < 10 ? 0.9 : c.level < 14 ? 0.85 : 0.42; const L = Math.floor(c.level), col = L < 10 ? FIRE : L < 13 ? '255,190,105' : L < 14 ? '255,214,120' : L < 17 ? '255,240,190' : '215,238,255', r = hs * (L < 2 ? 3.2 : L < 10 ? 3.8 : L < 14 ? 4.4 : 5.2);
+      if (L < 9 && c.houses.length) lamp(SX(c.x + 0.9), SY(c.y + 1.2), hs * 8 * flick(c.id), FIRE);
+      for (const h of c.houses) { if (h.down > 0) continue; const x = SX(c.x + h.x), y = SY(c.y + h.y) + hs * 0.6; lamp(x, y, r * (L < 13 ? flick(h.kind + c.id) : 1), col); if (h.kind === 0 && L >= 14) lamp(x, y - hs * 2, r * 1.9, col); if (L >= 7) { ctx.fillStyle = `rgb(${col})`; for (let q = 0; q < (L > 15 ? 6 : 3); q++) if ((h.kind * 7 + q * 3 + c.id) % 4) ctx.fillRect(x + (q % 3 - 1.2) * hs * 0.7, y - (q > 2 ? 1.5 : 0.4) * hs, hs * 0.3, hs * 0.34); } }
+      if (L >= 13) for (const [x, y, j] of besideAt(c)) lamp(SX(x), SY(y) - hs * 2, hs * 5, L >= 17 && j ? '255,90,210' : col); if ((c.wall || 0) > 0.3) for (const [k, [x, y]] of wallSpots(c, 6).entries()) if (k !== 4) lamp(SX(x), SY(y), hs * 2.6 * flick(k), FIRE);
+      if (L >= 16 && !calm && Math.sin(performance.now() / 320 + c.id) > 0) lamp(SX(c.x), SY(c.y) - hs * 7, hs * 1.6, '255,50,50');
+    }
+    ctx.globalAlpha = 0.6; for (const [x, y, dx, dy, level] of P.roads || []) if (level >= 13) { const m = Math.max(2, Math.hypot(dx, dy) / 4); for (let q = 1; q < m; q++) { const X = x + dx * q / m, Y = y + dy * q / m; lamp(SX((X + w.W) % w.W), SY((Y + w.H) % w.H), Math.max(5, z * 1.5), level >= 17 ? '215,238,255' : '255,226,150'); } }
+    for (const p of P.list) if (Math.hypot(p.x - p.camp.x, p.y - p.camp.y) > 5) { const L = p.camp.level, q = shown.get('p' + p.id) || [p.x, p.y]; lamp(SX(q[0]), SY(q[1]), hs * (L < 14 ? 1.9 : 2.4), L < 14 ? FIRE : '225,240,255'); }
+    ctx.restore();
+  }
+  const homeSize = () => ROOMY * px * Math.pow(cam.z, 0.75) * (small ? 0.95 : 0.85);
   function drawPeople(f) {
-    const P = w.people, hs = ROOMY * px * Math.pow(cam.z, 0.75) * (small ? 0.95 : 0.85);
+    const P = w.people, hs = homeSize();
     const wreck = h => { const k = ART.RUINS[h.how] ? h.how : 'rubble'; return ART.stamp(ART.RUINS[k], 'r' + k, hs); };
     for (const r of P.ruins) { ctx.globalAlpha = Math.max(0.25, 1 - (w.day - r.day) / (5 * YEAR)); for (const h of r.houses) { const s = wreck(h); ctx.drawImage(s, Math.round(SX(r.x + h.x) - s.width / 2), Math.round(SY(r.y + h.y) - s.height * 0.55)); } } ctx.globalAlpha = 1;
-    drawRoads();
+    drawBrigade(); drawRoads(); if (w.ways) for (const c of P.camps) drawWall(c);
     for (const c of P.camps) {
       const L = Math.floor(c.level), all = c.houses.map(h => [inX(c.x + h.x), inY(c.y + h.y), h]).sort((a, b) => a[1] - b[1]);
       for (const [x, y, h] of all) {
         const old = L > 2 && h.kind % 4 === 3 ? L - 1 : L, mark = h.kind === 0 && ART.LANDMARKS[L], s = h.down > 0 ? wreck(h) : mark ? ART.stamp(mark, 'm' + L, hs * 1.7) : ART.stamp(ART.HOMES[old], 'h' + old, hs * (L >= EcoPeople.ROADS ? 1.15 : 1)); ctx.drawImage(s, Math.round(SX(x) - s.width / 2), Math.round(SY(y) - s.height * 0.55)); if (!calm && !h.down && L > 11 && L < 16 && h.kind % 3 === 0) smoke(SX(x), SY(y) - hs * (mark ? 6.5 : 4), hs, h.kind + c.id * 7); }
-      ctx.globalAlpha = 1;
+      if (w.ways) drawBeside(c, hs); ctx.globalAlpha = 1;
     }
     // Zoomed out, the people at home are one figure with a number. Those who are out are drawn one by one.
     const home = new Map(), shut = cam.z < 2.4;
@@ -382,7 +443,7 @@
     ctx.font = `${size}px "Segoe UI",system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.lineJoin = 'round'; ctx.lineWidth = 3 * k; ctx.strokeStyle = 'rgba(11,14,24,.85)';
     const word = (x, y, t, c) => { if (left <= 0 || x < 0 || y < 0 || x > cv.width || y > cv.height) return; const h = ctx.measureText(t).width / 2 + 3 * k; if (taken.some(q => Math.abs(q[0] - x) < q[2] + h && Math.abs(q[1] - y) < size * 1.25)) return; taken.push([x, y, h]); left--; ctx.strokeText(t, x, y); ctx.fillStyle = c; ctx.fillText(t, x, y); };
     for (const p of w.people.list) if (p.job) { const [x, y] = shown.get('p' + p.id) || [p.x, p.y]; word(SX(x), SY(y) + personSize(p) * 2.3, p.job, '#ffe2b0'); }
-    const order = [11, 4, 19, 18, 14, 13, 16, 15, 3, 2, 9, 8, 6, 7, 12, 1, 5, 0]; for (const q of order) for (let i = 0; i < w.n && left > 0; i++) if (a.act[i] === q) { const [x, y] = placeOf(i); word(SX(x), SY(y) + iconSize(a.m[i]) * 1.5, Eco.ACTS[q], q === 4 ? '#ffb3a6' : q > 10 ? '#9fd8ff' : q === 2 || q === 3 ? '#ffd27a' : '#ebeef7'); }
+    const order = [20, 11, 4, 19, 18, 14, 13, 16, 15, 3, 2, 9, 8, 6, 7, 12, 1, 5, 0]; for (const q of order) for (let i = 0; i < w.n && left > 0; i++) if (a.act[i] === q) { const [x, y] = placeOf(i); word(SX(x), SY(y) + iconSize(a.m[i]) * 1.5, Eco.ACTS[q], q === 4 ? '#ffb3a6' : q > 10 ? '#9fd8ff' : q === 2 || q === 3 ? '#ffd27a' : '#ebeef7'); }
   }
   /* What the ways of living look like: a red line between hunters of one pack, a pink line from a young one to its mother, an arrow in front of an animal that migrates, and z over a sleeping one. DESIGN
      Who belongs to whom is worked out once a day. */
@@ -424,7 +485,7 @@
       }
     }
     ctx.globalAlpha = 1; if (ways) drawTies(z, false);
-    drawPeople(f); drawActs(f); drawPlane(); drawMarks(z); drawWatch(); drawCharges(); drawMaw(); drawMonster(f); drawShake(); drawHand();
+    drawPeople(f); drawFights(); if (night) drawNight(); drawActs(f); drawPlane(); drawMarks(z); drawWatch(); drawCharges(); drawMaw(); drawMonster(f); drawShake(); drawHand();
     if (show === 'land') {
       const wet = w.now.rain;
       if (wet > 0.05 && !calm) {            // rain or snow, where it is falling
@@ -504,7 +565,8 @@
   function drawPeopleKey() {
     const L = [...new Set(w.people.camps.map(c => Math.floor(c.level)))].sort((a, b) => a - b);
     return `<h3>What the icons are</h3><ul class="how">${icoRow({}, 'Eats plants')}${icoRow({ shape: 2 }, 'Hunts other animals')}${icoRow({ shape: 4 }, 'Eats the dead')}`
-      + L.map(k => `<li>${ART.svg(ART.PEOPLE[k])}<span>Person, ${AGES[k].name}</span></li><li>${ART.svg(ART.HOMES[k])}<span>${ART.HOME_NAMES[k]}, where they live</span></li>${ART.LANDMARKS[k] ? `<li>${ART.svg(ART.LANDMARKS[k])}<span>${ART.MARK_NAMES[k]}, in the middle of each town</span></li>` : ''}`).join('')
+      + L.map(k => `<li>${ART.svg(ART.PEOPLE[k])}<span>Person, ${AGES[k].name}</span></li><li>${ART.svg(ART.HOMES[k])}<span>${ART.HOME_NAMES[k]}, where they live</span></li>${ART.LANDMARKS[k] ? `<li>${ART.svg(ART.LANDMARKS[k])}<span>${ART.MARK_NAMES[k]}, in the middle of each town</span></li>` : ''}${w.ways ? ART.PROPS[Math.min(k, ART.PROPS.length - 1)].map(([n, l]) => `<li>${ART.svg(l)}<span>${n}</span></li>`).join('') : ''}`).join('')
+      + (w.people.camps.some(c => (c.wall || 0) > 0.6) ? `<li>${ART.svg(ART.TOWER.wood)}<span>Watchtower on the wall</span></li>` : '') + (w.ways ? '<li><em class="many">!</em><span>Animals that chase or circle: an attack today. Red burst: caught. Green ring: got away</span></li>' : '')
       + '<li><em class="many">×5</em><span>5 people at home there</span></li>' + (w.people.camps.some(c => c.herd) ? '<li><em class="tame"></em><span>Ring, when you zoom in: tame animal</span></li>' : '') + (w.sickNow || w.people.list.some(p => p.sick > 0) ? '<li><em class="ill"></em><span>Green dot: sick</span></li>' : '') + (w.people.list.some(p => p.hurt > 0.1) || w.a.hurt && w.a.hurt.subarray(0, w.n).some(v => v > 0.1) ? '<li><em class="hurt"></em><span>Red patch: wounded</span></li>' : '') + `</ul>`;
   }
   const icoRow = (o, t) => `<li>${icon(lookWith(Object.assign({ shape: 0, band: 2, long: 1, feel: 1, tail: 0, mark: 0, big: 1 }, o)))}<span>${t}</span></li>`;
@@ -746,7 +808,7 @@
 
   $('key').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset; if (d.plant) return choosePlant(+d.plant);
-    if (d.show) { show = $('show').value = d.show; paint(); }
+    if (d.show) { night = false; show = $('show').value = d.show; paint(); }
     else if (d.atlas) { page('about'); $('atlas').querySelector('details').open = true; $('atlas').scrollIntoView({ block: 'start' }); return; }
     else if (d.all) allKinds = !allKinds;
     else if (d.kind && w.species[d.kind]) { const id = +d.kind; if (lit === id) lit = null; else { lit = chosen = id; picked = null; if (wide.matches) open('species'); } }
@@ -1237,7 +1299,7 @@
   }
   $('play').onclick = () => { running = !running; sync(); };
   $('speed').onclick = e => { if (e.target.dataset.v) { rate = +e.target.dataset.v; running = true; sync(); } };
-  $('show').onchange = e => { show = e.target.value; paint(); drawKey(); };
+  $('show').onchange = e => { night = e.target.value === 'night'; show = night ? 'land' : e.target.value; paint(); drawKey(); };
   // ---- Ready-made worlds
   let arrivalsWas = true, listed = false;
   const KINDLY = Object.fromEntries(EcoPeople.KINDS.map(k => [k.name, k])), beastPic = h => `<svg class="mark" width="${h * 1.5}" height="${h}" viewBox="-12.5 -9 24 15.5" aria-hidden="true">${ART.MONSTER.map(([p, c, l]) => `<path d="${p}" fill="${c}"${l ? ` stroke="${l}" stroke-width=".4"` : ''}/>`).join('')}</svg>`;
