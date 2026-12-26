@@ -1,0 +1,3 @@
+/* speed.js: node tests/speed.js 60 [seconds of fuel time] : the burning campfire at one speed setting. Prints what burned and how long that took in flame time. Compare 1 with 60. */
+const G = require('../gas.js'), W = require('../world.js'); globalThis.window = globalThis; require('../ready.js'); const sp = +process.argv[2] || 1, end = +process.argv[3] || 60, w = new W(new G({ nx: 24, ny: 24, nz: 36, h: 1.3 / 24 })); w.load(FireReady.camp); while (w.time < 4) w.step(0.02); const f0 = w.fuelTime, t0 = w.time, k0 = w.read().fuel; w.speed = sp; while (w.fuelTime < f0 + end) w.step(0.02);
+console.log(`${sp}x: ${((k0 - w.read().fuel) * 1e3).toFixed(0)} g burned in ${end} s of fuel time, ${(w.time - t0).toFixed(0)} s of flame time, now ${(w.pMean / 1e3).toFixed(1)} kW`);

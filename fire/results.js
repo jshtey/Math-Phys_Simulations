@@ -2,7 +2,8 @@
 globalThis.FireResults = { checks: [
   ['Atoms: carbon, hydrogen and nitrogen in a grass fire', 'Add up to 13 digits', 'Nothing lost', 'Passes'],
   ['Energy of the same fire', 'Adds up to 11 digits', 'Nothing lost', 'Passes'],
-  ['Hydrogen leaving the grass against hydrogen put in the gas', '0.05 to 0.1% apart', 'The same', 'Small gap, cause not found'],
+  ['Hydrogen leaving the grass against hydrogen put in the gas', '0.1% apart after 6 s, about 3% after 20 to 40 s', 'The same', 'Fails: cause not found'],
+  ['Campfire at 1× and at 60×', '188 g burned in the first minute at both; carbon 0.03% off at 60×', 'The same', 'Passes for this fire; other fires not compared'],
   ['Graphics card against processor (calm, wind, lid, chimney)', 'Within 1 part in 100,000', 'The same', 'Passes'],
   ['Flicker, 30 cm burner', '2.70 per second', '2.75 per second (measured formula)', 'Passes'],
   ['Flicker, 10 cm burner', '5.0 per second, but the swing is only 0.5 to 2%', '4.75 per second', 'Rate close, swing very weak'],

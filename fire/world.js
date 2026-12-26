@@ -22,6 +22,7 @@ const FIT = {
   foamFull: 0.5,         // kg/m2 of foam that covers a surface
   sandFull: 8,           // kg/m2 of sand that covers a surface
   flameQ: 1.2e6,         // W per m3 of flame, measured on buoyant flames (Orloff and de Ris 1982; the number is from memory). It sets how far a flame smaller than a cell reaches
+  fast: 0.3,             // share of the fire's gas output that fast-forward may change per second of flame. Chosen; the campfire burned the same 188 g in its first minute at 1x and 60x
   sweep: 1.5,            // s, one sweep there and back of a CO2 or powder jet
   jet: 1                 // m of a nozzle's jet that is drawn as already mixed
 };
@@ -212,8 +213,9 @@ class FireWorld {
       a.fill(0); a[4] = o.gas * l.atoms[0]; a[5] = o.gas * l.atoms[1]; a[6] = o.gas * l.atoms[2]; a[7] = o.gas * l.heat; a[11] = o.gas / l.M * 1000; a[2] = o.boil; a[8] = o.gas * Rx.h(4, P.Ts) + o.boil * Rx.h(2, 373) + o.touch * o.touchT; a[9] = o.touch; for (let e = 0; e < 16; e++) a[e] /= N; if (o.gas || o.conv || o.boil) for (let i = 0; i < N; i++) { const q = P.R * Math.sqrt((i + 0.5) / N), t = i * 2.39996; g.splat(P.x + q * Math.cos(t), P.y + q * Math.sin(t), P.z + 0.5 * g.h, a); }
       oilW += o.gas * l.heat; soot += o.gas * l.heat * l.soot; rad += o.gas * l.heat * l.rad; C.vapor += o.gas * ds; C.steam += o.boil * ds; kg += o.gas;
       if (o.boil > 0 && P.Ts > 420) this.throwOil(o.boil * ds); } }
-    // fast-forward is only fair while the fuel changes slowly next to the flames: let burning pieces lose at most a fiftieth of themselves per second of flame
-    let need = 1e9; for (const s of S) if (s.lastOut > 1e-7) { const left = s.sum('dry') + s.sum('wet') + s.oil + s.film; if (s.lastOut > 0.02 * kg) need = Math.min(need, 0.02 * left / s.lastOut); } if (P && P.mass > 0 && this.poolOut) need = Math.min(need, 0.02 * P.mass / Math.max(this.poolOut.gas, 1e-9)); if (this.starter.length) need = Math.min(need, 2); const calm = Math.max(1, Math.min(60, need)); this.calm = (this.calm || 1) + ((calm < (this.calm || 1) ? 1 : dt * 0.5) * (calm - (this.calm || 1)));
+    // fast-forward is only fair while the fire as a whole changes slowly next to the flames, which renew themselves in well under a second. Pieces that use themselves up change its fuel gas by sum(out^2 / left) / total; allow FIT.fast of it per second of flame
+    let turn = 0; for (const s of S) if (s.lastOut > 1e-7) turn += s.lastOut * Math.min(s.lastOut / Math.max(s.sum('dry') + s.sum('wet') + s.oil + s.film, 1e-9), 5); if (P && P.mass > 0 && this.poolOut) turn += this.poolOut.gas ** 2 / P.mass;
+    let need = FIT.fast * Math.max(kg, 2e-5) / Math.max(turn, 1e-12); if (this.starter.length) need = Math.min(need, 2); const calm = Math.max(1, Math.min(60, need)); this.calm = (this.calm || 1) + ((calm < (this.calm || 1) ? 1 : dt * 0.5) * (calm - (this.calm || 1)));
     // starters: a small flame of its own, and a hot spot that can light gas
     const pilot = []; for (const t of this.starter) { t.left -= dt; if (t.seg && (t.seg.top < 0 || t.seg.sum('dry') < (t.seg.bit ? 0.1 : 0.02) * t.seg.start)) { t.seg = null; const q = this.target(t.x, t.y, t.z, true).seg; if (q && Math.hypot(q.x - t.x, q.y - t.y, q.z - t.z) < 0.15) { t.seg = q; this.reach(t); } } if (t.seg && t.seg.top >= 0) { t.x = t.seg.x; t.y = t.seg.y; t.z = t.seg.z; } a.fill(0); const d = t.d || {}; if (t.wait > 0) { t.wait -= dt; t.left += dt; t.gave = 0; continue; } const Th = Math.min(FIT.starterT, t.T || FIT.starterT);
       if (d.m) { t.power = 4 * Math.PI * d.r ** 2 * (0.9 * SB * (t.T ** 4 - g.T ** 4) + 15 * (t.T - g.T)); t.T -= t.power * dt / (d.m * d.cp); if (t.T < 500) t.left = 0; } if (d.sparks) for (let e = 0; e < 3; e++) if (this.drops.rand() < d.sparks * dt) this.spark({ x: t.x, y: t.y, z: t.z + 0.03, L: 0.02, size: 0.02, Ts: 1400 }, 0.8);
