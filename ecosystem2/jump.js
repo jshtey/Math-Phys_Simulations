@@ -83,6 +83,31 @@
     for (let turn = 0, more = f > 1; turn < 200 && more; turn++) { more = false; for (let i = 0; i < N; i++) if (tree[i] > DENSE) { const X = i % W, Y = (i / W) | 0, on = [Y * W + (X + 1) % W, Y * W + (X + W - 1) % W, ((Y + 1) % H) * W + X, ((Y + H - 1) % H) * W + X].filter(dry); if (!on.length) continue; const part = (tree[i] - DENSE) / on.length; tree[i] = DENSE; for (const j of on) { if (tree[j] < 1) w.kindT[j] = w.kindT[i]; tree[j] += part; } more = true; } }
   }
 
+  /* DEEP TIME: jumps of more than 20,000 years, up to a billion. An honest shortcut: nothing in between is worked out. What is known for such times is put in, the rest is drawn by chance, and the ecosystem formulas above run far beyond what they were fitted to.
+     LAW: the Sun brightens as L = 1 / (1 - 0.4 t / 4.57), t in billions of years from now (Gough 1981). LAW: with everything else the same, warmth goes with the fourth root of the light (Stefan and Boltzmann), from 288 K today. SIMPLIFIED: the air stays the same. Really more vapor makes it warmer still, so this is the least.
+     PUBLISHED: plants run short of CO2 as the Sun brightens. Trees and most others need about 150 ppm, grasses of the C4 kind only about 10, and those could last another 0.9 to 1.5 billion years (Caldeira and Kasting 1992). A study from 2024 says up to 1.86. CHOSEN: straight lines, trees and shrubs down to nothing in 1 billion years and grass in 1.5 billion.
+     PUBLISHED: a mammal species lasts 1 to 2 million years on average, though experts disagree. Taken for all, 2 million here. PUBLISHED: rocks 1 km wide hit the Earth every 520,000 years on average, and 10 km wide every 120 million (National Academies). PUBLISHED: the last ice age was about 6 °C colder (Tierney and others 2020). CHOSEN: up to 3 million years ahead, every second jump lands in an ice age.
+     MADE UP: the chance that people are still there. */
+  const DEEP = 20000, SPECIES = 2e6;
+  const sunAt = g => 1 / (1 - 0.4 * Math.min(5, g) / 4.57), warmer = g => 288 * (Math.pow(sunAt(g), 0.25) - 1);
+  const odds = (level, years) => { if (years <= DEEP) return 1; const L = clamp(level / 26, 0, 1), far = clamp(Math.log10(years / DEEP) / Math.log10(1e9 / DEEP), 0, 1), near = 0.6 + 0.35 * L, end = 0.1 + 0.6 * L; return clamp(near + (end - near) * far, 0.03, 0.97); };
+  const say = v => v >= 1e9 ? `${+(v / 1e9).toFixed(1)} billion` : v >= 1e6 ? `${+(v / 1e6).toFixed(1)} million` : Math.round(v).toLocaleString('en-US');
+  function deepen(w, years, folk, l0) {
+    const { rnd } = w, g0 = (w.aeon || 0) / 1e9, g1 = g0 + years / 1e9, made = [], luck = [], calc = []; w.aeon = g1 * 1e9;
+    const dT = warmer(g1) - warmer(g0), cold = w.aeon < 3e6 && rnd() < 0.5 ? -6 : 0; w.climate = Object.assign({}, w.climate, { temp: w.climate.temp + dT + cold - (w.iced2 || 0) }); w.shift = (w.shift || 0) + dT + cold - (w.iced2 || 0); w.iced2 = cold;
+    w.air = { wood: clamp(1 - g1, 0, 1), grass: clamp(1 - g1 / 1.5, 0, 1) };
+    if (g1 < 0.0005) calc.push('The Sun is as bright as today, to within 0.005%.'); else calc.push(`The Sun is ${(100 * (sunAt(g1) - 1)).toFixed(g1 > 0.05 ? 1 : 3)}% brighter than today. That alone makes it ${warmer(g1).toFixed(g1 > 0.05 ? 1 : 2)} °C warmer.`);
+    if (g1 >= 0.05) calc.push(`Plants are short of CO2. ${w.air.wood > 0 ? `Trees and shrubs grow at ${Math.round(100 * w.air.wood)}% of today's pace and grass at ${Math.round(100 * w.air.grass)}%.` : w.air.grass > 0 ? `No tree or shrub can grow any more, and grass grows at ${Math.round(100 * w.air.grass)}% of today's pace.` : 'Nothing green can grow any more.'}`);
+    if (g1 >= 0.25) calc.push('By now the continents may have joined into one. One study expects that in about 250 million years. The map does not show it.');
+    const small = poisson(years / 520000, rnd), big = poisson(years / 1.2e8, rnd); if (small || big) luck.push(`${small ? `${small.toLocaleString('en-US')} ${small === 1 ? 'rock' : 'rocks'} at least 1 km wide hit the Earth` : ''}${big ? `${small ? ', and ' : ''}${big} at least 10 km wide, like the one that ended the big dinosaurs` : ''}.`);
+    if (cold) luck.push('You landed in an ice age, 6 °C colder.');
+    if (folk && folk.n) {
+      const p = odds(l0, years), live = rnd() < p; w.lastOdds = p;
+      made.push(live ? `People are still here. Their chance was ${Math.round(100 * p)}%.${years >= 5e6 ? ' After so long they would hardly look like us.' : ''}` : `There are no people any more. Their chance was ${Math.round(100 * p)}%.`); if (!live) { folk.n = 0; folk.level = 0; w.people.back = 0; }
+    }
+    w.deep = { years, day: w.day, calc, luck, made };
+  }
+
   function leap(w, days, BED = 12) {
     // While Vorrgash lives, nothing here is usual, so those days are worked out one by one. It starves in the end. Should it still live after 4 years, the jump leaves it out.
     for (let k = 0; w.beasts && w.beasts.length && days > YEAR && k < 4 * YEAR; k++) { w.step(); days--; } if (w.beasts && w.beasts.length) w.slay('hunger');
@@ -96,12 +121,12 @@
     w.events = []; w.sky3 = []; w.dT = w.dR = null; w.going = []; if (w.ash) { w.ash.fill(0); w.scorch.fill(0); w.bolts = []; } w.marks = []; w.burning && w.burning.clear(); w.lava && w.lava.fill(0); w.sickNow = 0; w.later = null; w.haze *= Math.exp(-years); w.chill *= Math.exp(-years);
 
     // People. Learning goes on at its daily pace. Their number swings about the room there is.
-    const folk = P && P.leap(years, FIT.folk), X = climateOf(w, folk && folk.n > 0);
+    const deep = !!w.ways && years > DEEP, l0 = P ? P.camps.reduce((m, c) => Math.max(m, c.level), 0) : 0, folk = P && P.leap(years, FIT.folk); if (deep) deepen(w, years, folk, l0); else w.deep = null; const X = climateOf(w, folk && folk.n > 0);
 
     // Species: who is left, and who has come.
     for (const o of old) o.gone = Math.round(end - days * rnd());
     const now = []; let e0 = 0, e1 = 0; for (const o of old) e0 += o.e;
-    for (const o of old) if (rnd() < lasts(o.n, years)) {
+    for (const o of old) if (rnd() < lasts(o.n, years) * (deep ? Math.exp(-years / SPECIES) : 1)) {
       // LAW: a random walk. FITTED: its step, and the slow trend where the exact runs show one (mostly toward eating plants). CHOSEN: the trend stops after 60 years, because nothing longer was tried.
       const g = Array.from(o.genes, (v, k) => reflect(v + FIT.trend[k] * Math.min(years, 60) / 10 + FIT.drift[k] * Math.sqrt(years / 10) * rnd.normal(), v, k)), k = Math.exp(-years / FIT.size.tau), diet = g[3] > 0.2 ? FIT.size.meat : FIT.size.plant;
       e1 += o.e; o.gone = Infinity; now.push({ s: o.s, since: o.s.since, gone: Infinity, genes: g, z: diet + (Math.log(o.e) - diet) * k + FIT.size.sd * Math.sqrt(1 - k * k) * rnd.normal() });
@@ -111,13 +136,13 @@
     // When each newcomer came, and from whom. CHOSEN: as in the daily steps, 35% are relatives of a species that lived here at that time. The ones in between are not known.
     const dates = Array.from({ length: come }, () => Math.round(end - Math.min(days, -60 * YEAR * Math.log(1 - rnd()) + 200))).sort((a, b) => a - b), before = old.filter(o => o.gone < Infinity);
     for (const since of dates) {
-      const from = w.kin(now.concat(before).filter(o => o.since <= since && o.gone >= since));
-      let g; for (let q = 0; q < 3000; q++) { g = from ? w.cousin(from.genes) : w.randomGenes(); if (rnd() < fits(g, w.climate.temp - w.chill) / FIT.top) break; }          // newcomers that suit the place are the ones still there
+      const from = deep && years > SPECIES ? null : w.kin(now.concat(before).filter(o => o.since <= since && o.gone >= since));
+      let g; for (let q = 0; q < 3000; q++) { g = from ? w.cousin(from.genes) : w.randomGenes(); if (rnd() < fits(g, w.climate.temp - w.chill) / FIT.top * (deep ? Math.exp(-0.5 * ((Eco.GENES[4].to(g[4]) - w.climate.temp + w.chill) / 7) ** 2) : 1)) break; }        // CHOSEN: after so long, only animals whose best temperature is near this climate are left          // newcomers that suit the place are the ones still there
       now.push({ s: null, from, since, gone: Infinity, genes: g, z: (g[3] > 0.2 ? FIT.size.meat : FIT.size.plant) + FIT.size.sd * rnd.normal() });
     }
 
     // How much the animals eat in all, counted as mass to the power 3/4. LAW: Kleiber 1961, Damuth 1981. It remembers more when the main species is still the same. Then numbers follow from size.
-    const mE = usual(FIT.e, X), after = e0 ? fromBell(step(toBell(Math.log(e0) - mE), keeps(e1 > 0.5 * e0 ? FIT.e.lives : FIT.e.lost, years), rnd.normal())) : fromBell(rnd.normal()), eats = Math.exp(mE + after);
+    const mE = usual(FIT.e, X), after = e0 ? fromBell(step(toBell(Math.log(e0) - mE), keeps(e1 > 0.5 * e0 ? FIT.e.lives : FIT.e.lost, years), rnd.normal())) : fromBell(rnd.normal()), eats = Math.exp(mE + after) * (deep || w.air ? Math.max(1e-3, w.air.grass) : 1);
     const sum = now.reduce((t, o) => t + Math.exp(o.z), 0); let many = 0; for (const o of now) many += o.n = Math.max(wild < 0.5 ? 12 : 1 /* CHOSEN: people spare the last ones, as in the daily steps */, Math.round(wild * eats * Math.exp(o.z) / sum / Math.pow(FIT.grown * Eco.GENES[0].to(o.genes[0]), 0.75)));
     if (many > 0.95 * w.cap) for (const o of now) o.n = Math.max(1, Math.floor(o.n * 0.95 * w.cap / many));
 
@@ -129,8 +154,8 @@
     const DAY = 90 - BED, turn = Math.floor((end - BED - DAY) / YEAR) * YEAR + DAY, KEYS = ['soil', 'grass', 'shrub', 'litter', 'fungi'];
     w.day = turn - 40; w.bare(40, 0, false);
     const Y = X.concat(now.length ? Math.log(eats) : 0), share = {}; let all = 0;
-    const trees = w.landed ? matter * Math.min(0.9, Math.exp(wander(Math.log(Math.max(1e-4, wood / matter)), usual(FIT.wood, Y), FIT.wood, years, rnd.normal()))) : 0, total = matter - trees;
-    if (w.sown) mingle(w, years); if (w.landed) regrow(w, wood, trees); for (const k of KEYS) all += share[k] = Math.exp(wander(Math.log(Math.max(1e-3, pool[k] / (matter - wood))), usual(FIT[k], Y), FIT[k], years, rnd.normal()));
+    const trees = w.landed ? matter * Math.min(0.9, Math.exp(wander(Math.log(Math.max(1e-4, wood / matter)), usual(FIT.wood, Y), FIT.wood, years, rnd.normal())) * (w.air ? w.air.wood : 1)) : 0, total = matter - trees;
+    if (w.sown) mingle(w, years); if (w.landed) regrow(w, wood, trees); for (const k of KEYS) all += share[k] = Math.exp(wander(Math.log(Math.max(1e-3, pool[k] / (matter - wood))), usual(FIT[k], Y), FIT[k], years, rnd.normal())) * (w.air && k === 'grass' ? Math.max(1e-4, w.air.grass) : w.air && k === 'shrub' ? Math.max(1e-4, w.air.wood) : 1);
     const spread = f => { const have = KEYS.map(k => w[k].reduce((t, v) => t + v, 0)), S = f === undefined ? have.reduce((t, v) => t + v, 0) : f;
       KEYS.forEach((k, q) => { const p = w[k], want = S * share[k] / all, m = want / N; if (have[q] > 0.3 * want) { const c = want / have[q]; for (let i = 0; i < N; i++) p[i] *= c; } else { const even = (want - have[q]) / N; for (let i = 0; i < N; i++) p[i] += even; } }); };
     spread(total);
@@ -155,9 +180,9 @@
 
     // The last BED days are worked out exactly, so that animals, plants and people find their feet.
     w.arrivals = false; for (let d = 0; d < BED; d++) w.step(); w.arrivals = arrivals;
-    w.waterIn = w.waterOut = 0; w.tell && w.tell(`The world jumped ahead ${Math.round(years).toLocaleString("en-US")} years. This is one way it could be.`);
+    w.waterIn = w.waterOut = 0; w.tell && w.tell(`The world jumped ahead ${say(years)} years. This is one way it could be.`);
     return { came: come, left: old.filter(o => o.s.n).length, visitors: open ? years / Eco.ARRIVE : 0 };
   }
-  root.EcoJump = { leap, usual, lasts, keeps, climateOf, fits, FIT, poisson };
+  root.EcoJump = { DEEP, odds, sunAt, warmer, say, leap, usual, lasts, keeps, climateOf, fits, FIT, poisson };
   if (typeof module !== 'undefined') module.exports = root.EcoJump;
 })(typeof window === 'undefined' ? globalThis : window);

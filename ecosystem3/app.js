@@ -19,7 +19,7 @@
 
   function newWorld(s, preset) {
     if (!preset && w && w.preset) { w.climate = null; $('arrivals').checked = arrivalsWas; w.still = false; }      // after a ready-made world, the usual climate comes back
-    const climate = w && w.climate, arrivals = w && w.still ? w.arrivals : $('arrivals').checked, neutral = !$('selection').checked;
+    const climate = w && (w.shift ? Object.assign({}, w.climate, { temp: w.climate.temp - w.shift }) : w.climate), arrivals = w && w.still ? w.arrivals : $('arrivals').checked, neutral = !$('selection').checked;
     seed = s; w = Eco.World({ W: small ? 194 : 276, H: small ? 166 : 174, matter: 0.35, seed, cap: small ? 3500 : 6000, arrivals, neutral, lands: preset ? true : $('mixedland').checked, thirst: preset ? true : $('thirst').checked, ways: preset ? true : $('ways').checked });
     EcoPlants.add(w); EcoDisasters.add(w); EcoStuff.add(w); EcoPeople.add(w, { cap: small ? 400 : 700 }); EcoBeast.add(w); EcoNature.add(w); EcoPresets.add(w); EcoStory.add(w); EcoBook.add(w); w.auto = $('auto').checked; w.mutation = +$('mut').value / 1000; rules();
     if (climate) w.climate = climate;
@@ -553,7 +553,7 @@
     hist.push({ day: w.day, n, p });
     if (hist.length > 500) { hist = hist.filter((_, i) => i % 2 === 0); every *= 2; }
   }
-  const when = d => { const y = Math.floor(d / YEAR) + 1; return MONTHS[Math.floor((d % YEAR) / YEAR * 12)] + ', year ' + y; };
+  const when = d => { const y = Math.floor(d / YEAR) + 1; return MONTHS[Math.floor((d % YEAR) / YEAR * 12)] + ', year ' + (y > 1e6 ? EcoJump.say(y) : y > 9999 ? num(y) : y); };
 
   // ---- Panels
   function say(t, s = 4) { note = t; noteEnd = performance.now() + s * 1000; $('hint').textContent = t; $('hint').hidden = false; }
@@ -1221,8 +1221,8 @@
   }
 
   // ---- Fast forward, restart, kill all
-  const SPANS = [7, 30, 91, 182, 365, ...[2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 15000].map(y => y * 365)], spanName = d => d < 30 ? '1 week' : d < 365 ? Math.round(d / 30.4) + (d < 60 ? ' month' : ' months') : num(d / 365) + (d < 700 ? ' year' : ' years');
-  $('ff').oninput = () => { const d = SPANS[$('ff').value]; $('ffout').textContent = spanName(d); };
+  const SPANS = [7, 30, 91, 182, 365, ...[2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 15000, 50000, 1e5, 1e6, 1e7, 1e8, 1e9].map(y => y * 365)], spanName = d => d < 30 ? '1 week' : d < 365 ? Math.round(d / 30.4) + (d < 60 ? ' month' : ' months') : d >= 365e6 ? EcoJump.say(d / 365) + ' years' : num(d / 365) + (d < 700 ? ' year' : ' years');
+  $('ff').oninput = () => { const d = SPANS[$('ff').value]; $('ffout').textContent = spanName(d); if (w.people.list.length && d / 365 > EcoJump.DEEP) say(`People have a ${num(100 * EcoJump.odds(Math.max(...w.people.camps.map(c => c.level)), d / 365))}% chance to still be here after that. This number is made up`, 6); };
   /* Beyond one year, fast forward is a jump in one step (jump.js), unless you ask for every day. Shorter spans always run day by day. Both work in a background thread (ahead.js). If the browser allows no such thread, it runs here in short slices. */
   let warm = null; const heat = () => { try { warm = new Worker('ahead.js'); warm.onerror = e => { e.preventDefault(); warm = null; }; } catch (e) { warm = null; } }; setTimeout(heat, 1500);       // a thread that has already loaded its files
   const census = () => ({ day: w.day, n: w.n, people: w.people.list.length, kinds: new Set(w.species.filter(s => s.n).map(s => s.id)), level: w.people.camps.reduce((m, c) => Math.max(m, Math.floor(c.level)), -1), news: w.news.length ? w.news[w.news.length - 1] : null });
@@ -1230,7 +1230,7 @@
   function toTools() { const s = document.querySelector('.stage'), y = document.querySelector('.tools').getBoundingClientRect().top - s.offsetHeight; if (innerWidth <= 960 && innerHeight > 560 && y < 0) scrollBy(0, y); }
   function lock(on) { for (const q of ['.bar', '.ff', '#toworlds', '#toabout', '#matchbar', '#panels', '#side', '#atlas', '#brushbox', '#handbox', '#endbar']) document.querySelectorAll(q).forEach(e => { e.inert = on; }); $('ffbox').hidden = !on; document.querySelector('.ff').hidden = on; toTools(); }
   $('ffgo').onclick = () => {
-    if (ahead) return; const days = SPANS[$('ff').value], jump = days > YEAR && !$('daily').checked, gap = Math.max(1, Math.round(days / 240));
+    if (ahead) return; const days = SPANS[$('ff').value], jump = days > YEAR && (!$('daily').checked || days / 365 > EcoJump.DEEP), gap = Math.max(1, Math.round(days / 240));
     if (hand) setHand(false); if (placing) setPlacing(false); if (aim) setAim(null); note = ''; $('hint').hidden = $('ffsum').hidden = true;
     const job = ahead = { all: days, left: days, from: performance.now(), marks: [[performance.now(), days]], was: census(), line: [[w.day, w.n, w.people.list.length]], stop: false, worker: null, jump };
     $('ffbox').classList.toggle('jump', jump);
@@ -1271,7 +1271,7 @@
     while (hist.length > 500) { hist = hist.filter((_, i) => i % 2 === 0); every *= 2; }
     const a = job.was, b = census(), gone = [...a.kinds].filter(id => !b.kinds.has(id)), come = [...b.kinds].filter(id => !a.kinds.has(id)), names = l => l.slice(0, 3).map(id => esc(w.species[id].name)).join(', ') + (l.length > 3 ? ` and ${l.length - 3} more` : ''), change = (x, y) => `${num(x)} → <b>${num(y)}</b>`;
     const from = a.news ? w.news.lastIndexOf(a.news) + 1 : 0, big = w.news.slice(from).filter(n => !/arrived|set off|stands empty|new age|jumped ahead/i.test(n.text)), years = (b.day - a.day) / YEAR;
-    $('ffsum').innerHTML = `<b>${job.stop ? 'You stopped after' : job.jump ? 'You jumped' : 'You skipped'} ${years < 1 ? num(b.day - a.day) + ' days' : num(years, years % 1 > 0.05 ? 1 : 0) + (Math.abs(years - 1) < 0.05 ? ' year' : ' years')}</b><ul><li>Animals: ${change(a.n, b.n)}</li><li>People: ${change(a.people, b.people)}${b.level > a.level && b.level >= 0 ? ', now ' + AGES[b.level].name.toLowerCase() : ''}</li>${come.length ? `<li>New here: ${names(come)}</li>` : ''}${gone.length ? `<li>Died out: ${names(gone)}</li>` : ''}${big.length ? `<li>${esc(big[big.length - 1].text)}</li>` : ''}</ul>${job.jump ? '<p>This is a rough estimate, one way it could have gone. Jumps were fitted on a smaller map.</p>' : ''}<button class="btn" id="ffok">OK</button>`;
+    $('ffsum').innerHTML = `<b>${job.stop ? 'You stopped after' : job.jump ? 'You jumped' : 'You skipped'} ${years < 1 ? num(b.day - a.day) + ' days' : years >= 1e6 ? EcoJump.say(years) + ' years' : num(years, years % 1 > 0.05 && years < 1e4 ? 1 : 0) + (Math.abs(years - 1) < 0.05 ? ' year' : ' years')}</b><ul><li>Animals: ${change(a.n, b.n)}</li><li>People: ${change(a.people, b.people)}${b.level > a.level && b.level >= 0 ? ', now ' + AGES[b.level].name.toLowerCase() : ''}</li>${come.length ? `<li>New here: ${names(come)}</li>` : ''}${gone.length ? `<li>Died out: ${names(gone)}</li>` : ''}${big.length && !(job.jump && w.deep) ? `<li>${esc(big[big.length - 1].text)}</li>` : ''}</ul>${job.jump && w.deep ? [['Known or calculated', w.deep.calc], ['Drawn by chance, at a real rate', w.deep.luck], ['Made up', w.deep.made]].filter(q => q[1].length).map(([t, l]) => `<p><b>${t}:</b> ${l.map(esc).join(' ')}</p>`).join('') + '<p>The animals are only a guess: their formulas were checked for 45 years, not for this long. The land is kept as it was.</p>' : job.jump ? '<p>This is a rough estimate, one way it could have gone. Jumps were fitted on a smaller map.</p>' : ''}<button class="btn" id="ffok">OK</button>`;
     $('ffsum').hidden = false; $('ffok').onclick = () => { $('ffsum').hidden = true; }; $('ffok').focus({ preventScroll: true }); toTools();
     w.reliefChanged = true; painted = -1; refresh();
   }

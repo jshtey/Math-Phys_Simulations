@@ -485,6 +485,7 @@
           if (w.sown) { const S_ = w.sorts, a = S_[kindG[i]], b = S_[kindS[i]], c = S_[kindT[i]]; if (!(a.plain && b.plain && c.plain)) { const nut = soil[i] / (soil[i] + N_HALF), deep = water[i] - BUCKET - (ground_[i] === BOG ? 60 : 0), all = light * (1 - white) / (1 + dayW * coolW[i] * (off ? Math.exp(-0.119 * off) : 1)); if (!a.plain) gg = all * suits(a, T, wet, nut, deep) * (over - shade) * sunG; if (!b.plain) gs = all * suits(b, T, wet, nut, deep) * shade * SHRUB_RUE; if (!c.plain && over < 1) gt = all * suits(c, T, wet, nut, deep) * (1 - over) * TREE_RUE * Math.min(1, wet / (1 - 0.85 * c.hardy));
             if (a.fix > 0) { const d = FIX * AREA * a.fix * sunG * wet * Math.max(0, 1 - soil[i] / (0.3 * AREA)); soil[i] += d; w.added += d; } } }        // trees stand above the rest and need more water: wet counts twice. CHOSEN
           if (w.salted && w.salt[i] > 0.1) { const q = Math.max(0, 1 - (w.salt[i] - 0.1) / 0.9); gs *= q; gg *= q; gt *= q; }       // salt: see stuff.js
+          if (w.air) { gs *= w.air.wood; gt *= w.air.wood; gg *= w.air.grass; }        // too little CO2, far in the future (jump.js)
           const want = gs + gg + gt;
           if (want > 0.5 * soil[i]) { const k = 0.5 * soil[i] / want; gs *= k; gg *= k; gt *= k; }
           soil[i] -= gs + gg + gt; tree[i] += gt; kgs[6 * kindG[i]] += gg; kgs[6 * kindS[i]] += gs; if (gt) kgs[6 * kindT[i]] += gt; shrub[i] += gs; grass[i] += gg;
