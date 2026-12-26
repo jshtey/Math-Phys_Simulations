@@ -79,6 +79,14 @@
     };
     // Newcomers do not land in the sea or right beside it. A spot that is fine stays as it was.
     w.ashoreSpot = (x, y) => { if (w.seaOn) for (let k = 0; k < 40; k++) { let wet = false; w.cellsNear(x, y, 9, i => { if (ground[i] === SEA) wet = true; }); if (!wet) break; x = w.rnd() * W; y = w.rnd() * H; } return [x, y]; };
+    /* Trees or bushes that the Hand lifts out and plants somewhere else. All their kg go along. What stood there and is of another kind falls and becomes litter. MADE UP, like the Hand. */
+    w.movePlants = (x0, y0, x, y, R, layer) => {
+      const pool = layer === 2 ? w.tree : w.shrub, kind = layer === 2 ? w.kindT : w.kindS, dx = (x | 0) - (x0 | 0), dy = (y | 0) - (y0 | 0), L = []; let kg = 0;
+      w.cellsNear(x0 | 0, y0 | 0, R, i => { const u = i % W + dx, v = ((i / W) | 0) + dy; if (pool[i] > 0 && !w.sorts[kind[i]].boss && u >= 0 && v >= 0 && u < W && v < H && !(w.water[v * W + u] > Eco.BUCKET + 60)) L.push([i, v * W + u, pool[i], kind[i]]); });
+      for (const [i] of L) pool[i] = 0; for (const [, j, m, k] of L) { if (kind[j] !== k) { w.litter[j] += pool[j]; w.kgs[6 * kind[j] + 4] += pool[j]; pool[j] = 0; kind[j] = k; } pool[j] += m; kg += m; } if (layer === 2 && kg) w.landed = true; w.heights(); return kg;
+    };
+    // Fire that the Hand carries. It goes out here, and catches there if it is dry enough.
+    w.moveFire = (x0, y0, x, y, R) => { let n = 0; w.cellsNear(x0, y0, R, i => { if (w.burning.delete(i)) { n++; w.scorch[i] = 1; } }); return n ? w.paint('fire', x, y, 1.5, 0.35) : false; };
     survey();
   }
   root.EcoLand = { add, SEA }; if (typeof module !== 'undefined') module.exports = root.EcoLand;

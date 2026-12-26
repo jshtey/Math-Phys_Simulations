@@ -408,7 +408,7 @@
   }
   let hover0 = null;
   // Vorrgash: always large, whatever the zoom, with a glow that beats. Its last run is a fading trail.
-  const beastAt = new Map();
+  const beastAt = new Map(), monsterAt = new Map();
   // Sweetmaw's heart: a big flower that breathes, with rings of scent while it calls. It stands where most of the plant is. DESIGN
   // A charge at a person: a red streak and a burst, for a second of real time whatever the speed. DESIGN
   let charged = [], chargeDay = -1, chargeW = null; const HITS = 14;
@@ -446,7 +446,8 @@
       // It is drawn where it is on today's way, not only where the day ends.
       const s = beastAt.get(b) || [b.x, b.y, 1], way = b.trail.length > 1 ? b.trail : [[b.x, b.y], [b.x, b.y]], at = Math.max(0, Math.min(1, f === undefined ? 1 : f)) * (way.length - 1), j = Math.min(way.length - 2, Math.floor(at)), r = at - j, ex = way[j + 1][0] - way[j][0], ey = way[j + 1][1] - way[j][1]; s[0] = way[j][0] + ex * r; s[1] = way[j][1] + ey * r; if (Math.abs(ex) > 0.3) s[2] = ex < 0 ? -1 : 1; beastAt.set(b, s);
       ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = 'rgba(255,40,90,.5)'; ctx.lineWidth = 4 * k; ctx.lineCap = ctx.lineJoin = 'round'; ctx.beginPath(); let was = null; for (const [x, y] of b.trail) { if (was && Math.hypot(x - was[0], y - was[1]) < w.H / 2) ctx.lineTo(SX(x), SY(y)); else ctx.moveTo(SX(x), SY(y)); was = [x, y]; } ctx.stroke(); ctx.restore();
-      const h = (small ? 20 : 23) * k * Math.pow(cam.z, 0.35), beat = (b.rage > 0 ? 1.45 : 1) * (calm ? 1 : 1 + 0.12 * Math.sin(performance.now() / (b.rage > 0 ? 70 : 260))), x = Math.max(h * 1.1, Math.min(cv.width - h * 1.1, beside(b) ? aside(b)[0] : SX(s[0]))), y = Math.max(h * 0.75 + 34 * k, Math.min(cv.height - h * 0.75, beside(b) ? aside(b)[1] : SY(s[1]))); if (beside(b)) s[2] = -beside(b); if (!beside(b) && (Math.abs(x - SX(s[0])) > h * 2 || Math.abs(y - SY(s[1])) > h * 2)) continue;
+      const h = (small ? 20 : 23) * k * Math.pow(cam.z, 0.35); const beat = (b.rage > 0 ? 1.45 : 1) * (calm ? 1 : 1 + 0.12 * Math.sin(performance.now() / (b.rage > 0 ? 70 : 260))), x = Math.max(h * 1.1, Math.min(cv.width - h * 1.1, beside(b) ? aside(b)[0] : SX(s[0]))), y = Math.max(h * 0.75 + 34 * k, Math.min(cv.height - h * 0.75, beside(b) ? aside(b)[1] : SY(s[1]))); if (beside(b)) s[2] = -beside(b); if (!beside(b) && (Math.abs(x - SX(s[0])) > h * 2 || Math.abs(y - SY(s[1])) > h * 2)) continue;
+      monsterAt.set(b, [x, y, h]);
       const g = ctx.createRadialGradient(x, y, h * 0.2, x, y, h * 1.35 * beat); const mad = b.rage > 0; g.addColorStop(0, mad ? 'rgba(255,240,120,1)' : 'rgba(255,60,110,.95)'); g.addColorStop(0.45, mad ? 'rgba(255,50,0,.85)' : 'rgba(230,20,90,.6)'); g.addColorStop(1, mad ? 'rgba(255,0,0,0)' : 'rgba(200,0,90,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, h * 1.35 * beat, 0, 6.2832); ctx.fill();
       ctx.save(); ctx.translate(x, y); ctx.scale(s[2] * h / 11, h / 11); ctx.lineJoin = 'round'; for (const [p, c, line] of ART.MONSTER) {  const P2 = new Path2D(p); if (line) { ctx.strokeStyle = line; ctx.lineWidth = 0.5; ctx.stroke(P2); } ctx.fillStyle = c; ctx.fill(P2); } ctx.restore();
       if (b.health < 0.999) { const bw = h * 1.3, by = y - h * 0.9; ctx.fillStyle = '#0b0e18'; ctx.fillRect(x - bw / 2 - 2 * k, by - 2 * k, bw + 4 * k, 9 * k); ctx.fillStyle = '#4bd07a'; ctx.fillRect(x - bw / 2, by, bw * b.health, 5 * k); }
@@ -536,7 +537,7 @@
     if (ahead) { requestAnimationFrame(frame); return; }          // the skip screen is up, and the map rests
     if (held && held.fly) soar();
     if (running && !held) {
-      owed = Math.min(owed + dt * (hand && w.events.some(e => e.R) ? 1 : rate === 6 && w.beasts.length ? 2 : rate), 40);     // one day a second while the Hand is on and there is weather to grab, or a storm would be over in no time
+      owed = Math.min(owed + dt * (hand ? w.events.some(e => e.R) ? 1 : Math.min(rate, 6) : rate === 6 && w.beasts.length ? 2 : rate), 40);     // with the Hand on at most 6 days a second, so that you can catch what moves, and 1 when there is weather to grab
       // Slow is slower still while Vorrgash walks, so its way can be followed
       const t0 = performance.now(); let n = 0;
       while (owed >= 1 && (n === 0 || performance.now() - t0 + stepMs < 11)) { const s = performance.now(); tick(); stepMs = mix(stepMs, performance.now() - s, 0.1); owed--; n++; }
@@ -544,7 +545,7 @@
     }
     if (w.day !== painted) { paint(); label(); painted = w.day; }
     keepUp();
-    draw(running && rate < 1000 ? Math.min(1, owed) : 1);
+    if (held && !held.fly) nudge(dt); draw(running && (rate < 1000 || hand) ? Math.min(1, owed) : 1);
     if (now - drawn > 400) { drawn = now; refresh(); }
     requestAnimationFrame(frame);
   }
@@ -1103,40 +1104,64 @@
   // ---- The giant hand: drag an animal or a person, or all of its group, to another place
   let shook = -1e9, shookAt = [0, 0], hand = false, held = null, handful = false, landful = false;
   /* LAND IN THE HAND. The piece is cut out of the picture of the map, so what you carry looks just like what you took. */
-  function grabLand(x, y) {
-    if (!(x >= 0 && y >= 0 && x < w.W && y < w.H)) return false; const q = w.pieceAt(x, y), z = cam.z * px, k = cv.width / cv.getBoundingClientRect().width; let x0 = w.W, x1 = 0, y0 = w.H, y1 = 0; for (const i of q.cells) { const u = i % w.W, v = (i / w.W) | 0; x0 = Math.min(x0, u); x1 = Math.max(x1, u + 1); y0 = Math.min(y0, v); y1 = Math.max(y1, v + 1); }
-    const inside = new Set(q.cells), shape = new Path2D(), edge = new Path2D(); for (const i of q.cells) { const u = i % w.W, v = (i / w.W) | 0, X = SX(u), Y = SY(v), a = SX(u + 1), b = SY(v + 1); shape.rect(X - 0.5, Y - 0.5, a - X + 1, b - Y + 1); if (!inside.has(i - 1) || !u) { edge.moveTo(X, Y); edge.lineTo(X, b); } if (!inside.has(i + 1) || u === w.W - 1) { edge.moveTo(a, Y); edge.lineTo(a, b); } if (!inside.has(i - w.W)) { edge.moveTo(X, Y); edge.lineTo(a, Y); } if (!inside.has(i + w.W)) { edge.moveTo(X, b); edge.lineTo(a, b); } }
-    const pic = document.createElement('canvas'); pic.width = cv.width; pic.height = cv.height; const g = pic.getContext('2d'); g.clip(shape); g.drawImage(cv, 0, 0); const name = (LANDNAME[q.kind] || Eco.LANDS[q.kind]).toLowerCase();
-    held = { x, y, x0: x, y0: y, land: q, pic, shape, edge, z, k, ids: [], folk: [], n: 1, name: q.whole ? (/s$|water|ground/.test(name) ? 'the ' : 'a ') + name : 'a piece of ' + name }; if (/^a o/.test(held.name)) held.name = 'the ocean'; return true;
+  function outline(cells) { const inside = new Set(cells), shape = new Path2D(), edge = new Path2D(); for (const i of cells) { const u = i % w.W, v = (i / w.W) | 0, X = SX(u), Y = SY(v), a = SX(u + 1), b = SY(v + 1); shape.rect(X - 0.5, Y - 0.5, a - X + 1, b - Y + 1); if (!inside.has(i - 1) || !u) { edge.moveTo(X, Y); edge.lineTo(X, b); } if (!inside.has(i + 1) || u === w.W - 1) { edge.moveTo(a, Y); edge.lineTo(a, b); } if (!inside.has(i - w.W)) { edge.moveTo(X, Y); edge.lineTo(a, Y); } if (!inside.has(i + w.W)) { edge.moveTo(X, b); edge.lineTo(a, b); } } return [shape, edge]; }
+  function cutOut(H) {
+    const [shape, edge] = outline(H.land.cells), pic = document.createElement('canvas'); pic.width = cv.width; pic.height = cv.height; seen = null; hoverAt = null; draw(1); const g = pic.getContext('2d'); g.clip(shape); g.drawImage(cv, 0, 0); Object.assign(H, { pic, shape, edge, k: cv.width / cv.getBoundingClientRect().width, cam0: { x: cam.x, y: cam.y, z: cam.z } });
   }
   function drawPiece() {
-    const H = held, [dx, dy] = w.fitPiece(H.land.cells, H.x - H.x0, H.y - H.y0), z = cam.z * px; ctx.save(); ctx.globalAlpha = 1; ctx.fillStyle = 'rgba(10,14,26,.5)'; ctx.fill(H.shape); ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1.5 * H.k; ctx.stroke(H.edge); ctx.translate(dx * z, dy * z); ctx.fillStyle = 'rgba(6,8,16,.45)'; ctx.save(); ctx.translate(5 * H.k, 8 * H.k); ctx.fill(H.shape); ctx.restore(); ctx.drawImage(H.pic, 0, 0); ctx.strokeStyle = '#ffe07a'; ctx.lineWidth = 2.5 * H.k; ctx.stroke(H.edge); ctx.restore();
+    const H = held, [dx, dy] = w.fitPiece(H.land.cells, H.x - H.x0, H.y - H.y0), z = cam.z * px, q = cam.z / H.cam0.z, C = H.cam0; ctx.save(); ctx.translate(cv.width / 2 + (C.x - cam.x) * z, cv.height / 2 + (C.y - cam.y) * z); ctx.scale(q, q); ctx.translate(-cv.width / 2, -cv.height / 2); ctx.globalAlpha = 1; ctx.fillStyle = 'rgba(10,14,26,.5)'; ctx.fill(H.shape); ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1.5 * H.k; ctx.stroke(H.edge); ctx.translate(dx * C.z * px, dy * C.z * px); ctx.fillStyle = 'rgba(6,8,16,.45)'; ctx.save(); ctx.translate(5 * H.k, 8 * H.k); ctx.fill(H.shape); ctx.restore(); ctx.drawImage(H.pic, 0, 0); ctx.strokeStyle = '#ffe07a'; ctx.lineWidth = 2.5 * H.k; ctx.stroke(H.edge); ctx.restore();
   }
   function drawShake() { const t = (performance.now() - shook) / 900; if (t > 1 || t < 0 || calm) return; const k = cv.width / cv.getBoundingClientRect().width, x = SX(shookAt[0]), y = SY(shookAt[1]); ctx.globalAlpha = 1 - t * t; for (let j = 0; j < 22; j++) { const a = chance(j) * 6.28, r = (8 + 26 * chance(j + 0.3)) * k; ctx.fillStyle = j % 3 ? '#8fd05a' : '#d9a441'; ctx.beginPath(); ctx.ellipse(x + r * Math.cos(a) + 4 * k * Math.sin(t * 9 + j), y + r * 0.6 * Math.sin(a) + (t * 34 - 16) * k, 3 * k, 1.8 * k, a + t * 5, 0, 6.2832); ctx.fill(); } ctx.globalAlpha = 1; }
   function jolt(x, y) { const r = w.shake && w.shake(x, y); if (!r) return false; painted = -1; coverWas = ''; shook = performance.now(); shookAt = [x, y]; say(`You shook the trees: ${num(r.kg)} kg of leaves and twigs came down${r.fed ? `, and ${r.fed} hungry animal${r.fed > 1 ? 's' : ''} came to eat` : ''}`, 6); refresh(); return true; }
-  function setHand(on) { hand = on; held = null; if (on) { if (brush) setBrush(null); if (placing) setPlacing(false); if (aim) setAim(null); if (marking) setMark(false); cv.scrollIntoView({ block: 'nearest' }); say(landful ? 'Drag a piece of land to another place' : w.events.some(e => e.R) ? 'Drag an animal, a person, or the round handle of the weather' : w.maw ? 'Drag an animal, a person or ' + EcoPlants.NAME : 'Drag an animal, a person or water. Tap a tree to shake it', 6); } $('handbox').hidden = !on; $('hand').setAttribute('aria-pressed', String(on)); cv.classList.toggle('hand', on); }
+  let held0 = null, hoverAt = null, seen = null, seenAt = 0, tip = null;
+  function setHand(on) { if (held && held.w === w && !held.fly) drop(true); hand = on; held = null; hoverAt = seen = null; $('handshake').hidden = true; if (on) { if (brush) setBrush(null); if (placing) setPlacing(false); if (aim) setAim(null); if (marking) setMark(false); cv.scrollIntoView({ block: 'nearest' }); say(landful ? 'Drag a piece of land to another place' : w.events.some(e => e.R) ? 'Drag anything, or the round handle of the weather' : 'Drag anything, or tap it and then tap where it should go', 6); } $('handbox').hidden = !on; $('hand').setAttribute('aria-pressed', String(on)); cv.classList.toggle('hand', on); }
+  $('handshake').onclick = () => { const H = held; if (!H || H.plants !== 2) return; held = null; $('handshake').hidden = true; if (!jolt(H.x0, H.y0)) say('Nothing came down', 4); };
   const HANDSAYS = $('handsays').textContent; $('hand').onclick = () => { if (!ahead) setHand(!hand); }; $('handoff').onclick = () => setHand(false); $('handsize').onclick = e => { const b = e.target.closest('button'); if (!b) return; handful = b.dataset.g === '1'; landful = b.dataset.g === '2'; $('handsays').textContent = landful ? 'Drag a lake, a forest, a cave, a beach, a hill or a piece of the sea. It trades places with the land where you let go. Everyone on it comes along.' : HANDSAYS; for (const q of $('handsize').children) q.setAttribute('aria-pressed', String(q === b)); setHand(true); };
-  function grab(x, y) {
-    if (landful) return grabLand(x, y);
-    for (const e of w.events) if (e.R && Math.hypot(e.x - x, e.y - y) < 26 * cv.width / cv.getBoundingClientRect().width / (cam.z * px)) { held = { x, y, x0: e.x, y0: e.y, sky: e, ids: [], folk: [], n: 1, name: 'the ' + CALLS[e.kind].toLowerCase() }; return true; }
-    if (w.maw && Math.hypot(w.maw.x - x, w.maw.y - y) < 4.5 / Math.pow(cam.z, 0.55)) { held = { x, y, x0: x, y0: y, maw: true, ids: [], folk: [], n: 1, name: EcoPlants.NAME }; return true; }
-    let bd = (24 * cv.width / cv.getBoundingClientRect().width / (cam.z * px)) ** 2, best = -1, who = null; const a = w.a;
-    for (let i = 0; i < w.n; i++) { const [u, v] = placeOf(i), d = (u - x) ** 2 + (v - y) ** 2; if (d < bd) { bd = d; best = i; } } for (const p of w.people.list) { const [u, v] = shown.get('p' + p.id) || [p.x, p.y], d = (u - x) ** 2 + (v - y) ** 2; if (d < bd) { bd = d; who = p; } }
-    if (who) { const c = handful ? who.camp : null, L = c ? w.people.list.filter(p => p.camp === c) : [who]; held = { x, y, x0: x, y0: y, who, camp: c, folk: c ? [] : L.map(p => [p, p.x - x, p.y - y]), ids: [], n: L.length, name: c ? 'the camp' : 'one person', off: Math.sqrt(bd) * cam.z * px * cv.getBoundingClientRect().width / cv.width }; return true; }
-    if (best < 0) { const c = x >= 0 && y >= 0 && x < w.W && y < w.H ? w.cellOf(x, y) : -1; if (c < 0 || !w.scoop || w.water[c] < Eco.BUCKET + 30) return false; if (w.ice[c] > 3) { say('The water is frozen', 4); return false; } held = { x, y, x0: x, y0: y, scoop: true, ids: [], folk: [], n: 1, name: 'water' }; return true; } const s = a.sp[best], L = []; for (let i = 0; i < w.n; i++) if (i === best || (handful && a.sp[i] === s && Math.hypot(a.x[i] - a.x[best], a.y[i] - a.y[best]) < 5)) { const [u, v] = placeOf(i); L.push([i, u - x, v - y]); }
-    held = { x, y, x0: x, y0: y, ids: L, folk: [], n: L.length, name: L.length === 1 ? w.species[s].name : num(L.length) + ' × ' + w.species[s].name, off: Math.sqrt(bd) * cam.z * px * cv.getBoundingClientRect().width / cv.width }; return true;
+  /* WHAT IS UNDER THE FINGER. The Hand takes the first of these that is there: weather by its handle, a monster, an animal or person, a home with its town, fire, water, trees, bushes, and else the ground itself. no: why it cannot be taken. */
+  function under(x, y, finger) {
+    if (!(x >= 0 && y >= 0 && x < w.W && y < w.H)) return null;
+    const css = cv.width / cv.getBoundingClientRect().width / (cam.z * px), near = q => q * css, H = (o, name) => Object.assign({ w, x, y, x0: x, y0: y, ids: [], folk: [], n: 1, name }, o), c = w.cellOf(x, y), A = Eco.CELL * Eco.CELL;
+    for (const e of w.events) if (e.R && Math.hypot(e.x - x, e.y - y) < near(26)) return H({ x0: e.x, y0: e.y, sky: e, at: [e.x, e.y, 17] }, 'the ' + CALLS[e.kind].toLowerCase());
+    for (const b of w.beasts) { const q = monsterAt.get(b); if (q && Math.hypot(SX(x) - q[0], SY(y) - q[1]) < q[2] * 1.15) return H({ beast: b, at: [b.x, b.y, 26] }, EcoBeast.NAME); }
+    if (w.maw && Math.hypot(w.maw.x - x, w.maw.y - y) < 4.5 / Math.pow(cam.z, 0.55)) return H({ maw: true, at: [w.maw.x, w.maw.y, 24] }, EcoPlants.NAME);
+    if (landful) { const q = w.pieceAt(x, y); return pieceOf(q, x, y, landName(q)); }
+    let bd = near(finger ? 24 : 16) ** 2, best = -1, who = null; const a = w.a;
+    for (let i = 0; i < w.n; i++) if (!a.dead[i]) { const [u, v] = placeOf(i), d = (u - x) ** 2 + (v - y) ** 2; if (d < bd) { bd = d; best = i; } } for (const p of w.people.list) { const [u, v] = shown.get('p' + p.id) || [p.x, p.y], d = (u - x) ** 2 + (v - y) ** 2; if (d < bd) { bd = d; who = p; } }
+    let home = null, hd = near(finger ? 24 : 18); for (const k of w.people.camps) for (const h of k.houses) { const e = Math.hypot(k.x + h.x - x, k.y + h.y - y); if (e < hd) { hd = e; home = k; } } if (home && hd + near(3) < Math.sqrt(bd)) return town(home);
+    if (who && !handful) { const q = shown.get('p' + who.id) || [who.x, who.y]; return H({ who, folk: [[who, q[0] - x, q[1] - y]], at: [q[0], q[1], 14] }, 'one person'); }
+    if (who) return town(who.camp);
+    if (best >= 0) { const s = a.sp[best], L = [], q = placeOf(best); for (let i = 0; i < w.n; i++) if (i === best || (handful && !a.dead[i] && a.sp[i] === s && Math.hypot(a.x[i] - a.x[best], a.y[i] - a.y[best]) < 5)) { const [u, v] = placeOf(i); L.push([i, u - x, v - y, a.id[i]]); } return H({ ids: L, n: L.length, at: [q[0], q[1], 16] }, L.length === 1 ? w.species[s].name : num(L.length) + ' × ' + w.species[s].name); }
+    function town(k) { return H({ camp: k, n: w.people.list.filter(p => p.camp === k).length, at: [k.x, k.y, Math.max(24, w.people.ringOf(k) / css)] }, 'the camp'); }
+    if (home) return town(home);
+    let burn = -1, fd = Math.max(1.6, near(14)); w.cellsNear(x | 0, y | 0, Math.min(4, fd), (i, e) => { if (w.burning.has(i) && e < fd) { fd = e; burn = i; } }); if (burn >= 0) return H({ fire: handful ? 5 : 2.5, x0: burn % w.W + 0.5, y0: (burn / w.W | 0) + 0.5, at: [x, y, 16] }, 'fire');
+    if (w.water[c] > Eco.BUCKET + 30 && w.ground[c] !== 3) return w.ice[c] > 3 ? { no: 'The water is frozen', at: [x, y, 14] } : H({ scoop: true, at: [x, y, 18] }, 'water');
+    for (const i of w.springs) if (Math.hypot(i % w.W + 0.5 - x, (i / w.W | 0) + 0.5 - y) < Math.max(1, near(9)) && !(w.water[i] > Eco.BUCKET + 30)) return { no: 'A spring cannot be moved. Ground water comes up at the lowest spot', at: [i % w.W + 0.5, (i / w.W | 0) + 0.5, 12] };
+    if (w.people.field[c] === 2) return { no: 'A road belongs to its towns. Move a home, and the road follows', at: [x, y, 14] };
+    // Trees and bushes: the thickest spot close to the finger.
+    for (const [layer, pool, kind, least] of [[2, w.tree, w.kindT, 0.05], [1, w.shrub, w.kindS, 0.06]]) { let top = least * A, i0 = -1; w.cellsNear(x | 0, y | 0, Math.max(1, Math.min(3, near(9))), (i, e) => { const v = pool[i] * (1 - 0.12 * e); if (v > top && !w.sorts[kind[i]].boss) { top = v; i0 = i; } }); if (i0 >= 0) { const s = w.sorts[kind[i0]], q = s.plain ? layer === 2 ? 'tree' : 'bush' : s.name.toLowerCase(); return H({ plants: layer, sort: s, R: handful ? 5 : 1.5, x0: i0 % w.W + 0.5, y0: (i0 / w.W | 0) + 0.5, at: [i0 % w.W + 0.5, (i0 / w.W | 0) + 0.5, handful ? 5 / css : 15] }, s.plain ? handful ? layer === 2 ? 'a group of trees' : 'a group of bushes' : 'a ' + q : handful ? 'a group of ' + q : (/^[aeiou]/.test(q) ? 'an ' : 'a ') + q); } }
+    if (w.cave[c]) { const q = w.pieceAt(x, y); return pieceOf(q, x, y, 'a cave'); }
+    const cells = []; w.cellsNear(x | 0, y | 0, handful ? 5 : 2, i => { if (!(w.dug[i] > 0.002)) cells.push(i); }); if (!cells.length) return null;
+    return pieceOf({ kind: w.landAt(c), cells, whole: false }, x, y, w.lava[c] > 0 ? 'lava' : w.ground[c] === 2 ? 'rocks' : w.snow[c] > 8 ? 'snow and ground' : w.ground[c] === 1 || w.ground[c] === 4 ? 'sand' : w.ground[c] === 3 ? 'reeds and mud' : w.grass[c] > 0.05 * A ? 'grass and soil' : 'soil');
   }
+  const landName = q => { const name = (LANDNAME[q.kind] || Eco.LANDS[q.kind]).toLowerCase(); return q.whole ? (/^o/.test(name) ? 'the ' : /s$|water|ground/.test(name) ? 'the ' : 'a ') + name : 'a piece of ' + name; };
+  const pieceOf = (q, x, y, name) => ({ w, x, y, x0: x, y0: y, land: q, ids: [], folk: [], n: 1, name });
+  function grab(x, y, finger) {
+    const u = under(x, y, finger); if (!u) return false; if (u.no) { say(u.no, 5); return false; }
+    if (u.land) cutOut(u); held = u; seen = null; $('handshake').hidden = u.plants !== 2; return true;
+  }
+  // Near the edge of a zoomed map, the map moves along while you hold something.
+  function nudge(dt) { if (!held0 || cam.z <= 1) return; const r = cv.getBoundingClientRect(), v = 26 / cam.z * dt * 1.6, e = 26, [X, Y] = held0; if (X < r.left - 40 || X > r.right + 40 || Y < r.top - 40 || Y > r.bottom + 40) return; const u = X < r.left + e ? -1 : X > r.right - e ? 1 : 0, t = Y < r.top + e ? -1 : Y > r.bottom - e ? 1 : 0; if (!u && !t) return; cam.x += u * v; cam.y += t * v; clampCam(); carry(...at(X, Y)); }
   // The world waits while something is held, so the places in the lists stay right.
   function carry(x, y) {
     if (!held.fly) { const t = performance.now(); held.way = (held.way || []).filter(q => t - q[0] < 110); held.way.push([t, x, y]); }
-    const H = held, a = w.a, in_ = (v, m) => Math.max(0.01, Math.min(m - 0.01, v)); H.x = in_(x, w.W); H.y = in_(y, w.H); if (H.sky) for (const e of [H.sky, ...w.sky3.filter(q => q.kind === H.sky.kind)]) { e.x = H.x; e.y = H.y; } const put = (id, u, v) => { const s = shown.get(id); if (s) { s[0] = u; s[1] = v; } };
+    const H = held, a = w.a, in_ = (v, m) => Math.max(0.01, Math.min(m - 0.01, v)); H.x = in_(x, w.W); H.y = in_(y, w.H); if (H.sky) for (const e of [H.sky, ...w.sky3.filter(q => q.kind === H.sky.kind)]) { e.x = H.x; e.y = H.y; } if (H.beast) { H.beast.x = H.x; H.beast.y = H.y; H.beast.trail = [[H.x, H.y]]; beastAt.delete(H.beast); } for (const o of H.ids) if (o[3] !== undefined && a.id[o[0]] !== o[3]) o[0] = find(o[3]); H.ids = H.ids.filter(o => o[0] >= 0); const put = (id, u, v) => { const s = shown.get(id); if (s) { s[0] = u; s[1] = v; } };
     for (const [i, dx, dy] of H.ids) { a.x[i] = a.px[i] = in_(H.x + dx, w.W); a.y[i] = a.py[i] = in_(H.y + dy, w.H); put(a.id[i], a.x[i], a.y[i]); if (w.ways) a.goal[i] = -1; } for (const [p, dx, dy] of H.folk) { p.x = p.px = in_(H.x + dx, w.W); p.y = p.py = in_(H.y + dy, w.H); put('p' + p.id, p.x, p.y); }
   }
   function drop(back) {
-    const H = held; if (!H) return; held = null; if (back) { held = H; carry(H.x0, H.y0); held = null; return; } if (H.land) { const r = w.movePiece(H.land.cells, H.x - H.x0, H.y - H.y0); if (!r) return say('Drag it to another place and let go', 5); shadeLand(); landWas = []; coverWas = ''; painted = -1; shown.clear(); say(`You set down ${H.name}${r.moved ? `, with ${num(r.moved)} animal${r.moved > 1 ? 's' : ''} or people` : ''}`, 5); w.tell(`A giant hand moved ${H.name}. The two places traded.`, H.x, H.y); refresh(); return; } if (Math.hypot(H.x - H.x0, H.y - H.y0) < 0.5) { if (H.off > 9) jolt(H.x0, H.y0); return; } const land = (LANDNAME[w.landAt(w.cellOf(H.x, H.y))] || Eco.LANDS[w.landAt(w.cellOf(H.x, H.y))] || '').toLowerCase();
+    const H = held; if (!H) return; held = null; if (back) { held = H; carry(H.x0, H.y0); held = null; return; } $('handshake').hidden = true; if (H.beast) { w.tell(`A giant hand moved ${H.name}.`, H.x, H.y); say(`You put ${H.name} down`, 5); refresh(); return; } if (H.plants) { if (Math.hypot(H.x - H.x0, H.y - H.y0) < 1) return say('Put it somewhere else', 4); const kg = w.movePlants(H.x0, H.y0, Math.max(H.R, Math.min(w.W - H.R - 0.01, H.x)), Math.max(H.R, Math.min(w.H - H.R - 0.01, H.y)), H.R, H.plants); painted = -1; coverWas = ''; say(kg > 0 ? `You planted ${H.name} here (${num(kg)} kg)` : 'It cannot stand in deep water', 5); if (kg > 0) w.tell(`A giant hand moved ${H.name}.`, H.x, H.y); refresh(); return; } if (H.fire) { const on = w.moveFire(H.x0, H.y0, H.x, H.y, H.fire); painted = -1; coverWas = ''; say(on ? 'You set the land on fire here' : 'It is too wet or bare here. The fire went out', 5); refresh(); return; } if (H.land) { const r = w.movePiece(H.land.cells, H.x - H.x0, H.y - H.y0); if (!r) return say('Drag it to another place and let go', 5); shadeLand(); landWas = []; coverWas = ''; painted = -1; shown.clear(); say(`You set down ${H.name}${r.moved ? `, with ${num(r.moved)} animal${r.moved > 1 ? 's' : ''} or people` : ''}`, 5); w.tell(`A giant hand moved ${H.name}. The two places traded.`, H.x, H.y); refresh(); return; } if (Math.hypot(H.x - H.x0, H.y - H.y0) < 0.5) return; const land = (LANDNAME[w.landAt(w.cellOf(H.x, H.y))] || Eco.LANDS[w.landAt(w.cellOf(H.x, H.y))] || '').toLowerCase();
     if (H.maw) return moveMaw(H.x, H.y);
     if (H.scoop) { const L = w.scoop(H.x0, H.y0, H.x, H.y); painted = -1; coverWas = ''; say(L > 0 ? `You poured out ${num(L / 1000)} thousand liters${w.doused ? ' and put out fire' : ''}` : 'There was too little water to scoop up', 5); if (L > 0) w.tell(w.doused ? 'A giant hand poured water on a fire.' : 'A giant hand poured out water.', H.x, H.y); refresh(); return; }
-    if (!H.fly && !H.camp && !H.sky && w.landed_ && H.way && H.way.length > 1) {        // let go while moving fast: a throw
+    if (!H.fly && (H.ids.length || H.folk.length) && w.landed_ && H.way && H.way.length > 1) {        // let go while moving fast: a throw
       const p = H.way[0], q = H.way[H.way.length - 1], dt = Math.max(0.016, (performance.now() - p[0]) / 1000), vx = (q[1] - p[1]) / dt, vy = (q[2] - p[2]) / dt, v = Math.hypot(vx, vy), css = v * cam.z * px * cv.getBoundingClientRect().width / cv.width;
       if (css > 650) { const far = Math.min(50, 0.15 * v), X = Math.max(1, Math.min(w.W - 1, H.x + vx / v * far)), Y = Math.max(1, Math.min(w.H - 1, H.y + vy / v * far)), d = Math.hypot(X - H.x, Y - H.y); if (d > 2) { H.fly = { x: H.x, y: H.y, X, Y, d, t0: performance.now(), long: calm ? 1 : 260 + 14 * d }; held = H; return; } }
     }
@@ -1154,11 +1179,19 @@
   }
   // The mouth of a cave: a hump of rock with a dark hole.
   function drawCaves() { const k = cv.width / cv.getBoundingClientRect().width; for (const [x, y] of w.caves) { const X = SX(x), Y = SY(y), R = Math.max(8 * k, 1.7 * cam.z * px); if (X < -R || Y < -R || X > cv.width + R || Y > cv.height + R) continue; ctx.fillStyle = '#2a2830'; ctx.beginPath(); ctx.moveTo(X - 1.25 * R, Y + 0.7 * R); ctx.quadraticCurveTo(X - 1.1 * R, Y - 0.9 * R, X, Y - 1.05 * R); ctx.quadraticCurveTo(X + 1.15 * R, Y - 0.85 * R, X + 1.25 * R, Y + 0.7 * R); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#97949c'; ctx.beginPath(); ctx.moveTo(X - 1.1 * R, Y + 0.6 * R); ctx.quadraticCurveTo(X - R, Y - 0.78 * R, X, Y - 0.92 * R); ctx.quadraticCurveTo(X + R, Y - 0.72 * R, X + 1.1 * R, Y + 0.6 * R); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#c3c0c8'; ctx.beginPath(); ctx.ellipse(X - 0.35 * R, Y - 0.55 * R, 0.4 * R, 0.14 * R, -0.5, 0, 6.2832); ctx.fill(); ctx.fillStyle = '#0d0b13'; ctx.beginPath(); ctx.moveTo(X - 0.6 * R, Y + 0.62 * R); ctx.quadraticCurveTo(X - 0.6 * R, Y - 0.45 * R, X, Y - 0.48 * R); ctx.quadraticCurveTo(X + 0.6 * R, Y - 0.45 * R, X + 0.6 * R, Y + 0.62 * R); ctx.closePath(); ctx.fill(); } }
+  // What the Hand would take now, shown before you press. Only for a mouse: a finger covers the spot.
+  function drawTip() {
+    if (!hand || !hoverAt || touch.size) return; const now = performance.now(); if (now - seenAt > (landful ? 180 : 60)) { seenAt = now; seen = under(...at(...hoverAt)); } const u = seen; if (!u) return; const k = cv.width / cv.getBoundingClientRect().width; ctx.save(); ctx.lineWidth = 2.5 * k; ctx.strokeStyle = u.no ? '#ff8d7a' : '#ffe07a';
+    if (u.land) { ctx.stroke(outline(u.land.cells)[1]); } else { const [x, y, r] = u.at; ctx.beginPath(); ctx.arc(SX(x), SY(y), r * k, 0, 6.2832); ctx.stroke(); }
+    const r = cv.getBoundingClientRect(), t = u.no || (u.camp ? `The camp, ${u.n} people` : u.name), X = (hoverAt[0] - r.left) * k, Y = (hoverAt[1] - r.top) * k; ctx.font = `600 ${12 * k}px "Segoe UI",system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.lineWidth = 3 * k; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(11,14,24,.9)'; ctx.fillStyle = '#fff'; const h = ctx.measureText(t).width / 2 + 5 * k, cx = Math.max(h, Math.min(cv.width - h, X)), cy = Y + 34 * k > cv.height ? Y - 24 * k : Y + 34 * k; ctx.strokeText(t, cx, cy); ctx.fillText(t, cx, cy); ctx.restore();
+  }
   function drawHand() {
     if (held && held.fly) { const k = cv.width / cv.getBoundingClientRect().width; ctx.fillStyle = 'rgba(8,10,18,.4)'; ctx.beginPath(); ctx.ellipse(SX(held.x), SY(held.y) + 6 * k, 14 * k, 5 * k, 0, 0, 6.2832); ctx.fill(); return; }
     if (hand && !held) { const k = cv.width / cv.getBoundingClientRect().width; for (const e of w.events) if (e.R) { const x = SX(e.x), y = SY(e.y); ctx.beginPath(); ctx.arc(x, y, 17 * k, 0, 6.2832); ctx.fillStyle = 'rgba(14,20,38,.8)'; ctx.fill(); ctx.strokeStyle = '#ffd23a'; ctx.lineWidth = 2 * k; ctx.stroke(); ctx.beginPath(); for (let j = 0; j < 4; j++) { const c = Math.cos(j * Math.PI / 2), s = Math.sin(j * Math.PI / 2); ctx.moveTo(x + 4 * c * k, y + 4 * s * k); ctx.lineTo(x + 11 * c * k, y + 11 * s * k); ctx.moveTo(x + (8 * c - 3 * s) * k, y + (8 * s + 3 * c) * k); ctx.lineTo(x + 11 * c * k, y + 11 * s * k); ctx.lineTo(x + (8 * c + 3 * s) * k, y + (8 * s - 3 * c) * k); } ctx.stroke(); } }
-    if (!held) return; if (held.land) drawPiece(); const k = cv.width / cv.getBoundingClientRect().width, x = SX(held.x), y = SY(held.y), s = 1.5 * k; ctx.fillStyle = 'rgba(8,10,18,.35)'; ctx.beginPath(); ctx.ellipse(x, y + 10 * k, 20 * k, 7 * k, 0, 0, 6.2832); ctx.fill();
+    if (!held) { drawTip(); return; } if (held.land) drawPiece(); const k = cv.width / cv.getBoundingClientRect().width, x = SX(held.x), y = SY(held.y), s = 1.5 * k; ctx.fillStyle = 'rgba(8,10,18,.35)'; ctx.beginPath(); ctx.ellipse(x, y + 10 * k, 20 * k, 7 * k, 0, 0, 6.2832); ctx.fill();
     ctx.save(); ctx.translate(x, y - 6 * k); ctx.scale(s, s); ctx.lineJoin = ctx.lineCap = 'round'; const P2 = new Path2D('M-5-34C-6-26-13-24-13-16C-13-10-11-4-8 1Q-5 3-4-1L-5-9L-3-10L-2 3Q0 6 2 3L2-10L4-10L6 1Q8 4 10 0L9-11L11-11L13-4Q15-2 16-5C16-14 13-19 10-23L9-34Z'); ctx.strokeStyle = '#2a1a12'; ctx.lineWidth = 2.4; ctx.stroke(P2); ctx.fillStyle = '#f2c79c'; ctx.fill(P2); ctx.fillStyle = '#5fa5ff'; ctx.fillRect(-6.5, -41, 17, 8); ctx.restore();
+    if (held.plants) { const c = plant(pictureOf(held.sort, 0, false), (handful ? 15 : 19) * k); for (const [u, v] of handful ? [[-15, -8], [14, -9], [0, 0], [-10, 9], [12, 8]] : [[0, 0]]) ctx.drawImage(c, x + u * k - c.width / 2, y + v * k - c.height / 2); }
+    if (held.fire) { const c = plant('flame', 17 * k); ctx.drawImage(c, x - c.width / 2, y - c.height / 2); }
     if (held.scoop) { ctx.fillStyle = '#3f9be8'; ctx.beginPath(); ctx.ellipse(x, y - 2 * k, 17 * k, 9 * k, 0, 0, 6.2832); ctx.fill(); ctx.fillStyle = 'rgba(220,240,255,.8)'; ctx.beginPath(); ctx.ellipse(x - 5 * k, y - 5 * k, 6 * k, 2.4 * k, 0, 0, 6.2832); ctx.fill(); }
     ctx.font = `600 ${12 * k}px "Segoe UI",system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.lineWidth = 3 * k; ctx.strokeStyle = 'rgba(11,14,24,.85)'; ctx.fillStyle = '#fff'; const t = held.camp ? `The camp, ${held.n} people` : held.name; ctx.strokeText(t, x, y + 32 * k); ctx.fillText(t, x, y + 32 * k);
   }
@@ -1370,14 +1403,14 @@
   const clampCam = () => { cam.z = Math.max(1, Math.min(8, cam.z)); const hw = w.W / 2 / cam.z, hh = w.H / 2 / cam.z; cam.x = Math.max(hw, Math.min(w.W - hw, cam.x)); cam.y = Math.max(hh, Math.min(w.H - hh, cam.y)); };
   const at = (X, Y) => { const r = cv.getBoundingClientRect(), k = cv.width / r.width; return [((X - r.left) * k - cv.width / 2) / (cam.z * px) + cam.x, ((Y - r.top) * k - cv.height / 2) / (cam.z * px) + cam.y]; };
   function zoom(f, X, Y) { const a = at(X, Y); cam.z = Math.max(1, Math.min(8, cam.z * f)); const b = at(X, Y); cam.x += a[0] - b[0]; cam.y += a[1] - b[1]; clampCam(); }
-  const touch = new Map(); let travelled = 0, many = false;
-  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); if (!touch.size) { travelled = 0; many = false; } touch.set(e.pointerId, [e.clientX, e.clientY]); if (touch.size > 1) many = true; brushAt = null; if (many && held && !held.fly) drop(true); if (hand && !ahead && !many && !held) { const p = at(e.clientX, e.clientY); grab(...p); } if (brush && !ahead && !many) { const id = e.pointerId, p = [e.clientX, e.clientY]; setTimeout(() => { if (brush && !many && !brushAt) stroke(...p); }, 70); } });       // a short wait, so that two fingers can still zoom
+  const touch = new Map(); let travelled = 0, many = false, panning = false; cv.addEventListener('contextmenu', e => { if (hand) e.preventDefault(); }); cv.addEventListener('pointerleave', () => { hoverAt = seen = null; });
+  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); if (!touch.size) { travelled = 0; many = false; } touch.set(e.pointerId, [e.clientX, e.clientY]); if (touch.size > 1) many = true; brushAt = null; if (many && held && !held.fly && !held.tapped) drop(true); held0 = [e.clientX, e.clientY]; const side = e.button === 1 || e.button === 2; panning = side; if (hand && !ahead && !many && !side) { if (held && held.fly) { held.fly.t0 = -1e9; soar(); } const p = at(e.clientX, e.clientY); if (!held) { grab(...p, e.pointerType !== 'mouse'); if (held) { held.tapped = false; } } else if (!held.fly) carry(...p); } if (brush && !ahead && !many) { const id = e.pointerId, p = [e.clientX, e.clientY]; setTimeout(() => { if (brush && !many && !brushAt) stroke(...p); }, 70); } });       // a short wait, so that two fingers can still zoom
 
   cv.addEventListener('pointermove', e => {
     hover0 = aim ? at(e.clientX, e.clientY) : null;
-    const p = touch.get(e.pointerId); if (!p) return;
+    if (hand && e.pointerType === 'mouse') hoverAt = [e.clientX, e.clientY]; const p = touch.get(e.pointerId); if (!p) { if (held && held.tapped && !held.fly && e.pointerType === 'mouse') { held0 = [e.clientX, e.clientY]; carry(...at(e.clientX, e.clientY)); } return; }
     const q = [e.clientX, e.clientY], k = cv.width / cv.getBoundingClientRect().width / (cam.z * px);
-    if (held && held.fly) return; if (held && touch.size === 1) carry(...at(e.clientX, e.clientY));
+    if (held && held.fly) return; if (held && touch.size === 1 && !panning && !many) { held0 = [e.clientX, e.clientY]; carry(...at(e.clientX, e.clientY)); }
     else if (touch.size === 1 && brush && !ahead) { if (!many) { const n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 6)); for (let j = 1; j <= n; j++) stroke(p[0] + (q[0] - p[0]) * j / n, p[1] + (q[1] - p[1]) * j / n); } }
     else if (touch.size === 1) { freeUntil = performance.now() + 5000; cam.x -= (q[0] - p[0]) * k; cam.y -= (q[1] - p[1]) * k; }
     else if (touch.size === 2) { const o = [...touch].find(([id]) => id !== e.pointerId)[1], before = Math.hypot(p[0] - o[0], p[1] - o[1]), after = Math.hypot(q[0] - o[0], q[1] - o[1]); cam.x -= (q[0] - p[0]) / 2 * k; cam.y -= (q[1] - p[1]) / 2 * k; if (before > 10) zoom(after / before, (q[0] + o[0]) / 2, (q[1] + o[1]) / 2); }
@@ -1385,10 +1418,14 @@
   });
   const lift = e => {
     if (ahead) { touch.clear(); held = null; return; }
-    if (held) { touch.delete(e.pointerId); if (!held.fly) drop(e.type === 'pointercancel'); return; }
+    if (held) {
+      touch.delete(e.pointerId); if (held.fly || panning) return; if (many && held.tapped) return;        // two fingers move the map while you hold something
+      if (!held.tapped && travelled <= 8 && e.type === 'pointerup') { held.tapped = true; say(`You hold ${held.camp ? 'the camp' : held.name}. ${e.pointerType === 'mouse' ? 'Click' : 'Tap'} where it should go. The world waits`, 60); return; }
+      note = ''; $('hint').hidden = true; drop(e.type === 'pointercancel'); held0 = null; return;
+    }
     if (!touch.delete(e.pointerId) || e.type === 'pointercancel' || many || travelled > 8 || brush) return;
     const [x, y] = at(e.clientX, e.clientY); if (x < 0 || y < 0 || x >= w.W || y >= w.H) return;
-    if (hand && jolt(x, y)) return;
+    if (hand) return;
     if (marking) return markPrey(x, y);
     if (aim === 'maw') { setAim(null); if (w.maw) moveMaw(x, y); else if (w.water[w.cellOf(x, y)] > Eco.BUCKET + 60) say(EcoPlants.NAME + ' cannot grow in water', 5); else sprouted(w.sprout(Math.max(3, Math.min(w.W - 3, x)), Math.max(3, Math.min(w.H - 3, y)))); return; }
     if (aim) return strike(aim, x, y);
@@ -1411,7 +1448,7 @@
   addEventListener('keydown', e => {
     if (/INPUT|BUTTON|SELECT|SUMMARY/.test(e.target.tagName)) return;
     if (ahead) return;
-    if (e.code === 'Space') { e.preventDefault(); $('play').click(); } else if (e.key === 'Escape') { if (hand) setHand(false); if (placing) setPlacing(false); if (aim) setAim(null); if (brush) setBrush(null); if (marking) { setMark(false); if (w.beasts[0]) w.beasts[0].waits = false; } }
+    if (e.code === 'Space') { e.preventDefault(); $('play').click(); } else if (e.key === 'Escape') { if (held && !held.fly) { drop(true); note = ''; $('hint').hidden = true; $('handshake').hidden = true; } else if (hand) setHand(false); if (placing) setPlacing(false); if (aim) setAim(null); if (brush) setBrush(null); if (marking) { setMark(false); if (w.beasts[0]) w.beasts[0].waits = false; } }
   });
   // With room, the key stands beside the map. On a phone it is the first tab, right under the map.
   const wide = matchMedia('(min-width:1100px)');
