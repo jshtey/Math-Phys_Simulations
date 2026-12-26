@@ -15,8 +15,18 @@ Open `index.html` from a web server. Nothing here is linked from the site yet.
 
 ## The drone
 
-Press **Drone** on the main view. Space goes up, Shift (or Ctrl) goes down. Scroll, or W and S, sets the speed, and past zero it flies backward.
-Drag or the arrow keys look around, X hovers, Esc leaves. On a phone the same controls are on the screen.
+Press **Drone** on the main view. The controls are the same list as in the other sims:
+
+| Control | Does |
+|---|---|
+| Scroll forward, back (or W, S) | faster, slower; past zero it flies backward |
+| Press the scroll wheel, or F | stops at once |
+| Left click and drag (or arrows, A, D) | look around |
+| Shift + scroll | zoom, no wider than 60 degrees |
+| Space or E; Q or Alt | up; down |
+| Esc | leave |
+
+A phone has a speed slider and Up, Down and Hover (stop) buttons; drag to look, pinch to zoom.
 It is a camera (easy mode of `drone-engine.js`), without real flight physics. It stays above the snow but passes through towers and buildings.
 The reverse gear is a few lines in `app.js` (`CameraDrone`); the engine is unchanged.
 
