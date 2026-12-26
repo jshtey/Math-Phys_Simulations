@@ -15,7 +15,8 @@ const G = 9.80665, TENSION = .0728 / 1025, KM = sqrt(G / TENSION);              
 const omega = (k, d = Infinity) => sqrt((G * k + TENSION * k ** 3) * (k * d > 20 ? 1 : tanh(k * d)));
 const speed = (k, d) => omega(k, d) / k;
 const groupSpeed = (k, d = Infinity) => { const e = k * 1e-4; return (omega(k + e, d) - omega(k - e, d)) / (2 * e); };
-/* Elfouhaily et al. 1997. Omega: inverse wave age, 0.84 for a full-grown sea. Returns S (m^3): variance of height = integral of S dk; and spread, -1..1. */
+/* Elfouhaily et al. 1997. Omega: inverse wave age, 0.84 for a full-grown sea. Returns S (m^3): variance of height = integral of S dk; and spread, -1..1.
+   Fm: the paper (equation 41) has only the last factor; without LP and J the short-wave part grows without limit toward long waves. */
 function wind(U, age = .84) {
   const kp = G * age * age / (U * U), cp = speed(kp), cm = .23, km = 370, drag = .001 * (.8 + .065 * U), us = sqrt(drag) * U;       // friction speed: Wu 1982
   const gam = age <= 1 ? 1.7 : 1.7 + 6 * log10(age), sig = .08 * (1 + 4 / age ** 3), ap = .006 * sqrt(age), am = .01 * (us < cm ? 1 + log(us / cm) : 1 + 3 * log(us / cm));

@@ -8,6 +8,8 @@ const yes = (what, pass, more = '') => { count++; if (!pass) bad++; console.log(
 const PI = Math.PI, air = LE.makeAtmosphere({ haze: .1 }), light = deg => { const m = LE.skyMap(air, deg * PI / 180); return { sun: deg * PI / 180, direct: m.direct, sky: m.sky }; };
 
 test('1 light left in pure water, each color', () => {   // Pope and Fry 1997: loss by absorption alone, exp(-a z)
+  const table = fs.readFileSync(path.join(__dirname, 'pope-fry-1997.txt'), 'utf8').split('\n').map(l => l.trim().split(/\s+/).map(Number)).filter(r => r.length === 2 && r[0] >= 380);   // the table as published at omlc.org, 1/cm
+  yes('all 140 rows equal the published table', table.length === 140 && table.every(([nm, a]) => Math.abs(WL.pureAbsorption(nm) - a * 100) < 1e-6));
   for (const [nm, a] of [[417.5, .00442], [450, .00922], [500, .0204], [550, .0565], [600, .2224], [650, .34], [700, .624]]) for (const z of [1, 10, 100]) if (a * z < 40) ok(`${nm} nm at ${z} m`, Math.exp(-WL.pureAbsorption(nm) * z), Math.exp(-a * z), 1e-9);
 });
 test('2 loss of daylight in the real sea', () => {        // two published models against each other: ours (absorption + Gordon 1989) and Morel and Maritorena 2001 directly

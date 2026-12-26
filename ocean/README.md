@@ -27,9 +27,13 @@ Another seafloor plugs in with `new Seafloor([{ n, cell, x, z, h }])`: `n` by `n
 - **Simplified:** see "How real is it?" on the page.
 - **Changed on purpose:** perfectly clear water. It can't exist.
 
-## Not checked yet
+## Checked against the papers
 
-The sites of these papers could not be opened, so their numbers were typed from memory: Pope and Fry 1997, Morel 1974, Morel and Maritorena 2001, Gordon 1989, Elfouhaily 1997. Test 1 compares the absorption table with the same remembered numbers, so it can't catch a wrong one.
+- **Pope and Fry 1997:** all 140 values equal the table at omlc.org (test 1 reads it from `tests/pope-fry-1997.txt`).
+- **Morel and Maritorena 2001:** all 65 rows of Table 2 from 380 to 700 nm, and equations 12 to 14.
+- **Elfouhaily et al. 1997:** equations 2, 3, 30 to 34, 40, 41, 44, 57 and 59. One difference, on purpose: the short-wave part is also multiplied by L_PM and J_p. As printed (equation 41) it puts endless height into the longest waves.
+- **Tessendorf's course notes:** wave sum, wave speed and the sideways motion.
+- **Not opened:** Morel 1974 (scattering by sea water), Gordon 1989 and 1988, Duntley 1963, Cox and Munk 1954, Bruneton 2010. Those numbers are from memory or from search excerpts.
 
 ## Solvers from the solver map
 
