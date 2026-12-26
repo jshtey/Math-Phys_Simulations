@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ant colony V1</title>
+<meta name="claude:search" content="A 3D ant farm game and simulator. Ants dig real tunnels behind glass, follow scent trails to food, raise young, fight rival nests and grow through six colony stages. You can drop food, dig, pour water, breed queens, design an ant in a lab and fly a tiny drone through the nest. A bright garden-table terrarium, also known as a formicarium or ant colony sandbox.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@500;700;800&display=swap">
+<style>
+:root{color-scheme:light;--ink:#173326;--soft:#4f6a5b;--paper:#fffefa;--line:#dfe7da;--leaf:#2f7d4a;--ant:#e8431f;--sun:#ffc93c;--head:Fredoka,"Trebuchet MS",sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;background:#bcd3bd;color:var(--ink);font:500 16px/1.45 Nunito,"Segoe UI",sans-serif;-webkit-user-select:none;user-select:none;overscroll-behavior:none}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;touch-action:manipulation}
+button:focus-visible,input:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid var(--ant);outline-offset:2px}
+.card{position:fixed;background:var(--paper);border-radius:18px;box-shadow:0 6px 24px rgba(23,51,38,.2)}
+h1,h2,h3{font-family:var(--head);font-weight:600;line-height:1.1;margin:0}
+h2{font-size:26px}h3{font-size:19px;margin:20px 0 6px}
+p{margin:6px 0}
+#hud{left:14px;top:14px;width:292px;padding:12px 14px}
+#hud .top{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:0}
+#hud h1{font-size:21px;flex:1}
+#num{display:flex;gap:14px;font-weight:700;font-size:15px;margin-top:4px;flex-wrap:wrap}
+#num b{font:600 19px var(--head)}
+#next{margin-top:8px;border-top:1px solid var(--line);padding-top:8px;font-size:15px}
+.bar{display:grid;grid-template-columns:52px 1fr 112px;white-space:nowrap;gap:8px;align-items:center;font-size:14px;font-weight:700;margin-top:4px}
+.bar i{height:9px;border-radius:9px;background:#e4ece0;overflow:hidden;display:block}
+.bar i::before{content:"";display:block;height:100%;width:var(--p);background:var(--leaf);border-radius:9px}
+.bar span:last-child{text-align:right;color:var(--soft)}
+#steps{left:14px;top:232px;width:292px;padding:12px 14px;font-size:15px}
+#steps ol{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:7px}
+#steps li{display:grid;grid-template-columns:26px 1fr;gap:8px;align-items:start;line-height:1.3}
+#steps li b{width:26px;height:26px;border-radius:50%;background:#e4ece0;display:grid;place-items:center;font:600 14px var(--head)}
+#steps li.now b{background:var(--ant);color:#fff}#steps li.done{color:var(--soft)}#steps li.done b{background:var(--leaf);color:#fff}
+#steps li:not(.now):not(.done) span{color:var(--soft)}
+.fold{width:44px;height:36px;margin:-6px -8px -6px 0;border-radius:10px;display:grid;place-items:center;flex:none}
+.fold svg{transition:transform .2s}.shut .fold svg{transform:rotate(180deg)}
+.shut #next,.shut ol{display:none!important}
+.row{display:flex;align-items:center;gap:8px}
+#say{left:50%;top:14px;transform:translateX(-50%);max-width:min(520px,calc(100vw - 730px));padding:10px 18px;font-weight:700;text-align:center;border-radius:24px;min-height:44px;line-height:1.3}
+#say.bad{background:#fff0ea}#say.fight{background:#ffe3da}#say.stage{background:var(--sun)}#say.good{background:#eef9e9}
+body.open #say{left:320px;right:520px;transform:none;max-width:none}#say[hidden]{display:none}
+#side{right:14px;top:14px;display:grid;gap:4px;padding:6px}
+#side button{width:62px;min-height:56px;border-radius:13px;font-size:13px;font-weight:700;display:grid;justify-items:center;align-content:center;gap:2px}
+#side button:hover,.tool:hover{background:#eef4ea}
+#side button[aria-expanded=true]{background:var(--ink);color:#fff}
+svg.i{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#dock{left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:4px;padding:6px;max-width:calc(100vw - 28px)}
+.tool{width:64px;min-height:58px;border-radius:13px;font-size:13px;font-weight:700;display:grid;justify-items:center;align-content:center;gap:2px;flex:none}
+.tool[aria-pressed=true]{background:var(--ant);color:#fff}
+.tool:disabled{opacity:.4;cursor:default}
+#more{left:50%;bottom:94px;transform:translateX(-50%);padding:8px;display:flex;gap:4px;flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 28px)}
+#more[hidden],#panel[hidden],#who[hidden],#fly[hidden],#tip[hidden],.stick[hidden]{display:none!important}
+#time{left:14px;bottom:14px;padding:6px;display:flex;gap:2px;align-items:center}
+#time button{min-width:44px;height:44px;border-radius:12px;font:600 15px var(--head);padding:0 8px}
+#time button[aria-pressed=true]{background:var(--ink);color:#fff}
+#time small{position:absolute;left:12px;bottom:calc(100% + 6px);font-size:13px;font-weight:700;background:var(--paper);padding:3px 9px;border-radius:10px;white-space:nowrap}
+#time small:empty{display:none}
+#cam{right:14px;bottom:14px;padding:6px;display:flex;gap:2px}
+#cam button{min-width:44px;height:44px;border-radius:12px;font-weight:700;font-size:14px;padding:0 9px}
+#cam button:hover,#time button:not([aria-pressed=true]):hover{background:#eef4ea}
+#tip{left:50%;bottom:98px;transform:translateX(-50%);padding:8px 16px;font-weight:700;font-size:15px;border-radius:22px;max-width:calc(100vw - 28px);text-align:center;pointer-events:none;background:var(--ink);color:#fff}
+#panel{right:96px;top:14px;bottom:96px;width:min(410px,calc(100vw - 416px));overflow:auto;padding:18px 20px 24px;-webkit-overflow-scrolling:touch;user-select:text;-webkit-user-select:text}
+#panel .x{position:sticky;top:-4px;float:right;margin:-6px -8px 0 0;width:44px;height:44px;border-radius:50%;background:var(--paper);display:grid;place-items:center;z-index:1}
+.btn{min-height:46px;padding:8px 18px;border-radius:14px;background:var(--leaf);color:#fff;font:600 16px var(--head);margin:4px 6px 4px 0}
+.btn.alt{background:#e4ece0;color:var(--ink)}.btn.hot{background:var(--ant)}.btn:disabled{opacity:.45;cursor:default}
+label.s{display:grid;grid-template-columns:1fr auto;gap:0 8px;font-weight:700;margin:10px 0 2px}
+label.s small{grid-column:1/-1;font-weight:500;color:var(--soft);font-size:14px;line-height:1.3}
+input[type=range]{grid-column:1/-1;width:100%;height:32px;accent-color:var(--ant);margin:0}
+label.c{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:700}input[type=checkbox]{width:22px;height:22px;accent-color:var(--leaf)}
+.pick{display:grid;gap:8px;margin:10px 0}
+.pick>button{text-align:left;padding:12px 14px;border-radius:14px;background:#eef4ea;line-height:1.3}.pick>button:hover{background:#e0ecda}.pick b{font:600 17px var(--head);display:block}
+.queen{border-radius:14px;background:#eef4ea;padding:12px 14px;margin:10px 0}
+.gene{display:grid;grid-template-columns:70px 1fr 72px;gap:8px;white-space:nowrap;align-items:center;font-size:14px;font-weight:700}
+.gene i{height:10px;border-radius:9px;background:#fff;position:relative;display:block}.gene i::before{content:"";position:absolute;inset:0 auto 0 0;width:var(--p);border-radius:9px;background:var(--leaf)}.gene i::after{content:"";position:absolute;left:var(--m);top:-3px;bottom:-3px;width:3px;margin-left:-1px;background:var(--ink);border-radius:2px}
+.gene span:last-child{text-align:right}
+.facts{display:grid;grid-template-columns:1fr auto;gap:2px 12px;font-size:15px}.facts dd{margin:0;font-weight:700;text-align:right}
+.facts dt,.facts dd{padding:5px 0;border-bottom:1px solid var(--line)}
+#ant{width:100%;height:210px;display:block;border-radius:14px;background:linear-gradient(#dcecdf,#f6ecd2);touch-action:none}
+#two{width:100%;border-radius:14px;background:#f3e7cc;display:block}
+.tag{display:inline-block;border-radius:8px;padding:0 8px;font-weight:800;font-size:13px;margin-right:4px}
+.law{background:#d5ecff}.fit{background:#ffe9b0}.made{background:#ffd3c8}.mea{background:#d3efd0}
+#panel li{margin:5px 0}#panel ul{padding-left:20px;margin:6px 0}#panel a{color:#1a6a8a;font-weight:700}
+details{border-top:1px solid var(--line);padding:4px 0}summary{font:600 17px var(--head);padding:10px 0;cursor:pointer;min-height:44px}
+#who{left:14px;bottom:84px;width:292px;padding:12px 14px;font-size:15px}
+#who h3{margin:0;flex:1}
+.stick{position:fixed;bottom:100px;width:124px;height:124px;border-radius:50%;background:rgba(255,255,255,.35);border:2px solid rgba(255,255,255,.7);touch-action:none}.stick i{position:absolute;left:37px;top:37px;width:46px;height:46px;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+#sl{left:18px}#sr{right:18px}
+#fly{left:50%;bottom:14px;transform:translateX(-50%);padding:10px 16px;display:flex;gap:14px;align-items:center;max-width:calc(100vw - 28px);font-size:15px}
+#fly input{width:120px}
+.flying #dock,.flying #hud,.flying #steps,.flying #side,.flying #cam,.flying #time,.flying #who,.flying #tip,.flying #more,.flying #panel{display:none}
+#load{position:fixed;inset:0;display:grid;place-content:center;text-align:center;background:#dcecdf;z-index:9;gap:10px;padding:20px}#load h1{font-size:46px}
+#load[hidden]{display:none}
+@media(max-width:1080px){body.open #say{display:none}#say{left:320px;right:102px;transform:none;max-width:none;width:auto}#cam .wide{display:none}}
+@media(max-width:1180px) and (min-width:761px){#dock{bottom:14px;left:auto;right:14px;transform:none}#cam{bottom:92px}#panel{bottom:160px}#more,#tip{bottom:96px}}
+@media(max-width:760px){
+ #hud{left:8px;top:8px;width:auto;right:8px;padding:8px 12px}#hud h1{font-size:18px}#num{margin-top:0;font-size:14px;gap:12px}
+ #steps{left:8px;right:8px;top:auto;bottom:138px;width:auto;padding:9px 12px}#steps.shut{right:auto}
+ #say{left:8px;right:8px;top:84px;font-size:14px;padding:7px 12px;min-height:0;border-radius:14px}
+ body.open #say{display:block;left:8px;right:8px}body:has(#hud:not(.shut)) #say{top:206px}
+ #side{top:auto;bottom:70px;right:8px;left:8px;grid-auto-flow:column;grid-auto-columns:1fr;padding:3px;border-radius:14px}#side button{width:auto;min-height:52px;font-size:12px;padding:0}
+ #dock{left:8px;right:8px;bottom:8px;transform:none;overflow-x:auto;justify-content:space-between;gap:0;padding:3px;border-radius:14px}.tool{width:auto;flex:1 0 44px;min-height:50px}
+ #time{left:auto;right:8px;bottom:138px;padding:3px}#time button{min-width:44px;padding:0 5px}#cam{display:none}
+ body:has(#steps:not(.shut)) #time{bottom:auto;top:84px}body:has(#steps:not(.shut)) #say{top:140px}body:has(#hud:not(.shut)):has(#steps:not(.shut)) #time{top:206px}body:has(#hud:not(.shut)):has(#steps:not(.shut)) #say{top:264px}
+ #time small{left:auto;right:4px}
+ #panel{left:8px;right:8px;top:auto;bottom:134px;width:auto;height:56vh;z-index:3}#more,#tip{bottom:200px}#who{left:8px;right:8px;width:auto;bottom:138px;z-index:2}
+ #fly{flex-wrap:wrap;justify-content:center;gap:4px 12px;padding:8px 12px;bottom:auto;top:8px;left:8px;right:8px;transform:none;max-width:none;font-size:14px}.stick{bottom:40px}.flying #say{display:none!important}
+}
+@media(max-height:620px) and (min-width:761px){#steps:not(.shut){max-height:calc(100vh - 320px);overflow:auto}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" aria-label="The ant farm in 3D. Drag to turn, scroll to zoom."></canvas>
+<section id="hud" class="card" aria-label="Your colony"><button class="top" id="hudf"><h1 id="stage">Ant colony</h1><span class="fold"><svg class="i"><path d="M6 14l6-6 6 6"/></svg></span></button><div id="num"></div><div id="next"></div></section>
+<section id="steps" class="card" aria-label="First steps"><button class="row" id="stepf" style="width:100%;padding:0;text-align:left"><h3 style="margin:0;flex:1" id="stept">First steps</h3><span class="fold"><svg class="i"><path d="M6 14l6-6 6 6"/></svg></span></button><ol id="stepl"></ol></section>
+<button id="say" class="card" aria-live="polite" hidden></button>
+<nav id="side" class="card" aria-label="Panels"></nav>
+<div id="more" class="card" hidden></div>
+<div id="tip" class="card" hidden></div>
+<nav id="dock" class="card" aria-label="Tools"></nav>
+<div id="time" class="card" role="group" aria-label="Speed"></div>
+<div id="cam" class="card" role="group" aria-label="Camera"></div>
+<section id="who" class="card" hidden></section>
+<aside id="panel" class="card" hidden></aside>
+<div id="fly" class="card" hidden></div><div id="sl" class="stick" hidden><i></i></div><div id="sr" class="stick" hidden><i></i></div>
+<div id="load"><h1>Ant colony</h1><p id="loadt">Digging the first room…</p></div>
+<script src="lib/three.min.js"></script>
+<script src="lib/drone-engine.js"></script>
+<script src="soil.js"></script>
+<script src="trails.js"></script>
+<script src="ants.js"></script>
+<script src="view.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
