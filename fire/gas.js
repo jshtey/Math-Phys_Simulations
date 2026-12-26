@@ -51,7 +51,7 @@ class Multigrid {        // sum over sides of c (p_neighbor - p) - a p = b, with
     l.x = y; l.y = x; }
   residual(l) { const { nx, ny, nz, x, y, b, d } = l; let c = 0; for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++, c++) y[c] = b[c] - this.sum(l, x, c, i, j, k) + x[c] / d[c]; }
   cycle(q = 0) { const l = this.L[q], w = Multigrid.w;
-    if (q === this.L.length - 1) { for (let n = 0; n < 12; n++) this.sweep(l, w[n % 2]); return; }
+    if (q === this.L.length - 1) { const m = Math.max(l.nx, l.ny, l.nz), e = m > 12 ? 4 * m : 12; for (let n = 0; n < e; n++) this.sweep(l, w[n % 2]); return; }
     this.sweep(l, w[0]); this.sweep(l, w[1]); this.residual(l);
     const C = this.L[q + 1], { nx, ny, nz } = C, X = l.nx, XY = l.nx * l.ny, y = l.y; let c = 0;
     for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++, c++) { const e = 2 * i + X * 2 * j + XY * 2 * k; C.b[c] = (y[e] + y[e + 1] + y[e + X] + y[e + X + 1] + y[e + XY] + y[e + XY + 1] + y[e + XY + X] + y[e + XY + X + 1]) / 8; C.x[c] = 0; }
@@ -82,7 +82,8 @@ class FireGas {
   }
   reset() { for (let i = 0; i < N; i++) this.s[i].fill(this.air[i]); this.u.fill(this.wind); this.v.fill(0); this.w.fill(0); this.rim(); this.F0.forEach(a => a.fill(0)); this.mg.L[0].x.fill(0); this.q.fill(0); this.time = 0; this.steps = 0; this.dt0 = 0;
     this.tally = { heat: 0, rad: 0, in: z12(), out: z12() }; this.derive(); }
-  /* sources: spread over the 8 cells around a point. a: 16 rates in kg/s, W, N, m2 of frontal area times drag number */
+  /* sources: spread over the 8 cells around a point. a: 16 rates in kg/s, W, N, m2 of frontal area times drag number.
+     a[9] is not soot but W/K, the contact with something solid: each cell loses a[9] x its own temperature, so put a[9] x the solid's temperature in a[8] and heat always runs from hot to cold */
   splat(x, y, z, a) { const { nx, ny, nz, h, S } = this, fx = x / h - 0.5, fy = y / h - 0.5, fz = z / h - 0.5, i = Math.floor(fx), j = Math.floor(fy), k = Math.floor(fz), v = 1 / (h * h * h);
     for (let c = 0; c < 8; c++) { const I = c & 1, J = c >> 1 & 1, K = c >> 2, wt = (I ? fx - i : 1 - fx + i) * (J ? fy - j : 1 - fy + j) * (K ? fz - k : 1 - fz + k) * v; if (!wt) continue;
       const e = cl(i + I, nx) + nx * (cl(j + J, ny) + ny * cl(k + K, nz)); for (let q = 0; q < N + 4; q++) if (a[q]) S[q][e] += wt * a[q]; } }
@@ -114,7 +115,7 @@ class FireGas {
   step(dt) {
     const { nx, ny, nz, n, h, s, s2, S, Tc, air, tally } = this, xy = nx * ny, h3 = h * h * h;
     /* 1. carry and mix the 12 numbers */
-    for (let q = 0; q < N; q++) { const a = s2[q], b = s[q], z = S[q]; let t = 0; for (let c = 0; c < n; c++) { const d = dt * z[c], x = b[c]; a[c] = (x < 1e-25 && x > -1e-25 ? 0 : x) + d; t += d; } tally.in[q] += t * h3; }
+    for (let q = 0; q < N; q++) { const a = s2[q], b = s[q], z = S[q], K = S[9]; let t = 0; for (let c = 0; c < n; c++) { const d = q === 8 ? dt * (z[c] - K[c] * Tc[c]) : q === 9 ? 0 : dt * z[c], x = b[c]; a[c] = (x < 1e-25 && x > -1e-25 ? 0 : x) + d; t += d; } tally.in[q] += t * h3; }
     this.carry(dt, 0, 1, nx); this.carry(dt, 1, nx, ny); this.carry(dt, 2, xy, nz);
     this.s = s2; this.s2 = s;
     /* 2. burn */
@@ -197,9 +198,10 @@ class FireGas {
     for (let k = 0; k < Z * c; k++) for (let j = 0; j < Y * c; j++) for (let i = 0; i < X * c; i++) { const e = i + nx * (j + ny * k), a = 8 * ((i >> 2) + X * ((j >> 2) + Y * (k >> 2))), p = V0 + i + PX * j + PXY * k, r = rho[e], Yo = s[0][e] / r; f[a] += Tc[e] * k3; f[a + 1] += Yo * k3; f[a + 2] += r * k3; f[a + 3] += 0.5 * (u[p] + u[p + 1]) * k3; f[a + 4] += 0.5 * (v[p] + v[p + PX]) * k3; f[a + 5] += 0.5 * (w[p] + w[p + PXY]) * k3; f[a + 6] += q[e] * h3; f[a + 7] += (s[4][e] + s[5][e] + s[6][e]) / r * k3; level[k >> 2] += q[e] * h3; if (Tc[e] > Tmax) Tmax = Tc[e]; if (Yo < O2min) O2min = Yo; }
     return { nx: X, ny: Y, nz: Z, h: h * c, f, level, Tmax, O2min: O2min * 100 / 1.107 }; }
   totals() { return this.s.map(a => { let t = 0; for (let c = 0; c < a.length; c++) t += a[c]; return t * this.h ** 3; }); }
-  /* what the fuel feels: at points (x, y, z), 8 numbers each: T, O2 mass share, density, u, v, w, steam share, powder share */
-  probe(pts, m, out) { const { nx, ny, nz, h, s, rho, Tc, u, v, w } = this; for (let q = 0; q < m; q++) { const i = cl(Math.floor(pts[4 * q] / h), nx), j = cl(Math.floor(pts[4 * q + 1] / h), ny), k = cl(Math.floor(pts[4 * q + 2] / h), nz), c = i + nx * (j + ny * k), e = this.V0 + i + this.PX * j + this.PXY * k, r = rho[c];
-      out[8 * q] = Tc[c]; { let o = s[0][c] / r; const I = Math.floor(pts[4 * q] / h - 0.5), J = Math.floor(pts[4 * q + 1] / h - 0.5), K = Math.floor(pts[4 * q + 2] / h - 0.5); for (let b = 0; b < 8; b++) { const d = cl(I + (b & 1), nx) + nx * (cl(J + (b >> 1 & 1), ny) + ny * cl(K + (b >> 2), nz)); o = Math.min(o, s[0][d] / rho[d]); } out[8 * q + 1] = o; } out[8 * q + 2] = r; out[8 * q + 3] = 0.5 * (u[e] + u[e + 1]); out[8 * q + 4] = 0.5 * (v[e] + v[e + this.PX]); out[8 * q + 5] = 0.5 * (w[e] + w[e + this.PXY]); out[8 * q + 6] = s[2][c] / r; out[8 * q + 7] = s[10][c] / r; } return out; }
+  /* what the fuel feels: at points (x, y, z), 8 numbers each: T (weighted like splat), lowest O2 mass share and density of the 8 cells around, u, v, w, lowest O2 in kg/m3, powder share */
+  probe(pts, m, out) { const { nx, ny, nz, h, s, rho, Tc, u, v, w } = this; for (let q = 0; q < m; q++) { const i = cl(Math.floor(pts[4 * q] / h), nx), j = cl(Math.floor(pts[4 * q + 1] / h), ny), k = cl(Math.floor(pts[4 * q + 2] / h), nz), c = i + nx * (j + ny * k), e = this.V0 + i + this.PX * j + this.PXY * k, x = pts[4 * q] / h - 0.5, y = pts[4 * q + 1] / h - 0.5, z = pts[4 * q + 2] / h - 0.5, I = Math.floor(x), J = Math.floor(y), K = Math.floor(z); let T = 0, o = 1, least = 1e9, r = 1e9;
+      for (let b = 0; b < 8; b++) { const f = b & 1, g = b >> 1 & 1, l = b >> 2, d = cl(I + f, nx) + nx * (cl(J + g, ny) + ny * cl(K + l, nz)); T += Tc[d] * (f ? x - I : 1 - x + I) * (g ? y - J : 1 - y + J) * (l ? z - K : 1 - z + K); o = Math.min(o, s[0][d] / rho[d]); least = Math.min(least, s[0][d]); r = Math.min(r, rho[d]); }
+      out[8 * q] = T; out[8 * q + 1] = o; out[8 * q + 2] = r; out[8 * q + 3] = 0.5 * (u[e] + u[e + 1]); out[8 * q + 4] = 0.5 * (v[e] + v[e + this.PX]); out[8 * q + 5] = 0.5 * (w[e] + w[e + this.PXY]); out[8 * q + 6] = least; out[8 * q + 7] = s[10][c] / rho[c]; } return out; }
 }
 const cl = (i, n) => i < 0 ? 0 : i >= n ? n - 1 : i, z12 = () => new Float64Array(N);
 FireGas.Multigrid = Multigrid; FireGas.G = G;

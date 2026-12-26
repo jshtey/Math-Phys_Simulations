@@ -59,7 +59,7 @@ vec3 heat(float t){ return clamp(vec3(1.6*t-0.05,2.2*t-0.75,t<0.5?0.9*sin(t*6.28
 void main(){ vec3 d=normalize(az+ax*(uv.x*2.0-1.0)*lens.x+ay*(uv.y*2.0-1.0)*lens.y); vec3 i=1.0/d, a=(vec3(0)-eye)*i, b=(box-eye)*i, lo=min(a,b), hi=max(a,b); float t0=max(max(lo.x,lo.y),max(lo.z,0.0)), t1=min(min(hi.x,hi.y),hi.z);
   float zb=texture(depth,uv).r*2.0-1.0, zv=2.0*range.x*range.y/(range.y+range.x-zb*(range.y-range.x)); t1=min(t1,zv/dot(d,az)); vec3 c=vec3(0); float see=1.0; if(t1>t0){ float s=max((t1-t0)/float(steps),0.45*h); float t=t0+s*fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(0.06711056,0.00583715))));
     for(int k=0;k<160;k++){ if(t>=t1||see<0.01) break; vec3 p=eye+d*t; vec4 v=at(p); float T=v.y*1e3; vec3 j=vec3(0); float ext=0.0;
-      if(mode==0){ if(v.z>1e-4){ float Te=clamp(900.0+0.45*T,1100.0,1850.0); vec3 e=texture(glow,vec2((Te-${T0}.0)/${T1 - T0}.0,0.5)).rgb; j=rad*v.z*1e6/12.566*e*3.1416/(${SB}*Te*Te*Te*Te)*yellow+v.z*1e6*vec3(0.10,0.32,1.0)*1.1e-6*(1.2-yellow); j*=gain; }
+      if(mode==0){ if(v.z>1e-4){ float Te=clamp(900.0+0.45*T,1100.0,1850.0); vec3 e=texture(glow,vec2((Te-${T0}.0)/${T1 - T0}.0,0.5)).rgb; j=rad*v.z*1e6/12.566*e*3.1416/(${SB}*Te*Te*Te*Te)*yellow+v.z*1e6*vec3(0.10,0.32,1.0)*1.1e-6*(1.04-yellow); j*=gain; }
         float sc=v.w*1.5; ext=v.x*8.7+sc; if(ext>0.01) j+=(sc*0.9+v.x*8.7*0.25)*(lit(p,vec3(0,0,1),3.0)*0.25+amb*0.6); }
       else if(mode==1){ float q=clamp((T-310.0)/1500.0,0.0,1.0); ext=(4.0*smoothstep(0.0,0.12,q)+22.0*q)*0.12/h*0.06; ext=smoothstep(0.0,0.15,q)*(1.5+10.0*q); j=heat(sqrt(q))*ext; }
       else { float q=clamp(1.0-v.w/0.2314,0.0,1.0); ext=smoothstep(0.03,0.5,q)*9.0; j=mix(vec3(0.15,0.35,0.75),vec3(0.95,0.97,1.0),q)*ext; }

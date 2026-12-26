@@ -39,7 +39,7 @@ class Wood {
     this.area = 2 * Math.PI * this.rad * this.L * this.n; const env = 2 * Math.PI * Math.max(this.size, this.rad) * (this.L + this.size), t = this.n > 1 ? this.area / env : 0; this.sees = t > 0.01 ? (1 - Math.exp(-t)) / t : 1; }
   /* env: Tg gas temperature, O2 mass share, speed, rad: W/m2 falling on the average m2 of open surface, limit: most W this piece may draw from or give to its gas (W/K). Returns rates in kg/s and W. */
   step(dt, env) {
-    const o = this.out; o.gas = o.steam = o.O2 = o.CO2 = o.conv = o.oil = o.char = 0; o.oilT = 0; if (this.top < 0) return o;
+    const o = this.out; o.gas = o.steam = o.O2 = o.CO2 = o.conv = o.touch = o.touchT = o.oil = o.char = 0; o.oilT = 0; if (this.top < 0) return o;
     const { T, dry, wet, char, full, ri } = this, W = M.wood, A = this.area, open = 1 - this.cover, K = this.top, len = 2 * Math.PI * this.L * this.n, Ta = this.T0;
     const Tf = Math.min(2000, 0.5 * (env.Tg + this.Ts)); let h = cylinder(2 * this.rad, env.speed, Tf); h = Math.max(h, env.hot || 0);
     const B = (this.lastOut || 0) / A * CPG / h, blow = blown(B); let hc = Math.min(h * blow * A * open, env.limit);
@@ -57,7 +57,7 @@ class Wood {
     const slope = hc + 4 * es * ts ** 3, lin = gs * slope / (gs + slope), qs = gs * (ts - T[K]);
     // implicit heat flow (Thomas)
     for (let i = 0; i <= K; i++) { const c = C[i] / dt, lo = i ? g[i - 1] : 0, hi = i < K ? g[i] : 0; let d = c + lo + hi, f = c * T[i]; if (i === K) { d += lin; f += qs + lin * T[K]; } if (i) { d -= lo * a[i - 1]; f += lo * b[i - 1]; } a[i] = hi / d; b[i] = f / d; }
-    const old = T[K]; T[K] = b[K]; for (let i = K - 1; i >= 0; i--) T[i] = b[i] + a[i] * T[i + 1]; const dTs = lin / slope * 0 + (T[K] - old) * gs / (gs + slope); this.Ts = Math.min(3000, ts + dTs); o.conv = hc * (env.Tg - this.Ts);
+    const old = T[K]; T[K] = b[K]; for (let i = K - 1; i >= 0; i--) T[i] = b[i] + a[i] * T[i + 1]; const dTs = lin / slope * 0 + (T[K] - old) * gs / (gs + slope); this.Ts = Math.min(3000, ts + dTs); o.conv = hc * (env.Tg - this.Ts); o.touch = hc; o.touchT = this.Ts;
     // water, fuel gas, char
     let gas = 0, steam = 0; for (let i = 0; i <= K; i++) {
       if (i === K && this.film > 0 && T[i] > T100) { const e = Math.min(this.film, (T[i] - T100) * C[i] / LV); this.film -= e; T[i] -= e * LV / C[i]; steam += e; if (this.film < 1e-9) this.film = 0; }
@@ -76,20 +76,22 @@ class Pool {             // liquid in a round pan or a puddle
   mean() { let s = 0; for (const t of this.Tl) s += t; return s / this.k; }
   /* env.Tg, env.speed, env.Yv: vapor already in the gas, env.rad: W/m2 on the surface */
   step(dt, env) {
-    const o = this.out, { l, k, Tl } = this, A = this.area; o.gas = o.steam = o.conv = 0; o.boil = 0; const open = 1 - this.cover, layer = this.mass / k, C = Math.max(layer * l.cp, 1e-3);
+    const o = this.out, { l, k, Tl } = this, A = this.area; o.gas = o.steam = o.conv = o.touch = 0; o.touchT = 0; o.boil = 0; const open = 1 - this.cover, layer = this.mass / k, C = Math.max(layer * l.cp, 1e-3);
     if (this.mass > 1e-6) {
       const th = this.mass / l.rho / A, gc = l.k * A / (th / k), gs = Math.max(2 * gc, this.Ts < Tl[k - 1] ? 0.14 * l.k * A * Math.cbrt(G * 7e-4 * (Tl[k - 1] - this.Ts) / (1e-6 * 1e-7)) : 0), dT = Math.abs(env.Tg - this.Ts) + 1, Tf = 0.5 * (env.Tg + this.Ts); // under a cooler surface the liquid itself turns over: the same law with expansion 7e-4 1/K, viscosity 1e-6 and heat spread 1e-7 m2/s (chosen, typical of hot thin liquids)
       // natural convection over a flat plate, Nu = 0.14 Ra^(1/3); or a stream along it, Nu = 0.037 Re^0.8 Pr^(1/3)
       const nu = gasNu(Tf), h = Math.max(0.14 * gasK(Tf) * Math.cbrt(G * dT / Tf * PR / nu ** 2), 0.037 * gasK(Tf) / (2 * this.R) * Math.pow(env.speed * 2 * this.R / nu, 0.8) * Math.cbrt(PR));
+      // a flame can sit in the thin film over the liquid, far below the size of a cell: O2 that reaches the film burns there and warms the surface (Spalding's film theory). B gains (1 - radiated) x heat per kg of O2 x O2 share. Counted only while the fire is lit and the gas above holds enough O2 for a flame
+      const film = env.lit && env.O2 > 0.16 ? (1 - l.rad) * l.heat / (OC * l.atoms[0] + (18.015 / 2.016 - 1) * l.atoms[1] - l.atoms[2]) * env.O2 / CPG : 0, Tw = env.Tg + film;
       const flux = T => { const Y = Math.min(0.9999, share(l, T)), Yv = Math.min(env.Yv || 0, 0.95), m = Y > Yv ? h / CPG * Math.log((1 - Yv) / (1 - Y)) : 0, b = blown(m * CPG / h); return [m, h * b]; };
-      let lo = 200, hi = l.Tb - 1e-3, m = 0, hc = 0; for (let n = 0; n < 40; n++) { const T = 0.5 * (lo + hi); [m, hc] = flux(T); const q = (0.95 * env.rad + hc * (env.Tg - T) - 0.95 * SB * (T ** 4 - 293 ** 4) - m * l.L) * A * open - gs * (T - Tl[k - 1]); if (q > 0) lo = T; else hi = T; }
-      this.Ts = lo; hc = Math.min(hc * A * open, env.limit); let gas = Math.min(m * A * open * dt, this.mass);
+      let lo = 200, hi = l.Tb - 1e-3, m = 0, hc = 0; for (let n = 0; n < 40; n++) { const T = 0.5 * (lo + hi); [m, hc] = flux(T); const q = (0.95 * env.rad + hc * (Tw - T) - 0.95 * SB * (T ** 4 - 293 ** 4) - m * l.L) * A * open - gs * (T - Tl[k - 1]); if (q > 0) lo = T; else hi = T; }
+      this.Ts = lo; hc = Math.min(hc * A * open, env.limit * env.Tg / Tw); let gas = Math.min(m * A * open * dt, this.mass);
       const a = this.a ||= new Float64Array(k), b = this.b ||= new Float64Array(k), c = C / dt;
       for (let i = 0; i < k; i++) { const lw = i ? gc : 0, up = i < k - 1 ? gc : 0; let d = c + lw + up, f = c * Tl[i] + (i ? 0 : this.heater); if (i === k - 1) { d += gs; f += gs * this.Ts; } if (i) { d -= lw * a[i - 1]; f += lw * b[i - 1]; } a[i] = up / d; b[i] = f / d; }
       Tl[k - 1] = b[k - 1]; for (let i = k - 2; i >= 0; i--) Tl[i] = b[i] + a[i] * Tl[i + 1];
       for (let i = 1; i < k; i++) if (Tl[i] < Tl[i - 1]) { const t = 0.5 * (Tl[i] + Tl[i - 1]); Tl[i] = Tl[i - 1] = t; }             // warmer liquid below turns over
       for (let i = 0; i < k; i++) if (Tl[i] > l.Tb) { const e = Math.min((Tl[i] - l.Tb) * C / l.L, layer); Tl[i] = l.Tb; gas += e; }  // boiling inside
-      gas = Math.min(gas, this.mass); this.mass -= gas; o.gas = gas / dt; o.conv = hc * (env.Tg - this.Ts); o.h = h;
+      gas = Math.min(gas, this.mass); this.mass -= gas; o.gas = gas / dt; o.conv = hc * (Tw - this.Ts); o.touch = hc; o.touchT = this.Ts - film; o.h = h;
     }
     if (this.water > 0) { const Tm = this.mean(), hot = Math.max(0, Tm - T100) * this.mass * l.cp, e = Math.min(this.water * (hot > 0 ? -Math.expm1(-dt / Pool.sink) : 0), hot / LV); if (e > 0) { this.water -= e; const d = e * LV / Math.max(this.mass * l.cp, 1e-6); for (let i = 0; i < k; i++) Tl[i] -= d; o.boil = e / dt; } if (this.water < 1e-7) this.water = 0; }
     return o; }

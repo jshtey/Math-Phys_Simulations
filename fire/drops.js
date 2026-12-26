@@ -1,11 +1,12 @@
 /* drops.js: small things that fly: water, burning oil, sparks, foam, sand and poured fuel. Global FireDrops; Node: require.
    Each entry is a parcel: w kilograms made of equal drops of diameter d, moved by gravity and drag in the gas around it.
-   Drag: Schiller & Naumann's sphere fit. Heat and evaporation: Ranz & Marshall's sphere fit with Spalding's B number.
+   Drag: Schiller & Naumann's sphere fit. Heat and evaporation: Ranz & Marshall's sphere fit, vapor pressure by Clausius-Clapeyron, Spalding's B number.
    Sparks are char: they burn with the O2 that reaches them, glow, cool by radiation and to the air, shrink and go out. */
 (function (root) {
 'use strict';
 const need = (n, f) => typeof require === 'function' ? require(f) : root[n], Rx = need('FireReaction', './reaction.js'), F = need('FireFuel', './fuel.js');
-const { SB, LV, CW, gasK, gasNu, CPG } = F, OC = 44.01 / 12.011 - 1, PR = 0.7, KIND = { water: 0, oil: 1, spark: 2, foam: 3, sand: 4, fuel: 5 }, SPARK = 150;      // kg/m3: char, arXiv 2611.38470
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wetShare = T => { const x = Math.min(0.99999, Math.exp(-LV * 0.018015 / 8.314462 * (1 / T - 1 / 373.15))); return x * 18.015 / (x * 18.015 + (1 - x) * 28.97); };
+const { SB, LV, CW, gasK, gasNu, CPG, share, blown } = F, OC = 44.01 / 12.011 - 1, PR = 0.7, KIND = { water: 0, oil: 1, spark: 2, foam: 3, sand: 4, fuel: 5 }, SPARK = 150;      // kg/m3: char, arXiv 2611.38470
 class Drops {
   constructor(max = 2600) { this.max = max; this.n = 0; for (const k of ['x', 'y', 'z', 'u', 'v', 'w', 'd', 'm', 'T', 'age']) this[k] = new Float32Array(max); this.kind = new Uint8Array(max); this.next = 0; this.seed = 1; }
   rand() { this.seed = (this.seed * 1664525 + 1013904223) >>> 0; return this.seed / 4294967296; }
@@ -24,11 +25,14 @@ class Drops {
       const Nu = 2 + 0.6 * Math.sqrt(Re) * Math.cbrt(PR), h = Nu * gasK(Tf) / d[i];
       if (k === 2) {     // spark
         const A = Math.PI * d[i] ** 2, mass = SPARK * Math.PI / 6 * d[i] ** 3, kin = T[i] > 650 ? 1 : 0, burn = kin * h / CPG * g[1] / OC, q = h * (Tg - T[i]) + burn * 32.8e6 - 0.9 * SB * (T[i] ** 4 - 293 ** 4), C = mass * 1800, dT = q * A * dt / C, lim = 200; T[i] += Math.max(-lim, Math.min(lim, dT)); d[i] -= 2 * burn / SPARK * dt; if (d[i] < 1.5e-4 || T[i] < 750 || age[i] > 12) { this.drop(i); continue; }
-      } else if (k === 0 || k === 1 || k === 5) {   // liquid drops: first they warm, then they evaporate at the boiling point
+      } else if (k === 0 || k === 1 || k === 5) {   // liquid drops: vapor leaves by the vapor pressure at the surface and takes its heat from the gas and from the drop itself
         const l = k === 0 ? null : W.liquid, Tb = l ? l.Tb : 373.15, L = l ? l.L : LV, cp = l ? l.cp : CW, num = 6 * m[i] / (rho * Math.PI * d[i] ** 3), A = num * Math.PI * d[i] ** 2;
-        let take = 0; if (Tg > T[i]) { const B = CPG * (Tg - T[i]) / L, q = h * A * (T[i] > Tb - 40 ? Math.log(1 + B) / B : 1) * (Tg - T[i]) * dt; take = Math.min(q, W.heatIn(x[i], y[i], z[i]) * 0.5); const up = Math.min(take, m[i] * cp * (Tb - T[i])); T[i] += up / (m[i] * cp); const ev = Math.min(m[i], (take - up) / L);
-          a.fill(0); a[8] = -take / dt; if (ev > 0) { if (l) { a[4] = ev * l.atoms[0] / dt; a[5] = ev * l.atoms[1] / dt; a[6] = ev * l.atoms[2] / dt; a[7] = ev * l.heat / dt; a[11] = ev / l.M * 1000 / dt; a[8] += ev * Rx.h(4, T[i]) / dt; W.count.oilBurnt += ev; } else { a[2] = ev / dt; a[8] += ev * Rx.h(2, T[i]) / dt; W.count.steam += ev; } }
-          if (z[i] > 0) W.put(x[i], y[i], z[i], a); const left = 1 - ev / m[i]; if (left < 0.03) { this.drop(i); continue; } m[i] *= left; d[i] *= Math.cbrt(left); }
+        if (Tg < 330 && T[i] < 330) { if (W.land(k, i, dt)) this.drop(i); continue; }
+        const hA = h * A, C = m[i] * cp, old = T[i]; let lo = Math.min(old, Tg, 280), hi = Math.max(old, Math.min(Tg, Tb - 0.05)), md = 0, q = 0; hi = Math.min(hi, Tb - 0.05);       // backward step: the new temperature at which heat in, vapor out and warming agree
+        for (let e = 0; e < 11; e++) { const t = 0.5 * (lo + hi), Y = Math.min(0.9999, l ? share(l, t) : wetShare(t)); md = hA / CPG * -Math.log(1 - Y); q = hA * blown(md * CPG / hA) * (Tg - t); if (q - md * L - C * (t - old) / dt > 0) lo = t; else hi = t; }
+        let take = q * dt, ev = Math.min(md * dt, m[i]); const most = W.heatIn(x[i], y[i], z[i]) * 0.5; if (take > most) { ev = Math.max(0, ev - (take - most) / L); take = most; } if (ev > 0.97 * m[i]) ev = m[i]; T[i] = clamp(old + (take - ev * L) / C, 250, Tb);
+        a.fill(0); a[8] = -take / dt; if (ev > 0) { if (l) { a[4] = ev * l.atoms[0] / dt; a[5] = ev * l.atoms[1] / dt; a[6] = ev * l.atoms[2] / dt; a[7] = ev * l.heat / dt; a[11] = ev / l.M * 1000 / dt; a[8] += ev * Rx.h(4, T[i]) / dt; W.count.oilBurnt += ev; } else { a[2] = ev / dt; a[8] += ev * Rx.h(2, T[i]) / dt; W.count.steam += ev; } }
+        if (z[i] > 0) W.put(x[i], y[i], z[i], a); const left = 1 - ev / m[i]; if (left <= 0) { this.drop(i); continue; } m[i] *= left; d[i] *= Math.cbrt(left);
       }
       if (W.land(k, i, dt)) this.drop(i);
     }

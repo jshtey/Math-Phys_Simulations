@@ -66,6 +66,6 @@ function solid(key) { const m = solids[key], s = m.atoms[0] + m.atoms[1] + m.ato
   return { key, ...m, rho: m.G * 1000, net, gas: [(a[0] - y) / (1 - y), a[1] / (1 - y), a[2] / (1 - y)], gasHeat: (net - y * wood.charHeat) / (1 - y) }; }
 function liquid(key) { const l = { key, ...liquids[key] }; if (!l.Tb) l.Tb = 1 / (1 / l.flash + R * Math.log(l.lfl) / (l.L * l.M / 1000)); return l; }   // Clausius-Clapeyron from the flash point up to one atmosphere
 const vapor = (l, T) => Math.min(0.999999, Math.exp(-l.L * l.M / 1000 / R * (1 / T - 1 / l.Tb)));     // share of the vapor in the air touching the liquid, by volume
-const api = { src, solids, liquids, wood, agents, missing, solid, liquid, vapor, Tcrit: 1905, powderK: 0 };
+const api = { src, solids, liquids, wood, agents, missing, solid, liquid, vapor, Tcrit: 1905, powderK: 2.57 };
 if (typeof module === 'object' && module.exports) module.exports = api; else root.FireMaterials = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
