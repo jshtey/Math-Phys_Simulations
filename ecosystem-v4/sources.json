@@ -1,0 +1,42 @@
+{
+  "land/mountain.js": {
+    "from": "engine/land/mountain.js",
+    "branch": "claude/gallant-thompson-vroikk",
+    "commit": "61a24a6"
+  },
+  "land/plates.js": {
+    "from": "engine/land/plates.js",
+    "branch": "claude/gallant-thompson-vroikk",
+    "commit": "61a24a6"
+  },
+  "eco/world.js": {
+    "from": "ecosystem3/world.js",
+    "branch": "claude/cool-noether-1pptpe",
+    "commit": "9b11bea"
+  },
+  "terrain/terrain.js": {
+    "from": "terrain/terrain.js",
+    "branch": "claude/adoring-cannon-feicqx",
+    "commit": "71f7d6c"
+  },
+  "terrain/climate.js": {
+    "from": "terrain/climate.js",
+    "branch": "claude/adoring-cannon-feicqx",
+    "commit": "71f7d6c"
+  },
+  "terrain/coast.js": {
+    "from": "terrain/coast.js",
+    "branch": "claude/adoring-cannon-feicqx",
+    "commit": "71f7d6c"
+  },
+  "terrain/dunes.js": {
+    "from": "terrain/dunes.js",
+    "branch": "claude/adoring-cannon-feicqx",
+    "commit": "71f7d6c"
+  },
+  "terrain/slides.js": {
+    "from": "terrain/slides.js",
+    "branch": "claude/adoring-cannon-feicqx",
+    "commit": "71f7d6c"
+  }
+}

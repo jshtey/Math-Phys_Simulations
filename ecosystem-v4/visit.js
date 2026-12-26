@@ -24,7 +24,7 @@ class Visit {
     const d = this.d = new DayWater(land, P, Object.assign({ Router, evaporation: Eco.evaporation, bucket: B, snowFull: Eco.SNOW_FULL }, Eco.LAWS));
     // Height, warmth and rain
     let rain = 0; for (let i = 0; i < N; i++) rain += P.rain[inner(i)] / N; w.rainShare = Float64Array.from({ length: N }, (_, i) => rain > 0 ? P.rain[inner(i)] / rain : 1);
-    w.climate = { temp: P.temp, swing: P.swing, rain: rain * 1000 / 365, cloud: o.even ? 1 : CLOUD, sun: o.even ? Eco.cloudDim(CLOUD) / Eco.cloudDim(1) : 1, wind: WIND }; for (let i = 0; i < N; i++) w.height[i] = (P.body[inner(i)] === -1 ? P.ground[inner(i)] : P.level[inner(i)]) / 1000; w.heights();        // over water the air is as warm as at its surface, not at its bed
+    w.climate = { temp: P.temp, swing: P.swing, rain: rain * 1000 / 365, cloud: o.even ? 1 : CLOUD, sun: o.even ? Eco.cloudDim(CLOUD) / Eco.cloudDim(1) : 1, wind: WIND }; for (let i = 0; i < N; i++) w.height[i] = (P.body[inner(i)] === -1 ? P.ground[inner(i)] : P.level[inner(i)]) / 1000; w.heights(); this.usual = { rain: w.climate.rain, sun: w.climate.sun }; this.sky = land.sky ? land.sky(Eco) : null;        // over water the air is as warm as at its surface, not at its bed
    
     // Water and ice as the land has them. What would have grown under them is soil
     const pond = new Map(); for (const [r, p] of d.ponds) if (p.named) for (const q of p.cells) pond.set(d.own[q], [r, p]);
@@ -42,7 +42,7 @@ class Visit {
   // Start counting water from what is here now
   openBooks() { const { w, d } = this; w.waterIn = w.waterOut = 0; for (const k of ['rain', 'dry', 'out']) d.books[k] = 0; this.crossed = { into: 0, from: 0 }; this.held0 = w.waterHeld() / this.mm + d.held(); }
   // ---- Water: called by the ecosystem at the end of each day's weather, in place of its own runoff
-  runoff() { const { w, d } = this, usual = w.climate.rain, r = d.day(w.water, { T: w.T, sun: w.sun, wet: usual > 0 ? w.now.rain / usual : 0 }); w.waterIn += r.into * this.mm; w.waterOut += r.from * this.mm; this.crossed.into += r.into; this.crossed.from += r.from; this.mapAreas(); this.strand(); }
+  runoff() { const { w, d } = this, usual = this.usual.rain, r = d.day(w.water, { T: w.T, sun: w.sun, wet: usual > 0 ? w.now.rain / usual : 0 }); w.waterIn += r.into * this.mm; w.waterOut += r.from * this.mm; this.crossed.into += r.into; this.crossed.from += r.from; this.mapAreas(); this.strand(); }
   /* All water since the visit began, m3. gap is what is unaccounted for, as a share of all water that was here or came */
   water() { const { w, d, mm, crossed, held0 } = this, b = d.books, fell = w.waterIn / mm - crossed.into + b.rain, dried = w.waterOut / mm - crossed.from + b.dry, held = w.waterHeld() / mm + d.held(); return { held0, fell, dried, left: b.out, held, into: crossed.into, from: crossed.from, gap: (held0 + fell - dried - b.out - held) / (Math.abs(held0) + fell) }; }
 
@@ -68,7 +68,7 @@ class Visit {
       for (let r = 1; r < 40 && best < 0; r++) for (let v = Math.max(0, y - r); v <= Math.min(H - 1, y + r); v++) for (let u = Math.max(0, x - r); u <= Math.min(W - 1, x + r); u++) { const j = v * W + u, d = (u - x) ** 2 + (v - y) ** 2; if (d < far && kind[j] <= k && before[k][j] === id) { far = d; best = j; } } if (best >= 0) { A.x[i] = best % W + 0.5; A.y[i] = (best / W | 0) + 0.5; } } }
 
   herd(genes, n, x, y, name) { return this.w.release(genes, n, x, y, name); }
-  day() { this.w.step(); this.days++; return this; }
+  day() { if (this.sky) { const { w, usual } = this, s = this.sky(w.day); w.climate.rain = usual.rain * s.rain; w.climate.sun = usual.sun * s.sun; } this.w.step(); this.days++; return this; }
 }
 Object.assign(Visit, { STAND, MUSCLE, LIMITS });
 if (node) module.exports = Visit; else root.Visit = Visit;

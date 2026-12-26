@@ -2,26 +2,27 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Ecosystem V3 land test</title>
-<meta name="claude:search" content="A test page for terrain with an ecosystem on it. Plants and millions of grazing animals live, spread and evolve on a 25 km region of mountains, lakes and sea, from days up to millions of years while the land itself changes. Tap the map to zoom into a patch where every animal is drawn. Dark look with a shaded map beside a close-up. Other names: evolution simulator, landscape evolution, ecosystem sandbox.">
+<title>Ecosystem V4</title>
+<meta name="claude:search" content="Ecosystem V4: plants and millions of grazing animals live, spread and evolve on maps grown from their causes, such as uplift, rain, latitude and sea. A search through hundreds of possible maps picked the ones where life does different things; compare them side by side and open one. Tap a map to see every animal in one place, and run it for days or for a million years. Dark look, a shaded map beside a close-up.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="band simhead"><h1>Ecosystem V3 land test</h1><p>Plants and one kind of grazer on a whole 25 km region<span class="more">. They spread, evolve and change by chance, from days to millions of years</span>. Tap the map to see every animal in one place.</p></header>
+<header class="band simhead"><h1>Ecosystem V4</h1><p>Plants and one kind of grazer on a whole map<span class="more">. They spread, evolve and change by chance, from days to millions of years</span>. Pick a map below, then tap it to see every animal in one place.</p></header>
 <main class="band">
 <div class="stage2">
 <section class="pane" aria-labelledby="h-land">
-  <div class="head"><h2 id="h-land">The region</h2><span id="total" class="big">&nbsp;</span></div>
-  <div class="cv sq"><canvas id="map" tabindex="0" aria-label="Map of the region, north at the top. Tap to put the patch there, or use the arrow keys."></canvas><div id="note" role="status">Loading…</div></div>
+  <div class="head"><h2 id="h-land">The map</h2><span id="total" class="big">&nbsp;</span></div>
+  <div class="cv sq"><canvas id="map" tabindex="0" aria-label="The map, north at the top. Tap to put the patch there, or use the arrow keys."></canvas><div id="note" role="status">Loading…</div></div>
 </section>
 <section class="pane" aria-labelledby="h-patch">
   <div class="head"><h2 id="h-patch">The patch</h2><span id="date" class="big">&nbsp;</span></div>
-  <div class="cv wide"><canvas id="patch" aria-label="The living patch from above, 800 by 500 meters, north at the top"></canvas><div id="veil" role="status">The land is growing first</div><div id="scale"><i></i>100 m</div></div>
+  <div class="cv wide"><canvas id="patch" aria-label="The living patch from above, about 800 meters wide, north at the top"></canvas><div id="veil" role="status">The land is growing first</div><div id="scale"><i></i>100 m</div></div>
   <p class="line" id="now">&nbsp;</p>
 </section>
 </div>
 <div class="bar time"><button class="ib pri" id="play" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="pico" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button><span class="seg" id="speed" role="group" aria-label="Speed of time"><button data-v="slow">Days</button><button data-v="fast" aria-pressed="true">Months</button><button data-v="years">Years</button><button data-v="ages">Ages</button></span><button class="btn" id="one">One day</button><span class="line" id="clock"></span></div>
+<section class="found" aria-labelledby="h-maps"><div class="head"><h2 id="h-maps">Maps from the search</h2><span class="chips" id="order"><button class="chip" data-v="life" aria-pressed="true">Most life</button><button class="chip" data-v="kinds">Most gene mixes</button><button class="chip" data-v="homes">Most separate herds</button></span></div><div id="maps" tabindex="0" aria-label="Maps, scroll sideways"></div></section>
 <div class="under">
 <section aria-labelledby="h-show"><h2 id="h-show">Show on the map</h2>
   <div class="chips" id="view"><button class="chip" data-v="number" aria-pressed="true">Animals</button><button class="chip" data-v="gene">A gene</button><button class="chip" data-v="plants">Plants</button><button class="chip" data-v="land">Land only</button></div>
@@ -32,15 +33,17 @@
 <section aria-labelledby="h-time"><h2 id="h-time">Over time</h2><div class="plots"><figure><figcaption id="capn">Animals</figcaption><svg id="plotn" role="img" aria-label="Number of animals over time"></svg></figure><figure><figcaption id="capg">Gene</figcaption><svg id="plotg" role="img" aria-label="The chosen gene over time"></svg></figure></div><p class="hint" id="saytime">&nbsp;</p></section>
 </div>
 <div class="folds">
-<details class="card"><summary>Start life again</summary><div class="chips" id="start"><button class="chip" data-v="all">Herds everywhere</button><button class="chip" data-v="one">One herd, at the patch</button></div><p class="hint">Both start with the same average grazer, 21 kg when grown. One herd shows how life spreads: about 150 m a year, and never across deep water.</p></details>
-<details class="card"><summary>Go to a place</summary><div class="chips" id="sites"><button class="chip" data-v="strait">A sea between two shores</button><button class="chip" data-v="lake">A lake and its outlet</button><button class="chip" data-v="river">The largest river</button></div><p class="hint" id="sitesay">Or tap the region to put the patch anywhere.</p></details>
+<details class="card" id="how"><summary>What the search found</summary><div id="search"></div></details>
+<details class="card"><summary>Start life again</summary><div class="chips" id="start"><button class="chip" data-v="found" id="asfound">As the search left it</button><button class="chip" data-v="all">Average grazers everywhere</button><button class="chip" data-v="one">One herd, at the patch</button></div><p class="hint">Maps from the search open with herds that have already evolved there for 60,000 years. The other two start with the average grazer, 21 kg when grown, which dies at once on cold or dry maps. One herd shows how life spreads: about 150 m a year, and never across deep water.</p></details>
+<details class="card"><summary>Go to a place</summary><div class="chips" id="sites"><button class="chip" data-v="strait">A sea between two shores</button><button class="chip" data-v="lake">A lake and its outlet</button><button class="chip" data-v="river">The largest river</button></div><p class="hint" id="sitesay">Or tap the map to put the patch anywhere.</p></details>
 <details class="card"><summary>The land and its climate</summary>
-  <div class="sl"><label for="temp">Warmth at the sea</label><input type="range" id="temp" min="-5" max="28" step="1" value="12"><output id="tempout"></output></div>
-  <div class="sl"><label for="rain">Rain</label><input type="range" id="rain" min="0.2" max="3" step="0.1" value="1.5"><output id="rainout"></output></div>
-  <div class="sl"><label for="pace">Plate speed</label><input type="range" id="pace" min="0" max="2" step="0.1" value="1"><output id="paceout"></output></div>
-  <p class="hint">Warmth changes at once, for the life that is there now. Below about 7 °C the snow gets too deep to graze and plain grazers starve. Rain and plate speed act when the land ages.</p>
-  <div class="bar"><span class="seg" id="cause" role="group" aria-label="What moves the crust"><button data-v="stretch" aria-pressed="true">Pull apart</button><button data-v="collide">Push together</button></span><label class="seed" for="seed">Seed <input type="text" inputmode="numeric" id="seed" value="2"></label><button class="btn" id="new">New land</button></div>
-  <p class="hint" id="causesay"></p><p class="line" id="facts">&nbsp;</p>
+  <div class="sl"><label for="temp">Warmer, colder</label><input type="range" id="temp" min="-12" max="12" step="1" value="0"><output id="tempout"></output></div>
+  <div class="sl"><label for="rain">Rain</label><input type="range" id="rain" min="0.2" max="3" step="0.1" value="1"><output id="rainout"></output></div>
+  <div class="sl"><label for="pace">Uplift, plates</label><input type="range" id="pace" min="0" max="3" step="0.1" value="1"><output id="paceout"></output></div>
+  <p class="hint">Warmth and rain change at once, for the life that is there now. Uplift and plate speed act when the land ages. What kills in the cold is snow too deep to graze, so cold and dry can be better than mild and wet.</p>
+  <div class="bar"><label class="seed" for="seed">Any other map, by number <input type="text" inputmode="numeric" id="seed" value="9"></label><button class="btn" id="new">Grow it</button></div>
+  <p class="hint">Every number is a point in the terrain engine's space of causes. Most of them are too dry, too cold or under the sea for the average grazer.</p>
+  <p class="line" id="causes">&nbsp;</p><p class="line" id="facts">&nbsp;</p>
 </details>
 <details class="card"><summary>Matter, animals and water add up</summary><div class="three"><div><h3>Matter and animals</h3><p class="hint" id="matter"></p></div><div><h3>Water in the patch</h3><div id="books"></div><p class="hint" id="gap"></p></div><div><h3>Lake</h3><svg id="gauge" viewBox="0 0 300 96" role="img" aria-label="Lake level against its spill point"></svg><p class="hint" id="lakesay"></p></div></div></details>
 <details class="card"><summary>What is solved, what is a fit, what is simplified</summary><div class="notes">

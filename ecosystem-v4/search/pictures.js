@@ -1,0 +1,7 @@
+/* Takes the small pictures of the maps from the page itself, so they look the same: maps/<id>.jpg
+   node ecosystem-v4/search/pictures.js id [id ...]   needs Playwright with Chromium */
+'use strict';
+const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), root = path.join(__dirname, '..'), KIND = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.jpg': 'image/jpeg' };
+(async () => { const s = http.createServer((q, a) => { const f = path.join(root, decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html')); if (!f.startsWith(root) || !fs.existsSync(f)) { a.writeHead(404); return a.end(); } a.writeHead(200, { 'content-type': KIND[path.extname(f)] || 'text/plain' }); fs.createReadStream(f).pipe(a); }).listen(0); const url = `http://localhost:${s.address().port}/`, b = await chromium.launch();
+  const p = await b.newPage({ viewport: { width: 1300, height: 900 }, deviceScaleFactor: 1 }); p.on('pageerror', e => console.log('page:', e.message)); for (const id of process.argv.slice(2)) { await p.goto(url); await p.click(`.map[data-v="${id}"]`, { timeout: 120000 }); await p.waitForFunction(() => mapPicture(true) && document.getElementById('total').textContent, null, { timeout: 120000 });
+    const jpg = await p.evaluate(() => mapPicture()); fs.writeFileSync(path.join(root, 'maps', id + '.jpg'), Buffer.from(jpg.split(',')[1], 'base64')); console.log(id, jpg.length * 0.75 | 0); } await b.close(); s.close(); })();

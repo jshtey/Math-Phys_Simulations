@@ -57,7 +57,22 @@ function land(m, o) {
   for (let k = order.length - 1; k >= 0; k--) { const i = order[k]; if (to[i] !== i) { upstream[to[i]] += upstream[i]; sum[to[i]] += sum[i]; } }
   if (m.flow && m.flow.length === N) flow.set(m.flow); else flow.set(sum);
   const pick = (a, b, c) => a !== undefined ? a : b !== undefined ? b : c, temp = pick(o.temp, m.temp, 12), lapse = pick(o.lapse, m.lapse, m.c ? m.c.lapse : 0.0065), swing = pick(o.swing, m.swing, m.c ? m.c.season : 8);
-  return { nx, ny, cell, year: m.year || 0, ground, ice, water, level, body, to, order, upstream, flow, rain, temp, lapse, swing, warmth: i => temp - lapse * ground[i] };
+  return { nx, ny, cell, year: m.year || 0, latitude: o.latitude, rainSeason: o.rainSeason || 0, ground, ice, water, level, body, to, order, upstream, flow, rain, temp, lapse, swing, warmth: i => temp - lapse * ground[i], sky(Eco) { return sky(this, Eco); } };
+}
+/* Terrain Engine V1 (terrain/terrain.js) as a land. Its heights are counted from the low edge of the map, which stands p.base m above the sea; here all heights are above the sea.
+   Its lakes, ice, rain and rivers are taken as they are. On an inland map water is routed again, because below 0 m the routing would see a sea. */
+function terrain(t, o) {
+  const { m, p, climate } = t, extra = { temp: climate.sea, lapse: climate.c.lapse, swing: climate.swing, latitude: p.latitude, rainSeason: p.rainSeason };
+  if (!(p.base > 0)) return land(m, extra);
+  t.look(); return land({ n: t.n, cell: t.cell, z: Float32Array.from(t.z, v => v + p.base), ice: t.ice, rainfall: t.rainfall, flow: t.flow, wall: m.wall, year: t.year }, Object.assign({ Router: o.Router }, extra));
+}
+/* What the time of year does to light and rain, as factors on the ecosystem's own: { sun, rain } for a day. Null for a land without a latitude, which keeps the ecosystem's 45 degrees and even rain.
+   LAW: sunlight by latitude and day, FAO-56 equations 21 to 25, the ones the ecosystem uses. South of the equator the same year, half a year off, so summer stays in July.
+   The course of the rain is Terrain Engine V1's (climate.js: 1 + 1.6 rainSeason x cosine, never below 0), brought to a mean of 1. */
+function sky(L, Eco) {
+  if (L.latitude === undefined || L.latitude === null) return null; const lat = Math.abs(L.latitude) * Math.PI / 180, Y = 365, sun = new Float64Array(Y), rain = new Float64Array(Y); let sum = 0;
+  for (let d = 0; d < Y; d++) { const a = 2 * Math.PI * d / Y, dr = 1 + 0.033 * Math.cos(a), dec = 0.409 * Math.sin(a - 1.39), ws = Math.acos(Math.max(-1, Math.min(1, -Math.tan(lat) * Math.tan(dec)))), all = 0.75 * 1440 / Math.PI * 0.082 * dr * (ws * Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.sin(ws)); sun[d] = Math.max(0, all) / Eco.clearSun(d); sum += rain[d] = Math.max(0, 1 - 1.6 * (L.rainSeason || 0) * Math.cos(2 * Math.PI * (d - 14) / Y)); }
+  for (let d = 0; d < Y; d++) rain[d] *= Y / sum; return day => { const d = (Math.floor(day) % Y + Y) % Y; return { sun: sun[d], rain: rain[d] }; };
 }
 // The nearest place where a window of this size fits. The outermost two rows of the land are left out: a mountain's outer ring is not land
 function fit(L, o) {
@@ -80,6 +95,6 @@ function piece(L, o) {
     for (let q = 0; q <= (v > b ? 1 : 0); q++) for (let p = 0; p <= (u > a ? 1 : 0); p++) { const k = (b + q) * L.nx + a + p; if (L.body[k] !== -1 && ground[c] < L.level[k]) { body[c] = L.body[k]; level[c] = L.level[k]; } } }
   return { nx, ny, gx, gy, cell: o.cell, f, left, top, w, h, x: left * L.cell, y: top * L.cell, year: L.year, ground, ice, rain, warmth, level, body, leaves, inside, temp: L.temp, lapse: L.lapse, swing: L.swing };
 }
-const Handoff = { land, piece, fit, route, bodies, RIVER };
+const Handoff = { land, terrain, sky, piece, fit, route, bodies, RIVER };
 if (typeof module !== 'undefined' && module.exports) module.exports = Handoff; else root.Handoff = Handoff;
 })(typeof self !== 'undefined' ? self : this);

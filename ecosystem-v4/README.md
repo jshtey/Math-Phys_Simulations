@@ -2,7 +2,7 @@
 
 A 25 km region on 100 m cells ages by up to millions of years. Plants and one plant eater live on all of it, spread, evolve and change by chance. One patch, 800 x 500 m on 5 m cells, can be cut out of the map to see every animal, and handed back. Separate from Noah's `ecosystem3`, which it does not touch.
 
-Serve this folder and open `index.html` (the page uses a Web Worker). Tests: `node ecosystem-v3-land/tests/all.js`, about 5 minutes.
+Serve this folder and open `index.html` (the page uses a Web Worker). Tests: `node ecosystem-v4/tests/all.js`, about 5 minutes.
 
 | File | What it does |
 |---|---|

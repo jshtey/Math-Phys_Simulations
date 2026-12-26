@@ -49,8 +49,8 @@ class Zoom {
   clear() { const w = this.v.w; for (let i = 0; i < w.n; i++) if (!w.a.dead[i]) this.take(i); w.bury(); }
   count(q) { const w = this.v.w; let n = 0; for (let i = 0; i < w.n; i++) if (!w.a.dead[i] && w.a.sp[i] === q.sp) n++; return n; }
 
-  // Pieces of the edge, 100 m each: the cells along it and the place outside
-  edges() { const { M, v } = this, L = M.land, one = L.cell / 5, W = v.W, H = v.H; this.edge = []; const side = (n, cell, outside) => { for (let a = 0; a < n; a += one) { const cells = []; for (let b = a; b < Math.min(n, a + one); b++) cells.push(cell(b)); const p = M.P.place[outside(a / one)]; if (p >= 0) this.edge.push({ cells, p }); } }, at = (x, y) => (this.py + y) * L.nx + this.px + x;
+  // Pieces of the edge, 100 m each whatever the land's cell: the cells along it and the place outside
+  edges() { const { M, v } = this, L = M.land, one = L.cell / 5, W = v.W, H = v.H, bit = Math.min(20, one); this.edge = []; const side = (n, cell, outside) => { for (let a = 0; a < n; a += bit) { const cells = []; for (let b = a; b < Math.min(n, a + bit); b++) cells.push(cell(b)); const p = M.P.place[outside(Math.round((a + (bit < one ? bit / 2 : 0)) / one))]; if (p >= 0) this.edge.push({ cells, p }); } }, at = (x, y) => (this.py + y) * L.nx + this.px + x;
     side(H, b => b * W, k => at(-1, k)); side(H, b => b * W + W - 1, k => at(Math.round(W / one) + 1, k)); side(W, b => b, k => at(k, -1)); side(W, b => (H - 1) * W + b, k => at(k, Math.round(H / one) + 1)); }
   cross(days) { const { M, v } = this, w = v.w, A = w.a, H = M.H, NX = H.SIZE, NG = this.Eco.NG, rate = (M.o.spread || M.constructor.SPREAD) * days / 365 / 25; const poisson = m => M.poisson.call({ rnd: w.rnd }, m);
     for (const e of this.edge) { const { p } = e, open = e.cells.filter(c => v.d.deep[c] < 600); if (!(M.squares[p] > 0) || !open.length) continue; const width = open.length / e.cells.length, mid = e.cells[e.cells.length >> 1], x0 = mid % v.W, y0 = mid / v.W | 0, near = this.place[mid] >= 0 ? this.cells.get(this.place[mid]).length : 400;
@@ -79,5 +79,7 @@ class Zoom {
       if (Math.abs(q.owed) > 1e-9) { let p = lastP; if (p < 0) p = places.find(k => q.h.size[k] > 0); if (p >= 0 && q.h.size[p] > 1) { const m0 = H.mass(q.h.kinds[p], q.h.n, p * NX); M.scale(q.h, p, 1 + q.owed / q.h.size[p]); M.w.soil[p] += this.Eco.DRY * (m0 - H.mass(q.h.kinds[p], q.h.n, p * NX)); } } q.owed = 0; for (const p of places) if (q.h.size[p] > 0) { const m = H.mass(q.h.kinds[p], q.h.n, p * NX), k = H.kind(q.h.z.subarray(p * NG, p * NG + NG)), m1 = H.mass(k, q.h.n, p * NX); M.w.soil[p] += this.Eco.DRY * (m - m1); q.h.kinds[p] = k; } M.tally(q.h); }
     M.borders(); this.closed = true; return M; }
 }
+// The patch is a whole number of land cells: 800 x 500 m where cells are 100 m, else as near to it as they allow
+Zoom.size = cell => ({ width: Math.max(1, Math.round(800 / cell)) * cell, height: Math.max(1, cell === 400 ? 1 : Math.round(500 / cell)) * cell });
 if (typeof module !== 'undefined' && module.exports) module.exports = Zoom; else root.Zoom = Zoom;
 })(typeof self !== 'undefined' ? self : this);
