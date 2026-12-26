@@ -45,8 +45,8 @@ class SwimDrone extends DroneEngine {
     this.velocity = [F[0] * this.v[0] + R[0] * this.v[1], this.v[2], F[2] * this.v[0] + R[2] * this.v[1]]; this.speed = this.v[0]; this.time += dt;
   }
   topSpeed(i = 0) { const r = this.rov, T = r.thrust[i], a = r.square[i], b = r.linear[i]; return (-b + sqrt(b * b + 4 * a * T)) / (2 * a); }
-  /* pressure in atmospheres at depth z */
-  static pressure(z) { return 1 + 1025 * G * max(z, 0) / 101325; }
+  /* pressure in atmospheres at depth z, latitude in degrees: Saunders 1981, a fit to the measured density of sea water, which is squeezed 4 to 5% denser at the bottom of the trench */
+  static pressure(z, lat = 20) { const a = 1 - (5.92 + 5.25 * Math.sin(lat * Math.PI / 180) ** 2) * 1e-3, b = 2.21e-6; return 1 + (a - sqrt(a * a - 4 * b * max(z, 0))) / (2 * b) * 1e4 / 101325; }
 }
 const s0 = x => x || 0, REST = { move: 0, side: 0, climb: 0 }, AXES = ['move', 'side', 'climb'];
 SwimDrone.ROV = ROV; return SwimDrone;

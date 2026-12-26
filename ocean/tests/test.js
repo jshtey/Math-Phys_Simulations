@@ -58,5 +58,5 @@ test('9 the seafloor file', async () => {
   const flat = new Seafloor([{ n: 4, cell: 10, x: 0, z: 0, h: Float32Array.from({ length: 16 }, (_, i) => -(i % 4) * 5) }]); ok('any other height map plugs in', flat.height(15, 12), -7.5, 1e-6, ' m');
 });
 module.exports = { ok, yes, test };
-for (const f of ['test-life.js', 'test-drone.js']) if (fs.existsSync(path.join(__dirname, f))) require('./' + f)({ ok, yes, test, need, root, fs, path, zlib });
+for (const f of ['test-life.js', 'test-drone.js', 'test-places.js']) if (fs.existsSync(path.join(__dirname, f))) require('./' + f)({ ok, yes, test, need, root, fs, path, zlib });
 (async () => { for (const [name, f] of jobs) if (!only || name.toLowerCase().includes(only)) { console.log(name); try { await f(); } catch (e) { bad++; console.log('  FAIL ' + e.stack); } } console.log(`\n${count - bad} of ${count} checks pass`); process.exitCode = bad ? 1 : 0; })();

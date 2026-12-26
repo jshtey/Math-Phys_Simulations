@@ -1,9 +1,10 @@
-/* Sea life V1: what lives where off Kealakekua Bay, Hawaii, how many and how big. No drawing in here.
+/* Sea life V2: what lives where at each place, how many and how big. No drawing in here.
      const life = new SeaLife({ height: (x, z) => -12 }); life.near([x, y, z]); life.big; SeaLife.place(animal, t)
    Every kind says how its number is known:
-     here     counted in Kealakekua Bay or on the same coast (West Hawaii)
+     here     counted at that place or on the same coast
      hawaii   counted elsewhere in Hawaii, or averaged over all Hawaiian waters
-     away     counted in another part of the Pacific: a stand-in
+     region   counted in the waters around that place
+     away     counted in another part of the ocean: a stand-in
      none     its depth is published, but no count was found: a few are shown, and the page says so
    Counts are published. Where each animal stands is chance, drawn with those counts. How it moves (small loops at about its cruising speed) is animation, not a simulation.
    Sources that could be read only as search excerpts are marked (excerpt). */
@@ -13,11 +14,12 @@ const { min, max, floor, sin, cos, PI, sqrt, log, exp, hypot, abs, round } = Mat
 const SRC = {
   book: 'State of Hawaii Data Book, fish counts in Kealakekua Bay, 1998 to 2001 (excerpt)', dlnr: 'Hawaii Division of Aquatic Resources, West Hawaii reports 2015 and 2020 (excerpt)', hon: 'Honaunau Bay urchin and coral study 2025, doi.org/10.1371/journal.pone.0324197', dollar: 'Dollar 1975, zones of coral on the Kona coast (excerpt)', nelha: 'NELHA survey 2024, Keahole (excerpt)',
   pyle: 'Pyle et al. 2016, peerj.com/articles/2475', black: 'Review of black coral in Hawaii (excerpt)', nadon: 'Nadon et al. 2012, PMC3494310', turtle: 'Becker et al. 2019, PMC6481790', manta: 'Manta genomics study, PMC10329317', spin: 'PMC6227997; Norris et al. 1979 (excerpt)', hump: 'Hawaii humpback surveys, NOAA 2026 (excerpt)', brad: 'Bradford et al. 2017 and NOAA stock reports (excerpt)', pilot: 'Abecassis et al. 2015, PMC4659615; NOAA stock report (excerpt)',
-  layer: 'Benoit-Bird et al. 2001 (excerpt); PMC4659615', snap: 'NOAA bottomfish studies (excerpt)', gill: 'PMC6980647', deep: 'Precious coral bed off Oahu, 2001 (excerpt)', abyss: 'Simon-Lledo et al. 2018, PMC6325340, Clarion-Clipperton Zone', wiki: 'depth and size: English Wikipedia'
+  layer: 'Benoit-Bird et al. 2001 (excerpt); PMC4659615', snap: 'NOAA bottomfish studies (excerpt)', gill: 'PMC6980647', deep: 'Precious coral bed off Oahu, 2001 (excerpt)', abyss: 'Simon-Lledo et al. 2018, PMC6325340, Clarion-Clipperton Zone', wiki: 'depth and size: English Wikipedia',
+  gallo: 'Gallo et al. 2015, camera landers in the Mariana Trench (excerpt)', fendou: 'Chinese dives to the Challenger Deep, 2020, PMC8454626 (excerpt)', linley: 'Linley et al. 2016; Gerringer et al. 2017, Zootaxa (excerpt)', shrimp: 'Swan et al. 2021, shrimps in trenches (excerpt)', giga: 'Hirondellea gigas: PMC3419748; Frontiers in Marine Science 2022, 824640 (excerpt)', xeno: 'Scripps Institution of Oceanography, 2011 (excerpt)', fulling: 'Fulling et al. 2011, ship survey around Guam and the Marianas, 2007, by way of a US Federal Register notice of 2013 (excerpt)'
 };
 // per: how many in one m^2 of the right ground. len: m, adults. depth: m of water where it lives. above: m over the bottom. speed: m/s while cruising (a choice: about one body length a second for fish)
-const S = (id, name, sci, o) => ({ id, name, sci, ...o });
-const KINDS = [
+const S = (id, name, sci, o) => ({ ...o, id, name, sci });
+const HAWAII = [
   S('meandrina', 'Cauliflower coral', 'Pocillopora meandrina', { group: 'Coral', layer: 'reef', len: [.2, .45], depth: [2.5, 8], known: 'here', count: 'the main coral at 2.5 to 8 m; colony size is a choice', src: 'dollar' }),
   S('lobata', 'Lobe coral', 'Porites lobata', { group: 'Coral', layer: 'reef', len: [.4, 1.8], depth: [2, 50], known: 'here', count: 'main coral at 6 to 14 m; all coral together covers 23 to 35% of the reef', src: 'hon' }),
   S('compressa', 'Finger coral', 'Porites compressa', { group: 'Coral', layer: 'reef', len: [.4, 1.2], depth: [8, 32], known: 'here', count: 'thickets at 14 to 30 m; colony size is a choice', src: 'nelha' }),
@@ -52,6 +54,25 @@ const KINDS = [
   S('cucumber', 'Sea cucumber', 'Holothuroidea', { group: 'Deep', layer: 'reef', len: [.12, .35], depth: [1000, 5000], per: .0042, known: 'away', count: '0.4 in 100 m² at 4 km, in a plain far east of Hawaii', src: 'abyss' }),
   S('tripod', 'Tripod fish, for all deep fish', 'Bathypterois grallator', { group: 'Deep', layer: 'reef', len: [.3, .43], depth: [1000, 4720], per: .0035, known: 'away', count: '0.35 in 100 m² for all fish at 4 km, in a plain far east of Hawaii', src: 'abyss' })
 ];
+const H = id => HAWAII.find(k => k.id === id);
+const CHALLENGER = [
+  S('sperm_m', 'Sperm whale', 'Physeter macrocephalus', { ...H('sperm'), depth: [1000, 11000], perKm2: .00123, school: 5, known: 'region', count: '1.2 in 1,000 km², groups of about 5', src: 'fulling' }),
+  S('bryde', "Bryde's whale", 'Balaenoptera edeni', { group: 'Whales, dolphins', layer: 'big', shape: 'rorqual', len: [12, 14.5], depth: [1000, 11000], perKm2: .00041, zone: 'far', school: 1, below: [8, 30], loop: 380, speed: 1.6, known: 'region', count: '0.4 in 1,000 km²', src: 'fulling' }),
+  S('sei', 'Sei whale', 'Balaenoptera borealis', { group: 'Whales, dolphins', layer: 'big', shape: 'rorqual', len: [13.5, 16], depth: [1000, 11000], perKm2: .00029, zone: 'far', school: 1, below: [8, 30], loop: 400, speed: 1.8, known: 'region', count: '0.3 in 1,000 km²', src: 'fulling' }),
+  S('spotted_m', 'Spotted dolphin', 'Stenella attenuata', { ...H('spotted'), depth: [500, 11000], perKm2: .0226, known: 'region', count: '2.3 in 100 km²; group size is a choice', src: 'fulling' }),
+  S('striped', 'Striped dolphin', 'Stenella coeruleoalba', { ...H('spotted'), depth: [500, 11000], len: [1.9, 2.4], perKm2: .0062, school: 20, known: 'region', count: '0.6 in 100 km²; group size is a choice', src: 'fulling' }),
+  S('tuna_m', 'Yellowfin tuna', 'Thunnus albacares', { ...H('tuna'), depth: [500, 11000], at0: [13960, -1560], loop: 90 }),
+  H('lantern'), H('star'), H('cucumber'), H('tripod'),
+  S('prawn', 'Red deep-sea shrimp', 'Benthesicymus cf. crenatus', { group: 'Trench', layer: 'reef', len: [.08, .2], depth: [6000, 7716], per: .002, above: [.1, 1.5], speed: .12, known: 'none', count: 'filmed down to 7,716 m in this trench; upper limit is a choice; no count found; 2 in 1,000 m² shown', src: 'shrimp' }),
+  S('snailfish', 'Mariana snailfish', 'Pseudoliparis swirei', { group: 'Trench', layer: 'reef', len: [.1, .28], depth: [6200, 8076], at: [[6200, 0], [7000, .003], [8000, .003], [8076, 0]], above: [.1, .8], speed: .1, known: 'none', count: 'filmed at 6,198 to 8,076 m, most from 7,000 to 8,000 m; no count per area; 3 in 1,000 m² shown', src: 'linley' }),
+  S('ethereal', 'Ethereal snailfish', 'Liparidae, not yet named', { group: 'Trench', layer: 'reef', len: [.1, .2], depth: [7939, 8145], per: .001, above: [.2, 1.2], speed: .07, known: 'none', count: 'filmed at 7,939 to 8,145 m, the deepest fish in this trench; size is a choice; 1 in 1,000 m² shown', src: 'linley' }),
+  S('xeno', 'Xenophyophore, a giant single cell', 'Xenophyophorea', { group: 'Trench', layer: 'reef', len: [.05, .1], depth: [6000, 10641], per: .02, known: 'none', count: 'seen down to 10,641 m in the Sirena Deep, 200 km east; no count found; 2 in 100 m² shown', src: 'xeno' }),
+  S('amphipod', 'Giant trench amphipod', 'Hirondellea gigas', { group: 'Trench', layer: 'tiny', len: [.02, .05], depth: [6770, 10935], per: .15, above: [.03, .5], speed: .08, known: 'none', count: '185 came to one baited trap in 3 hours; no count without bait; 15 in 100 m² shown', src: 'giga' }),
+  S('elpidiid', 'Trench sea cucumber', 'Elpidiidae', { group: 'Trench', layer: 'tiny', len: [.04, .08], depth: [10000, 10935], per: 1, patchy: true, known: 'here', count: '65 filmed in 2-minute clips at 10,876 to 10,908 m; with worms 2 to 4 in 1 m² at the best sites; an average of 1 is a choice', src: 'gallo' }),
+  S('worm', 'Bristle worm', 'Polychaeta', { group: 'Trench', layer: 'tiny', len: [.02, .06], depth: [10000, 10935], per: .5, patchy: true, known: 'here', count: 'with sea cucumbers 2 to 4 in 1 m² at the best sites; an average of 0.5 is a choice', src: 'fendou' })
+];
+/* what lives at each place. Every kind needs its own id, but one kind may live at several places */
+const SITES = { hawaii: HAWAII, challenger: CHALLENGER }, KINDS = [...new Set(Object.values(SITES).flat())];
 const BY = Object.fromEntries(KINDS.map((k, i) => (k.index = i, [k.id, k])));
 const line = (t, z) => { if (z <= t[0][0]) return t[0][1]; for (let i = 1; i < t.length; i++) if (z <= t[i][0]) { const [a, x] = t[i - 1], [b, y] = t[i]; return x + (y - x) * (z - a) / (b - a); } return t[t.length - 1][1]; };
 // Share of the bottom covered by live coral at depth z: counted at 2, 3, 6, 9 and 17 m in Honaunau Bay, 6 km south (2023). Above 2 m and from 17 m to the end of the rubble zone at 50 m: straight lines, a guess.
@@ -71,33 +92,33 @@ const patch = (x, z) => { const w = t => ((Math.floor(t) % PN) + PN) % PN; retur
 const F = 12;                                                                                  // numbers per animal: x y z size | phase loop turn seed | off x y z, tint
 const LAYERS = { reef: { cell: 16, reach: 72 }, tiny: { cell: 4, reach: 11 }, water: { cell: 16, reach: 40 } };
 class SeaLife {
-  constructor({ height, seed = 9, area = { near: [-2250, 2250, -2250, 2250], far: [-54000, 46000, -50000, 50000] } } = {}) { this.height = height; this.seed = seed; this.area = area; this.cache = new Map(); this.big = this.makeBig(); }
+  constructor({ height, seed = 9, site = 'hawaii', area = { near: [-2250, 2250, -2250, 2250], far: [-54000, 46000, -50000, 50000] } } = {}) { this.site = site; this.kinds = SITES[site]; this.height = height; this.seed = seed; this.area = area; this.cache = new Map(); this.big = this.makeBig(); }
   slope(x, z) { return [(this.height(x + 1.5, z) - this.height(x - 1.5, z)) / 3, (this.height(x, z + 1.5) - this.height(x, z - 1.5)) / 3]; }
   /* Everything in one square of a layer. Fixed by its place, so you find the same reef again. */
   chunk(layer, i, j, k = 0) {
     const key = layer + i + ',' + j + ',' + k; let c = this.cache.get(key); if (c) return c; const L = LAYERS[layer].cell, u = random(hash(i, j, this.seed + k * 7 + layer.length * 101)), out = {}, mid = -this.height((i + .5) * L, (j + .5) * L);
     const put = (kind, v) => { (out[kind.id] = out[kind.id] || []).push(...v); };
-    if (layer === 'water') { const s = BY.lantern, y0 = k * L; if (-y0 - L > s.band[0] - L && -y0 < s.band[1] + L) { const n = poisson(s.per3 * L ** 3, u); for (let q = 0; q < n; q++) { const x = (i + u()) * L, z = (j + u()) * L, y = y0 + u() * L; if (y < -s.band[0] && y > -s.band[1] && y > this.height(x, z) + 1) put(s, [x, y, z, s.len[0] + u() ** 2 * (s.len[1] - s.len[0]), u() * 2 * PI, .4 + u(), (u() < .5 ? -1 : 1) * s.speed / .8, u(), 0, 0, 0, u()]); } } }
-    else if (mid > -8) for (const s of KINDS) { if (s.layer !== layer || mid < s.depth[0] * .4 - 8 || mid > s.depth[1] * 1.3 + 12) continue;
+    if (layer === 'water') { const y0 = k * L; for (const s of this.kinds) if (s.band && -y0 - L > s.band[0] - L && -y0 < s.band[1] + L) { const n = poisson(s.per3 * L ** 3, u); for (let q = 0; q < n; q++) { const x = (i + u()) * L, z = (j + u()) * L, y = y0 + u() * L; if (y < -s.band[0] && y > -s.band[1] && y > this.height(x, z) + 1) put(s, [x, y, z, s.len[0] + u() ** 2 * (s.len[1] - s.len[0]), u() * 2 * PI, .4 + u(), (u() < .5 ? -1 : 1) * s.speed / .8, u(), 0, 0, 0, u()]); } } }
+    else if (mid > -8) for (const s of this.kinds) { if (s.layer !== layer || mid < s.depth[0] * .4 - 8 || mid > s.depth[1] * 1.3 + 12) continue;
       const coral = s.id in { meandrina: 1, lobata: 1, compressa: 1 }, mean = (s.len[0] + s.len[1]) / 2, foot = PI / 4 * (mean * mean + (s.len[1] - s.len[0]) ** 2 / 12), top = coral ? 1.2 / foot : (s.at ? max(...s.at.map(a => a[1])) : s.per) * 2.2; let n = poisson(top * L * L, u);   // throw too many darts, keep each by the local chance
-      while (n-- > 0) { const x = (i + u()) * L, z = (j + u()) * L, keep = u(), r = [u(), u(), u(), u(), u()], y = this.height(x, z), d = -y; if (d < s.depth[0] || d > s.depth[1]) continue; const p = patch(x, z), want = coral ? -log(1 - min(.85, cover(d) * p)) * mix(d)[s.id] / foot : (s.at ? line(s.at, d) : s.per) * (s.depth[1] < 100 ? p : 1); if (keep * top > want) continue;   // -log: colonies overlap
+      while (n-- > 0) { const x = (i + u()) * L, z = (j + u()) * L, keep = u(), r = [u(), u(), u(), u(), u()], y = this.height(x, z), d = -y; if (d < s.depth[0] || d > s.depth[1]) continue; const p = patch(x, z), want = coral ? -log(1 - min(.85, cover(d) * p)) * mix(d)[s.id] / foot : (s.at ? line(s.at, d) : s.per) * (s.depth[1] < 100 || s.patchy ? p : 1); if (keep * top > want) continue;   // -log: colonies overlap
         const len = s.len[0] + r[0] * (s.len[1] - s.len[0]), still = !s.speed, [gx, gz] = this.slope(x, z); if (still) put(s, [x, y, z, len, r[1] * 2 * PI, 0, 0, r[2], gx, 0, gz, r[3]]); else { const loop = .4 + r[3] * 2.2, h = s.above[0] + r[2] * (s.above[1] - s.above[0]) + loop * hypot(gx, gz); put(s, [x, min(y + h, -.35), z, len, r[1] * 2 * PI, loop, (r[4] < .5 ? -1 : 1) * s.speed * (.6 + r[0] * .8) / loop, r[2], 0, 0, 0, r[4]]); } } }
     for (const q in out) out[q] = Float32Array.from(out[q]); if (this.cache.size > 1500) this.cache.clear(); this.cache.set(key, out); return out;
   }
   /* The squares around you, for each layer: [{ x, z, y, items }] */
-  near(eye, far = 1) { const out = []; for (const name in LAYERS) { const { cell, reach } = LAYERS[name], R = reach * far, d = -eye[1], ground = eye[1] - this.height(eye[0], eye[2]); if (name === 'water' ? d < 350 || d > 750 : name === 'tiny' ? ground > 9 || ground < -5 : false) continue; const i0 = floor(eye[0] / cell), j0 = floor(eye[2] / cell), n = Math.ceil(R / cell), k0 = floor(eye[1] / cell); for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) { if (hypot(i, j) * cell > R + cell * .5) continue; const x = (i0 + i + .5) * cell, z = (j0 + j + .5) * cell; if (name === 'water') { for (let k = -n; k <= n; k++) if (hypot(i, j, k) * cell <= R) out.push({ x, y: (k0 + k + .5) * cell, z, items: this.chunk(name, i0 + i, j0 + j, k0 + k) }); } else out.push({ x, y: null, z, items: this.chunk(name, i0 + i, j0 + j) }); } } return out; }
+  near(eye, far = 1) { const out = []; for (const name in LAYERS) { const { cell, reach } = LAYERS[name], R = reach * far, d = -eye[1], ground = eye[1] - this.height(eye[0], eye[2]); if (name === 'water' ? !this.kinds.some(s => s.band && d > s.band[0] - 50 && d < s.band[1] + 50) : name === 'tiny' ? ground > 9 || ground < -5 : false) continue; const i0 = floor(eye[0] / cell), j0 = floor(eye[2] / cell), n = Math.ceil(R / cell), k0 = floor(eye[1] / cell); for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) { if (hypot(i, j) * cell > R + cell * .5) continue; const x = (i0 + i + .5) * cell, z = (j0 + j + .5) * cell; if (name === 'water') { for (let k = -n; k <= n; k++) if (hypot(i, j, k) * cell <= R) out.push({ x, y: (k0 + k + .5) * cell, z, items: this.chunk(name, i0 + i, j0 + j, k0 + k) }); } else out.push({ x, y: null, z, items: this.chunk(name, i0 + i, j0 + j) }); } } return out; }
   /* Square km of sea in this area with the right depth of water, counted on a grid */
   room(kind) { const a = this.area[kind.zone || 'near'], n = 200, w = (a[1] - a[0]) / n, h = (a[3] - a[2]) / n; let c = 0; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const d = -this.height(a[0] + (i + .5) * w, a[2] + (j + .5) * h); if (d >= kind.depth[0] && d <= kind.depth[1]) c++; } return c * w * h / 1e6; }
   /* Large or rare animals: all of them, drawn once by chance from the counts */
   makeBig() {
-    const list = []; for (const s of KINDS.filter(k => k.layer === 'big')) { const u = random(hash(s.index, 5, this.seed)), a = this.area[s.zone || 'near'], per = s.school || 1, expect = s.total || s.perKm2 * (s.km2 = this.room(s)); s.expect = expect;
+    const list = []; for (const s of this.kinds.filter(k => k.layer === 'big')) { const u = random(hash(s.index, 5, this.seed)), a = this.area[s.zone || 'near'], per = s.school || 1, expect = s.total || s.perKm2 * (s.km2 = this.room(s)); s.expect = expect;
       let groups = s.total ? round(s.total / per) : poisson(expect / per, u); for (let g = 0; g < groups; g++) { let x, z, d, tries = 0; do { if (s.at0 && !tries) [x, z] = s.at0; else { x = a[0] + u() * (a[1] - a[0]); z = a[2] + u() * (a[3] - a[2]); } d = -this.height(x, z); } while ((d < s.depth[0] || d > s.depth[1]) && ++tries < 4000); if (tries >= 4000) continue;
-        const loop = s.loop || 4 + u() * 10, m = s.total ? per : max(1, per < 3 ? 1 + (u() < per - 1 ? 1 : 0) : round(per * (.6 + .8 * u()))), phase = u() * 2 * PI, way = u() < .5 ? -1 : 1; let y; const lift = s.above ? s.above[0] + u() * (s.above[1] - s.above[0]) : 0; if (s.above) { let hi = -d; for (let q = 0; q < 12; q++) hi = max(hi, this.height(x + loop * cos(q * PI / 6), z + loop * .8 * sin(q * PI / 6))); y = min(-1.2, hi + lift); } else y = -(s.below[0] + u() * (s.below[1] - s.below[0]));
+        const loop = s.loop || 4 + u() * 10, m = s.total ? per : max(1, per < 3 ? 1 + (u() < per - 1 ? 1 : 0) : round(per * (.6 + .8 * u()))), phase = u() * 2 * PI, way = u() < .5 ? -1 : 1; let y; const lift = s.above ? s.above[0] + u() * (s.above[1] - s.above[0]) : 0; if (s.above) { let hi = -d; const near = loop + (per > 1 ? 1.2 * (s.spread || 1) : 0); for (const R of [loop, near]) for (let q = 0; q < 48; q++) hi = max(hi, this.height(x + R * cos(q * PI / 24), z + R * .8 * sin(q * PI / 24))); y = min(-1.2, hi + lift); } else y = -(s.below[0] + u() * (s.below[1] - s.below[0]));
         for (let q = 0; q < m; q++) { const sp = q ? s.spread || 1 : 0, e = [(u() - .5) * 2.4 * sp, (u() - .5) * min(sp, s.below ? 8 : 1), (u() - .5) * 2 * sp], big = s.len[0] + u() * (s.len[1] - s.len[0]); list.push({ kind: s, group: g, first: !q, v: Float32Array.of(x, y, z, big, phase, loop, way * s.speed / loop, u(), ...e, u()) }); } } }
     return list;
   }
 }
 /* Where an animal is at time t: a loop round its home, in the same words as the shader. Returns [x, y, z] and the way it faces. */
 SeaLife.place = (v, t, o = 0) => { const [x, y, z, , ph, R, w, seed, a, b, c] = v.subarray(o, o + F); if (!R) return { at: [x, y, z], yaw: ph }; const q = ph + w * t, dx = -sin(q) * w, dz = .8 * cos(q) * w, l = hypot(dx, dz) || 1, f = [dx / l, dz / l]; return { at: [x + R * cos(q) + f[0] * a - f[1] * c, y + b + .12 * min(R, 3) * sin(1.3 * q + seed * 6.283), z + .8 * R * sin(q) + f[1] * a + f[0] * c], yaw: Math.atan2(-f[1], f[0]), dir: [f[0], 0, f[1]] }; };
-Object.assign(SeaLife, { KINDS, BY, SRC, COVER, cover, mix, MIX, patch, patchTable, PN, PATCH, F, LAYERS, line, version: '1.0' }); return SeaLife;
+Object.assign(SeaLife, { SITES, KINDS, BY, SRC, COVER, cover, mix, MIX, patch, patchTable, PN, PATCH, F, LAYERS, line, version: '1.0' }); return SeaLife;
 });

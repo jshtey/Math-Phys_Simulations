@@ -12,23 +12,7 @@ LAT0, LON0 = 19.4785, -155.9335
 a, e2, s = 6378137.0, 0.00669437999014, math.sin(math.radians(LAT0))          # WGS 84
 MZ = math.pi / 180 * a * (1 - e2) / (1 - e2 * s * s) ** 1.5; MX = math.pi / 180 * a / math.sqrt(1 - e2 * s * s) * math.cos(math.radians(LAT0))
 LEVELS = [dict(name='near', n=1536, cell=3, x=0, z=0, step=.05), dict(name='mid', n=2048, cell=12, x=-6000, z=0, step=.1), dict(name='far', n=1024, cell=100, x=-4000, z=0, step=.25)]
-def paeth(a):                                                                   # PNG filter 4 on the two bytes of each value
-    b = np.zeros((a.shape[0], a.shape[1] * 2), np.int32); b[:, 0::2] = a >> 8; b[:, 1::2] = a & 255
-    L = np.zeros_like(b); L[:, 2:] = b[:, :-2]; U = np.zeros_like(b); U[1:] = b[:-1]; C = np.zeros_like(b); C[1:, 2:] = b[:-1, :-2]
-    p = L + U - C; pa, pb, pc = abs(p - L), abs(p - U), abs(p - C); P = np.where((pa <= pb) & (pa <= pc), L, np.where(pb <= pc, U, C))
-    out = ((b - P) & 255).astype(np.uint8); return np.hstack([np.full((a.shape[0], 1), 4, np.uint8), out]).tobytes()
-def png(path, a):
-    ch = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
-    open(path, 'wb').write(b'\x89PNG\r\n\x1a\n' + ch(b'IHDR', struct.pack('>IIBBBBB', a.shape[1], a.shape[0], 16, 0, 0, 0, 0)) + ch(b'IDAT', zlib.compress(paeth(a), 9)) + ch(b'IEND', b''))
-def tiles(T, n, z=9):                                                           # where CUDEM ends: AWS Terrain Tiles (terrarium), here NOAA's ETOPO1, 1.8 km
-    from PIL import Image
-    lon = T.c + (np.arange(n) + .5) * T.a; lat = np.radians(T.f + (np.arange(n) + .5) * T.e); X = (lon + 180) / 360 * 2 ** z * 256 - .5; Y = (1 - np.log(np.tan(lat) + 1 / np.cos(lat)) / math.pi) / 2 * 2 ** z * 256 - .5
-    x0, y0 = int(X[0]) // 256, int(Y[0]) // 256; x1, y1 = int(X[-1] + 1) // 256, int(Y[-1] + 1) // 256; M = np.zeros(((y1 - y0 + 1) * 256, (x1 - x0 + 1) * 256))
-    for y in range(y0, y1 + 1):
-        for x in range(x0, x1 + 1):
-            t = np.asarray(Image.open(io.BytesIO(urllib.request.urlopen(f'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png').read())).convert('RGB')).astype(float); M[(y - y0) * 256:(y - y0 + 1) * 256, (x - x0) * 256:(x - x0 + 1) * 256] = t[..., 0] * 256 + t[..., 1] + t[..., 2] / 256 - 32768
-    X -= x0 * 256; Y -= y0 * 256; i, j = Y.astype(int), X.astype(int); fy, fx = (Y - i)[:, None], (X - j)[None]; g = lambda a, b: M[np.ix_(i + a, j + b)]
-    return ((g(0, 0) * (1 - fx) + g(0, 1) * fx) * (1 - fy) + (g(1, 0) * (1 - fx) + g(1, 1) * fx) * fy).astype(np.float32)
+from maps import png, tiles
 here = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data'); os.makedirs(here, exist_ok=True); 
 meta = json.load(open(f'{here}/seafloor.json'))['levels'] if os.path.exists(f'{here}/seafloor.json') else []
 with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR', GDAL_NUM_THREADS='8', GDAL_CACHEMAX=1024):

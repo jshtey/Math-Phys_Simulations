@@ -1,6 +1,6 @@
-# Clear ocean V1
+# Clear ocean V2
 
-A real piece of sea (Kealakekua Bay, Hawaii, and 100 by 100 km round it) that can go from real sea water to perfectly clear, seen from a swimming drone.
+Real pieces of sea that can go from real sea water to perfectly clear, seen from a swimming drone.
 Open `index.html` through any web server. Tests: `node ocean/tests/test.js`, or with words from a title to run only some of them. `node ocean/tests/test-page.js` opens the page itself, and checks that a broken or missing file is reported: run it before every update of the page.
 
 ## Files other sims can use
@@ -12,12 +12,23 @@ None of these know about the page. All run in Node and in the browser, except `v
 | `water-light.js` | Water's absorption and scattering at 16 wavelengths, daylight at a depth, light along a path, Snell, Fresnel, the seeming place of things across a surface | 1 to 4 | Open sea water only: no mud, no river color. Depth and color only, same water everywhere |
 | `sea-waves.js` | A moving sea from wind and swell: height, slope, surface tension, any depth | 5 to 8 | No breaking, no foam. One depth for all waves. Repeats every 512 m |
 | `seafloor.js` | Height at any point from nested height maps, and a 16-bit PNG reader | 9 | A height map: no caves or overhangs |
-| `sea-life.js` | 34 animals and corals with sizes, depths, counts and sources, placed by chance | 10, 11 | Counts are averages. How animals move is made up |
-| `shapes.js` | Meshes for them, 3 levels of detail | looked at only | Drawn by hand |
+| `sea-life.js` | 46 animals and corals at two places, with sizes, depths, counts and sources, placed by chance | 10, 11 | Counts are averages. How animals move is made up |
+| `sites.js` | The places: map, spots, starting sea, ground colors, texts. A new place is one entry here, one list in `sea-life.js` and one folder in `data/` | 13, 14 | |
+| `shapes.js` | Meshes for them, 3 levels of detail | 15, and looked at | Drawn by hand |
 | `swim-drone.js` | A camera, and a BlueROV2 Heavy with drag, lift and carried water | 12 | Stays level. No currents, no waves pushing it |
 | `view.js` | The picture | looked at only | Has been run only on a software renderer |
 
 Another seafloor plugs in with `new Seafloor([{ n, cell, x, z, h }])`: `n` by `n` heights in meters, `cell` meters apart, first one at `x` (east), `z` (south).
+
+## Places
+
+| Place | Seafloor from | Cells |
+|---|---|---|
+| Kealakekua Bay, Hawaii | NOAA CUDEM 2021 | 3 m, 12 m, 100 m |
+| Challenger Deep, Mariana Trench | 6 million ship sonar soundings from NOAA's archive: Pressure Drop 2019 and Sumner 2010. The southern corner and all beyond 50 km: ETOPO1, 1.8 km | 100 m, 500 m |
+
+Challenger Deep: 83% of the 100 m cells were hit by a sounding. One sonar beam covers about 200 by 400 m at the bottom, so real detail is coarser than the cells. The 2010 depths were 10 m greater all over than the 2019 ones and were moved to match; both are within 0.1% of the pressure-gauge depth. Animal numbers there come from search excerpts, not from opened papers, and most trench animals have no count per area at all: the page marks each one.
+Make the maps again: `tools/build_seafloor.py`, `tools/build_trench.py` (`tools/soundings.py` reads the sonar files, `tools/maps.py` writes the maps).
 
 ## Solved, fitted, simplified
 
