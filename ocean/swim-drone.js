@@ -15,7 +15,11 @@ class SwimDrone extends DroneEngine {
   get depth() { const p = this.where.xyz; return this.surface(p[0], p[2]) - p[1]; }
   /* share of the body under water */
   get wet() { return clamp(this.depth / this.rov.height + .5, 0, 1); }
-  setSwim(on) { this.swim = on; this.trip = null; this.ask = 0; this.v = [0, 0, 0]; this.speed = 0; return this; }
+  setSwim(on) { this.swim = on; this.trip = null; this.ask = 0; this.v = [0, 0, 0]; this.speed = 0; this.holding = false; return this; }
+  /* stop, whatever it was doing. The camera stops at once; the real drone brakes with its thrusters, then uses them to stay put until the next command */
+  stop() { this.trip = null; this.ask = 0; if (this.swim) this.holding = true; else { this.speed = this.up_ = this.side_ = 0; this.velocity = [0, 0, 0]; } return this; }
+  /* thruster settings, -1 to 1, that bring the speed to zero: they undo drag and lift, as far as their strength allows */
+  brake(v, wet) { const r = this.rov, m = r.weight / G, free = this.pull(v, REST, wet); return AXES.reduce((s, k, i) => { s[k] = wet > .01 ? clamp((-v[i] / .15 - free[i]) * (m + r.added[i] * wet) / (r.thrust[i] * wet), -1, 1) : 0; return s; }, {}); }
   step(dt) {
     if (!(dt > 0)) return this; const s = this.stick; if (this.trip) return this.travel(dt);
     this.level(); this.turn(s.turn * 1.25 * dt, s.look * .95 * dt); if (this.swim) this.stepSwim(dt); else this.stepCamera(dt); return this;
@@ -34,8 +38,8 @@ class SwimDrone extends DroneEngine {
     const r = this.rov, m = r.weight / G, push = [st.move, st.side, st.climb]; return v.map((x, i) => { const F = clamp(push[i], -1, 1) * r.thrust[i] * wet - (r.linear[i] * x + r.square[i] * abs(x) * x) * wet + (i === 2 ? r.lift * wet - r.weight : 0); return F / (m + r.added[i] * wet); });
   }
   stepSwim(dt) {
-    const n = ceil(dt / .004), h = dt / n, w = this.view(), F = this.F, R = w.right; for (let k = 0; k < n; k++) {
-      const st = this.stick, v = this.v, wet = this.wet, a = this.pull(v, st, wet), b = this.pull(v.map((x, i) => x + a[i] * h / 2), st, wet); for (let i = 0; i < 3; i++) v[i] += b[i] * h;      // midpoint rule
+    if (this.stick.move || this.stick.side || this.stick.climb) this.holding = false; const n = ceil(dt / .004), h = dt / n, w = this.view(), F = this.F, R = w.right; for (let k = 0; k < n; k++) {
+      const v = this.v, wet = this.wet, st = this.holding ? this.brake(v, wet) : this.stick, a = this.pull(v, st, wet), b = this.pull(v.map((x, i) => x + a[i] * h / 2), st, wet); for (let i = 0; i < 3; i++) v[i] += b[i] * h;      // midpoint rule
       this.where.add([F[0] * v[0] + R[0] * v[1], v[2], F[2] * v[0] + R[2] * v[1]], h); const c = this.clearance(); if (c < this.rov.height) { this.pushOut(this.rov.height); if (v[2] < 0) v[2] = 0; v[0] *= .98; v[1] *= .98; }
     }
     this.velocity = [F[0] * this.v[0] + R[0] * this.v[1], this.v[2], F[2] * this.v[0] + R[2] * this.v[1]]; this.speed = this.v[0]; this.time += dt;
@@ -44,6 +48,6 @@ class SwimDrone extends DroneEngine {
   /* pressure in atmospheres at depth z */
   static pressure(z) { return 1 + 1025 * G * max(z, 0) / 101325; }
 }
-const s0 = x => x || 0;
+const s0 = x => x || 0, REST = { move: 0, side: 0, climb: 0 }, AXES = ['move', 'side', 'climb'];
 SwimDrone.ROV = ROV; return SwimDrone;
 });
