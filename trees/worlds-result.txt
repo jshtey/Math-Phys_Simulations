@@ -1,0 +1,8 @@
+500 years, 4 stands per world; mean ± standard deviation between stands
+Earth       tallest 6.2±2.4 | top third 4.6±1.8 | leaf area 1.7±0.5 | seeds 864.6±98.4 | generations 9.7±1.1 | width/height 1.8±1.4 | trunk % of height 14.7±6.4 | wood kg/m3 413.8±186.3 | snapped % 10.1±3.5 | starved % 5.6±2.7
+Light world tallest 6.7±0.9 | top third 3.6±0.2 | leaf area 1.3±0.6 | seeds 631.0±179.4 | generations 9.1±1.9 | width/height 1.8±0.7 | trunk % of height 26.1±12.9 | wood kg/m3 549.0±156.0 | snapped % 5.5±3.7 | starved % 6.2±1.1
+Heavy world tallest 6.6±1.0 | top third 4.7±0.4 | leaf area 1.6±0.2 | seeds 663.2±122.0 | generations 9.7±2.0 | width/height 1.6±0.6 | trunk % of height 29.8±5.9 | wood kg/m3 530.4±148.2 | snapped % 5.4±3.0 | starved % 7.0±2.8
+Red star    tallest 9.7±4.1 | top third 5.7±1.5 | leaf area 0.8±0.3 | seeds 145.9±28.1 | generations 8.5±3.4 | width/height 1.7±0.3 | trunk % of height 12.1±5.9 | wood kg/m3 497.4±208.0 | snapped % 9.4±1.9 | starved % 5.8±1.0
+Storm coast tallest 8.3±4.1 | top third 5.3±2.0 | leaf area 1.6±0.3 | seeds 802.0±184.7 | generations 10.1±1.6 | width/height 3.2±2.4 | trunk % of height 20.5±5.5 | wood kg/m3 302.1±145.4 | snapped % 15.6±3.9 | starved % 7.2±2.9
+Dry land    tallest 5.4±2.0 | top third 2.9±1.0 | leaf area 0.5±0.1 | seeds 116.2±39.6 | generations 12.2±2.0 | width/height 10.9±9.4 | trunk % of height 24.3±17.9 | wood kg/m3 744.2±177.6 | snapped % 7.7±2.1 | starved % 29.4±6.5
+Thick air   tallest 6.7±4.8 | top third 3.9±1.8 | leaf area 1.9±0.4 | seeds 1215.9±146.3 | generations 11.7±1.2 | width/height 2.3±0.7 | trunk % of height 27.2±7.1 | wood kg/m3 416.3±149.5 | snapped % 11.3±4.3 | starved % 5.6±2.4
