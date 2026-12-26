@@ -97,4 +97,14 @@ test('17. Anything left out is absent, and a saved flight goes on the same', () 
 test('18. The examples in README.md run', () => {
   const text = fs.readFileSync(path.join(__dirname, '../README.md'), 'utf8'), blocks = [...text.matchAll(/```js run\n([\s\S]*?)```/g)]; yes('there are examples', blocks.length > 1, String(blocks.length)); blocks.forEach((b, i) => { new Function('require', 'check', b[1])(() => D, (ok, what) => yes('example ' + (i + 1) + ', ' + what, ok)); });
 });
+test('19. Stop, whatever it was doing', () => {
+  const still = (d, s = 3) => { const p = d.where.clone(); run(d, s); return d.where.distance(p); };
+  const e = new D({ world: open, at: [0, 500, 0] }); e.dial = .6; e.input.climb = e.input.turn = 1; run(e, 2); const yaw = e.yaw; yes('easy mode at speed: stopped', e.stop() === 'stopped' && e.dial === 0); near('moves in 3 s, with climb and turn still held, m', still(e), 0, 1e-12); near('and turns', e.yaw - yaw, 0, 1e-12); e.input.climb = 0; run(e, .1); e.input.climb = 1; yes('let go and pressed again, it climbs', still(e, 1) > .9);
+  const s = new D(); s.flyTo([0, 0, -D.LY], { stand: 0 }); run(s, 4); s.stop(); near('halfway through a trip of a light-year: moves, m', still(s), 0, 1e-12);
+  for (const [name, set] of [['flat out, stick still forward', d => { d.input.forward = 1; run(d, 10); }], ['climbing and turning', d => { d.input.climb = d.input.turn = 1; run(d, 3); }], ['drifting in wind', d => { d.assist = 'drift'; d.input.side = 1; run(d, 6); }], ['falling with the motors off', d => { d.motors = false; run(d, 3); }], ['with rotor speeds set by hand', d => { d.raw = [900, 900, 900, 900]; run(d, 1); }]]) {
+    const d = real({ world: { ...open, wind: [3, 0, 0] }, at: [0, 500, 0] }); d.dial = 1; set(d); const v = len(d.velocity), p = d.where.clone(), what = d.stop(); let t = 0; while (len(d.velocity) > .1 && t < 20) { run(d, .1); t += .1; } const far = d.where.distance(p), rest = d.where.clone(); run(d, 12); yes(`real, ${name}: brakes from ${(v * 3.6).toFixed(0)} km/h`, what === 'braking' && t < 8, `${t.toFixed(1)} s, ${far.toFixed(1)} m`); yes('  settles close to where it came to rest', d.where.distance(rest) < .6, `${d.where.distance(rest).toFixed(2)} m in 12 s`); near('  then holds its place: moves in 3 s, m', still(d), 0, .02);
+  }
+  const n = real({ world: {} }); n.y.set([5, 0, 0], 3); run(n, .1); yes('no air: says so, and coasts on', n.stop() === 'no air' && still(n, 1) > 4.9);
+  const g = real({ world: { ...open, ground: () => 0 }, at: [0, .05, 0] }); g.motors = false; run(g, 2); yes('on the ground: motors stay off', g.landed && g.stop() === 'stopped' && !g.motors);
+});
 console.log(`\n${good} passed, ${bad} failed`); process.exit(bad ? 1 : 0);

@@ -87,6 +87,7 @@ class DroneEngine {
     this.maxStep = o.maxStep || 0.002;                 // s, as in [1]
     this.dial = 0; this.pitch = 0; this.F = [0, 0, -1]; this.speed = 0;                      // F: the level direction you face
     this.input = { turn: 0, look: 0, climb: 0, forward: 0, side: 0 };                        // each -1 to 1
+    this.used = this.input; this.held = null;                                                // used: the input that counts. held: controls that were on when it was told to stop
     this.assist = 'hold'; this.motors = true; this.raw = null;                               // assist: 'hold' stays put, 'drift' only holds its tilt. raw: four rotor speeds, no autopilot
     this.velocity = [0, 0, 0]; this.trip = null; this.hit = null; this.landed = false; this.anchor = null;
     const s = this.spec, x = s.arm * sin(s.angle), z = s.arm * cos(s.angle);
@@ -123,16 +124,38 @@ class DroneEngine {
 
   // ---------- one frame ----------
   step(dt) {
-    if (!(dt > 0)) return this; const i = this.input;
+    if (!(dt > 0)) return this; let i = this.input;
+    if (this.held) { if (this.held === true) this.held = Object.keys(i).filter(k => i[k]); this.held = this.held.filter(k => i[k]); if (this.held.length) { i = Object.assign({}, i); for (const k of this.held) i[k] = 0; } else this.held = null; }
+    this.used = i;
     if (this.trip) return this.travel(dt);
     this.level(); this.turn(i.turn * 1.25 * dt, i.look * .95 * dt);
     if (this.mode === 'real') this.stepReal(dt); else this.stepEasy(dt);
     this.level(); return this;
   }
 
+  /* Stop, whatever it was doing. Easy mode: at once. Real mode: the autopilot takes over, brakes as hard as it can and holds the place where it comes to rest.
+     A control that is on now does nothing until it is let go. Returns 'stopped', 'braking', or, in real mode, what makes it impossible: 'no air', 'thin air' or 'empty battery'. */
+  stop() {
+    this.trip = null; this.held = true; if (this.mode !== 'real') { this.dial = this.speed = 0; this.velocity = [0, 0, 0]; return 'stopped'; }
+    this.anchor = null; this.raw = null; this.assist = 'hold'; const lift = 4 * this.spec.maxThrust * this.density() / RHO0;
+    if (this.landed) return 'stopped'; if (this.battery().empty) return 'empty battery'; if (this.density() <= 1e-6) return 'no air'; this.motors = true; this.hit = null;
+    return lift <= this.spec.mass * len(this.gravity()) ? 'thin air' : len(this.velocity) < .1 ? 'stopped' : 'braking';
+  }
+  /* In a page: pressing the scroll wheel stops the drone, always. Call it once; then(what) gets what stop() returned. Returns a function that takes it away again.
+     It hears the press before anything else on the page does, also while the pointer is locked, blocks the browser's autoscroll, and swallows turns of the wheel made by the press itself. */
+  wheelStops(then, target = window) {
+    let last = -1e9, down = false; const off = [], on = (n, f) => { target.addEventListener(n, f, { capture: true, passive: false }); off.push(() => target.removeEventListener(n, f, { capture: true })); }, link = e => e.target.closest && e.target.closest('a[href]');
+    const press = e => { if (e.button !== 1) return; down = true; if (e.type === 'mousedown' && !link(e)) e.preventDefault(); if (e.timeStamp - last < 30) return; last = e.timeStamp; const what = this.stop(); if (then) then(what); };
+    on('pointerdown', press); on('mousedown', press);                                         // both: a page may cancel the first, and the first is not sent while another button is down
+    on('auxclick', e => { if (e.button === 1 && !link(e)) e.preventDefault(); });             // Linux: no paste
+    on('mouseup', e => { if (e.button === 1) down = false; }); on('mousemove', e => { if (!(e.buttons & 4)) down = false; });      // the second: let go outside the window
+    on('wheel', e => { if (down || e.buttons & 4 || e.timeStamp - last < 300) { e.preventDefault(); e.stopImmediatePropagation(); } });
+    return () => off.forEach(f => f());
+  }
+
   // Easy mode: the flying of Mount Baker drone and Mountain Simulator V2, made free of any one size
   stepEasy(dt) {
-    const want = this.asked, h = this.clearance(), i = this.input, near = this.size / 2;
+    const want = this.asked, h = this.clearance(), i = this.used, near = this.size / 2;
     this.speed += (want - this.speed) * (1 - exp(-dt * (want < this.speed ? 7 : 3.2))); if (abs(want - this.speed) < max(.02, 1e-6 * want)) this.speed = want;
     const lift = i.climb * (isFinite(h) ? clamp((h + 10) * .7, 6, 3000) : max(want, 1)), v = plus(this.view().fwd.map(x => x * this.speed), this.n, lift), s = len(v), from = this.where.clone();
     this.landed = false; if (s) { let left = s * dt; const u = v.map(x => x / s);
@@ -195,7 +218,7 @@ class DroneEngine {
     const dv = plus(vc, v, -1), a = plus(dv.map(x => x * p.speed), [y[I], y[I + 1], y[I + 2]]); let need, sat = 0;
     if (this.assist === 'drift') { const up = s.mass * (dot(a, n) - dot(g, n)), t = c.tilt, ct = max(.3, dot(t, n)); need = t.map(x => x * clamp(up / ct, 0, all)); if (up / ct > all || up < 0) sat = 1; }
     else { need = plus(a, g, -1).map(x => x * s.mass); let up = dot(need, n); if (up > all || up < 0) sat = 1; up = clamp(up, 0, all * .97); let flat = plus(need, n, -dot(need, n)); const l = len(flat), room = sqrt(all * all - up * up); if (l > room) { flat = flat.map(x => x * room / l); sat = 1; } need = plus(flat, n, up); }
-    this.sat = sat; this.err = dv;
+    this.sat = sat; this.err = this.assist === 'drift' ? n.map(x => x * dot(dv, n)) : dv;      // drifting holds no sideways speed, so there is no sideways error to learn from
     const goal = len(need) > .05 * s.mass ? unit(need) : body, ax = cross(body, goal), sn = len(ax), th = atan2(sn, dot(body, goal)), w = [y[W], y[W + 1], y[W + 2]];
     const e = sn > 1e-9 ? toBody(q, ax.map(x => x * th / sn)) : [0, 0, 0], fwd = toWorld(q, [0, 0, -1]), lv = plus(fwd, n, -dot(fwd, n)), yawErr = len(lv) > .05 ? atan2(dot(cross(lv, c.F), n), dot(lv, c.F)) : 0;
     const J = s.inertia, al = [p.angle * e[0] - p.rate * w[0], p.yawRate * (clamp(p.yaw * yawErr, -2, 2) - w[1]), p.angle * e[2] - p.rate * w[2]], tq = [J[0] * al[0] + (J[2] - J[1]) * w[1] * w[2], J[1] * al[1] + (J[0] - J[2]) * w[2] * w[0], J[2] * al[2] + (J[1] - J[0]) * w[0] * w[1]];
@@ -220,14 +243,14 @@ class DroneEngine {
     for (let i = 0; i < SIZE; i++) y[i] += h / 6 * (a[i] + 2 * b[i] + 2 * c[i] + d[i]); const l = hypot(y[Q], y[Q + 1], y[Q + 2], y[Q + 3]); for (let i = 0; i < 4; i++) y[Q + i] /= l;
   }
   command() {                                                                                // sticks to what the autopilot should do
-    const i = this.input, n = this.n, F = this.F, R = cross(F, n), l = max(1, hypot(i.forward, i.side)), f = i.forward / l, r = i.side / l, v = this.asked, up = i.climb * this.pilot.climb, still = !(f || r) || !v;
+    const i = this.used, n = this.n, F = this.F, R = cross(F, n), l = max(1, hypot(i.forward, i.side)), f = i.forward / l, r = i.side / l, v = this.asked, up = i.climb * this.pilot.climb, still = !(f || r) || !v;
     const V0 = plus(plus(F.map(x => x * f * v), R, r * v), n, up), t = this.pilot.tilt, tilt = unit(plus(plus(n, F, Math.tan(t * f)), R, Math.tan(t * r)));
     if (this.assist === 'hold' && still && !i.climb) { if (!this.anchor && len(this.y.subarray(V, V + 3)) < 1.5) this.anchor = this.where.clone(); } else this.anchor = null;
     this.cmd = { v: V0, tilt, F, hold: this.anchor ? this.anchor.sub(this.where) : null };
   }
   stepReal(dt) {
     const y = this.y, n = Math.ceil(dt / this.maxStep - 1e-9), h = dt / n, r = this.span / 4, from = this.where.clone(); this.zero = this.zero || [0, 0, 0, 0]; if (this.power(y) > 1) this.aloft = (this.aloft || 0) + dt;
-    if (this.landed && this.input.climb > 0) { if (this.hit) this.reset(); y.set(this.uprightQ(), Q); y.fill(0, W, W + 3); this.motors = true; this.landed = false; }
+    if (this.landed && this.used.climb > 0) { if (this.hit) this.reset(); y.set(this.uprightQ(), Q); y.fill(0, W, W + 3); this.motors = true; this.landed = false; }
     if (this.battery().empty) this.motors = false;
     for (let k = 0; k < n; k++) {
       this.command(); this.rk4(h); this.where.add([y[D], y[D + 1], y[D + 2]]); y.fill(0, D, D + 3);
