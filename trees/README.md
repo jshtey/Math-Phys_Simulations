@@ -49,11 +49,11 @@ t.alive; t.height; t.log;          // alive?, meters, carbon books
 
 - **Plain forms:** single trunk 10 of 10, cone 8, round crown 4, weeping 3, many stems 10, flat top 10, column 10, low mat 10, vase 10, tall tuft 7, spiral 10, green blades 10, bottle 9. "Tiers" scored 3 of 10, but by eye the tree is not tiers, so it counts as not reached.
 - **The 23 models:** 21 hold in at least 5 of 10. Chamberlain holds in 1 of 10 and Mangenot in 3 of 10. Koriba is right at the line with 5. The table is in the page under About.
-- Tomlinson and Cook did not come up in a blind search. Their climbs were started from gene lists written by hand (Koriba's too, which then climbed far away from it). They are still only gene lists in the same space.
+- A blind search did not reach Tomlinson, and reached Cook in only 1 of 5 seeds. Their climbs were then started from gene lists written by hand. The climbs for Koriba and cone also had a hand-written list among their starts. They are still only gene lists in the same space.
 - The chance counts in `reach.json` for cone, round crown, tiers and single trunk were taken before the definitions of those words were made stricter.
 - The definitions of the 23 models are from memory of the book's key. Koriba, Prévost, Fagerlind, Petit, Nozeran, McClure, Aubréville and Cook were checked against excerpts of a reprint of it.
 
-`worlds.js 500 4`: seven worlds, four stands each, about 10 generations, all from the same random starts (`worlds-result.txt`). Clear against the spread between stands: on dry land the wood grows denser (744 ± 178 against 414 ± 186 kg/m3), the leaf area is a third and starving is the main risk after chance; in the heavy world trunks are twice as thick for their height (30 ± 6 against 15 ± 6%); under the red star a stand makes a sixth of the seed. Not clear: height, in any world. Four stands are few.
+`worlds.js 500 4`: seven worlds, four stands each, about 10 generations, all from the same random starts (`worlds-result.txt`). Clear against the spread between stands: on dry land the wood grows denser (744 ± 178 against 414 ± 186 kg/m3), the leaf area is a third, and starving is 29% of deaths against 6%; in the heavy world trunks are twice as thick for their height (30 ± 6 against 15 ± 6%); under the red star a stand makes a sixth of the seed. Not clear: height, in any world. Four stands are few.
 
 ## Where the space is still too small
 
