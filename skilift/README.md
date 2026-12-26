@@ -13,6 +13,8 @@ Open `index.html` from a web server. Nothing here is linked from the site yet.
 | `sky.js` | Sky colors, made by `tools/bake-sky.js` from the light solver |
 | `tests/` | `sh skilift/tests/run.sh` runs all 18 tests; `node skilift/tests/test.js 5` runs one |
 
+**Reset**, next to Drone, puts the lift, all settings, the clock and the view back to how the page opens.
+
 ## The drone
 
 Press **Drone** on the main view. The controls are the same list as in the other sims:
