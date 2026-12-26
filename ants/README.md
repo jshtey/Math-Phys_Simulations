@@ -19,7 +19,8 @@ A 3D ant farm: `index.html` (needs a web server, for example `npx http-server an
 - Fork: walkers follow the published choice curve with an rms error of 0.02.
 - Double bridge, length ratio 2, 100 runs: 70 end with over 80% on the short path, 27 on the long. Published rule alone: about 71%. Real ants: 11 of 14.
 - A year without help, 4 seeds: all colonies live, 20 ants grow to about 100, then rise and fall with the food.
-- Fed well: stage 2 after about 30 to 45 days, stage 6 on day 230 in one of two runs. The other had 288 of the 400 ants it needed on day 300.
+- Fed well, 2 seeds: stage 2 after 30 to 45 days, the last stage on day 233 or 234, over 500 ants on day 300.
+- A queen alone: 4 of 4 colonies live, with 36 to 58 ants after 200 days.
 - 10 against 10: bigger ants left 9.3 (paper 9), smaller 1.1 (paper 3). **The small ants lose too many.**
 - Big against small armies: losses are close to Lanchester's square law. **A fire ant study rejected that law** (Plowes and Adams 2005).
 
