@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ski lift V2</title>
+<meta name="claude:search" content="The Mt. Baker ski area in 3D, on its real lidar ground: Chairs 1 to 8 on their real lines and towers, the mapped runs, real tree positions, Mt. Shuksan behind. Wait in line and ride a chair, fly a camera drone, or open the trail map. The lift ropes are solved from real forces. Also: ski resort simulator, chairlift simulator, trail map, winter mountain.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="c" tabindex="0" role="application" aria-label="Mt. Baker ski area in 3D. Drag to look around."></canvas>
+<div id="tags" aria-hidden="true"></div>
+<div id="load" role="status"><b>Mt. Baker</b><span id="loadText">Loading the mountain</span><i id="bar"></i></div>
+<div id="hud" hidden>
+  <header><h1>Ski lift <small>V2</small></h1><dl id="now"></dl></header>
+  <div id="warn" role="status" aria-live="polite"></div>
+  <section id="panel" hidden aria-labelledby="pTitle"><div class="ph"><h2 id="pTitle"></h2><button id="shut" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div id="pBody"></div></section>
+  <div id="top"><button id="drone" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 6.5h7M14.5 6.5h7M2.5 17.5h7M14.5 17.5h7M6 6.5l4 3.5M18 6.5l-4 3.5M6 17.5l4-3.5M18 17.5l-4-3.5"/><rect x="9" y="9.5" width="6" height="5" rx="1.5"/></svg><span>Drone</span></button><button id="reset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.500 0 1 0 2.3-5.400M4.5 4v4.5H9"/></svg><span>Reset</span></button></div>
+  <div id="fly" hidden role="group" aria-label="Fly the drone"><label for="dial"><span>Speed</span><output id="dialOut"></output></label><input type="range" id="dial" min="-1000" max="1000" value="0"><div class="ends" aria-hidden="true"><span>Back</span><span>Forward</span></div><div class="row three"><button id="climb">Up</button><button id="sink">Down</button><button id="hover">Hover</button></div><p id="hold" role="status"></p><p class="keys">Scroll for speed, back past zero to reverse. Press the wheel or F to stop. Shift and scroll to zoom. Space or E up, Q or Alt down.</p><p class="touch">Drag to look around, pinch to zoom.</p></div>
+  <footer><nav id="groups" aria-label="Main menu"></nav></footer>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script src="sky.js"></script><script src="rope.js"></script><script src="lift.js"></script><script src="chairs.js"></script><script src="land.js"></script><script src="crowd.js"></script><script src="lib/drone-engine.js"></script><script src="people.js"></script><script src="world.js"></script><script src="app.js"></script>
+</body>
+</html>
