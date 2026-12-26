@@ -1,10 +1,10 @@
-/* Dirt you can dig: a thin sheet of soil cells behind glass, with loose dirt on the ground above.
+/* Dirt you can dig: a block of soil cells, with loose dirt on the ground above.
    No drawing, no libraries. Works in a page (window.AntSoil) and in Node.
 
    Units: one cell is 4 mm. A full cell holds 4 loads of dirt, and dirt is only ever moved in whole loads, so the total is exact.
-   x runs along the glass, y up (H - 1 is the top row of soil), z away from the glass.
+   x runs left to right, y up (H - 1 is the top row of soil), z front to back. D is how far back the soil can be dug.
 
-   LAW   Roof strength: a block of roof as wide as the gap hangs on its two sides. It holds while 2 c >= weight per volume x width.
+   LAW   Roof strength: a block of roof as wide as the gap hangs on its two sides (the narrower way across counts). It holds while 2 c >= weight per volume x width.
          c is the soil's stickiness from water: suction stress x tan(friction angle), with suction stress = wetness x suction (Lu and Likos 2006).
    FIT   Suction against wetness: van Genuchten's curve with n = 4, scaled so that the largest suction stress is 1.4 kPa,
          the measured peak for a fine sand (Lu and others 2009: 1,416 Pa).
@@ -18,13 +18,15 @@
   const stick = s => suction(s) * Math.tan(PHI);                                         // Pa
   const safeSpan = s => 2 * stick(s) / ((RHO + 1000 * PORE * Math.min(1, s)) * G);       // m
 
+  const runs = (A, k) => { const o = []; let v = null, n = 0; for (const x of A) { const q = Math.round(x * k); if (q === v) n++; else { if (n) o.push(n, v); v = q; n = 1; } } if (n) o.push(n, v); return o; };
+
   class Soil {
     constructor(o = {}) {
-      const W = this.W = o.W || 120, H = this.H = o.H || 68, D = this.D = o.D || 4, Z = this.Z = o.Z || 56;
+      const W = this.W = o.W || 120, H = this.H = o.H || 68, D = this.D = o.D || 48, Z = this.Z = o.Z || 48;
       this.rnd = o.rnd || Math.random; this.N = W * H * D;
       this.fill = new Uint8Array(this.N).fill(FULL);          // loads in each cell of soil
       this.heap = new Int16Array(W * Z);                      // loads lying on the ground
-      this.wet = new Float32Array(W * H).fill(o.wet ?? 0.35); // part of the pores filled with water
+      this.wet = new Float32Array(this.N).fill(o.wet ?? 0.35); // part of the pores filled with water
       this.water = new Float32Array(this.N); this.pools = 0;  // water standing in tunnels: part of a cell
       this.damp = o.wet ?? 0.35;                              // what the bottom wick keeps the soil at
       this.added = 0; this.start = this.total(); this.version = 1; this.surface = 1; this.falls = 0; this.fell = [];
@@ -62,8 +64,9 @@
       if (moved) { this.touch(true); this.busy = Math.max(this.busy, 6); } }
 
     // Is the roof over this open cell too wide for how sticky the soil is?
-    span(x, y, z) { let a = x, b = x; const open = q => q >= 0 && q < this.W && this.fill[this.i(q, y, z)] <= 1 && y + 1 < this.H && this.fill[this.i(q, y + 1, z)] >= FULL; if (!open(x)) return 0; while (open(a - 1)) a--; while (open(b + 1)) b++; return b - a + 1; }
-    holds(x, y, z) { const n = this.span(x, y, z); return !n || n * CELL <= safeSpan(this.wet[x + this.W * (y + 1)]); }
+    span(x, y, z) { if (y + 1 >= this.H) return 0; const f = this.fill, W = this.W, open = (a, c) => { if (a < 0 || a >= W || c < 0 || c >= this.D) return false; const i = this.i(a, y, c); return f[i] <= 1 && f[i + W] >= FULL; }; if (!open(x, z)) return 0;
+      let n = 1, m = 1; for (let q = x - 1; open(q, z); q--) n++; for (let q = x + 1; open(q, z); q++) n++; for (let q = z - 1; m < n && open(x, q); q--) m++; for (let q = z + 1; m < n && open(x, q); q++) m++; return Math.min(n, m); }
+    holds(x, y, z) { const n = this.span(x, y, z); return !n || n * CELL <= safeSpan(this.wet[this.i(x, y + 1, z)]); }
     caveIns(tries) {
       const o = this.open; if (this.opened !== this.version) this.listOpen(); if (!o.length) return 0; let n = 0;
       for (let t = 0; t < tries; t++) { const [x, y, z] = this.xyz(o[this.rnd() * o.length | 0]); if (y + 1 >= this.H || this.holds(x, y, z)) continue;
@@ -71,36 +74,38 @@
       return n; }
 
     // The player's shovel and bag. Dug dirt goes on the pile; a plug is made from the pile, or from a bag, which is counted.
-    shovel(x, y, z) { if (!this.inside(x, y, z)) return 0; const k = this.take(this.i(x, y, z)); if (k) { const a = Math.min(this.W - 2, Math.max(1, x + (this.rnd() * 16 - 8 | 0))), b = 14 + this.rnd() * 14 | 0; this.drop(a, b, k); } return k; }
+    shovel(x, y, z) { if (!this.inside(x, y, z)) return 0; const k = this.take(this.i(x, y, z)); if (k) { const a = Math.min(this.W - 2, Math.max(1, x + (this.rnd() * 16 - 8 | 0))), b = Math.min(this.Z - 2, Math.max(1, z + (this.rnd() < 0.5 ? -1 : 1) * (7 + this.rnd() * 8) | 0)); this.drop(a, b, k); } return k; }
     plug(x, y, z) {
       if (!this.inside(x, y, z)) return 0; const i = this.i(x, y, z), need = FULL - this.fill[i]; if (!need) return 0; let got = 0;
       for (let t = 0; t < 400 && got < need; t++) got += this.takeHeap(this.rnd() * this.heap.length | 0, need - got);
       this.added += need - got; this.fill[i] = FULL; this.touch(); return need; }
 
-    pour(x, z, cells) { x = Math.max(0, Math.min(this.W - 1, Math.round(x))); this.rain = this.rain || []; for (let d = -3; d <= 3; d++) { const a = x + d; if (a < 0 || a >= this.W) continue; this.rain.push([a, cells / 7]); } }
-    // Water: dt in days for the soil, secs for water running in the tunnels.
+    pour(x, z, cells) { x = Math.round(x); z = Math.round(z); this.rain = this.rain || []; const L = []; for (let c = -2; c <= 2; c++) for (let d = -2; d <= 2; d++) if (c * c + d * d < 6 && x + d >= 0 && x + d < this.W && z + c >= 0 && z + c < this.Z) L.push([x + d, z + c]); for (const [a, b] of L) this.rain.push([a, b, cells / L.length]); }
+    // Water: dt in days for the soil, secs for water running in the tunnels. The soil is done a quarter of its slices at a time.
     wetting(dt, secs) {
-      const { W, H, D, wet, water, fill } = this;
-      if (this.rain && this.rain.length) { this.rain = this.rain.filter(r => { const q = Math.min(r[1], 0.6 * secs), a = r[0]; let holeZ = -1; for (let z = 0; z < D; z++) if (this.hole(a, z)) holeZ = z;
-        if (holeZ >= 0) { water[this.i(a, H - 1, holeZ)] += q; this.pools = 1; } else { const s = a + W * (H - 1); wet[s] += q / (PORE * D); } r[1] -= q; return r[1] > 1e-3; }); this.version++; }
+      const { W, H, D, wet, water, fill } = this, back = W * H;
+      if (this.rain && this.rain.length) { this.rain = this.rain.filter(r => { const q = Math.min(r[2], 0.6 * secs), [a, b] = r; if (b >= D) return false; const s = this.i(a, H - 1, b);
+        if (this.hole(a, b)) { water[s] += q; this.pools = 1; } else wet[s] += q / PORE; r[2] -= q; return r[2] > 1e-3; }); this.version++; }
       if (this.pools) { let sum = 0;
         for (const i of (this.opened !== this.version ? this.listOpen() : this.open)) { let w = water[i]; if (w <= 1e-4) { water[i] = 0; continue; } const x = i % W, r = (i - x) / W, y = r % H, z = (r - y) / H;
           if (y > 0 && fill[i - W] <= 1 && water[i - W] < 1) { const m = Math.min(w, 1 - water[i - W]); water[i - W] += m; w -= m; }
-          if (w > 0) { for (const [dx, dz, j] of [[-1, 0, i - 1], [1, 0, i + 1], [0, -1, i - W * H], [0, 1, i + W * H]]) { if (x + dx < 0 || x + dx >= W || z + dz < 0 || z + dz >= D || fill[j] > 1) continue; const m = (w - water[j]) * 0.2; if (m > 0) { water[j] += m; w -= m; } }
+          if (w > 0) { for (const [dx, dz, j] of [[-1, 0, i - 1], [1, 0, i + 1], [0, -1, i - back], [0, 1, i + back]]) { if (x + dx < 0 || x + dx >= W || z + dz < 0 || z + dz >= D) continue; if (fill[j] > 1) { const q = Math.min(w, 0.01 * secs * (1 - Math.min(1, wet[j]))); w -= q; wet[j] += q / PORE; continue; } const m = (w - water[j]) * 0.2; if (m > 0) { water[j] += m; w -= m; } }
             if (w > 1 && y < H - 1 && fill[i + W] <= 1) { water[i + W] += w - 1; w = 1; }
-            const s = x + W * y, soak = Math.min(w, 0.03 * secs * (1 - Math.min(1, wet[s]))); w -= soak; wet[s] += soak / (PORE * D); if (y > 0) { const q = Math.min(w, 0.02 * secs * (1 - Math.min(1, wet[s - W]))); w -= q; wet[s - W] += q / (PORE * D); } }
+            if (y > 0 && fill[i - W] > 1) { const q = Math.min(w, 0.02 * secs * (1 - Math.min(1, wet[i - W]))); w -= q; wet[i - W] += q / PORE; } }
           water[i] = w; sum += w; }
-        for (let i = 0; i < this.N; i++) if (water[i] && fill[i] > 1) { wet[i % (W * H)] += water[i] / (PORE * D); water[i] = 0; }
+        for (let i = 0; i < this.N; i++) if (water[i] && fill[i] > 1) { wet[i] += water[i] / PORE; water[i] = 0; }
         this.pools = sum > 0.01 ? sum : 0; }
-      const k = Math.min(0.24, 4 * dt), dn = Math.min(0.5, 12 * dt), keep = Math.min(1, 0.25 * dt);
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const s = x + W * y; let w = wet[s];
-        if (y > 0) { const over = Math.max(0, w - 0.45), m = Math.min(over * dn, Math.max(0, 1 - wet[s - W])); w -= m; wet[s - W] += m; }
+      const n = Math.min(4, D), p = this.phase = ((this.phase || 0) + 1) % n; dt *= n; const k = Math.min(0.24, 4 * dt), dn = Math.min(0.5, 12 * dt), keep = Math.min(1, 0.25 * dt), damp = this.damp; if (this.pools || (this.rain && this.rain.length) || this.wasDamp !== damp) { this.still = null; this.wasDamp = damp; } const still = this.still = this.still || new Uint8Array(D);
+      for (let z = p; z < D; z += n) { if (still[z] && !(z && !still[z - 1]) && !(z < D - 1 && !still[z + 1])) continue; let off = 0; for (let s = z * back, y = 0; y < H; y++) for (let x = 0; x < W; x++, s++) { let w = wet[s];
+        if (y > 0) { const over = w - 0.45; if (over > 0) { const m = Math.min(over * dn, Math.max(0, 1 - wet[s - W])); w -= m; wet[s - W] += m; } }
         if (w > 1 && y < H - 1) { wet[s + W] += w - 1; w = 1; }
-        if (x > 0) { const m = (w - wet[s - 1]) * k * 0.5; w -= m; wet[s - 1] += m; } if (y > 0) { const m = (w - wet[s - W]) * k * 0.15; w -= m; wet[s - W] += m; }
-        wet[s] = Math.max(0, Math.min(1, w + (this.damp - w) * keep)); }
+        if (x > 0) { const m = (w - wet[s - 1]) * k * 0.5; w -= m; wet[s - 1] += m; } if (y > 0) { const m = (w - wet[s - W]) * k * 0.15; w -= m; wet[s - W] += m; } if (z > 0) { const m = (w - wet[s - back]) * k * 0.5; w -= m; wet[s - back] += m; }
+        w += (damp - w) * keep; wet[s] = w < 0 ? 0 : w > 1 ? 1 : w; const q = Math.abs(w - damp); if (q > off) off = q; } still[z] = off < 0.002 ? 1 : 0; }   // slices at rest are skipped
     }
-    save() { return { W: this.W, H: this.H, D: this.D, Z: this.Z, fill: Array.from(this.fill), heap: Array.from(this.heap), wet: Array.from(this.wet, v => Math.round(v * 1000) / 1000), water: this.pools ? Array.from(this.water, v => Math.round(v * 1e3) / 1e3) : null, damp: this.damp, added: this.added, start: this.start, falls: this.falls }; }
-    static load(s, rnd) { const q = new Soil({ W: s.W, H: s.H, D: s.D, Z: s.Z, rnd }); q.fill.set(s.fill); q.heap.set(s.heap); q.wet.set(s.wet); if (s.water) { q.water.set(s.water); q.pools = 1; } q.damp = s.damp; q.added = s.added; q.start = s.start; q.falls = s.falls; q.busy = 40; q.listOpen(); return q; }
+    // Saves write runs of equal values as [how many, value, ...]: most of the ground is alike
+    save() { return { W: this.W, H: this.H, D: this.D, Z: this.Z, runs: 1, fill: runs(this.fill, 1), heap: runs(this.heap, 1), wet: runs(this.wet, 50), water: this.pools ? runs(this.water, 100) : null, damp: this.damp, added: this.added, start: this.start, falls: this.falls }; }
+    static load(s, rnd) { const q = new Soil({ W: s.W, H: s.H, D: s.D, Z: s.Z, rnd }), put = (to, v, k) => { if (!s.runs) { for (let i = 0; i < to.length; i++) to[i] = v[i % v.length]; return; } let i = 0; for (let j = 0; j < v.length; j += 2) { to.fill(v[j + 1] / k, i, i + v[j]); i += v[j]; } };
+      put(q.fill, s.fill, 1); put(q.heap, s.heap, 1); put(q.wet, s.wet, 50); if (s.water) { put(q.water, s.water, 100); q.pools = 1; } q.damp = s.damp; q.added = s.added; q.start = s.start; q.falls = s.falls; q.busy = 40; q.listOpen(); return q; }
   }
   Object.assign(Soil, { CELL, FULL, stick, suction, safeSpan });
   if (typeof module !== 'undefined') module.exports = Soil; else root.AntSoil = Soil;
