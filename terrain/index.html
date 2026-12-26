@@ -11,7 +11,7 @@
 <body>
 <main id="stage"><canvas id="view" aria-label="The land in 3D. Drag to turn, scroll to zoom." tabindex="0"></canvas></main>
 <header id="head"><p id="brand">Terrain Engine</p><h1 id="name">Opening the land</h1><p id="line">The engine is loading.</p>
-<div id="ways" hidden><div class="chips"><button id="b-cut" aria-pressed="false">Cross-section</button><button id="b-fly" aria-pressed="false">Drone</button></div><p id="tallnow"></p><div class="chips" id="tallb" role="radiogroup" aria-label="How much heights are stretched in the picture"></div></div></header>
+<div id="ways" hidden><div class="chips" id="out" hidden></div><div class="chips"><button id="b-cut" aria-pressed="false">Cross-section</button><button id="b-fly" aria-pressed="false">Drone</button></div><p id="tallnow"></p><div class="chips" id="tallb" role="radiogroup" aria-label="How much heights are stretched in the picture"></div></div></header>
 <section id="read" aria-label="This land in numbers" hidden><button id="rshort" aria-expanded="false"></button><div id="rmain"><button id="n-peak" aria-pressed="false" title="Show where"><b id="v-peak"></b> highest peak</button><button id="n-steep" aria-pressed="false" title="Show where"><b id="v-steep"></b> steepest slope</button><div id="rbar" aria-hidden="true"></div><p id="rtop"></p><div id="rall"><ul id="rlist"></ul><p id="rmore"></p><p id="rcell"></p></div><button id="ropen" aria-expanded="false">More</button></div></section>
 <div id="pin" hidden><span id="pint"></span></div><div id="dot" hidden></div><button class="grab" id="cutA" aria-label="Move this end of the cross-section" hidden></button><button class="grab" id="cutB" aria-label="Move the other end of the cross-section" hidden></button>
 <nav id="rail" aria-label="Sections"></nav>
@@ -48,7 +48,7 @@
 <section id="flybox" aria-label="Drone" hidden><div id="fnow"><b id="fspeed"></b><span id="fhigh"></span></div><label class="s"><span id="fask"></span><input id="dial" type="range" min="-1000" max="1000" value="0"></label><div class="chips"><span id="fmode" role="radiogroup" aria-label="How it flies"><button role="radio" data-v="easy" aria-checked="true">Easy</button><button role="radio" data-v="real" aria-checked="false">Real</button></span><button id="fstop">Stop</button><button id="fleave">Leave</button></div><p id="fwarn"></p></section></div>
 <div id="sticks" hidden><div class="stick" id="sL" data-name="Climb"></div><div class="stick" id="sR" data-name="Look"></div></div>
 <div id="clock" hidden><span id="clockt"></span><button id="years">Back to years</button></div>
-<footer id="time"><button id="back" hidden>Wider map</button><button id="undo" disabled>Undo</button><button id="play" class="main">Run time</button><button id="less" aria-label="Shorter steps">−</button><p><b id="year">Year 0</b><span id="pace"></span></p><button id="more" aria-label="Longer steps">+</button><button id="grow">From the beginning</button></footer>
+<footer id="time"><button id="undo" disabled>Undo</button><button id="play" class="main">Run time</button><button id="less" aria-label="Shorter steps">−</button><p><b id="year">Year 0</b><span id="pace"></span></p><button id="more" aria-label="Longer steps">+</button><button id="grow">From the beginning</button></footer>
 <script src="three.min.js"></script><script src="engine/reused/drone-engine.js"></script><script src="view.js"></script><script src="look.js"></script><script src="app.js"></script>
 </body>
 </html>
