@@ -12,6 +12,7 @@
    HOW FAST: as fast as fuel and air mix below the size of a cell: the scarcer one is used up with a time tau
      (NIST's Fire Dynamics Simulator, Technical Reference Guide, NIST SP 1018-1, combustion chapter).
    WHETHER: 1. a cell or one touching it must hold a flame already, or be as hot as the fuel's ignition temperature;
+        and burning all it can must warm the whole cell past that temperature, or the gas is too thin for a flame to live in;
      2. the part that would burn, fuel and air in exact balance with everything mixed into that air, must reach the critical flame temperature.
      Rule 2 is what makes CO2, steam, burnt air or cold put a flame out: they are heat to be warmed up.
    Powder: a fit. It raises the critical temperature in proportion to its share, see powderK. */
@@ -40,6 +41,7 @@ function react(s, T, hot, dt, o) {
   const fm = s[4] + s[5] + s[6]; if (!(fm > 1e-9) || !(s[0] > 1e-9) || hot < o.Tign) return 0;
   const ys = Math.min(o.soot, 0.9 * Math.max(s[4], 0) / fm), need = OC * (s[4] - ys * fm) + (HW - 1) * s[5] - s[6]; if (need < 1e-9) return 0;
   const q = s[7] - ys * fm * sootHeat, use = Math.min(1, need / s[0]), f = Math.min(1, s[0] / need);        // use: share of the air, f: share of the fuel in the balanced pocket
+  if (T < o.Tign) { let a = 0, b = 0; for (let i = 0; i < 11; i++) { a += s[i] * A[i]; b += s[i] * B[i]; } if (s[8] + f * q < o.Tign * (a + 0.5 * b * o.Tign)) return 0; }
   // products of the pocket at the critical temperature against what it brings along
   const c = f * (s[4] - ys * fm) * CC, w = f * s[5] * HW, Tc = o.Tcrit * (1 + o.powderK * Math.max(s[10], 0) / density(s));
   let have = f * q, want = 0; const d = x => A[x] * (Tc - T) + B[x] * (Tc * Tc - T * T) / 2, z = x => h(x, T) - H0[x];
@@ -65,6 +67,7 @@ float react(inout vec4 a, inout vec4 b, inout vec4 c, float T, float hot, float 
   float fm=b.x+b.y+b.z; if(!(fm>1e-9)||!(a.x>1e-9)||hot<o1.z) return 0.0;
   float ys=min(o1.x,0.9*max(b.x,0.0)/fm), need=${OC}*(b.x-ys*fm)+${HW - 1}*b.y-b.z; if(need<1e-9) return 0.0;
   float q=b.w-ys*fm*${f(sootHeat)}, use=min(1.0,need/a.x), f=min(1.0,a.x/need), rho=density(a,b,c);
+  if(T<o1.z && c.x+f*q<o1.z*(dot(a,A0)+fm*AF+c.y*AS+c.z*AP+0.5*o1.z*(dot(a,B0)+fm*BF))) return 0.0;
   float cc=f*(b.x-ys*fm)*${CC}, w=f*b.y*${HW}, Tc=o1.w*(1.0+powderK*max(c.z,0.0)/max(rho,1e-9));
   float want=(use*a.y+cc)*d0(1,T,Tc)+(use*a.z+w)*d0(2,T,Tc)+use*a.w*d0(3,T,Tc)+use*(c.z*AP+c.y*AS)*(Tc-T);
   float have=f*q+f*fm*(AF*T+0.5*BF*T*T-HF)+use*a.x*d0(0,${f(T0)},T)-cc*d0(1,${f(T0)},T)-w*d0(2,${f(T0)},T);

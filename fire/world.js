@@ -22,6 +22,7 @@ const FIT = {
   hold: 0.25,            // kg/m2 of water or liquid fuel that clings to wood
   foamFull: 0.5,         // kg/m2 of foam that covers a surface
   sandFull: 8,           // kg/m2 of sand that covers a surface
+  sweep: 1.5,            // s, one sweep there and back of a CO2 or powder jet
   jet: 1                 // m of a nozzle's jet that is drawn as already mixed
 };
 /* what one press adds: r, L in m, n pieces, size: radius of the bundle. Heaps are loose, 5 to 10 kg/m3 (chosen): packed ten times tighter, the same grass goes out by itself */
@@ -93,8 +94,8 @@ class FireWorld {
   /* pour: { what, rate (kg/s), x, y } or null */
   nozzle(dt) {
     const p = this.pour; if (!p || !(p.rate > 0)) return; const D = this.drops, m = p.rate * dt, x = p.x ?? this.mid[0], y = p.y ?? this.mid[1], B = this.box, side = -Math.min(0.42 * B[0], 0.75), sx = x + side, a = this.a; this.count[p.what] = (this.count[p.what] || 0) + m;
-    if (p.what === 'co2' || p.what === 'powder') { const top = this.pool ? this.pool.z + 0.05 : Math.max(0.08, ...this.wood.map(q => q.z * 0.7)), A = M.agents[p.what], z0 = Math.max(this.gas.h * 1.5, top + 0.35 * (this.pool && !this.wood.length ? 1 : 0.5)), f = 0.45, px = x + side * f, pz = top + (z0 - top) * f + this.gas.h, dx = x - px, dz = top - pz, L = Math.hypot(dx, dz), v = A.speed, g = this.gas;
-      for (let q = -1; q <= 1; q++) for (let r = -1; r <= 1; r++) { a.fill(0); const mm = p.rate / 9; if (p.what === 'co2') { a[1] = mm; a[8] = mm * Rx.h(1, A.T); a[12] = mm * v * dx / L; a[14] = mm * v * dz / L; } else { a[10] = mm; const n = mm * 0.25; a[3] = n; a[8] = mm * Rx.h(10, g.T) + n * Rx.h(3, g.T); a[12] = (mm + n) * v * dx / L; a[14] = (mm + n) * v * dz / L; } g.splat(px, y + q * g.h, pz + r * g.h, a); } return; }
+    if (p.what === 'co2' || p.what === 'powder') { const top = this.pool ? this.pool.z + 0.05 : Math.max(0.08, ...this.wood.map(q => q.z * 0.7)), A = M.agents[p.what], z0 = Math.max(this.gas.h * 1.5, top + 0.35 * (this.pool && !this.wood.length ? 1 : 0.5)), f = 0.45, px = x + side * f, pz = top + (z0 - top) * f + this.gas.h, dx = x - px, dz = top - pz, reach = 0.8 * Math.max(0.08, this.width() / 2) * Math.sin(this.time * 2 * Math.PI / FIT.sweep), dy = reach * (1 - f), L = Math.hypot(dx, dy, dz), v = A.speed, g = this.gas, py = y + reach * f;      // swept from side to side across the base of the fire, as a person is taught to
+      for (let q = -1; q <= 1; q++) for (let r = -1; r <= 1; r++) { a.fill(0); const mm = p.rate / 9; if (p.what === 'co2') { a[1] = mm; a[8] = mm * Rx.h(1, A.T); a[12] = mm * v * dx / L; a[14] = mm * v * dz / L; } else { a[10] = mm; const n = mm * 0.25; a[3] = n; a[8] = mm * Rx.h(10, g.T) + n * Rx.h(3, g.T); a[12] = (mm + n) * v * dx / L; a[14] = (mm + n) * v * dz / L; } a[13] = (a[1] + a[3] + a[10]) * v * dy / L; g.splat(px, py + q * g.h, pz + r * g.h, a); } return; }
     p.owed = (p.owed || 0) + dt * 260; const n = Math.min(24, Math.floor(p.owed)); if (!n) { p.hold = (p.hold || 0) + m; return; } p.owed -= n; const each = (m + (p.hold || 0)) / n; p.hold = 0;
     for (let i = 0; i < n; i++) { const jet = p.what === 'water' || p.what === 'foam', A = M.agents[p.what], spread = p.what === 'water' ? 0.07 : 0.05;
       if (jet && !(this.pool && this.pool.l.key === 'canola' && !this.wood.length)) { const z0 = Math.min(B[2] * 0.6, 0.9), T = Math.hypot(side, z0) / A.speed, vx = -side / T, vz = (-z0 + 0.12 + 4.9 * T * T) / T; D.add(p.what, sx, y + D.gauss() * 0.01, z0, vx + D.gauss() * spread * A.speed, D.gauss() * spread * A.speed, vz + D.gauss() * spread * A.speed, A.d * Math.exp(0.3 * D.gauss()), each, this.gas.T); }
