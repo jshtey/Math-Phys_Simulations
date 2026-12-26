@@ -91,7 +91,7 @@ class SkiLift {
   chair(fill) { const c = { id: this.n++, n: 0, who: [], done: true }; this.seat(c, fill); return c; }
   seat(c, fill) { const s = this.o.seats; c.who = Array.from({ length: s }, () => rnd() < fill ? 1 + floor(rnd() * 1000) : 0); c.n = c.who.filter(Boolean).length; }
   loadOf(c) { const o = this.o; return { m: o.seats * o.seatMass + c.n * o.rider, CdA: o.seats * o.chairCdA + c.n * o.riderCdA }; }
-  serve(c, at) { if (c.done) return; c.done = true; if (at === 'lo') { this.count.down += c.n; this.seat(c, this.o.fill); this.count.up += c.n; } else this.seat(c, this.o.down); }
+  serve(c, at) { if (c.done) return; c.done = true; if (at === 'lo') { this.count.down += c.n; this.seat(c, this.o.fill); this.count.up += c.n; } else { if (this.onUnload && c.n) this.onUnload(c); this.seat(c, this.o.down); } }
   /** Put riders in every chair on the way up now (part: 0 to 1). */
   fillAll(part = this.o.fill) { const r = this.rope; this.at.forEach((c, i) => { if (c && r.on[i * r.per] === 1) { this.seat(c, part); r.setLoad(i, this.loadOf(c)); } }); }
   // how far, in places, the rope is past the last chair that went in, and short of the next that comes out

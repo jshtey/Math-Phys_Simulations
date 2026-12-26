@@ -12,7 +12,7 @@ test('1. Catenary: shape, sag, length and tension of a bare rope', () => {
     const r = new RopeLoop({ lo: { x: 0, y: 0 }, hi: { x: X, y: Y }, guide: 0, pull, piece: X / 60, EA: 1e8, carriage: 300 }).settle(1e-5), s = r.shape(0), i = s.length >> 1, a = s[i], b = s[i + 1], H = b.T * (b.x - a.x) / hypot(b.x - a.x, b.y - a.y), c = RopeLoop.catenary(H, 4.9 * G, X, Y);
     let e = 0, sag = 0; for (const p of s) { e = max(e, abs(p.y - c.y(p.x))); sag = max(sag, p.x / X * Y - c.y(p.x)); }
     console.log(`  span ${X} m, rise ${Y} m, H = ${(H / 1000).toFixed(1)} kN, sag ${sag.toFixed(2)} m`);
-    near('largest height error along the span', e, 0, 0.003 * sag, 'm'); near('tension in the top piece', s[s.length - 1].T, c.tension((X + s[s.length - 2].x) / 2), 0.0005 * H, 'N');
+    near('largest height error along the span', e, 0, 0.003 * sag, 'm'); near('tension in the top piece', s[s.length - 1].T, c.tension((X + s[s.length - 2].x) / 2), 4.9 * G * r.h / 2, 'N');
     let L = 0; for (let k = 1; k < s.length; k++) L += hypot(s[k].x - s[k - 1].x, s[k].y - s[k - 1].y); near('length', L, c.length, 2e-4 * c.length, 'm'); }
 });
 test('2. Tension rises by weight per meter times height, over towers without drag', () => {

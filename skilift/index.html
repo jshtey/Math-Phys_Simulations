@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ski lift V1</title>
+<meta name="claude:search" content="A working chairlift in 3D on a snowy slope, solved from real forces: a stretchy moving rope over towers, swinging chairs, a drive wheel that can slip, a counterweight, brakes and wind. Start it, stop it hard, let it roll back, ice the wheel, or lift the rope off a tower, then ride a chair or fly around. Also: ski lift simulator, ropeway, cable car physics, catenary and capstan demo.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="c" tabindex="0" role="application" aria-label="The lift in 3D. Drag to look around, scroll or pinch to move closer."></canvas>
+<div id="tags" aria-hidden="true"></div>
+<p id="load">Building the lift</p>
+<div id="hud" hidden>
+  <header>
+    <h1>Ski lift <small>V1</small></h1>
+    <dl id="now"><div><dt>Rope speed</dt><dd id="nSpeed"></dd></div><div><dt>Motor</dt><dd id="nPower"></dd></div><div><dt>Highest tension</dt><dd id="nMost"></dd></div><div><dt>Wheel grip in use</dt><dd id="nGrip"></dd></div></dl>
+  </header>
+  <div id="warn" role="status" aria-live="polite"></div>
+  <section id="panel" hidden aria-labelledby="pTitle"><div class="ph"><h2 id="pTitle"></h2><button id="shut" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div id="pBody"></div></section>
+  <div id="fly" hidden><label for="dial"><span>Fly forward</span><output id="dialOut"></output></label><input type="range" id="dial" min="0" max="1000" value="0"><div class="row"><button id="climb">Up</button><button id="sink">Down</button></div></div>
+  <footer>
+    <div id="run" role="group" aria-label="Run the lift"><button id="go" class="go"></button><button id="estop" class="red">Emergency stop</button><button id="free">Brakes off</button></div>
+    <nav id="groups" aria-label="Settings and views"></nav>
+  </footer>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script src="sky.js"></script><script src="rope.js"></script><script src="lift.js"></script><script src="lib/drone-engine.js"></script><script src="view.js"></script><script src="app.js"></script>
+</body>
+</html>

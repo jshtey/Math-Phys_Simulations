@@ -27,7 +27,8 @@
 
    LIMITS  The rope doesn't bend stiffly or twist. Sideways motion of the rope is linear (small angles) and doesn't add tension.
      A string crosses at most one tower: keep towers more than 3 h apart. Tower wheels have no mass. The low wheel never slips.
-     Points can't hit the ground: check the clearance yourself. Hangers are weightless.
+     The weight of up to half a piece at each end of a strand is not counted (under 0.1% of the tension at 5 m pieces).
+     Rope inside a station counts as unstretched. Points can't hit the ground: check the clearance yourself. Hangers are weightless.
 */
 (function (root) {
 'use strict';
@@ -255,6 +256,15 @@ class RopeLoop {
   }
   /** T1, T2 at the drive wheel, their ratio, and the most the wheel can hold. */
   grip() { const a = this.str[0].Tb, b = this.str[1].Tb, cf = this.mass * this.u.hi ** 2, A = max(a, b) - cf, B = max(1, min(a, b) - cf); return { T1: a, T2: b, ratio: A / B, limit: exp(this.mu * this.wrap), used: Math.log(A / B) / (this.mu * this.wrap), slipping: this.slipping, slip: this.slip || 0, F: this.F }; }
+  /** The same with extra points where the rope lies on a tower's arc, for drawing: calls put(x, y, z, T) from low to high. */
+  trace(k, put) {
+    const P = this.shape(k), cir = this.circles; put(P[0].x, P[0].y, 0, P[0].T);
+    for (let i = 1; i < P.length; i++) { const A = P[i - 1], B = P[i], T = i === P.length - 1 ? B.T : B.T;
+      for (const o of cir) if (o.a < B.x && o.b > A.x) { const Ax = A.x - o.cx, Ay = o.s * (A.y - o.cy), Bx = B.x - o.cx, By = o.s * (B.y - o.cy); if (Ay * Bx - Ax * By >= o.R * hypot(B.x - A.x, B.y - A.y)) continue;
+        const al = atan2(Ax, Ay) + acos(min(1, o.R / hypot(Ax, Ay))), be = atan2(Bx, By) - acos(min(1, o.R / hypot(Bx, By))); if (be - al < 1e-4) continue;
+        for (let q = 0; q < 4; q++) { const a = al + (be - al) * q / 3; put(o.cx + o.R * sin(a), o.cy + o.s * o.R * cos(a), 0, T); } break; }
+      put(B.x, B.y, B.z, T); }
+  }
   /** Points of a strand from low to high: [{x, y, z, T, id, load}], T in the string below the point. */
   shape(k) { const s = this.str[k], out = [{ x: this.lo.x, y: this.lo.y, z: 0, T: s.Ta, id: -1 }]; for (let i = s.i; ; i += s.d) { const id = this.id(i); out.push({ x: this.x[id], y: this.y[id], z: this.z[id], T: this.T[id], id, load: this.M[id] }); if (i === s.j) break; } out.push({ x: this.hi.x, y: this.hi.y, z: 0, T: s.Tb, id: -1 }); return out; }
 }
