@@ -85,6 +85,7 @@ class DroneEngine {
     this.stops = o.stops || [[0, 0], [.08, 2], [.3, 30], [.52, SPEEDS.quadcopter], [.68, 340.3], [1, 5000]];     // the dial: [turn, m/s], even steps multiply the speed
     this.realTop = o.realTop || 50;                    // m/s at the end of the dial in real mode
     this.maxStep = o.maxStep || 0.002;                 // s, as in [1]
+    this.cruise = 0; this.creep = 0;                                                         // cruise: speed the real drone keeps with no key held, -1 to 1 times realTop. creep: see nudge
     this.dial = 0; this.pitch = 0; this.F = [0, 0, -1]; this.speed = 0;                      // F: the level direction you face
     this.input = { turn: 0, look: 0, climb: 0, forward: 0, side: 0 };                        // each -1 to 1
     this.used = this.input; this.held = null;                                                // used: the input that counts. held: controls that were on when it was told to stop
@@ -120,11 +121,19 @@ class DroneEngine {
   // ---------- the dial ----------
   static speedOf(t, S) { t = clamp(t, 0, 1); for (let i = 1; i < S.length; i++) { const [a, x] = S[i - 1], [b, y] = S[i]; if (t <= b) { const k = (t - a) / (b - a); return x > 0 ? x * (y / x) ** k : y * k; } } return S[S.length - 1][1]; }
   static dialFor(v, S) { if (v <= 0) return 0; for (let i = 1; i < S.length; i++) { const [a, x] = S[i - 1], [b, y] = S[i]; if (v <= y) return a + (b - a) * (x > 0 ? log(v / x) / log(y / x) : v / y); } return 1; }
-  get asked() { return this.mode === 'real' ? this.dial * this.realTop : DroneEngine.speedOf(this.dial, this.stops); }
+  get asked() { return this.mode === 'real' ? this.dial * this.realTop : Math.sign(this.dial) * DroneEngine.speedOf(abs(this.dial), this.stops); }     // below 0: backward
+  /* Faster (v > 0) or slower by a part of the dial. Slowing down rests at a standstill for a moment before it goes the other way.
+     Easy mode: moves the dial, -1 to 1. Real mode: moves the speed the autopilot keeps by itself; the dial stays the speed at full stick. */
+  nudge(v) {
+    const k = this.mode === 'real' ? 'cruise' : 'dial', s = this[k], set = x => { this[k] = clamp(x, -1, 1); }; this.trip = null;
+    if (s) { this.creep = 0; if (s * (s + v) <= 0) { this[k] = 0; this.creep = v; } else set(s + v); return this; }
+    if (!this.creep || this.creep * v < 0) { this.creep = 0; set(v); return this; }
+    this.creep += v; if (abs(this.creep) > .12) { set(Math.sign(v) * .02); this.creep = 0; } return this;
+  }
 
   // ---------- one frame ----------
   step(dt) {
-    if (!(dt > 0)) return this; let i = this.input;
+    if (!(dt > 0)) return this; if (this.hands) this.hands(dt); let i = this.input;
     if (this.held) { if (this.held === true) this.held = Object.keys(i).filter(k => i[k]); this.held = this.held.filter(k => i[k]); if (this.held.length) { i = Object.assign({}, i); for (const k of this.held) i[k] = 0; } else this.held = null; }
     this.used = i;
     if (this.trip) return this.travel(dt);
@@ -136,7 +145,7 @@ class DroneEngine {
   /* Stop, whatever it was doing. Easy mode: at once. Real mode: the autopilot takes over, brakes as hard as it can and holds the place where it comes to rest.
      A control that is on now does nothing until it is let go. Returns 'stopped', 'braking', or, in real mode, what makes it impossible: 'no air', 'thin air' or 'empty battery'. */
   stop() {
-    this.trip = null; this.held = true; if (this.mode !== 'real') { this.dial = this.speed = 0; this.velocity = [0, 0, 0]; return 'stopped'; }
+    this.trip = null; this.held = true; this.cruise = this.creep = 0; if (this.mode !== 'real') { this.dial = this.speed = 0; this.velocity = [0, 0, 0]; return 'stopped'; }
     this.anchor = null; this.raw = null; this.assist = 'hold'; const lift = 4 * this.spec.maxThrust * this.density() / RHO0;
     if (this.landed) return 'stopped'; if (this.battery().empty) return 'empty battery'; if (this.density() <= 1e-6) return 'no air'; this.motors = true; this.hit = null;
     return lift <= this.spec.mass * len(this.gravity()) ? 'thin air' : len(this.velocity) < .1 ? 'stopped' : 'braking';
@@ -152,12 +161,39 @@ class DroneEngine {
     on('wheel', e => { if (down || e.buttons & 4 || e.timeStamp - last < 300) { e.preventDefault(); e.stopImmediatePropagation(); } });
     return () => off.forEach(f => f());
   }
+  /* In a page: every control of the drone, the same in all sims. Call it once with the element that shows the picture, then step() reads the controls by itself.
+       Scroll: faster, or slower and then backward. Press the wheel, or F: stop. Left drag: look. Shift + scroll: zoom. Space or E: up. Q or Alt: down.
+       W S: speed in easy mode, forward and back in real mode. A D: turn, or sideways in real mode. Arrows: turn and look.
+     o: { fov: () => degrees from top to bottom of the picture now, then: what => ... after a stop, zoomMost: 15 }
+     Returns { zoom: 1 is the widest view, lens(fov): that angle zoomed in, touch: add turn, look, climb, forward, side from sticks on the screen, stop(), clear(), off() } */
+  controls(el, o = {}) {
+    const keys = {}, off = [], on = (t, n, f, c) => { t.addEventListener(n, f, c); off.push(() => t.removeEventListener(n, f, c)); }, is = (...a) => a.some(c => keys[c]) ? 1 : 0, FLY = ['Space', 'KeyE', 'KeyQ', 'AltLeft', 'AltRight', 'KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+    let drag = null; const C = { zoom: 1, touch: {}, lens: f => 2 * Math.atan(Math.tan(f * PI / 360) / C.zoom) * 180 / PI, clear() { for (const k in keys) keys[k] = false; drag = null; }, stop() { const what = this_.stop(); C.clear(); if (o.then) o.then(what); return what; }, off() { C.clear(); C.touch = {}; off.forEach(f => f()); if (this_.hands === hands) { this_.hands = null; hands(0); } } }, this_ = this;
+    const hands = dt => {
+      const i = this.input, t = Object.assign({ turn: 0, look: 0, climb: 0, forward: 0, side: 0 }, C.touch), real = this.mode === 'real', ws = is('KeyW') - is('KeyS'), ad = is('KeyD') - is('KeyA'), way = is('ArrowRight') - is('ArrowLeft');
+      i.climb = clamp(is('KeyE', 'Space') - is('KeyQ', 'AltLeft', 'AltRight') + t.climb, -1, 1); i.look = clamp(is('ArrowUp') - is('ArrowDown') + t.look, -1, 1);
+      i.turn = clamp(way + (real ? 0 : ad) + t.turn, -1, 1); i.forward = real ? clamp(ws + t.forward, -1, 1) : 0; i.side = real ? clamp(ad + t.side, -1, 1) : 0; if (!real && ws) this.nudge(ws * .32 * dt);
+    };
+    this.hands = hands; off.push(this.wheelStops(what => { C.clear(); if (o.then) o.then(what); }));
+    on(el, 'pointerdown', e => { if (e.button) return; if (el.focus) el.focus({ preventScroll: true }); drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; el.setPointerCapture(e.pointerId); });
+    on(el, 'pointermove', e => { if (!drag || drag.id !== e.pointerId) return; this.trip = null; const k = (o.fov ? o.fov() : C.lens(60)) * PI / 180 / max(1, el.clientHeight) * 1.35; this.turn(-(e.clientX - drag.x) * k, (e.clientY - drag.y) * k); drag.x = e.clientX; drag.y = e.clientY; });
+    for (const n of ['pointerup', 'pointercancel']) on(el, n, e => { if (drag && drag.id === e.pointerId) drag = null; });
+    on(el, 'wheel', e => { e.preventDefault(); const z = e.shiftKey || e.ctrlKey, d = clamp((z ? e.deltaY || e.deltaX : e.deltaY) * (e.deltaMode ? 33 : 1), -80, 80);     // Shift can make it a sideways scroll. Ctrl: a pinch on a trackpad
+      if (z) C.zoom = clamp(C.zoom * exp(-d * .0025), 1, o.zoomMost || 15); else if (d) this.nudge(-d * .0005); }, { passive: false });
+    on(window, 'keydown', e => {
+      if (e.metaKey) C.clear(); if (e.metaKey || e.ctrlKey && !e.getModifierState('AltGraph')) return; const t = e.target, tag = t.tagName, range = t.type === 'range'; if (tag === 'SELECT' || tag === 'TEXTAREA' || t.isContentEditable || tag === 'INPUT' && !range && !/^(checkbox|radio|button)$/.test(t.type)) return;
+      if (e.code === 'KeyF') { e.preventDefault(); if (!e.repeat) C.stop(); return; }
+      if (!FLY.includes(e.code) || document.querySelector('dialog[open]') || range && e.code.startsWith('Arrow')) return;
+      e.preventDefault(); if (e.code === 'Space' && t !== el && t.blur) t.blur(); if (!e.repeat) { this.trip = null; keys[e.code] = true; } });     // blur: Space must not press the button clicked last
+    on(window, 'keyup', e => { if (e.code.startsWith('Alt') && keys[e.code]) e.preventDefault(); keys[e.code] = false; });                        // Alt alone would open the browser's menu
+    on(window, 'blur', () => C.clear()); return C;
+  }
 
   // Easy mode: the flying of Mount Baker drone and Mountain Simulator V2, made free of any one size
   stepEasy(dt) {
     const want = this.asked, h = this.clearance(), i = this.used, near = this.size / 2;
-    this.speed += (want - this.speed) * (1 - exp(-dt * (want < this.speed ? 7 : 3.2))); if (abs(want - this.speed) < max(.02, 1e-6 * want)) this.speed = want;
-    const lift = i.climb * (isFinite(h) ? clamp((h + 10) * .7, 6, 3000) : max(want, 1)), v = plus(this.view().fwd.map(x => x * this.speed), this.n, lift), s = len(v), from = this.where.clone();
+    this.speed += (want - this.speed) * (1 - exp(-dt * (abs(want) < abs(this.speed) || want * this.speed < 0 ? 7 : 3.2))); if (abs(want - this.speed) < max(.02, 1e-6 * abs(want))) this.speed = want;
+    const lift = i.climb * (isFinite(h) ? clamp((h + 10) * .7, 6, 3000) : max(abs(want), 1)), v = plus(this.view().fwd.map(x => x * this.speed), this.n, lift), s = len(v), from = this.where.clone();
     this.landed = false; if (s) { let left = s * dt; const u = v.map(x => x / s);
       for (let k = 0; k < 400 && left > 0; k++) { const a = this.at(), q = min(left, max(near, 4, this.height(a) * .5), this.world.solid ? max(near, this.world.solid(...a) - near) : left); this.where.add(u, q); left -= q; this.pushOut(near); } }
     else this.pushOut(near);                                                                 // short steps near the ground, and never past the nearest solid thing
@@ -186,7 +222,7 @@ class DroneEngine {
 
   // ---------- real mode ----------
   setMode(m) {
-    if (m === this.mode) return this; this.mode = m; this.dial = 0; this.trip = null;
+    if (m === this.mode) return this; this.mode = m; this.dial = this.cruise = this.creep = 0; this.trip = null;
     if (m === 'real') { const v = len(this.velocity) > 20 ? [0, 0, 0] : [...this.velocity]; this.reset(v); this.pushOut(this.span / 2); } else this.speed = 0; return this;
   }
   /* Upright, rotors at hover speed, battery as it was (or full, on the first time) */
@@ -243,8 +279,8 @@ class DroneEngine {
     for (let i = 0; i < SIZE; i++) y[i] += h / 6 * (a[i] + 2 * b[i] + 2 * c[i] + d[i]); const l = hypot(y[Q], y[Q + 1], y[Q + 2], y[Q + 3]); for (let i = 0; i < 4; i++) y[Q + i] /= l;
   }
   command() {                                                                                // sticks to what the autopilot should do
-    const i = this.used, n = this.n, F = this.F, R = cross(F, n), l = max(1, hypot(i.forward, i.side)), f = i.forward / l, r = i.side / l, v = this.asked, up = i.climb * this.pilot.climb, still = !(f || r) || !v;
-    const V0 = plus(plus(F.map(x => x * f * v), R, r * v), n, up), t = this.pilot.tilt, tilt = unit(plus(plus(n, F, Math.tan(t * f)), R, Math.tan(t * r)));
+    const i = this.used, n = this.n, F = this.F, R = cross(F, n), l = max(1, hypot(i.forward, i.side)), f = i.forward / l, r = i.side / l, v = this.asked, up = i.climb * this.pilot.climb, go = clamp(f * v + this.cruise * this.realTop, -max(v, this.realTop), max(v, this.realTop)), still = !(go || r * v);
+    const V0 = plus(plus(F.map(x => x * go), R, r * v), n, up), t = this.pilot.tilt, tilt = unit(plus(plus(n, F, Math.tan(t * clamp(f + this.cruise, -1, 1))), R, Math.tan(t * r)));
     if (this.assist === 'hold' && still && !i.climb) { if (!this.anchor && len(this.y.subarray(V, V + 3)) < 1.5) this.anchor = this.where.clone(); } else this.anchor = null;
     this.cmd = { v: V0, tilt, F, hold: this.anchor ? this.anchor.sub(this.where) : null };
   }
@@ -291,8 +327,8 @@ class DroneEngine {
     o.sizeText = lengthText(o.size); if (this.mode === 'real') { const A = this.airForce(this.y, o.rho, this.wind(a)); Object.assign(o, { thrust: A.thrust, weight: this.spec.mass * len(this.gravity(a)), tilt: Math.acos(clamp(dot(toWorld(this.q, [0, 1, 0]), this.n), -1, 1)), airspeed: A.air, spin: this.spin.map(x => x / this.maxSpin), battery: this.battery(), hit: this.hit, landed: this.landed }); } return o;
   }
   /* Everything needed to come back to this moment, as plain JSON */
-  save() { return { where: { hi: this.where.hi, lo: this.where.lo }, F: this.F, pitch: this.pitch, dial: this.dial, mode: this.mode, size: this.size, assist: this.assist, motors: this.motors, y: Array.from(this.y), time: this.time, aloft: this.aloft || 0 }; }
-  load(s) { this.trip = null; this.where = Place.from(s.where); this.F = [...s.F]; this.pitch = s.pitch; this.mode = s.mode; this.dial = s.dial; this.size = s.size; this.assist = s.assist; this.motors = s.motors; this.y.set(s.y); this.time = s.time; this.aloft = s.aloft; this.anchor = this.hit = null; this.velocity = s.mode === 'real' ? s.y.slice(V, V + 3) : [0, 0, 0]; this.speed = 0; this.level(); return this; }
+  save() { return { where: { hi: this.where.hi, lo: this.where.lo }, F: this.F, pitch: this.pitch, dial: this.dial, cruise: this.cruise, mode: this.mode, size: this.size, assist: this.assist, motors: this.motors, y: Array.from(this.y), time: this.time, aloft: this.aloft || 0 }; }
+  load(s) { this.trip = null; this.where = Place.from(s.where); this.F = [...s.F]; this.pitch = s.pitch; this.mode = s.mode; this.dial = s.dial; this.cruise = s.cruise || 0; this.size = s.size; this.assist = s.assist; this.motors = s.motors; this.y.set(s.y); this.time = s.time; this.aloft = s.aloft; this.anchor = this.hit = null; this.velocity = s.mode === 'real' ? s.y.slice(V, V + 3) : [0, 0, 0]; this.speed = 0; this.level(); return this; }
 }
 
 // ---------- turning between the body's axes and the world's (unit quaternions) ----------

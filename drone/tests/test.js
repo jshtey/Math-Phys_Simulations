@@ -107,4 +107,9 @@ test('19. Stop, whatever it was doing', () => {
   const n = real({ world: {} }); n.y.set([5, 0, 0], 3); run(n, .1); yes('no air: says so, and coasts on', n.stop() === 'no air' && still(n, 1) > 4.9);
   const g = real({ world: { ...open, ground: () => 0 }, at: [0, .05, 0] }); g.motors = false; run(g, 2); yes('on the ground: motors stay off', g.landed && g.stop() === 'stopped' && !g.motors);
 });
+test('20. Faster, slower and backward', () => {
+  const e = new D({ world: open, at: [0, 500, 0] }); e.dial = .4; const v = e.asked; e.dial = -.4; near('the dial below 0 asks for the same speed backward', e.asked, -v, 1e-12); run(e, 5); near('and flies it: speed south, m/s', e.velocity[2], v, 1e-6);
+  const n = new D({ world: open, at: [0, 500, 0] }), k = v => { n.nudge(v); return +n.dial.toFixed(3); }; yes('three notches faster', k(.04) + k(.04) + k(.04) === .24, String(n.dial)); const seen = []; for (let i = 0; i < 8; i++) seen.push(k(-.04)); yes('back: stops at 0, rests, then goes backward', seen[2] === 0 && seen[4] === 0 && seen[7] < 0, seen.join(' ')); n.stop(); yes('after a stop there is no rest to wait out', n.nudge(-.04).dial === -.04); n.dial = 1; yes('no faster than the end of the dial', n.nudge(.04).dial === 1);
+  const r = real({ at: [0, 500, 0] }); for (let i = 0; i < 5; i++) r.nudge(.04); run(r, 40); near('real mode, five notches: speed north with no key held, m/s', -r.velocity[2], 10, .001); near('height kept, m', r.where.xyz[1], 500, .002); for (let i = 0; i < 14; i++) r.nudge(-.04); yes('scrolled back past zero', r.cruise < 0, r.cruise.toFixed(2)); run(r, 40); near('  flies backward, m/s', r.velocity[2], -r.cruise * 50, .001); const s = real(); s.load(JSON.parse(JSON.stringify(r.save()))); yes('saved with the flight', s.cruise === r.cruise); r.stop(); run(r, 15); yes('and stops', r.cruise === 0 && len(r.velocity) < .01);
+});
 console.log(`\n${good} passed, ${bad} failed`); process.exit(bad ? 1 : 0);
