@@ -1,1 +1,20 @@
-globalThis.FireResults={};
+/* Checks measured by the scripts in tests/. Shown on the page as they are, failures included. */
+globalThis.FireResults = { checks: [
+  ['Atoms: carbon, hydrogen and nitrogen in a grass fire', 'Add up to 13 digits', 'Nothing lost', 'Passes'],
+  ['Energy of the same fire', 'Adds up to 11 digits', 'Nothing lost', 'Passes'],
+  ['Hydrogen leaving the grass against hydrogen put in the gas', '0.05 to 0.1% apart', 'The same', 'Small gap, cause not found'],
+  ['Graphics card against processor (calm, wind, lid, chimney)', 'Within 1 part in 100,000', 'The same', 'Passes'],
+  ['Flicker, 30 cm burner', '2.70 per second', '2.75 per second (measured formula)', 'Passes'],
+  ['Flame height, 30 cm burner', '77 cm (where 90% of the heat is out)', '57 cm (Heskestad’s formula)', 'Fails: a third too tall'],
+  ['Gas speed above the 30 cm burner', 'Up to 4.8 m/s', '3.7 m/s (McCaffrey’s measurements)', 'Fails: up to 28% too fast'],
+  ['CO₂ needed in the air to put out a heptane flame', '19.2%', 'Used to set the powder and flame-out numbers', 'A fit, not a test'],
+  ['Nitrogen needed for the same', '28.4%', '30% (measured)', 'Close'],
+  ['Gasoline pan with a lid or a blanket', 'Out after 4.5 s, does not relight', 'Dies from lack of oxygen', 'Passes'],
+  ['Gasoline pan with powder, CO₂, foam, sand', 'Out after 0.3, 0.3, 1.0 and 1.1 s', 'They work on small pans', 'Passes, no measured times to compare'],
+  ['Gasoline pan with water', '4.4 kg did not put it out', 'Water is known to fail on gasoline', 'Passes'],
+  ['Match on grass, on a stick, on a log', 'Lights, does not, does not', 'As in real life', 'Passes'],
+  ['Campfire (86 kW) with air: breath, bellows, hand fan, chimney', '90, 94, 119, 87 kW', 'More air, more heat', 'No measured numbers found to compare'],
+  ['Campfire with water, CO₂, powder, foam', 'Out after 3.2, 5.4, 2.5 and 20 s. After powder it lit again', 'Powder does not cool, so glowing wood can relight', 'Passes, older version'],
+  ['Cooking oil pan, 26 cm', 'About 13 kW', 'Up to 110 kW (NIST tests)', 'Fails: far too weak'],
+  ['Coarser and finer grid', 'Power 20 to 40% apart (older version)', 'The same', 'Fails'],
+] };

@@ -2,7 +2,7 @@
    Add load=file.json to start from a saved burning state, box=1.3 to change the space. */
 const G = require('../gas.js'), W = require('../world.js'), { scenes } = require('../scenes.js'), fs = require('fs'), [sc, n, T, ...acts] = process.argv.slice(2), S = scenes[sc], opt = Object.fromEntries(acts.filter(a => /^(load|box|every|max|speed|T|throwOil|oilDrop|throwUp)=/.test(a)).map(a => a.split('='))), box = +(opt.box || S.box);
 for (const k of ['throwOil', 'oilDrop', 'throwUp']) if (opt[k]) W.FIT[k] = +opt[k];
-const g = new G({ nx: +n, ny: +n, nz: n * 1.5, h: box / n }), w = new W(g); if (opt.load) w.load(JSON.parse(fs.readFileSync(opt.load))); else { S.build(w, 'fir', true); if (opt.T) w.pool.Tl.fill(+opt.T); w.relight(); }
+const g = new G({ nx: +n, ny: +n, nz: n * 1.5, h: box / n }), w = new W(g); if (opt.load) w.load(JSON.parse(fs.readFileSync(opt.load))); else { S.build(w, 'fir', true); if (opt.T) w.pool.Tl.fill(+opt.T); w.relight(); if (S.light && !opt.nolight) w.light(S.light); }
 if (opt.speed) w.speed = +opt.speed;
 const todo = acts.filter(a => /^\d/.test(a)).map(a => { const [t, x] = a.split(':'); return [+t, x]; }), every = +(opt.every || 1), t0 = Date.now(); let next = 0, Tm = 0, Pm = 0, out = null;
 while (w.time < +T && Date.now() - t0 < (+opt.max || 100) * 1e3) { if (todo.length && w.time >= todo[0][0]) { const x = todo.shift()[1], [k, r] = x.split('='); if (k === 'lid' || k === 'blanket') w.setCover(true, k === 'blanket'); else if (k === 'open') w.setCover(false); else if (k === 'off') w.pool.heater = 0; else if (k === 'stop') w.pour = null; else w.pour = { what: k, rate: +r }; console.log('   ', w.time.toFixed(1), 's:', x); }

@@ -107,7 +107,9 @@ class FireGas {
       const d = (w[e - PXY] + w[e + 2 * PXY] + w[e - 1] + w[e - 1 + PXY] + w[e + 1] + w[e + 1 + PXY] + w[e - PX] + w[e - PX + PXY] + w[e + PX] + w[e + PX + PXY] - 5 * (w[e] + w[e + PXY])) / 24;
       const q = ks[c] = 0.5 * (a * a + b * b + d * d), t = Tc[c] / 293.15; nu[c] = CNU * h * Math.sqrt(q) + 1.5e-5 * t * Math.sqrt(t); }
   }
-  inside(i, j, k) { const c = this.cover; if (!c) return 0; const h = this.h, x = (i + 0.5) * h - c.x, y = (j + 0.5) * h - c.y, z = (k + 0.5) * h; return z < c.z1 && z > c.z0 && x * x + y * y < c.r * c.r ? 1 : 0; }
+  /* cover: { x, y, r, z0, z1, open }: a wall from z0 to z1. Closed: a round lid. open: a square chimney without ends, r is half its width. Put its walls on even cell lines: the coarse grids of the pressure step then see them.
+     A round or misplaced chimney leaves an error of 80% in the pressure and the flow blows up; a square one 1%, with a wall that lets 5% through and twice the cycles */
+  inside(i, j, k) { const c = this.cover; if (!c) return 0; const h = this.h, x = (i + 0.5) * h - c.x, y = (j + 0.5) * h - c.y, z = (k + 0.5) * h; return z < c.z1 && z > c.z0 && (c.open ? Math.abs(x) < c.r && Math.abs(y) < c.r : x * x + y * y < c.r * c.r) ? 1 : 0; }
   maxdt(cfl = 0.5) { const { nx, ny, nz, u, v, w, nu, h, PX, PXY, V0 } = this; let m = 1e-9, d = 0, c = 0;
     for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0, e = V0 + PX * j + PXY * k; i < nx; i++, c++, e++) {
       const s = Math.max(Math.abs(u[e]), Math.abs(u[e + 1])) + Math.max(Math.abs(v[e]), Math.abs(v[e + PX])) + Math.max(Math.abs(w[e]), Math.abs(w[e + PXY])); if (s > m) m = s; if (nu[c] > d) d = nu[c]; }
@@ -133,7 +135,7 @@ class FireGas {
     this.forces(dt); this.project(dt); this.derive(); this.time += dt; this.steps++; this.dt0 = dt;
   }
   carry(dt, dir, D, m) { // across every face in one direction: what the flow carries (upwind value with a limited slope) and what small swirls mix
-    const { nx, ny, nz, s, s2, nu, rho, ir, air, tally, h, PX, PXY, V0 } = this, vel = [this.u, this.v, this.w][dir], E = [1, PX, PXY][dir], l = dt / h, h3 = h ** 3, g = dt / (h * h) / PRT * 0.25, wall = !!this.cover, row = this.row ||= new Float64Array(Math.max(nx, ny, nz) + 1), mix = this.row2 ||= new Float64Array(row.length), lines = [ny * nz, nx * nz, nx * ny][dir];
+    const { nx, ny, nz, s, s2, nu, rho, ir, air, tally, h, PX, PXY, V0 } = this, vel = [this.u, this.v, this.w][dir], E = [1, PX, PXY][dir], l = dt / h, h3 = h ** 3, g = dt / (h * h) / PRT * 0.25, wall = !!this.cover && !(dir === 2 && this.cover.open), row = this.row ||= new Float64Array(Math.max(nx, ny, nz) + 1), mix = this.row2 ||= new Float64Array(row.length), lines = [ny * nz, nx * nz, nx * ny][dir];
     for (let q = 0; q < N; q++) { const a = s[q]; let any = air[q] !== 0; if (!any) for (let c = 0; c < a.length; c++) if (a[c] !== 0) { any = true; break; } this.live[q] = any; }
     for (let L = 0; L < lines; L++) {
       let c0, e0, i = 0, j = 0, k = 0;
@@ -173,20 +175,20 @@ class FireGas {
     let t = this.u; this.u = this.u2; this.u2 = t; t = this.v; this.v = this.v2; this.v2 = t; t = this.w; this.w = this.w2; this.w2 = t; this.F = F0; this.F0 = F;
   }
   project(dt) {
-    const { nx, ny, nz, h, u, v, w, rho, n, s, p, Tc, wind, PX, PXY, V0 } = this, xy = nx * ny, l = this.mg.L[0], { cx, cy, cz, a, b } = l, i2 = 1 / (h * h), wall = !!this.cover, leak = this.leak; let c = 0;
+    const { nx, ny, nz, h, u, v, w, rho, n, s, p, Tc, wind, PX, PXY, V0 } = this, xy = nx * ny, l = this.mg.L[0], { cx, cy, cz, a, b } = l, i2 = 1 / (h * h), wall = !!this.cover, leak = this.cover && this.cover.open ? 0.05 : this.leak; let c = 0;
     a.fill(0);
     for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0, e = V0 + PX * j + PXY * k; i < nx; i++, c++, e++) {
       const r = rho[c], me = wall ? this.inside(i, j, k) : 0, o = 2 * i2 / r; let X = 0, Y = 0, Q = 0;
       if (i) X = 2 * i2 / (r + rho[c - 1]); else if (wind > 0) u[e] = wind; else a[c] += o; if (i === nx - 1) a[c] += o;
       if (j) Y = 2 * i2 / (r + rho[c - nx]); else a[c] += o; if (j === ny - 1) a[c] += o;
       if (k) Q = 2 * i2 / (r + rho[c - xy]); else w[e] = 0; if (k === nz - 1) a[c] += o;
-      if (wall) { if (i && me !== this.inside(i - 1, j, k)) { X *= leak; u[e] = 0; } if (j && me !== this.inside(i, j - 1, k)) { Y *= leak; v[e] = 0; } if (k && me !== this.inside(i, j, k - 1)) { Q *= leak; w[e] = 0; } }
+      if (wall) { if (i && me !== this.inside(i - 1, j, k)) { X *= leak; u[e] = 0; } if (j && me !== this.inside(i, j - 1, k)) { Y *= leak; v[e] = 0; } if (k && !this.cover.open && me !== this.inside(i, j, k - 1)) { Q *= leak; w[e] = 0; } }
       cx[c] = X; cy[c] = Y; cz[c] = Q;
     }
     c = 0; const [s0, s1, s2, s3] = s, s11 = s[11];
     for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0, e = V0 + PX * j + PXY * k; i < nx; i++, c++, e++) { const t = R * Tc[c] * (s0[c] * iW[0] + s1[c] * iW[1] + s2[c] * iW[2] + s3[c] * iW[3] + s11[c]) / p - 1;
       b[c] = ((u[e + 1] - u[e] + v[e + PX] - v[e] + w[e + PXY] - w[e]) / h - t / (1 + t) / dt) / dt; }
-    this.mg.setup(); for (let q = 0; q < this.cycles; q++) this.mg.cycle(0);
+    this.mg.setup(); for (let q = 0; q < this.cycles * (this.cover && this.cover.open ? 2 : 1); q++) this.mg.cycle(0);
     if (this.check) { this.mg.residual(l); let m = 0, z = 0; for (c = 0; c < n; c++) { z += b[c] ** 2; m += l.y[c] ** 2; } this.left = Math.sqrt(m / z); }
     const x = l.x, d = dt * h; c = 0;
     for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0, e = V0 + PX * j + PXY * k; i < nx; i++, c++, e++) { const g = 2 * i2 / rho[c] * d * x[c];

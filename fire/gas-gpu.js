@@ -15,8 +15,8 @@ uniform ivec3 n; uniform ivec2 ts; uniform int cols; uniform float h, dt;
 ivec2 at(ivec3 p){ return ivec2(p.x+ts.x*(p.z%cols), p.y+ts.y*(p.z/cols)); }
 ivec3 me(){ ivec2 f=ivec2(gl_FragCoord.xy), t=f/ts; return ivec3(f-t*ts, t.y*cols+t.x); }
 bool cell(ivec3 p){ return all(greaterThanEqual(p,ivec3(0)))&&all(lessThan(p,n)); }
-uniform vec4 cov; uniform float covz;                       // cover: x, y, r, on or off; its top
-int inside(ivec3 p){ if(cov.w<0.5) return 0; vec3 q=(vec3(p)+0.5)*h; return q.z<covz && dot(q.xy-cov.xy,q.xy-cov.xy)<cov.z*cov.z ? 1 : 0; }
+uniform vec4 cov; uniform float covz, cov0;                 // cover: x, y, r, 0 off, 1 lid, 2 tube with open ends; its top and bottom
+int inside(ivec3 p){ if(cov.w<0.5) return 0; vec3 q=(vec3(p)+0.5)*h; return q.z<covz && q.z>cov0 && (cov.w>1.5 ? max(abs(q.x-cov.x),abs(q.y-cov.y))<cov.z : dot(q.xy-cov.xy,q.xy-cov.xy)<cov.z*cov.z) ? 1 : 0; }
 `;
 const speeds = `
 uniform sampler2D V; uniform float wind;
@@ -43,7 +43,7 @@ struct Q{ vec4 a,b,c; float r,nu; };
 Q get(ivec3 p){ ivec2 t=at(p); vec4 d=texelFetch(D,t,0); return Q(texelFetch(A,t,0),texelFetch(B,t,0),texelFetch(C,t,0),d.x,nuOf(d)); }
 vec4 lim(vec4 a,vec4 b){ vec4 s=sign(a), m=min(min(0.5*abs(a+b),2.0*abs(a)),2.0*abs(b)); return mix(vec4(0),s*m,greaterThan(a*b,vec4(0))); }
 void flux(ivec3 l,ivec3 e,int k,int m,float U,Q L,Q R,out vec4 fa,out vec4 fb,out vec4 fc){                                     // from cell l into cell l + e, U in cells per step
-  float mix_=0.0; if(inside(l)==inside(l+e)) mix_=dt/(h*h)/0.5*0.25*(L.nu+R.nu)*(L.r+R.r); bool up=U>0.0; ivec3 o=up?l-e:l+2*e; int f=up?k-1:k+2; if(f<0||f>=m) o=up?l:l+e; ivec2 t=at(o);
+  float mix_=0.0; if(inside(l)==inside(l+e)||(e.z==1&&cov.w>1.5)) mix_=dt/(h*h)/0.5*0.25*(L.nu+R.nu)*(L.r+R.r); bool up=U>0.0; ivec3 o=up?l-e:l+2*e; int f=up?k-1:k+2; if(f<0||f>=m) o=up?l:l+e; ivec2 t=at(o);
   vec4 oa=texelFetch(A,t,0), ob=texelFetch(B,t,0), oc=texelFetch(C,t,0); float w=0.5*(1.0-abs(U));
   if(up){ fa=U*(L.a+w*lim(L.a-oa,R.a-L.a)); fb=U*(L.b+w*lim(L.b-ob,R.b-L.b)); fc=U*(L.c+w*lim(L.c-oc,R.c-L.c)); } else { fa=U*(R.a-w*lim(oa-R.a,R.a-L.a)); fb=U*(R.b-w*lim(ob-R.b,R.b-L.b)); fc=U*(R.c-w*lim(oc-R.c,R.c-L.c)); }
   float iL=1.0/L.r, iR=1.0/R.r; fa-=mix_*(R.a*iR-L.a*iL); fb-=mix_*(R.b*iR-L.b*iL); fc-=mix_*(R.c*iR-L.c*iL); }
@@ -81,11 +81,11 @@ void main(){ ivec3 p=me(); ivec3 X=ivec3(1,0,0),Y=ivec3(0,1,0),Z=ivec3(0,0,1); i
   g+=nn/(h*h)*lap; push.z+=9.81*(rhoAir*rr.z-1.0);
   vec3 v=(c0+dt*(a1*g+a0*texelFetch(F0,at(p),0).xyz+push))/(1.0+dt*drag*vec3(length(cu),length(cv),length(cw)));
   if(p.z==0) v.z=0.0; if(p.x==0&&wind>0.0) v.x=wind;
-  if(cov.w>0.5&&cell(p)){ int i=inside(p); if(p.x>0&&inside(p-X)!=i) v.x=0.0; if(p.y>0&&inside(p-Y)!=i) v.y=0.0; if(p.z>0&&inside(p-Z)!=i) v.z=0.0; }
+  if(cov.w>0.5&&cell(p)){ int i=inside(p); if(p.x>0&&inside(p-X)!=i) v.x=0.0; if(p.y>0&&inside(p-Y)!=i) v.y=0.0; if(cov.w<1.5&&p.z>0&&inside(p-Z)!=i) v.z=0.0; }
   oV=vec4(v,0); oF=vec4(g,0); }`,
   setup: head + `uniform sampler2D A,C,D1,V; uniform float wind,leak,p0; layout(location=0) out vec4 oK; layout(location=1) out vec4 oB;
 void main(){ ivec3 p=me(); if(!cell(p)){ oK=oB=vec4(0); return; } ivec2 t=at(p); float r=texelFetch(D1,t,0).x, i2=1.0/(h*h), o=2.0*i2/r, a=0.0; vec3 k=vec3(0); int in_=inside(p);
-  for(int d=0;d<3;d++){ ivec3 e=ivec3(d==0,d==1,d==2); if(p[d]>0){ k[d]=2.0*i2/(r+texelFetch(D1,at(p-e),0).x); if(cov.w>0.5&&inside(p-e)!=in_) k[d]*=leak; } else if(d<2&&!(d==0&&wind>0.0)) a+=o; if(p[d]==n[d]-1) a+=o; }
+  for(int d=0;d<3;d++){ ivec3 e=ivec3(d==0,d==1,d==2); if(p[d]>0){ k[d]=2.0*i2/(r+texelFetch(D1,at(p-e),0).x); if(cov.w>0.5&&!(d==2&&cov.w>1.5)&&inside(p-e)!=in_) k[d]*=leak; } else if(d<2&&!(d==0&&wind>0.0)) a+=o; if(p[d]==n[d]-1) a+=o; }
   vec4 s=texelFetch(A,t,0); float T=texelFetch(D1,t,0).y, m=dot(s,vec4(${ff(1 / W.O2)},${ff(1 / W.CO2)},${ff(1 / W.H2O)},${ff(1 / W.N2)}))+texelFetch(C,t,0).w, th=${ff(R)}*T*m/p0-1.0;
   vec3 v=texelFetch(V,t,0).xyz; float div=(texelFetch(V,at(p+ivec3(1,0,0)),0).x-v.x+texelFetch(V,at(p+ivec3(0,1,0)),0).y-v.y+texelFetch(V,at(p+ivec3(0,0,1)),0).z-v.z)/h;
   oK=vec4(k,a); oB=vec4((div-th/(1.0+th)/dt)/dt,0,0,0); }`,
@@ -138,7 +138,7 @@ class FireGasGPU {
   tex(w, h, f) { const gl = this.gl, t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, f || gl.RGBA32F, w, h); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); t.id = this.made.length; t.w = w; t.h = h; this.made.push(t); return t; }
   target(ts) { const gl = this.gl, k = ts.map(t => t.id).join(); let f = this.fbs.get(k); if (!f) { f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); ts.forEach((t, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0)); gl.drawBuffers(ts.map((_, i) => gl.COLOR_ATTACHMENT0 + i)); const s = gl.checkFramebufferStatus(gl.FRAMEBUFFER); if (s !== gl.FRAMEBUFFER_COMPLETE) throw new Error('this card cannot draw into 32-bit pictures (' + s + ')'); this.fbs.set(k, f); } gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.viewport(0, 0, ts[0].w, ts[0].h); }
   set(P, o) { const gl = this.gl; let unit = 0; for (const k in o) { const u = P.u[k]; if (!u) continue; const v = o[k]; switch (u.type) { case gl.SAMPLER_2D: gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, v); gl.uniform1i(u.at, unit++); break; case gl.FLOAT: gl.uniform1f(u.at, v); break; case gl.INT: gl.uniform1i(u.at, v); break; case gl.INT_VEC3: gl.uniform3iv(u.at, v); break; case gl.INT_VEC2: gl.uniform2iv(u.at, v); break; case gl.FLOAT_VEC4: gl.uniform4fv(u.at, v); break; case gl.FLOAT_VEC2: gl.uniform2fv(u.at, v); break; case gl.FLOAT_VEC3: gl.uniform3fv(u.at, v); } } }
-  run(k, to, o, l = this.lay) { const gl = this.gl, P = this.P[k], c = this.cover; gl.useProgram(P.p); this.target(to); this.set(P, { n: l.n, ts: l.ts, cols: l.cols, h: this.h, dt: this.dt, wind: this.wind, cov: c ? [c.x, c.y, c.r, 1] : [0, 0, 0, 0], covz: c ? c.z1 : 0, ...o }); gl.bindVertexArray(this.vao); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+  run(k, to, o, l = this.lay) { const gl = this.gl, P = this.P[k], c = this.cover; gl.useProgram(P.p); this.target(to); this.set(P, { n: l.n, ts: l.ts, cols: l.cols, h: this.h, dt: this.dt, wind: this.wind, cov: c ? [c.x, c.y, c.r, c.open ? 2 : 1] : [0, 0, 0, 0], covz: c ? c.z1 : 0, cov0: c ? c.z0 : 0, ...o }); gl.bindVertexArray(this.vao); gl.drawArrays(gl.TRIANGLES, 0, 3); }
   reset() { const gl = this.gl, a = this.air; gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); this.dt = 0; for (const i of [0, 1]) { this.run('fill', [this.A[i], this.B[i], this.C[i], this.D[i]], { a: [...a.slice(0, 4)], b: [0, 0, 0, 0], c: [a[8], 0, 0, 0], d: [this.rhoAir, this.T, 0, 0] }); this.run('fill', [this.V[i], this.F[i]], { a: [this.wind, 0, 0, 0], b: [0, 0, 0, 0] }); } this.run('fill', [this.L[0].x], { a: [0, 0, 0, 0] });
     this.time = 0; this.steps = 0; this.dt0 = 0; this.fast = Math.abs(this.wind) + 0.01; this.nuMax = 2e-5; this.last = null; this.lastP = null; this.power = 0; this.age = 0; for (const r of Object.values(this.reads)) r.drop = true; }
   clearSources() { this.ns = 0; }
@@ -151,9 +151,9 @@ class FireGasGPU {
     const pl = new Float32Array(32); this.pilot.slice(0, 8).forEach((p, i) => pl.set(p, 4 * i));
     this.run('burn', [A[0], B[0], C[0], D1], { A: A[1], B: B[1], C: C[1], D: D[0], SC: src[2], fuel: [f.soot, f.rad, f.Tign, f.Tcrit], powderK: f.powderK, pilot: pl, pilots: Math.min(8, this.pilot.length) });
     this.run('force', [V[1], F[1]], { V: V[0], D: D[0], D1, F0: F[0], SM: src[3], a1: 1 + 0.5 * r, a0: -0.5 * r, rhoAir: this.rhoAir }); F.reverse();
-    this.run('setup', [L[0].K, L[0].b], { A: A[0], C: C[0], D1, V: V[1], leak: this.leak, p0: this.p });
+    this.run('setup', [L[0].K, L[0].b], { A: A[0], C: C[0], D1, V: V[1], leak: this.cover && this.cover.open ? 0.05 : this.leak, p0: this.p });
     for (let q = 1; q < L.length; q++) this.run('coarsen', [L[q].K], { K: L[q - 1].K, ts2: L[q - 1].ts, cols2: L[q - 1].cols }, L[q]);
-    for (let c = 0; c < this.cycles; c++) this.cycle(0);
+    for (let c = 0; c < this.cycles * (this.cover && this.cover.open ? 2 : 1); c++) this.cycle(0);
     this.run('project', [V[0]], { X: L[0].x, K: L[0].K, V: V[1], D1 }); this.run('derive', [D[1]], { V: V[0], D1 }); D.reverse();
     this.time += dt; this.steps++; this.dt0 = dt; this.age++; }
   sweep(l, w) { this.run('sweep', [l.y], { X: l.x, K: l.K, B: l.b, w, mode: 0 }, l); const t = l.x; l.x = l.y; l.y = t; }

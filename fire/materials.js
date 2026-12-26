@@ -19,6 +19,9 @@ const src = {
   birch: ['Chemical Engineering Transactions 39 (2014), 255', 'seen'],
   chamise: ['Cohen 1986 and USDA INT-RP-243', 'seen'],
   canola: ['Buda-Ortins, Auto-Ignition of Cooking Oils, Univ. of Maryland; Wikipedia', 'seen'],
+  firelog: ['Wikipedia, Firelog (Duraflame Easy Time, 14,420 Btu/lb)', 'read'],
+  uc: ['UC Cooperative Extension: wood-wax fire logs are about 50% wax', 'seen'],
+  paraffin: ['Wikipedia, Paraffin wax: 42 MJ/kg net, 900 kg/m3, C31H64', 'read'],
   choice: ['Chosen for this sim', 'choice']
 };
 /* solids. G: oven-dry mass over volume at 12% moisture (kg/L); hhv MJ/kg; green: moisture when freshly cut, % of dry mass (heartwood) */
@@ -34,6 +37,8 @@ const solids = {
   needles: { name: 'Pine needles', G: 0.51, hhv: 18.61, green: 130, sav: 5760, atoms: soft, from: { G: 'brown', sav: 'brown', hhv: 'rothermel', green: 'choice', atoms: 'choice' } },
   brush: { name: 'Chamise brush', G: 0.5126, hhv: 20.7, green: 60, sav: 6560, atoms: soft, from: { G: 'rothermel', sav: 'chamise', hhv: 'chamise', green: 'chamise', atoms: 'choice' } }
 };
+/* store-bought log: half wax, half sawdust, so half the char of wood */
+solids.firelog = { name: 'Store-bought fire log', G: 0.95, hhv: 33.5, green: 10, char: 0.095, atoms: [68, 10.6, 19.9], from: { hhv: 'firelog', atoms: 'uc', G: 'choice' }, note: 'Wax and sawdust. Density chosen. Real wax melts and soaks through the log; here it turns to gas along with the wood.' };
 solids.birch.hhv = 18.84; solids.birch.from.hhv = 'briggs'; solids.birch.note = 'No heating value found for paper birch wood; white oak\u2019s is used for it.';
 solids.birchbark.note = '749 kg/m3 at 10% moisture, turned into dry mass.';
 /* liquids. Tb boiling point K, L heat of vaporization J/kg, net heat J/kg, M g/mol, flash and auto K, minf and kb: Babrauskas pool numbers, soot and rad: shares of fuel mass and of heat */
@@ -59,13 +64,16 @@ const agents = {
   foam: { name: 'Foam', rate: 0.1, max: 0.3, d: 4e-3, speed: 5, from: 'Chosen; NFPA 11 asks for 4.1 L of solution per m2 and minute on fuel oil', how: 'choice' },
   sand: { name: 'Sand', rate: 0.5, max: 2, d: 5e-4, speed: 3, from: 'Chosen: a shovel every few seconds', how: 'choice' }
 };
-const missing = ['char yield, one species at a time (19% of white oak is used for all)', 'bark density for Douglas-fir and oak (left out)', 'heat of vaporization measured for burning cooking oil', 'oil thrown up per kg of water', 'sparks per kg of campfire wood', 'heat output of a match (a candle\u2019s 77 W is used)', 'soot from gasoline, kerosene and cooking oil', 'heat capacity of kerosene and heat conductivity of the liquid fuels (usual textbook values, not checked against a source)', 'moisture of bark and live grass (chosen)'];
+const missing = ['char yield, one species at a time (19% of white oak is used for all)', 'bark density for Douglas-fir and oak (left out)', 'heat of vaporization measured for burning cooking oil', 'oil thrown up per kg of water', 'sparks per kg of campfire wood', 'heat output of a match (a candle\u2019s 77 W is used)', 'temperature and mass of glowing char cloth and of a bow drill ember (estimated)', 'mass of metal scraped off a fire steel (30 mg a strike, estimated)', 'heat a lightning strike leaves in wood (10 kJ, estimated)', 'air speed from bellows and from waving a hand fan (estimated)', 'density of store-bought fire logs (chosen)', 'soot from gasoline, kerosene and cooking oil', 'heat capacity of kerosene and heat conductivity of the liquid fuels (usual textbook values, not checked against a source)', 'moisture of bark and live grass (chosen)'];
 const R = 8.314462;
 // everything the solid model needs for one material, with fuel gas made from what is left when char is taken out: atoms and energy balance by construction
-function solid(key) { const m = solids[key], s = m.atoms[0] + m.atoms[1] + m.atoms[2], a = m.atoms.map(x => x / s), y = wood.char, net = m.hhv * 1e6 - 2.442e6 * 8.936 * a[1];
-  return { key, ...m, rho: m.G * 1000, net, gas: [(a[0] - y) / (1 - y), a[1] / (1 - y), a[2] / (1 - y)], gasHeat: (net - y * wood.charHeat) / (1 - y) }; }
+function solid(key) { const m = solids[key], s = m.atoms[0] + m.atoms[1] + m.atoms[2], a = m.atoms.map(x => x / s), y = m.char ?? wood.char, net = m.hhv * 1e6 - 2.442e6 * 8.936 * a[1];
+  return { key, ...m, char: y, rho: m.G * 1000, net, gas: [(a[0] - y) / (1 - y), a[1] / (1 - y), a[2] / (1 - y)], gasHeat: (net - y * wood.charHeat) / (1 - y) }; }
 function liquid(key) { const l = { key, ...liquids[key] }; if (!l.Tb) l.Tb = 1 / (1 / l.flash + R * Math.log(l.lfl) / (l.L * l.M / 1000)); return l; }   // Clausius-Clapeyron from the flash point up to one atmosphere
+/* a made-up fuel. o: name, base (a key of solids), G density kg/L, r radius m, wax: mass share of candle wax mixed in, char: share of the dry mass left as char. The heat and the atoms follow from the mix, so nothing burns hotter than its atoms allow */
+const WAX = { hhv: 45.2, atoms: [0.852, 0.148, 0] };
+function mix(o) { const b = solids[o.base], s = b.atoms[0] + b.atoms[1] + b.atoms[2], x = o.wax; return { name: o.name, base: o.base, G: o.G, r: o.r, wax: x, moisture: o.moisture, made: true, green: b.green, char: o.char, hhv: +(b.hhv * (1 - x) + WAX.hhv * x).toFixed(1), sav: o.r < 0.0015 ? 2 / o.r : undefined, atoms: b.atoms.map((a, i) => a / s * (1 - x) + WAX.atoms[i] * x), from: {} }; }
 const vapor = (l, T) => Math.min(0.999999, Math.exp(-l.L * l.M / 1000 / R * (1 / T - 1 / l.Tb)));     // share of the vapor in the air touching the liquid, by volume
-const api = { src, solids, liquids, wood, agents, missing, solid, liquid, vapor, Tcrit: 1905, powderK: 2.57 };
+const api = { src, solids, liquids, wood, agents, missing, mix, solid, liquid, vapor, Tcrit: 1905, powderK: 2.57 };
 if (typeof module === 'object' && module.exports) module.exports = api; else root.FireMaterials = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
