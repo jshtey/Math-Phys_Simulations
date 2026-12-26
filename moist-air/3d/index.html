@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Moist air engine V2</title>
-<meta name="claude:search" content="A dark 3D weather simulator over a mountain range. Clouds, fog, rain, snow and high ice clouds form by themselves from wind, sunlight and damp air. Pick a day, turn the view, move sliders for wind, warmth and dampness, and watch a snow line, valley fog or a summer storm appear. Like a small mountain weather model.">
+<meta name="claude:search" content="A dark 3D weather simulator over a mountain range. Clouds, fog, rain, snow and high ice clouds form by themselves from wind, sunlight and damp air. Pick a day, turn the view or fly a drone through the clouds, move sliders for wind, warmth and dampness, and watch a snow line, valley fog or a summer storm appear. Like a small mountain weather model.">
 <style>
 :root{color-scheme:dark;--page:#0a0d15;--panel:#141a28;--ink:#eef1f7;--mute:#a7b1c6;--rule:#313b52;--acc:#ffb867}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
@@ -20,6 +20,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 .ib{flex:none;min-width:46px;height:46px;padding:0 14px;border-radius:23px;border:1px solid #ffffff2e;background:#0a0d15b8;font-size:14px;display:inline-flex;align-items:center;justify-content:center;gap:8px}.ib svg{width:18px;height:18px;fill:currentColor}
 .pri{background:var(--acc);color:#1a1005;border-color:var(--acc);font-weight:600}
 [aria-pressed=true]{background:var(--acc)!important;color:#1a1005!important;border-color:var(--acc)!important}
+#fly{margin-top:10px;font-size:14px;line-height:1.45;max-width:min(330px,60vw);font-variant-numeric:tabular-nums}#fly[hidden]{display:none}#fly>*{display:block}#fly b{font-size:19px;font-weight:600}#flyr{color:var(--acc)}#flyh{color:#e4e8f2;margin-top:4px}
+#pad{position:absolute;right:12px;bottom:112px;display:flex;flex-direction:column;gap:6px}#pad .ib{touch-action:none;user-select:none;-webkit-user-select:none}.flying #above,.flying #again{display:none}.flying canvas{cursor:crosshair}
 #msg{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);margin:0;background:#0a0d15e0;border-radius:10px;padding:12px 18px;max-width:86%;text-align:center}
 #tip{position:absolute;pointer-events:none;background:#0a0d15e8;border:1px solid var(--rule);border-radius:8px;padding:6px 10px;font-size:13px;line-height:1.45;white-space:nowrap;font-variant-numeric:tabular-nums}
 #key{position:absolute;right:16px;top:16px;width:190px;font-size:13px;background:#0a0d15b8;border-radius:8px;padding:8px 10px}#key i{display:block;height:8px;border-radius:4px;margin:4px 0;background:linear-gradient(90deg,#303d8c,#2999b8 40%,#ede08c 70%,#db592e)}#key div{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums}
@@ -44,10 +46,11 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;heigh
 <body>
 <div class="app">
 <div class="stage" id="stage"><canvas id="cv" aria-label="The mountain range with its clouds, seen from the air"></canvas>
-<div class="hud"><div id="clock"></div><div id="sub"></div></div>
+<div class="hud"><div id="clock"></div><div id="sub"></div><div id="fly" hidden><b id="flyv"></b><span id="flyw"></span><span id="flyr"></span><span id="flyh"></span></div></div>
 <div id="key" hidden><span id="keyn"></span><i></i><div><span id="k0"></span><span id="k1"></span></div></div>
 <p id="msg">Building the air</p><div id="tip" hidden></div>
-<div class="play"><button class="ib pri" id="go" aria-label="Pause"></button><button class="ib" id="again">Start over</button><button class="ib" id="wind" aria-pressed="false">Wind</button><button class="ib" id="clouds" aria-pressed="true">Clouds</button><button class="ib" id="above" aria-pressed="false">From above</button></div></div>
+<div class="play"><button class="ib pri" id="go" aria-label="Pause"></button><button class="ib" id="again">Start over</button><button class="ib" id="wind" aria-pressed="false">Wind</button><button class="ib" id="clouds" aria-pressed="true">Clouds</button><button class="ib" id="above" aria-pressed="false">From above</button><button class="ib" id="drone" aria-pressed="false">Drone</button></div>
+<div id="pad" hidden><button class="ib" data-n="1">Faster</button><button class="ib" data-stop="1">Stop</button><button class="ib" data-n="-1">Slower</button><button class="ib" data-c="1">Up</button><button class="ib" data-c="-1">Down</button></div></div>
 <div class="side"><h1>Moist air engine V2</h1>
 <section><div class="days" id="days"></div><p id="say"></p></section>
 <section><dl class="nums" id="nums"></dl></section>
@@ -63,6 +66,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;heigh
 <div class="more" id="more">
 <h2>What you are looking at</h2>
 <p>A box of air about 32 km wide and 13 km high over a mountain range (14 km wide and 9 km high on the fog day). The wind, warmth and water in every cell are computed as you watch. Nobody places a cloud: one appears where rising air cools until it can hold no more vapor. Drag to turn, scroll or pinch to zoom, drag with two fingers or the right button to slide, and tap the ground to read it.</p>
+<p>The drone is a camera, not flight physics: it has no weight and the air does not feel it. Scroll to fly faster, back to slow down and reverse, and press the wheel or F to stop. Click the picture or press T to take the mouse, and T or Escape to give it back. With the mouse taken, moving it looks around, holding left goes down and holding right goes up. Space or E also goes up, Q or Alt down, and Shift with the wheel zooms. The wind it reads is the computed wind of the cell it is in.</p>
 <p>The land itself was grown by the mountain and land solvers of the Solver map (numbers 22 and 89). You can open a mountain you saved in the mountain simulator instead.</p>
 <div class="three">
 <div><h3>Solved from laws</h3><ul><li>The wind in 3D: Newton's laws for air that is thinner higher up (Pauluis 2008), pushing round the land</li><li>Where cloud and ice form, and the heat this frees, from energy and water that are kept, and Clausius and Clapeyron's law</li><li>Snow that melts on the way down cools the air; rain that freezes warms it</li><li>Where the Sun stands, how steep each slope faces it, and the shadow of one mountain on another</li><li>Heat soaking into five layers of soil</li></ul></div>
@@ -75,6 +79,6 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;heigh
 <h2>What is rough</h2>
 <ul><li>Cells are 335 to 670 m wide (147 to 293 m on the fog day), so one summer cloud is a few cells across and looks smoother than a real one. Small clouds are missing.</li><li>The snow line falls where the starting air puts it. It has not been compared with a measured storm.</li><li>The box repeats at its sides. A strip near them eases the air back to the starting day, so weather there means little.</li><li>The numbers above the sliders are single extremes over the whole box, not a forecast.</li><li>Fine detail runs slowly on most computers. Use Quick on a phone.</li></ul>
 </div>
-<script src="view.js"></script><script src="scenes.js"></script><script src="app.js"></script>
+<script src="drone-engine.js"></script><script src="view.js"></script><script src="scenes.js"></script><script src="app.js"></script>
 </body>
 </html>

@@ -6,7 +6,7 @@ let a = null, s = null, id = 0, on = false, pace = Infinity, waiting = false, cl
 const EMAX = .25;                                         // brightest cloud the picture can hold, light met per meter
 onmessage = e => { const m = e.data; try {
   if (m.type === 'start') { id = m.id; s = m.scene; on = false; const g = m.grid, land = Air3D.landFor(m.land, { x: m.x, y: m.y, nx: g.nx, ny: g.ny, dx: g.dx, rim: g.nx * g.dx * .16 }), n = 320, W = g.nx * g.dx, fine = Air3D.landFor(m.land, { x: m.x, y: m.y, nx: n, ny: n, dx: W / n, rim: W * .16, level: land.low });
-    for (let i = 0; i < fine.ground.length; i++) fine.ground[i] += fine.low - land.low; a = SCENES3D.stir(new Air3D(SCENES3D.options(Air3D, s, land, g)), s, m.seed || 1); geo = { nx: g.nx, ny: g.ny, nz: g.nz, W, top: a.top, thin: a.dz[0], ratio: a.dz[1] / a.dz[0], n };
+    for (let i = 0; i < fine.ground.length; i++) fine.ground[i] += fine.low - land.low; a = SCENES3D.stir(new Air3D(SCENES3D.options(Air3D, s, land, g)), s, m.seed || 1); geo = { nx: g.nx, ny: g.ny, nz: g.nz, W, top: a.top, thin: a.dz[0], ratio: a.dz[1] / a.dz[0], n, rho: Array.from(a.rho).slice(0, g.nz) };
     const h = Float32Array.from(fine.ground), coarse = a.map('ground'); postMessage({ type: 'land', id, geo, heights: h, coarse, peak: a.peak, slope: a.slope }, [h.buffer]); waiting = false; clock = 0; send(); }
   if (m.type === 'run') { on = m.on; pace = m.pace || Infinity; simAt = a ? a.time : 0; clock = performance.now(); if (on && !busy) { busy = true; tick(); } }
   if (m.type === 'ack') waiting = false;

@@ -12,6 +12,8 @@ Wind, clouds, fog, rain, ice clouds and snow over any height map, with sunlight 
 | `test.js`, `test-ref.json` | 15 known-answer checks: `node test.js`, about 4 minutes |
 | `index.html`, `app.js`, `view.js`, `worker.js`, `land-a.json`, `land-b.json` | The page |
 
+The page flies the shared drone engine, `drone-engine.js`, copied unchanged from commit 9635910. It is only a camera: the air does not feel it.
+
 ## Use
 
 ```js
