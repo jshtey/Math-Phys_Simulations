@@ -67,3 +67,4 @@ sup{white-space:nowrap}
 @media(max-height:480px) and (min-width:560px){#panel{width:min(330px,50vw);justify-self:end}}
 #dial::-webkit-slider-runnable-track{background:linear-gradient(to right,var(--line) var(--a,50%),var(--ink) var(--a,50%),var(--ink) var(--b,50%),var(--line) var(--b,50%))}#dial::-moz-range-progress{background:var(--line)}
 @media(max-height:480px){#drone{z-index:1}#fly .ends,#fly p{display:none}#fly{padding-block:8px;width:230px}#fly input{margin-bottom:4px}}
+#fly #hold{color:var(--ink);font-weight:600}#fly #hold.on{background:var(--yellow);border-radius:6px;padding:8px 9px 5px}@media(max-height:480px){#fly #hold{display:block}}@media(pointer:coarse){#fly #hold{display:none}}

@@ -21,7 +21,9 @@ Press **Drone** on the main view. The controls are the same list as in the other
 |---|---|
 | Scroll forward, back (or W, S) | faster, slower; past zero it flies backward |
 | Press the scroll wheel, or F | stops at once |
-| Left click and drag (or arrows, A, D) | look around |
+| Click the picture, or T | the mouse steers with no button held; T or Esc frees it |
+| Left click, right click, while the mouse steers | down, up; both together cancel |
+| Drag while the mouse is free (or arrows, A, D) | look around |
 | Shift + scroll | zoom, no wider than 60 degrees |
 | Space or E; Q or Alt | up; down |
 | Esc | leave |
