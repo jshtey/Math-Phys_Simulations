@@ -5,5 +5,13 @@ The Mt. Baker ski area on its real lidar ground: Chairs 1 to 8, the mapped runs,
 - `rope.js`, `lift.js`, `sky.js`, `lib/drone-engine.js`: copies from V1.
 - `chairs.js`: `FixedLift`, a real fixed-grip lift on `RopeLoop`; "live" (rope solved) or "light" (chairs run along the settled shape). `plans(land, rest)` holds the facts and estimates per lift.
 - `land.js`: ground, slopes, runs, trees. `crowd.js`: skiers on the runs. `people.js`: jointed bodies. `world.js`: drawing. `app.js`: camera, controls, panels.
+- `skier.js`: one skier, solved (no drawing). `play.js`: skiing on the page: keys, buttons, camera, falls, tracks, spray.
 - `data/`: made by `tools/make_data.py` (needs the raw downloads) and `tools/make_rest.js` (run again after changing a rope, tower or the ground).
-- Test: `node tests/test.js`.
+- Tests: `node tests/test.js` (area, lifts, crowd), `node tests/ski.js` (skier).
+
+## Reusable
+
+- `rope.js` (`RopeLoop`): moving rope loop on towers. Test: `skilift/tests` and `tests/test.js ropes`. Limits: no sideways wind, no rope bending stiffness.
+- `chairs.js` (`FixedLift`): any fixed-grip chairlift from its ends, towers and ground. Limits: straight lines, no detachable grips.
+- `skier.js` (`Skier`): needs only `ground(x, z)` and an optional `hit(x, y, z, r)`. Limits: one ski, no fore-and-aft balance, one kind of snow; steering, leg and balance numbers are fitted.
+- `land.js`: 16-bit height PNG reader (browser and Node), tree lookup. `people.js`: jointed bodies.
