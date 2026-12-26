@@ -15,6 +15,7 @@
             OWN              the same for an animal's own mouth: a large one grazes its square down and has to move on
             LUCK             half of them find that much more than this, half that much less. It matters only when food is short: a full animal eats what it needs
             MIX, SCALE       what else differs between animals of one kind: levels of condition squared a day at 5 kg, and how that changes with body mass
+            (An earlier fit had MIX .055. It let numbers swing by half from one year to the next, which no run with every animal does.)
             WALKS            share of a full day's walk on a usual day
    SIMPLIFIED  Everybody in a place has the mean genes of its herd there. A partner is always found. Nobody dies of old age (in the runs with every animal nearly all starve first).
 
@@ -22,7 +23,7 @@
    a level up or down, so well fed animals still wandered down and starved. Here only the difference moves an animal. */
 (function (root) {
 'use strict';
-const FIT = { SEEN: 1.655, CROWD: 5.25, LUCK: 0.807, MIX: 0.055, WALKS: 0.3, OWN: 0.108, SCALE: -0.273 };
+const FIT = { SEEN: 1.542, CROWD: 7.199, LUCK: 0.647, MIX: 0.178, WALKS: 0.3, OWN: 0.028, SCALE: -0.412 };
 const SIZES = 8, LEVELS = 7, WAITS = 3, GROWN = SIZES - 1, SIZE = (GROWN + WAITS) * LEVELS;
 // From world.js, which does not hand these out. tests/herds.js checks that its text still has them
 const RULES = { GRAZE: 1.3, BROWSE: 0.1, SCOPE: 5, GROW: 0.25 / Math.pow(1000, 0.25), BROOD: 150, SIGHT_COST: 0.05, SIGHT_REF: 5, WALK: 1000, READY: 1.2, FAT: 1.3 };

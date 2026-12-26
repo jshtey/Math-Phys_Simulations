@@ -21,7 +21,7 @@
 const FIELDS = ['soil', 'grass', 'shrub', 'litter', 'fungi', 'flesh', 'water', 'snow'], MATTER = FIELDS.slice(0, 6), MOVE = 8, LUCK = 24, SPREAD = 2000, RICH = 1.05;
 class LifeMap {
   constructor(land, o) {
-    this.o = o = Object.assign({ block: 4, seed: 1, days: 2, luck: true, evolve: true, look: 25, pace: 1 }, o); this.Eco = o.Eco; this.H = o.Herds(o.Eco); this.rnd = o.Eco.Random(o.seed + 77); this.herds = []; this.days = 0; this.year = 0; this.day = 90; this.count = 0; this.out = {}; this.env = {}; this.jobs = []; this.passed = 0; this.short = 0;
+    this.o = o = Object.assign({ block: 4, seed: 1, days: 2, luck: true, evolve: true, look: 50, pace: 1 }, o); this.Eco = o.Eco; this.H = o.Herds(o.Eco); this.rnd = o.Eco.Random(o.seed + 77); this.herds = []; this.days = 0; this.year = 0; this.day = 90; this.count = 0; this.out = {}; this.env = {}; this.jobs = []; this.passed = 0; this.short = 0;
     this.bed = new Float64Array(land.nx * land.ny).fill(RICH * this.Eco.AREA); this.lent = new Float64Array(this.bed.length); this.shape(land, o.block); const w = this.w, all = RICH * this.Eco.AREA;
     w.grass.fill(0.2 * all); w.shrub.fill(0.0625 * all); w.litter.fill(0.12 * all); w.fungi.fill(0.05 * all); w.soil.fill(all * (1 - 0.2 - 0.0625 - 0.12 - 0.05)); w.water.fill(0.7 * this.Eco.BUCKET);        // the ecosystem's own first year, evenly spread
     for (let i = 0; i < this.bed.length; i++) if (this.P.place[i] >= 0) this.bed[i] = 0; }

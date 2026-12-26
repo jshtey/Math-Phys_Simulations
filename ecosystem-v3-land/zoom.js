@@ -13,17 +13,17 @@
                Deep water at the edge lets nobody through. Plants, seeds and nutrients do not cross. */
 (function (root) {
 'use strict';
-const OFF = { pack: 0, care: 0, roam: 0, tone: 0, sleep: 0, brain: 0, scent: 0 }, CROSS = 16, CAP = 9000, POOLS = ['grass', 'shrub', 'litter', 'fungi', 'flesh'];
+const OFF = { pack: 0, care: 0, roam: 0, tone: 0, sleep: 0, brain: 0, scent: 0 }, CROSS = 16, CAP = 14000, POOLS = ['grass', 'shrub', 'litter', 'fungi', 'flesh'];
 class Zoom {
   constructor(M, o) {
     this.M = M; this.o = Object.assign({ settle: 0.25 }, o); this.Eco = M.Eco; const { land, P } = M, v = this.v = new o.Visit(land, { x: o.x, y: o.y, seed: o.seed || 1, Eco: M.Eco, Router: o.Router, ways: OFF, even: true, cap: CAP, W: o.W, H: o.H }), w = v.w, N = this.N = v.W * v.H, one = land.cell / 5;
     this.px = Math.round(v.P.x / land.cell); this.py = Math.round(v.P.y / land.cell); this.place = new Int32Array(N); this.point = new Int32Array(N); this.cells = new Map(); this.beds = new Map(); this.days = 0; this.lived = 0; this.crossed = { in: 0, out: 0 };
     for (let i = 0; i < N; i++) { const x = this.px + Math.round((i % v.W + 0.5) / one), y = this.py + Math.round(((i / v.W | 0) + 0.5) / one), q = this.point[i] = y * land.nx + x, p = this.place[i] = P.place[q], to = p >= 0 ? this.cells : this.beds, k = p >= 0 ? p : q; if (!to.has(k)) to.set(k, []); to.get(k).push(i); }
     this.had = M.squares.slice(); for (const [p, c] of this.cells) M.squares[p] = Math.max(0, M.squares[p] - c.length); for (const [q, c] of this.beds) M.lent[q] += c.length; M.borders();
-    this.herds = M.herds.map(h => ({ h, sp: -1, owed: 0 })); this.edges(); w.day = M.w.day; this.fill(true); this.deal(null); this.left = Math.round(this.o.settle * 365); this.all = this.left; w.day = M.w.day - this.left; if (!this.left) this.ready = true;
+    this.herds = M.herds.map(h => ({ h, sp: -1, owed: 0 })); this.edges(); w.day = M.w.day; this.fill(true); this.deal(null); this.left = Math.round(this.o.settle * 365); this.all = this.left; w.day = M.w.day - this.left; if (!this.left) this.ready = true; v.openBooks();
   }
   get settled() { return this.all ? 1 - this.left / this.all : 1; }
-  settle(days) { if (this.ready) return true; for (let d = 0; d < days && this.left > 0; d++) { this.v.day(); this.left--; } if (this.left > 0) return false; const A = this.v.w.a, at = []; for (let i = 0; i < this.v.w.n; i++) if (!A.dead[i]) at.push([A.x[i], A.y[i]]); this.clear(); this.fill(false); this.deal(at); this.v.days = 0; this.v.w.day = this.M.w.day; this.ready = true; return true; }
+  settle(days) { if (this.ready) return true; for (let d = 0; d < days && this.left > 0; d++) { this.v.day(); this.left--; } if (this.left > 0) return false; const A = this.v.w.a, at = []; for (let i = 0; i < this.v.w.n; i++) if (!A.dead[i]) at.push([A.x[i], A.y[i]]); this.clear(); this.fill(false); this.deal(at); this.v.days = 0; this.v.w.day = this.M.w.day; this.v.openBooks(); this.ready = true; return true; }
 
   /* Plants and soil: every place's amounts, put on its own cells. first: evenly. Later: in the pattern that the patch has made */
   fill(first) { const { M, v } = this, w = v.w; for (const [p, c] of this.cells) { let all = 0; const dry = c.filter(i => v.d.deep[i] < 100), on = dry.length ? dry : c;

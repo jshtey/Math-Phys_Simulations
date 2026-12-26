@@ -32,13 +32,15 @@ class Visit {
     for (let i = 0; i < N; i++) { const c = inner(i), id = P.body[c], l = d.of.get(id), top = id === -2 ? 0 : l ? l.level : id >= 0 && now.has(id) ? Math.min(now.get(id), P.level[c]) : -1e9, deep = Math.max(0, top - P.ground[c]) * 1000; w.water[i] = (deep > 0 ? B : 0.7 * B) + deep; w.snow[i] = P.ice[c] * 910;
       if (deep > 0 || P.ice[c] > 0.5) { w.soil[i] += w.grass[i] + w.shrub[i] + w.litter[i] + w.fungi[i]; w.grass[i] = w.shrub[i] = w.litter[i] = w.fungi[i] = 0; } }
     let off = 0; for (const l of d.lakes) { let here = 0; for (const k of l.cells) here += Math.max(0, w.water[k] - B) / this.mm; l.offVolume = l.volume - here; off += l.offVolume; }
-    w.waterIn = w.waterOut = 0; this.crossed = { into: 0, from: 0 }; this.held0 = w.waterHeld() / this.mm + d.held();
+    this.openBooks();
     // Slope of the ground, from the four neighbors
     this.slope = Float64Array.from({ length: N }, (_, i) => { const c = inner(i), z = P.ground; return Math.hypot(z[c + 1] - z[c - 1], z[c + P.gx] - z[c - P.gx]) / (2 * cell); });
     this.kind = new Uint8Array(N); this.areas = LIMITS.map(() => null); this.before = LIMITS.map(() => null); this.queue = new Int32Array(N); this.lift = 0;
     w.runoff = () => this.runoff(); w.walk = (i, x, y) => this.walk(i, x, y); w.cutOff = (i, j) => this.cutOff(i, j); w.climb = (i, m, far, x, y) => this.climb(i, m, far, x, y); w.ashore = (i, x, y, grown) => this.ashore(i, x, y, grown);
     d.rivers(w.water, B); this.mapAreas();
   }
+  // Start counting water from what is here now
+  openBooks() { const { w, d } = this; w.waterIn = w.waterOut = 0; for (const k of ['rain', 'dry', 'out']) d.books[k] = 0; this.crossed = { into: 0, from: 0 }; this.held0 = w.waterHeld() / this.mm + d.held(); }
   // ---- Water: called by the ecosystem at the end of each day's weather, in place of its own runoff
   runoff() { const { w, d } = this, usual = w.climate.rain, r = d.day(w.water, { T: w.T, sun: w.sun, wet: usual > 0 ? w.now.rain / usual : 0 }); w.waterIn += r.into * this.mm; w.waterOut += r.from * this.mm; this.crossed.into += r.into; this.crossed.from += r.from; this.mapAreas(); this.strand(); }
   /* All water since the visit began, m3. gap is what is unaccounted for, as a share of all water that was here or came */
