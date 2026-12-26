@@ -20,11 +20,11 @@
   function newWorld(s, preset) {
     if (!preset && w && w.preset) { w.climate = null; $('arrivals').checked = arrivalsWas; w.still = false; }      // after a ready-made world, the usual climate comes back
     const climate = w && (w.shift ? Object.assign({}, w.climate, { temp: w.climate.temp - w.shift }) : w.climate), arrivals = w && w.still ? w.arrivals : $('arrivals').checked, neutral = !$('selection').checked;
-    seed = s; w = Eco.World({ W: small ? 194 : 276, H: small ? 166 : 174, matter: 0.35, seed, cap: small ? 3500 : 6000, arrivals, neutral, lands: preset ? true : $('mixedland').checked, coast: !preset, thirst: preset ? true : $('thirst').checked, ways: preset ? true : $('ways').checked, solid: true });
-    EcoPlants.add(w); EcoDisasters.add(w); EcoStuff.add(w); EcoPeople.add(w, { cap: small ? 400 : 700 }); EcoBeast.add(w); EcoNature.add(w); EcoLand.add(w); EcoPresets.add(w); EcoStory.add(w); EcoBook.add(w); w.auto = $('auto').checked; w.mutation = +$('mut').value / 1000; rules();
+    seed = s; w = Eco.World({ W: small ? 194 : 276, H: small ? 166 : 174, matter: 0.35, seed, cap: small ? 3500 : 6000, arrivals, neutral, lands: preset ? true : $('mixedland').checked, coast: !preset, thirst: preset ? true : $('thirst').checked, ways: preset ? true : $('ways').checked, solid: true, wild: true });
+    EcoPlants.add(w); EcoDisasters.add(w); EcoStuff.add(w); EcoPeople.add(w, { cap: small ? 400 : 700 }); EcoBeast.add(w); EcoNature.add(w); EcoLand.add(w); EcoWater.add(w); EcoPresets.add(w); EcoStory.add(w); EcoBook.add(w); w.auto = $('auto').checked; w.mutation = +$('mut').value / 1000; rules();
     if (climate) w.climate = climate;
     looks = []; pickedPlant = null; plantsWas = null; if (brush && brush.startsWith('plant:')) setBrush(null); hist = []; every = 5; picked = chosen = lit = null; allKinds = false; lastBlocked = 0; $('arrivals').checked = arrivals; tree.z = tree.x = tree.y = 0; shown.clear(); if (drone) setDrone(false);
-    if (preset) { w.arrivals = $('arrivals').checked = false; EcoPresets.build(w, preset); w.preset = preset; } else w.start(16);
+    if (preset) { w.arrivals = $('arrivals').checked = false; EcoPresets.build(w, preset); w.preset = preset; } else { w.start(16); if ($('withwild').checked) w.startWild(); }
     if (hand) setHand(false); pickedPerson = ahead = aim = null; $('ffsum').hidden = true; if (!preset && $('withpeople').checked) w.people.arrive(); w.beginStory(preset && preset.name, preset && preset.says); shadeLand(); paint(); record(); showWorld(); fit(); refresh();
   }
   const PARTS = [       // name, gene, where its classes split, what each class is called
@@ -116,7 +116,7 @@
     for (const [x, y, u] of spots) {
       const i = w.cellOf(x, y); if (w.lava[i] > 0 || w.mud[i] > 0.3 && chance(i) < 0.7 || field[i] === 2 || w.cave[i] || w.ash[i] > 0.12 || w.scorch[i] > 0.6 && !w.burning.has(i)) continue;
       const deep = w.water[i] - Eco.BUCKET, snow = Math.min(1, w.snow[i] / Eco.SNOW_FULL), sh = w.shrub[i] / A, gr = w.grass[i] / A, dry = w.water[i] < 0.3 * Eco.BUCKET, kind = w.ground[i], can = w.canopy[i], G3 = w.sorts[w.kindG[i]], S3 = w.sorts[w.kindS[i]], T3 = w.sorts[w.kindT[i]], r = chance(i);
-      if (kind === 5 || deep > 400) { if (kind === 5 && w.weed && w.weed[i] > 0 && u < Math.min(0.9, w.weed[i])) put('kelp', x, y, Math.min(V.deepAt(i) * 0.8, 3 + 9 * r), u); continue; }
+      if (kind === 5 || deep > 400) { if (kind === 5 && w.weed && w.weed[i] > 0 && u < Math.min(0.75, 1.6 * w.weed[i] / 25)) put('kelp', x, y, Math.min(V.deepAt(i) * 0.8, 3 + 9 * r), u); continue; }
       if (field[i]) { if (gr > 0.05 || u < 0.6) put('crop', x, y, 1.6 + gr, 0, 1 + gr); }
       else if (can > 0.08 && u < 0.12 + 0.85 * can) { let k = pictureOf(T3, snow, false); if (k === 'oak' || k === 'apple') { const v = leaf(i, w.usual + w.tempAt(i) - w.T); if (v) k = v === 1 ? 'oakfall' : 'oakbare'; } put(k, x, y, 8 + 5 * can + 4 * r, u); }
       else if (kind === 2 && u < 0.3 && sh < 0.12) put(snow > 0.4 || w.warm[i] < -7 ? 'peak' : 'rock', x, y, 1.5 + 14 * u * r + 2 * u, u); else if (S3.boss && sh > 0.02 && u < 0.3 + 2 * sh) put('maw', x, y, 1.6 + 2 * u, u);
@@ -179,6 +179,35 @@
       if (a.nap[i] && V.dist < 400) for (let q = 0; q < 3; q++) { const u = (t * 0.35 + q / 3) % 1; V.ball(X + Math.sin(u * 5) * hi * 0.2, Y + hi * (1 + u), Z, hi * 0.08 * (0.6 + u), '#dfe8ff', 0.6 * (1 - u)); }
     }
   }
+  /* ANIMALS OF THE WATER AND THE SKY. Each is drawn on the way it took today: how deep and how high it is comes from the rules, the bends between the turns and the beat of wings and tails are DESIGN. From far above, fish are drawn larger and close under the surface, or nobody would see them. */
+  const WLOOK = { fish: { col: '#9fb6c8', mark: '#4f6a80', pat: 0, deep: 1.7 }, shark: { col: '#5f7384', mark: '#43535f', pat: 0, deep: 1.35, shark: true }, pigeon: { col: '#a9a5b4', mark: '#6d6880', pat: 0, span: 5, chord: 1.4, head: '#7a86a8' }, hawk: { col: '#a4552c', mark: '#6a3318', pat: 0, span: 7.6, chord: 2, hawk: true, head: '#c98a5a' }, puffin: { col: '#23262e', mark: '#23262e', pat: 0, span: 4.4, chord: 1.1, head: '#f2f2ee' } };
+  const wildGeo = (k, far) => { const q = WLOOK[k.key]; return solid('w:' + k.key + (far ? '~' : ''), () => k.water ? BO.fish(q, far) : BO.bird(q, far)); }, wildSize = (k, m) => Math.cbrt(m / 1000 / wildGeo(k)().volume), wildAt = new Map(), poseW = { phase: 0, amp: 0, pitch: 0, roll: 0, fade: 1, glow: 0 }; let wildW = null;
+  function wildSpot(q, f) { const T = q.trail; if (!T || T.length < 2) return [q.x, q.y, q.z]; const u = Math.max(0, Math.min(1, f === undefined ? 1 : f)) * (T.length - 1), j = Math.min(T.length - 2, u | 0), r = u - j, A = T[j], B = T[j + 1]; return [mix(A[0], B[0], r), mix(A[1], B[1], r), mix(A[2], B[2], r)]; }
+  function drawWild(f) {
+    if (wildW !== w) { wildAt.clear(); wildW = w; } if (!w.wild.length) return; const now = performance.now(), above = !V.under, seenOnes = new Set();
+    for (const q of w.wild) {
+      const k = w.wildKinds[q.k], [tx, ty, tz] = wildSpot(q, f), i = w.cellOf(tx, ty); let s = wildAt.get(q.id); if (!s) wildAt.set(q.id, s = [tx * C5, tz, ty * C5, 6.28 * chance(q.id), q.id, 0, 0, now]); seenOnes.add(q.id); const dt = Math.min(0.1, (now - s[7]) / 1000); s[7] = now;
+      const inHand = held && held.wild === q; if (inHand) { s[0] = held.x * C5; s[1] = V.top(held.x, held.y) + (held.up || 0) + 1; s[2] = held.y * C5; }
+      else { const e = 1 - Math.exp(-dt * (rate > 6 ? 9 : 4)), dx = (tx * C5 - s[0]) * e, dy = (tz - s[1]) * e, dz = (ty * C5 - s[2]) * e, go = Math.hypot(dx, dz); s[0] += dx; s[1] += dy; s[2] += dz; if (go > 0.004) { let t = Math.atan2(-dz, dx) - s[3]; t -= 6.2832 * Math.round(t / 6.2832); s[3] += t * Math.min(1, dt * 7); s[6] = mix(s[6], Math.max(-0.7, Math.min(0.7, Math.atan2(dy, go))), Math.min(1, dt * 5)); } else s[6] *= 0.95; s[5] = mix(s[5], dt ? go / dt : 0, 0.1); }
+      const X = s[0], Z = s[2], x = X / C5, y = Z / C5, G = V.ground(x, y), sc0 = wildSize(k, q.m), long = (k.water ? 11 : 2 * WLOOK[k.key].span) * sc0, big = grow(X, s[1], Z, long, (k.water ? above ? 8 : 11 : 7.5) * shrink * (k.key === 'shark' ? 1.7 : k.key === 'hawk' ? 1.5 : 1)), sc = sc0 * big, near = V.perMeter(X, s[1], Z) * long * big > 46; let Y = s[1];
+      if (!inHand) { if (k.water) { const T = V.waterTop(x, y); if (above && V.dist > 120) Y = Math.max(Y, T - 0.6 * sc); Y = Math.max(G + 0.8 * sc, Math.min(T - 0.5 * sc, Y)); } else { Y = Math.max(Y, q.act === 'dive' ? G + sc : V.top(x, y) + 1.25 * sc); } }
+      const air = !k.water && Y > V.top(x, y) + 2.2 * sc, glideNow = q.act === 'soar' && air; s[4] += dt * (k.water ? 5 + 5 * Math.min(2, s[5] / 8) : 16); poseW.phase = s[4]; poseW.amp = calm ? 0 : k.water ? 0.6 + Math.min(0.4, s[5] / 30) : inHand ? 1 : glideNow ? 0.08 : air ? 1 : q.act === 'dive' && Y < V.waterTop(x, y) ? 0.6 : 0; poseW.pitch = s[6]; poseW.roll = glideNow ? 0.35 : 0; poseW.glow = wildPick === q.id ? 0.03 : 0; poseW.fade = 1;
+      V.put('w:' + k.key + (near ? '' : '~'), wildGeo(k, !near), X, Y, Z, s[3], sc, poseW); spotsOf.set('w' + q.id, [X, Y, Z, long * big, q]);
+      if (wildPick === q.id) { const e = Math.max(0.01, 2.4 / V.perMeter(X, Y, Z)), R = long * big * 0.8, P = []; for (let t = 0; t <= 24; t++) P.push([X + R * Math.cos(t * 0.2618), Y, Z + R * Math.sin(t * 0.2618)]); V.ribbon(P, e * 0.7, '#ffffff', wildEye ? 0.35 : 0.95); if (!k.water && air) V.ribbon([[X, Y, Z], [X, V.top(x, y), Z]], e * 0.5, '#ffffff', 0.4); if (V.dist < 900 && q.trail.length > 1) V.ribbon(q.trail.map(t => [t[0] * C5, t[2], t[1] * C5]), e * 0.5, '#8fd0ff', 0.4); if (wildEye) { cam.x = x; cam.y = y; cam.up = Y - V.ground(x, y) - 0.5; } }
+    }
+    if (wildAt.size > seenOnes.size + 40) for (const id of wildAt.keys()) if (!seenOnes.has(id)) wildAt.delete(id);
+    if (wildPick !== null && !seenOnes.has(wildPick)) { wildPick = null; wildEye = false; cam.up = 0; say('That one has died', 4); }
+  }
+  let wildPick = null, wildEye = false, wildWas = '';
+  const WACT = { graze: 'eating', swim: 'swimming', hunt: 'hunting', dive: 'diving', soar: 'soaring', fly: 'flying', rest: 'resting', shelter: 'waiting out the storm', gasp: 'out of water' };
+  const highOf = q => { const k = w.wildKinds[q.k], i = w.cellOf(q.x, q.y), top = w.height[i] * 1000 + Math.max(0, w.water[i] - Eco.BUCKET) / 1000, d = q.z - top; return q.act === 'dive' ? `down to ${num(q.deep || 0, 1)} m on one breath` : k.water ? `${num(Math.max(0, -d), 1)} m deep` : d > 1 ? `${num(d)} m up` : 'on the ground'; };
+  /* The list of water and sky animals under Animals. Only drawn again when it says something new. */
+  function drawWildList() {
+    if (tab !== 'zoo' || pressing) return; const one = w.wild.find(q => q.id === wildPick), k1 = one && w.wildKinds[one.k];
+    const h = (one ? `<div class="wildone"><b>${esc(k1.name)}</b> ${kg(one.m)} kg, ${num(one.age / 365, 1)} years, ${WACT[one.act] || one.act}, ${highOf(one)}. Used ${num(one.spent * 1000 || 0)} kJ today${one.kills ? `, ${num(one.kills)} kills` : ''}${one.kids ? `, ${num(one.kids)} young` : ''}. <button class="btn${wildEye ? '' : ' pri'}" data-wfollow="1">${wildEye ? 'Stop following' : 'Follow'}</button></div>` : '') + w.wildKinds.map((k, j) => `<div class="wildrow">${pic('w:' + k.key, wildGeo(k), 52, 30, 0.6)}<span><b>${esc(k.many)}</b> ${num(w.countWild ? w.countWild(j) : 0)}<small>${esc(k.says)}</small></span><button class="btn" data-wadd="${j}">Add</button><button class="btn" data-wgo="${j}"${w.countWild && w.countWild(j) ? '' : ' disabled'}>Find one</button></div>`).join(''); if (h !== wildWas) { wildWas = h; $('wildlist').innerHTML = h; }
+  }
+  $('wildlist').onclick = e => { const b = e.target.closest('button'), d = b && b.dataset; if (!b || ahead) return; if (d.wadd !== undefined) { const j = +d.wadd, k = w.wildKinds[j], n = w.addWild(j, k.water && !k.food ? 60 : k.food === 1 ? 30 : 3); say(n ? `${num(n)} ${k.many.toLowerCase()} came` : k.water && w.countWild(j) < k.most ? 'There is no deep water for them. Make a lake or a sea under Land' : 'There are as many as fit here', 5); } else if (d.wgo !== undefined) { const L = w.wild.filter(q => q.k === +d.wgo && q.L > 0.6 * q.adult), q = L[(Math.random() * L.length) | 0]; if (q) { wildPick = q.id; followWild(true); } } else if (d.wfollow) followWild(!wildEye); wildWas = ''; drawWildList(); };
+  function followWild(on) { wildEye = on; if (!on) return; const q = w.wild.find(q => q.id === wildPick); if (!q) return; if (w.watch) w.follow(null); const k = w.wildKinds[q.k]; if (drone) setDrone(false); cam.x = q.x; cam.y = q.y; V.place(0); cam.z = V.dist * cam.z / Math.max(3.4, 5 * (k.water ? 11 : 2 * WLOOK[k.key].span) * wildSize(k, q.m)); cam.pitch = k.water ? 0.04 : q.act === 'soar' ? -0.1 : 0.3; clampCam(); picked = lit = null; say(`Following a ${k.name.toLowerCase()}. The world runs slowly meanwhile`, 6); if (!wide.matches) cv.scrollIntoView({ block: 'nearest' }); }
   // Points along a line that lies on the land or the water. All in squares.
   const over = (x, y, up = 0.3) => [x * C5, V.top(Math.max(0, Math.min(w.W, x)), Math.max(0, Math.min(w.H, y))) + up, y * C5];
   const drape = (x0, y0, x1, y1, up) => { const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 1.2)); return Array.from({ length: n + 1 }, (_, k) => over(x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n, up)); };
@@ -343,7 +372,7 @@
   function badge(x, y, n) { ctx.font = `600 ${11.5 * px}px "Segoe UI",system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const h = 15 * px, wd = ctx.measureText(n).width + 8 * px; ctx.fillStyle = 'rgba(11,14,24,.82)'; ctx.beginPath(); ctx.roundRect(x - wd / 2, y - h / 2, wd, h, h / 2); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillText(n, x, y + 0.5 * px); }
   function name(x, y, t, c, s = 12) { ctx.font = `700 ${s * px}px "Segoe UI",system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round'; ctx.lineWidth = 3 * px; ctx.strokeStyle = 'rgba(10,6,16,.85)'; ctx.strokeText(t, x, y); ctx.fillStyle = c; ctx.fillText(t, x, y); }
   function drawActs() {
-    if (V.dist > 260 || show !== 'land') return; const a = w.a, size = 11.5 * px, taken = []; let left = 40; ctx.font = `${size}px "Segoe UI",system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.lineJoin = 'round'; ctx.lineWidth = 3 * px; ctx.strokeStyle = 'rgba(11,14,24,.85)';
+    if (V.dist > 260 || show !== 'land' || V.under) return; const a = w.a, size = 11.5 * px, taken = []; let left = 40; ctx.font = `${size}px "Segoe UI",system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.lineJoin = 'round'; ctx.lineWidth = 3 * px; ctx.strokeStyle = 'rgba(11,14,24,.85)';
     const word = (s, t, c) => { if (left <= 0 || s[6] === undefined) return; const p = spotOf(s[0] * C5, s[6] - 0.12 * s[7], s[1] * C5); if (!p) return; const [x, y] = p, h = ctx.measureText(t).width / 2 + 3 * px; if (x < 0 || y < 0 || x > cv.width || y > cv.height || taken.some(q => Math.abs(q[0] - x) < q[2] + h && Math.abs(q[1] - y) < size * 1.25)) return; taken.push([x, y, h]); left--; ctx.strokeText(t, x, y); ctx.fillStyle = c; ctx.fillText(t, x, y); };
     for (const p of w.people.list) if (p.job) word(shown.get('p' + p.id) || [], p.job, '#ffe2b0'); const order = [20, 11, 4, 19, 18, 14, 13, 16, 15, 3, 2, 9, 8, 6, 7, 12, 1, 5, 0]; for (const q of order) for (let i = 0; i < w.n && left > 0; i++) if (a.act[i] === q) word(placeOf(i), Eco.ACTS[q], q === 4 ? '#ffb3a6' : q > 10 ? '#9fd8ff' : q === 2 || q === 3 ? '#ffd27a' : '#ebeef7');
   }
@@ -357,7 +386,7 @@
   function draw(f) {
     if (!V) return; const now = performance.now(), dt = Math.min(0.1, (now - drawT) / 1000); drawT = now; showWorld(); if (lit !== null && !(w.species[lit] && w.species[lit].n)) lit = null; if (chosen !== null && !w.species[chosen]) chosen = null;
     if ((waterDay !== w.day || painted < 0) && now - waterAt > 110) { waterDay = w.day; waterAt = now; V.water(); } drawCover(); drawNear(); const land_ = show === 'land'; if (land_ && !V.under) { moveClouds(); V.cloudsAt((x, y) => thick((y | 0) * w.W + (x | 0)), skyAt, veil, Math.min(1, w.now.rain / 12)); } else V.cloudsAt(null);
-    settle(f); drawAnimals(f); if (w.ways && land_) drawTies(); drawSprings(); drawCaves(); drawPeople(); drawBrigade(); drawRoads(); drawFights(); if (w.ways && land_) drawFuture(); drawMarks(); drawWatch(); drawCharges(); drawMaw(); drawMonster(f); drawShake(); drawHand();
+    settle(f); drawAnimals(f); drawWild(f); if (w.ways && land_) drawTies(); drawSprings(); drawCaves(); drawPeople(); drawBrigade(); drawRoads(); drawFights(); if (w.ways && land_) drawFuture(); drawMarks(); drawWatch(); drawCharges(); drawMaw(); drawMonster(f); drawShake(); drawHand();
     if (land_ && !V.under) V.rain(w.now.rain, w.now.wind, cloudAt, (x, y) => w.tempAt(w.cellOf(x, y)) <= 0); else V.rain(0);
     const lamps = night ? lampAt.sort((a, b) => Math.hypot(a[0] - V.target.x, a[2] - V.target.z) - Math.hypot(b[0] - V.target.x, b[2] - V.target.z)).slice(0, 2) : [], wide = w.sky3.find(e => !e.R); flyDrone(dt);
     V.frame({ dt, night, cloud: land_ ? Math.max(0, veil) : 0, plain: !land_, shake: shakeBy, lamps, dust: Math.min(0.9, w.dust * 0.8), tint: wide ? wide.kind === 'heat' || wide.kind === 'drought' ? ['#ffb070', 0.35] : wide.kind === 'cold' || wide.kind === 'blizzard' || wide.kind === 'snow' ? ['#dfeaff', 0.4] : ['#5a6478', 0.45] : null }); drawWords();
@@ -371,7 +400,7 @@
     if (ahead) { requestAnimationFrame(frame); return; }          // the skip screen is up, and the map rests
     if (held && held.fly) soar();
     if (running && !held) {
-      owed = Math.min(owed + dt * (hand ? w.events.some(e => e.R) ? 1 : Math.min(rate, 6) : rate === 6 && w.beasts.length ? 2 : rate), 40);     // with the Hand on at most 6 days a second, so that you can catch what moves, and 1 when there is weather to grab
+      owed = Math.min(owed + dt * (wildEye ? Math.min(rate, 0.35) : hand ? w.events.some(e => e.R) ? 1 : Math.min(rate, 6) : rate === 6 && w.beasts.length ? 2 : rate), 40);     // with the Hand on at most 6 days a second, so that you can catch what moves, and 1 when there is weather to grab
       // Slow is slower still while Vorrgash walks, so its way can be followed
       const t0 = performance.now(); let n = 0;
       while (owed >= 1 && (n === 0 || performance.now() - t0 + stepMs < 11)) { const s = performance.now(); tick(); stepMs = mix(stepMs, performance.now() - s, 0.1); owed--; n++; }
@@ -407,7 +436,7 @@
   let byWeight = false, grp = 0, groupWas = '', mixWas = '';
   // The mean genes of each group now, for the lines of how they changed.
   function bodies() { const S = GROUP.map(() => [0, ...BODY.map(() => 0)]); for (let i = 0; i < w.n; i++) { const s = S[groupOf(w.a.sp[i])]; s[0]++; BODY.forEach((k, j) => { s[j + 1] += w.gene(i, k); }); } return S.slice(0, 4).map(s => s[0] ? s.slice(1).map(v => v / s[0]) : null); }
-  function tallies() { const n = [0, 0, 0, 0, w.people.list.length], m = [0, 0, 0, 0, 0]; for (let i = 0; i < w.n; i++) { const g = groupOf(w.a.sp[i]); n[g]++; m[g] += w.a.m[i]; } for (const p of w.people.list) m[4] += p.m; const v = byWeight ? m : n, all = v.reduce((a, b) => a + b, 0); return { n, m, share: v.map(q => all ? 100 * q / all : 0), all }; }
+  function tallies() { const n = [0, 0, 0, 0, w.people.list.length], m = [0, 0, 0, 0, 0]; for (let i = 0; i < w.n; i++) { const g = groupOf(w.a.sp[i]); n[g]++; m[g] += w.a.m[i]; } for (const q of w.wild) { const g = w.wildKinds[q.k].food === 2 ? 2 : 0; n[g]++; m[g] += q.m; } for (const p of w.people.list) m[4] += p.m; const v = byWeight ? m : n, all = v.reduce((a, b) => a + b, 0); return { n, m, share: v.map(q => all ? 100 * q / all : 0), all }; }
   const pct = v => v <= 0 ? '0%' : v < 1 ? '<1%' : num(v) + '%';
   function drawMix2() {
     const t = tallies(), plants = plantRows().reduce((s, q) => s + q.kg, 0), on = k => tab === 'split' && !$('panels').classList.contains('shut') && grp === k;
@@ -446,11 +475,11 @@
     const t = tips.get('c-split'); if (t) { const d = d0 + (t[0] - b.l) / b.w * (d1 - d0); let k = 0; H.forEach((q, i) => { if (Math.abs(q.day - d) < Math.abs(H[k].day - d)) k = i; }); const x = X(H[k].day); g.strokeStyle = '#ebeef7'; g.globalAlpha = 0.5; g.lineWidth = 1; g.beginPath(); g.moveTo(x, b.t); g.lineTo(x, b.t + b.h); g.stroke(); g.globalAlpha = 1; tooltip('c-split', `${year(H[k].day)}<br>${num(v[k])} ${GROUP[grp][0].toLowerCase()}`, x); } else tooltip('c-split');
   }
   $('split').onclick = e => { const b = e.target.closest('button'), q = b && b.dataset; if (!b) return; if (q.shutmix) { back(); drawMix2(); } else if (q.by !== undefined) { byWeight = q.by === '1'; drawMix2(); } else if (q.go) go(q.go); else if (q.plant) { choosePlant(+q.plant); go('flora'); } else if (q.sp) { chosen = lit = +q.sp; picked = null; go('species'); } };
-  function refresh() { drawBeast(); drawMix2();
+  function refresh() { drawBeast(); drawMix2(); drawWildList();
     ageSign();
     if (!placing && note && performance.now() > noteEnd) { note = ''; $('hint').hidden = true; }
     const live = w.species.filter(s => s.n).length;
-    $('count').textContent = num(w.n) + ' animals · ' + live + ' species · ' + num(w.people.list.length) + ' people' + (w.day < fullUntil ? ' · full, so some births fail' : '');
+    $('count').textContent = num(w.n) + ' animals · ' + live + ' species · ' + num(w.people.list.length) + ' people' + (w.wild.length ? ' · ' + num(w.wild.length) + ' in water and sky' : '') + (w.day < fullUntil ? ' · full, so some births fail' : '');
     if (!pressing) { drawKey(); drawAtlas(); } drawMix();
     $('speedlimit').textContent = `One day now takes this device about ${num(stepMs, 1)} thousandths of a second to work out, so at most about ${num(Math.min(1000, 1000 / stepMs * 0.6))} days a second.`;
     if (tab === 'species' && !pressing && ++beat % 3 === 0) drawSpecies(); if (tab === 'people') drawFolk(); if (tab === 'weather') drawCalled(); drawNews(); if (tab === 'charts') drawCharts(); if (tab === 'lab') drawBudget(); if (tab === 'flora' && !pressing) drawPlants(); drawMaw2(); drawFollow(); if (tab === 'charts') drawBook(); endStory();
@@ -1002,7 +1031,7 @@
     if (w.maw && overIt(monsterAt.get('maw'), 0.8)) return H({ maw: true, x: w.maw.x, y: w.maw.y, x0: w.maw.x, y0: w.maw.y, at: [w.maw.x, w.maw.y, 24] }, EcoPlants.NAME);
     const c = w.cellOf(Math.max(0, Math.min(w.W - 0.01, x)), Math.max(0, Math.min(w.H - 0.01, y))), A = Eco.CELL * Eco.CELL, inside = x >= 0 && y >= 0 && x < w.W && y < w.H;
     if (landful) { if (!inside) return null; const q = w.pieceAt(x, y); return pieceOf(q, x, y, landName(q)); }
-    const a = w.a, got = pick(finger), who = typeof got === 'string' ? w.people.list.find(p => 'p' + p.id === got) : null, best = typeof got === 'number' ? find(got) : -1;
+    const a = w.a, got = pick(finger), who = typeof got === 'string' ? w.people.list.find(p => 'p' + p.id === got) : null, best = typeof got === 'number' ? find(got) : -1; if (typeof got === 'string' && got[0] === 'w') { const q = spotsOf.get(got)[4], s = wildAt.get(q.id); return H({ x: s[0] / C5, y: s[2] / C5, x0: s[0] / C5, y0: s[2] / C5, wild: q, z0: q.z, at: [q.x, q.y, 14] }, 'a ' + w.wildKinds[q.k].name.toLowerCase()); }
     let home = null, hd = 1e9; if (got === null && inside) for (const k of w.people.camps) for (const h of k.houses) { const [u, v] = homeAt(k, h, townSize(k)), e = Math.hypot(u - x, v - y); if (e < Math.max(near(finger ? 18 : 12), 0.9 * townSize(k)) && e < hd) { hd = e; home = k; } }
     if (who && !handful) { const q = shown.get('p' + who.id) || [who.x, who.y]; return H({ x: q[0], y: q[1], x0: q[0], y0: q[1], who, folk: [[who, 0, 0]], at: [q[0], q[1], 14] }, 'one person'); }
     if (who) return town(who.camp);
@@ -1030,11 +1059,12 @@
   // The world waits while something is held, so the places in the lists stay right.
   function carry(x, y) {
     if (!held.fly) { const t = performance.now(); held.way = (held.way || []).filter(q => t - q[0] < 110); held.way.push([t, x, y]); }
-    const H = held, a = w.a, in_ = (v, m) => Math.max(0.01, Math.min(m - 0.01, v)); H.x = in_(x, w.W); H.y = in_(y, w.H); if (H.sky) for (const e of [H.sky, ...w.sky3.filter(q => q.kind === H.sky.kind)]) { e.x = H.x; e.y = H.y; } if (H.beast) { H.beast.x = H.x; H.beast.y = H.y; H.beast.trail = [[H.x, H.y]]; beastAt.delete(H.beast); } for (const o of H.ids) if (o[3] !== undefined && a.id[o[0]] !== o[3]) o[0] = find(o[3]); H.ids = H.ids.filter(o => o[0] >= 0); const put = (id, u, v) => { const s = shown.get(id); if (s) { s[0] = u; s[1] = v; } };
+    const H = held, a = w.a, in_ = (v, m) => Math.max(0.01, Math.min(m - 0.01, v)); if (H.wild) { const far = 1.5 * V.dist / C5, d = Math.hypot(x - cam.x, y - cam.y); if (d > far) { x = cam.x + (x - cam.x) * far / d; y = cam.y + (y - cam.y) * far / d; } }        // looking along the water, a point can be very far away H.x = in_(x, w.W); H.y = in_(y, w.H); if (H.sky) for (const e of [H.sky, ...w.sky3.filter(q => q.kind === H.sky.kind)]) { e.x = H.x; e.y = H.y; } if (H.beast) { H.beast.x = H.x; H.beast.y = H.y; H.beast.trail = [[H.x, H.y]]; beastAt.delete(H.beast); } for (const o of H.ids) if (o[3] !== undefined && a.id[o[0]] !== o[3]) o[0] = find(o[3]); H.ids = H.ids.filter(o => o[0] >= 0); const put = (id, u, v) => { const s = shown.get(id); if (s) { s[0] = u; s[1] = v; } };
     for (const [i, dx, dy] of H.ids) { a.x[i] = a.px[i] = in_(H.x + dx, w.W); a.y[i] = a.py[i] = in_(H.y + dy, w.H); put(a.id[i], a.x[i], a.y[i]); if (w.ways) a.goal[i] = -1; } for (const [p, dx, dy] of H.folk) { p.x = p.px = in_(H.x + dx, w.W); p.y = p.py = in_(H.y + dy, w.H); put('p' + p.id, p.x, p.y); }
   }
   function drop(back) {
     const H = held; if (!H) return; held = null; upOf = null; if (V) V.lift(null); $('handup').hidden = $('handdown').hidden = true; if (back) { held = H; carry(H.x0, H.y0); held = null; return; } $('handshake').hidden = true; if (H.beast) { w.tell(`A giant hand moved ${H.name}.`, H.x, H.y); say(`You put ${H.name} down`, 5); refresh(); return; } if (H.plants) { if (Math.hypot(H.x - H.x0, H.y - H.y0) < 1) return say('Put it somewhere else', 4); const kg = w.movePlants(H.x0, H.y0, Math.max(H.R, Math.min(w.W - H.R - 0.01, H.x)), Math.max(H.R, Math.min(w.H - H.R - 0.01, H.y)), H.R, H.plants); painted = -1; coverWas = ''; say(kg > 0 ? `You planted ${H.name} here (${num(kg)} kg)` : 'It cannot stand in deep water', 5); if (kg > 0) w.tell(`A giant hand moved ${H.name}.`, H.x, H.y); refresh(); return; } if (H.fire) { const on = w.moveFire(H.x0, H.y0, H.x, H.y, H.fire); painted = -1; coverWas = ''; say(on ? 'You set the land on fire here' : 'It is too wet or bare here. The fire went out', 5); refresh(); return; } if (H.land) { const r = w.movePiece(H.land.cells, H.x - H.x0, H.y - H.y0); if (!r) return say('Drag it to another place and let go', 5); shadeLand(); landWas = []; coverWas = ''; painted = -1; shown.clear(); say(`You set down ${H.name}${r.moved ? `, with ${num(r.moved)} animal${r.moved > 1 ? 's' : ''} or people` : ''}`, 5); w.tell(`A giant hand moved ${H.name}. The two places traded.`, H.x, H.y); refresh(); return; } if (Math.hypot(H.x - H.x0, H.y - H.y0) < 0.5) return; const land = (LANDNAME[w.landAt(w.cellOf(H.x, H.y))] || Eco.LANDS[w.landAt(w.cellOf(H.x, H.y))] || '').toLowerCase();
+    if (H.wild) { const q = H.wild, k = w.wildKinds[q.k], c = w.cellOf(H.x, H.y), deep = w.dug[c] > 0.002 && w.water[c] > Eco.BUCKET + 800; q.x = q.px = H.x; q.y = q.py = H.y; q.z = w.height[c] * 1000 + Math.max(0, w.water[c] - Eco.BUCKET) / 1000 - (k.water && deep ? 0.5 : 0); q.trail = [[q.x, q.y, q.z]]; q.act = k.water ? deep ? 'swim' : 'gasp' : 'fly'; if (!k.water) { const s = wildAt.get(q.id); if (s) s[1] = q.z + (H.up || 0); } say(k.water ? deep ? `You put the ${k.name.toLowerCase()} into the water` : `The ${k.name.toLowerCase()} cannot breathe here. Put it back into deep water quickly` : `The ${k.name.toLowerCase()} spreads its wings and flies off`, 6); w.tell(`A giant hand moved ${H.name}.`, H.x, H.y); refresh(); return; }
     if (H.maw) return moveMaw(H.x, H.y);
     if (H.scoop) { const L = w.scoop(H.x0, H.y0, H.x, H.y); painted = -1; coverWas = ''; say(L > 0 ? `You poured out ${num(L / 1000)} thousand liters${w.doused ? ' and put out fire' : ''}` : 'There was too little water to scoop up', 5); if (L > 0) w.tell(w.doused ? 'A giant hand poured water on a fire.' : 'A giant hand poured out water.', H.x, H.y); refresh(); return; }
     if (!H.fly && (H.ids.length || H.folk.length) && w.landed_ && H.way && H.way.length > 1) {        // let go while moving fast: a throw
@@ -1285,7 +1315,7 @@
   ['c-pop', 'c-pool', 'c-space'].forEach(id => hover($(id)));
 
   /* THE EYE. cam: the spot it looks at, in squares, how close (z), which way (yaw) and how steep (pitch). */
-  const clampCam = () => { cam.z = Math.max(0.75, Math.min(V ? V.maxZ : 14, cam.z)); cam.pitch = Math.max(-0.5, Math.min(1.52, cam.pitch)); const k = Math.max(0, 1 - 0.72 / cam.z), mx = w.W / 2 * (1 - k) * (cam.z < 3 ? 1 : 0), my = w.H / 2 * (1 - k) * (cam.z < 3 ? 1 : 0); cam.x = Math.max(mx, Math.min(w.W - mx, cam.x)); cam.y = Math.max(my, Math.min(w.H - my, cam.y)); };
+  const clampCam = () => { if (!wildEye && cam.z < 25) cam.up = 0; cam.z = Math.max(0.75, Math.min(V ? V.maxZ : 14, cam.z)); cam.pitch = Math.max(-0.5, Math.min(1.52, cam.pitch)); const k = Math.max(0, 1 - 0.72 / cam.z), mx = w.W / 2 * (1 - k) * (cam.z < 3 ? 1 : 0), my = w.H / 2 * (1 - k) * (cam.z < 3 ? 1 : 0); cam.x = Math.max(mx, Math.min(w.W - mx, cam.x)); cam.y = Math.max(my, Math.min(w.H - my, cam.y)); };
   const local = (X, Y) => { const r = cv.getBoundingClientRect(); return [(X - r.left) * viewW / r.width, (Y - r.top) * viewH / r.height]; };
   const at = (X, Y) => { aimXY = local(X, Y); return V ? V.at(aimXY[0], aimXY[1]) : [-1, -1, 0]; };
   // right and toward you, as seen now, in squares
@@ -1314,7 +1344,7 @@
     if (panning && !many) { if (twist) turn(q[0] - p[0], q[1] - p[1]); else pan(p, q); freeUntil = performance.now() + 5000; travelled += 9; touch.set(e.pointerId, q); return; }
     if (held && held.fly) return; if (held && touch.size === 1 && !panning && !many) { held0 = [e.clientX, e.clientY]; carry(...at(e.clientX, e.clientY)); }
     else if (touch.size === 1 && brush && !ahead) { if (!many) { const n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 6)); for (let j = 1; j <= n; j++) stroke(p[0] + (q[0] - p[0]) * j / n, p[1] + (q[1] - p[1]) * j / n); } }
-    else if (touch.size === 1) { freeUntil = performance.now() + 5000; pan(p, q); }
+    else if (touch.size === 1) { freeUntil = performance.now() + 5000; if (wildEye) { followWild(false); wildWas = ''; } pan(p, q); }
     else if (touch.size === 2) { const o = [...touch].find(([id]) => id !== e.pointerId)[1], before = Math.hypot(p[0] - o[0], p[1] - o[1]), after = Math.hypot(q[0] - o[0], q[1] - o[1]); if (before > 10) { let a = Math.atan2(q[1] - o[1], q[0] - o[0]) - Math.atan2(p[1] - o[1], p[0] - o[0]); a -= 6.2832 * Math.round(a / 6.2832); cam.yaw -= a; cam.pitch += (q[1] - p[1]) * 0.0022; clampCam(); if (V) V.place(0); zoom(after / before, (q[0] + o[0]) / 2, (q[1] + o[1]) / 2); } freeUntil = performance.now() + 5000; }        // two fingers: pinch, turn and tilt
     travelled += Math.hypot(q[0] - p[0], q[1] - p[1]); touch.set(e.pointerId, q); clampCam();
   });
@@ -1331,7 +1361,7 @@
     if (aim === 'maw') { setAim(null); if (w.maw) moveMaw(x, y); else if (w.water[w.cellOf(x, y)] > Eco.BUCKET + 60) say(EcoPlants.NAME + ' cannot grow in water', 5); else sprouted(w.sprout(Math.max(3, Math.min(w.W - 3, x)), Math.max(3, Math.min(w.H - 3, y)))); return; }
     if (aim) return strike(aim, x, y);
     if (placing) return kind === 'people' ? releaseFolk(x, y) : release(x, y);
-    const got = pick(e.pointerType !== 'mouse'), best = typeof got === 'number' ? find(got) : -1, who = typeof got === 'string' ? w.people.list.find(p => 'p' + p.id === got) : null; if (out && best < 0 && !who) return;
+    const got = pick(e.pointerType !== 'mouse'), best = typeof got === 'number' ? find(got) : -1, who = typeof got === 'string' ? w.people.list.find(p => 'p' + p.id === got) : null, wing = typeof got === 'string' && got[0] === 'w' ? spotsOf.get(got)[4] : null; if (wing) { wildPick = wing.id; wildEye = false; picked = lit = null; pickedPerson = null; wildWas = ''; open('zoo'); drawWildList(); return; } if (wildPick !== null) { wildPick = null; wildEye = false; cam.up = 0; wildWas = ''; } if (out && best < 0 && !who) return;
     if (who) { pickedPerson = who.id; picked = lit = null; folkWas = ''; open('people'); return; }
     pickedPerson = null;
     if (best >= 0) { picked = w.a.id[best]; chosen = lit = w.a.sp[best]; open('species'); }
@@ -1369,6 +1399,12 @@
   // ---- Where the numbers come from
   $('laws').tBodies[0].innerHTML = [
     ['Resting heat', '3.4 M^0.75 watts', 'Kleiber, The Fire of Life, 1961'],
+    ['Swimming', '2.15 M^−0.25 J for each kg and meter', 'Williams 1999, as quoted by Fish 2000; the cheapest speed goes with M^0.17 (Videler)'],
+    ['Fish at rest', 'ln R = 15.7 − 5020 ÷ T at 50 g, and with M^0.80', 'Clarke and Johnston 1999; T in kelvin, R in mmol of oxygen an hour'],
+    ['Flapping flight', '71 M^0.81 W', 'my fit: a red knot of 128 g burned 13.5 W in a wind tunnel (Kvist and others 2001), and power goes with about M^0.81 across birds (Swanson and Garland 2009, as quoted)'],
+    ['Speed of birds', '15.9 M^0.13 m/s', 'Alerstam and others 2007, 138 species'],
+    ['Gliding', 'sinks 0.81 m/s at 0.7 kg', 'a Harris’s hawk in a wind tunnel, Tucker and Heine 1990; other sizes scaled with M^(1/6)'],
+    ['Longest dive', '3.61 M^0.735 minutes', 'a fit over 9 kinds of auks (Canadian Journal of Zoology, z99-157)'],
     ['Climbing', 'M × 9.81 × height ÷ 0.25', 'work against gravity, with the efficiency of about 0.25 that Margaria (1938) found on steep slopes'],
     ['Death from a fall (people)', 'half at 14.6 m, 9 in 10 at 25.6 m', 'the 48 and 84 feet usually quoted in papers on injuries'],
     ['Slope that loose ground can keep', '34°', 'angle of repose of dry sand'],
@@ -1423,7 +1459,7 @@
     if (d && typeof d.anger === 'number') anger = d.anger; if (d && d.lab || !typed) { typed = !!(d && d.name); $('labname').value = (d && d.name) || (ZOO.same(lab) || { name: Eco.nameSpecies(lab) }).name; } syncFolk(); syncWeather(); syncLab(); syncPlant(); howTo(); rules(); for (const q of ['callpower', 'callsize', 'force', 'hazdays', 'howmany']) $(q).oninput({ target: $(q) }); $('ff').oninput(); $('power').oninput({ target: $('power') });
     begun = true; drawKept(); store(); tab = (d && d.tab) || 'zoo'; place(); sync(); requestAnimationFrame(t => { last = t; frame(t); });
   }
-  window.T3 = { cam, V, get w() { return w; }, get drone() { return drone; }, get held() { return held; }, at, spotsOf };        // for the tests
+  window.T3 = { wild: id => { wildPick = id; followWild(true); }, cam, V, get w() { return w; }, get drone() { return drone; }, get held() { return held; }, at, spotsOf };        // for the tests
   const hot = window.claude && window.claude.hot;       // on claude.ai, keep your settings when a new version loads
   if (hot && hot.snapshot) hot.snapshot(() => ({ climate: w.climate, lab, anger, name: typed ? $('labname').value : '', tab }));
   if (hot && hot.ready) hot.ready(begin); else begin(hot && hot.data);

@@ -51,14 +51,15 @@
     const count = w.countWild = k => { let n = 0; for (const q of w.wild) if (q.k === k && !q.dead) n++; return n; };
     w.landHeight = (x, y) => bed(w.cellOf(x, y));
     /* Let some go. Their bodies come from outside, which w.added records. Fish need water: false when there is none. */
+    const begin = () => { if (w.wildOn) return; w.wildOn = true; for (let i = 0; i < N; i++) { const d = depth(i); if (d > 0.8) { const v = Math.min(0.5 * soil[i], 0.3 * AREA * Math.exp(-0.12 * d) * (0.4 + 0.6 * rnd())); soil[i] -= v; weed[i] += v; } } weedKg = weed.reduce((t, v) => t + v, 0); weigh(); };
     w.addWild = (k, n, x, y) => {
-      map(); const K_ = KINDS[k]; let done = 0; for (let j = 0; j < n && count(k) < K_.most; j++) {
+      map(); begin(); const K_ = KINDS[k]; let done = 0; for (let j = 0; j < n && count(k) < K_.most; j++) {
         let X, Y; if (K_.water) { const b = x === undefined ? biggest() : waters[body[w.cellOf(x, y)]]; if (!b || b.vol < 300 * K_.m) return done; const near = x === undefined ? b.cells : b.cells.filter(i => Math.hypot(i % W + 0.5 - x, ((i / W) | 0) + 0.5 - y) < 8), i = (near.length ? near : b.cells)[(rnd() * (near.length || b.cells.length)) | 0]; X = i % W + rnd(); Y = ((i / W) | 0) + rnd(); }
         else { X = w.foldX((x === undefined ? rnd() * W : x + 5 * (rnd() - 0.5))); Y = w.foldY((y === undefined ? rnd() * H : y + 5 * (rnd() - 0.5))); }
         const q = make(k, X, Y, 0.1, Array.from({ length: NG }, () => 1 + 0.06 * rnd.normal()), 0); w.wildMass -= DRY * 0.1; const young = rnd() < 0.3 ? 0.4 : 1; q.L = young * q.adult; q.m = 1.1 * q.L; q.age = 365 * K_.life * (young < 1 ? 0.05 : 0.1 + 0.4 * rnd()); q.gap = K_.gap * rnd(); q.sex = j & 1; w.wildMass += DRY * q.m; w.added += DRY * q.m; const i = cell(q); q.z = q.pz = K_.water ? bed(i) + depth(i) * 0.5 : top(i); done++;
       } return done;
     };
-    w.startWild = () => { map(); for (let i = 0; i < N; i++) { const d = depth(i); if (d > 0.8) { const v = Math.min(0.5 * soil[i], 0.3 * AREA * Math.exp(-0.12 * d) * (0.4 + 0.6 * rnd())); soil[i] -= v; weed[i] += v; } } weedKg = weed.reduce((t, v) => t + v, 0); weigh(); KINDS.forEach((k, j) => w.addWild(j, Math.round(k.first * (k.water || k.dive ? Math.min(1, ((biggest() || { vol: 0 }).vol) / 4e5) : 1)))); };
+    w.startWild = () => { map(); begin(); KINDS.forEach((k, j) => w.addWild(j, Math.round(k.first * (k.water || k.dive ? Math.min(1, ((biggest() || { vol: 0 }).vol) / 4e5) : 1)))); };
     const die = w.killWild = (q, why) => { if (q.dead) return; q.dead = why; w.wildDeaths[why] = (w.wildDeaths[why] || 0) + 1; if (q.m > 0) flesh[cell(q)] += DRY * q.m; w.wildMass -= DRY * q.m; q.m = 0; w.wildDead.push([q.x, q.y, q.z, w.day, q.k, why]); if (w.wildDead.length > 40) w.wildDead.shift(); };
     const room = q => Math.max(0, 1.3 * q.L - q.m), hungry = q => q.m < 1.18 * q.L;
     // Meat from a body that lies there. What it cannot use stays as dead matter.
@@ -90,8 +91,8 @@
       }
       if (k.dive) return cost + dives(q, k, hop);
       // The hawk. Warm air rises at up to 2.5 m/s on a clear warm day. MADE UP: that number. If it rises faster than the bird sinks, height is free.
-      leftovers(q); if (!hungry(q)) return 0; const rise = 2.5 * Math.max(0, 1 - 1.2 * (w.now ? w.now.cloud || 0 : 0)) * Math.max(0, Math.min(1, (w.T + 5) / 20)), soar = rise > sink(q.m), hours = soar ? 5 : 1.5, h = 45 + 50 * rnd(), speed = soar ? glide(q.m) : v; cost += soar ? q.rest * hours / 24 : flyPower(q.m) * hours * 3600 / 1e6 + lift(q.m, h); q.act = soar ? 'soar' : 'fly';
-      const cx = w.foldX(q.x + 30 * (rnd() - 0.5) * 2), cy = w.foldY(q.y + 30 * (rnd() - 0.5) * 2), up = top(w.cellOf(cx, cy)) + h, R = 7 + 5 * rnd(); for (let t = 0; t <= 8; t++) q.trail.push([Math.max(0.1, Math.min(W - 0.1, cx + R * Math.cos(t * 0.9))), Math.max(0.1, Math.min(H - 0.1, cy + R * Math.sin(t * 0.9))), up]); let [x, y] = q.trail[q.trail.length - 1]; q.x = x; q.y = y; q.z = up;
+      leftovers(q); const rise = 2.5 * Math.max(0, 1 - 1.2 * (w.now ? w.now.cloud || 0 : 0)) * Math.max(0, Math.min(1, (w.T + 5) / 20)), soar = rise > sink(q.m), full = !hungry(q), hours = soar ? full ? 3 : 5 : 1.5, h = 45 + 50 * rnd(), speed = soar ? glide(q.m) : v; if (full && !soar) return 0; cost += soar ? q.rest * hours / 24 : flyPower(q.m) * hours * 3600 / 1e6 + lift(q.m, h); q.act = soar ? 'soar' : 'fly';
+      const cx = w.foldX(q.x + 30 * (rnd() - 0.5) * 2), cy = w.foldY(q.y + 30 * (rnd() - 0.5) * 2), up = top(w.cellOf(cx, cy)) + h, R = 7 + 5 * rnd(); for (let t = 0; t <= 8; t++) q.trail.push([Math.max(0.1, Math.min(W - 0.1, cx + R * Math.cos(t * 0.9))), Math.max(0.1, Math.min(H - 0.1, cy + R * Math.sin(t * 0.9))), up]); let [x, y] = q.trail[q.trail.length - 1]; q.x = x; q.y = y; q.z = up; if (full) return cost;        // on good days it circles over its land even when it is full
       const strip = 2 * 60 * q.g[2] * speed * 3600 * hours, share = Math.min(1, strip / (N * AREA)), open = i => 1 - 0.8 * Math.min(1, w.canopy[i] + (w.cave[i] ? 1 : 0)); let tries = poisson(k.win * rare(birds.length) * q.g[1] * birds.length * strip / Math.max(strip, N * AREA));
       const land = (x, y) => { q.trail.push([x, y, top(w.cellOf(x, y))]); q.x = x; q.y = y; q.z = top(w.cellOf(x, y)); q.act = 'hunt'; };
       for (; tries > 0 && hungry(q) && birds.length; tries--) { const p = birds[(rnd() * birds.length) | 0], i = cell(p); if (p.dead || p.m > 1.2 * q.m || rnd() > open(i)) continue; const kg = p.m; w.wildMass -= DRY * kg; p.m = 0; die(p, 'eaten'); meat(q, kg, i); q.kills++; land(p.x, p.y); }
@@ -108,6 +109,7 @@
     let fishes = [], birds = [];
     w.wildFree = q => { q.dry = 0; };
     w.extras.push(() => {
+      if (!w.wildOn) return;
       w.waterT = Math.max(0, w.waterT + (w.T - w.waterT) / 40); if (w.day % 5 === 1 || waters.length < 2) map(); grow(); if (w.preset && w.preset.sides) { weigh(); return; } if (!w.wild.length) { newcomers(); weigh(); return; }
       fishes = w.wild.filter(q => q.k === 0 && !q.dead); birds = w.wild.filter(q => q.k === 2 && !q.dead); const born = [], n = w.wild.length, first = (rnd() * n) | 0, many = KINDS.map(() => 0); for (const q of w.wild) many[q.k]++;
       for (let j = 0; j < n; j++) {

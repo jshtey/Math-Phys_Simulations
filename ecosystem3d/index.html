@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ecosystem simulator V3 3D</title>
-<meta name="claude:search" content="A living world in 3D: hills, a sea with a floor, caves, forests, and thousands of animals whose species are random points in a space of eighteen genes, with people who start in caves and reach the stars. Orbit, dive under water, fly a drone, lift and throw things with a giant hand, call up storms and disasters.">
+<meta name="claude:search" content="A living world in 3D: hills, a sea with a floor, caves, forests, fish, hawks and diving birds, and thousands of animals whose species are random points in a space of eighteen genes, with people who start in caves and reach the stars. Orbit, dive under water, fly a drone, lift and throw things with a giant hand, call up storms and disasters.">
 <meta name="description" content="A living world with a few local rules and no script: plants, fungi and animals whose species are random points in a space of genes. Change the climate, or make a species and release it.">
 <link rel="stylesheet" href="eco.css">
 </head>
@@ -66,6 +66,7 @@
     <p class="hint" id="zoohint">Pick one, then tap the map to let a group go there.</p>
     <p id="zooinfo" class="hint" hidden></p>
     <div id="zooput"><div id="zoogroup"></div><div class="row"><span id="zoobtns"></span><button class="link" id="tolab">Change it in the Lab</button></div></div>
+    <details class="fold" open><summary>Water and sky</summary><div id="wildlist"></div></details>
     <div id="zoolist"></div>
     <p class="hint">Each is the creature of this world most like that animal.</p>
   </section>
@@ -202,6 +203,21 @@
 <li>From far away animals, people and towns are drawn larger than they are, so you can see them. Close up they have their true size: a body of the drawn shape with the animal’s weight and the density of water.</li>
 <li>One step is still a whole day. The walking, the flames, the smoke, the traffic and the shape of clouds are only pictures of it. Trees and tufts stand for the plants that a square really has.</li>
 <li>Walking down costs the same as on level ground, and only the height between the start and the end of a day counts.</li></ul></details>
+<details><summary>Animals of the water and the sky</summary><ul>
+<li>Five first kinds: silver fish, a big hunter fish, meadow doves, red hawks and diver birds. Find them under Animals, Water and sky. Each one has a weight, a depth or a height, an energy budget and four genes that change a little from parent to young: size, speed, sight and how early it breeds.</li></ul>
+<h3>Solved from laws</h3><ul>
+<li>Matter goes round: what they eat, burn and leave behind is counted to the last gram, like for the land animals.</li>
+<li>Light fades by the same share in every meter of water, so water weed grows thick in the shallows and hardly at all in the deep.</li>
+<li>Flying up costs weight × height. A hawk stays up without flapping only when warm air rises faster than the hawk sinks. Under thick cloud or in the cold it has to flap.</li>
+<li>How often a hunter meets prey: seeing s meters far on a way of L meters searches a tube of π × s² × L. On the ground it is a strip of 2 × s × L.</li></ul>
+<h3>Measured or fitted</h3><ul><li>What swimming, flying, resting in cold or warm water and diving on one breath cost or allow is in the table of laws above, each with its source.</li></ul>
+<h3>Simplified or made up</h3><ul>
+<li>The five kinds are invented, and so are how many young they have, how fast they grow, how old they get, and how often a strike works. Few prey are harder to find, and hunters breed only when there is prey enough for one more. The shape of that is known (Holling 1959), its numbers are mine.</li>
+<li>How strong warm air rises (2.5 m/s at best), how clear the water is (a white plate stays in view for 10 m) and how fast weed grows are my choice.</li>
+<li>At most 800 silver fish, 14 hunter fish, 450 doves, 14 hawks and 24 diver birds. In four test worlds the silver fish and the doves lived at that limit, so the limit is what holds them, not their food.</li>
+<li>In 6 worlds of 3 years, land animals ended between 19 and 1,687 with them and between 1 and 2,094 without them. Three worlds had more and three had fewer, so no effect shows.</li>
+<li>Left out: heat and cold for birds, eggs and nests, schools, long migration, salt or fresh water, and that land animals or people catch them. People still get their fish from outside, as before. A jump of many years leaves their numbers as they were.</li>
+<li>Fish are drawn larger from afar, and just under the surface, or nobody would see them.</li></ul></details>
 <details><summary>What was new in V3: a larger map</summary><ul>
 <li>The land is 3 times as large, with the same amount of nutrients in all. So each square meter is poorer, plants stand thinner, and about as many animals live further apart. In 8 test worlds of each size, after 3 years, 7 of the small ones had 1 to 87 animals and one had 1,014. The large ones had 25 to 243.</li>
 <li>People adapt to the poorer land in ways I chose: a camp gathers and hunts 1.7 times as far from home and tries more squares, farmers sow 3 times as many fields for each person, and each square feeds a third as many people. That foragers need more land where food is thin is well known. These exact numbers are mine.</li>
@@ -418,6 +434,7 @@
     </details>
     <details class="fold"><summary>Rules for people</summary>
     <label class="tick"><input type="checkbox" id="withpeople" checked>New worlds start with people</label>
+    <label class="tick"><input type="checkbox" id="withwild" checked>New worlds start with animals of the water and the sky</label>
     <div class="sl"><label for="learn">Learning speed</label><input type="range" id="learn" min="-1" max="3" step="0.1" value="0"><output id="learnout"></output></div>
     <div class="sl"><label for="hunting">Hunting</label><input type="range" id="hunting" min="0" max="4" step="0.1" value="1"><output id="huntout"></output></div>
     <div class="sl"><label for="fierce">Danger from animals</label><input type="range" id="fierce" min="0" max="30" step="0.5" value="1"><output id="fierceout"></output></div>
@@ -450,6 +467,7 @@
 <script src="beast.js"></script>
 <script src="nature.js"></script>
 <script src="land.js"></script>
+<script src="waterair.js"></script>
 <script src="jump.js"></script>
 <script src="pen.js"></script>
 <script src="art.js"></script>
