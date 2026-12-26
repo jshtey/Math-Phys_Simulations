@@ -296,3 +296,4 @@ canvas.hand{cursor:grab}canvas.hand:active{cursor:grabbing}
 #worlds .worldshead h2{flex:1 1 100%}#worlds .worldshead{justify-content:space-between}
 #mawpow{display:flex;flex-wrap:wrap;gap:6px;flex-basis:100%}#mawpow[hidden]{display:none}#mawpow button[aria-pressed=true]{background:#7d2f63;border-color:#ff9ccc;color:#fff}
 .kept{display:inline-flex;gap:2px;align-items:center}.kept .ib{min-width:36px;min-height:42px;font-size:18px;padding:0}#pens{display:block;width:100%;max-width:376px;margin:8px 0;border-radius:8px;image-rendering:pixelated}#pens[hidden]{display:none}#penbox{margin-top:12px}#penout{font-size:14px;margin:6px 0}#penout:empty{display:none}
+em.hurt{display:inline-block;width:14px;height:14px;border-radius:50%;border:2px solid #fff;background:linear-gradient(#fff,#fff) center/8px 3px no-repeat,linear-gradient(#fff,#fff) center/3px 8px no-repeat,#d6223a}

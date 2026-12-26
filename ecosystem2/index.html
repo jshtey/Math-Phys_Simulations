@@ -29,7 +29,7 @@
   </div>
   <div class="countrow"><p id="hint" role="status" hidden></p><p id="count" class="hint"></p><button class="link" id="t-key">Icon key</button></div>
   <div id="brushbox" hidden><label>Size <input type="range" id="brush" min="1" max="12" step="1" value="4"></label><label id="strongbox">Strength <input type="range" id="strong" min="0" max="100" step="5" value="50"></label><button class="btn" id="brushoff">Done</button></div>
-  <div id="handbox" hidden><span class="seg" id="handsize" role="group" aria-label="What the hand takes"><button data-g="0" aria-pressed="true">One</button><button data-g="1" aria-pressed="false">Group</button></span><span>Drag an animal, a person or Sweetmaw. Group takes those close by, or a whole camp. Weather that has a place gets a round handle: push it where it should go. Time runs slowly then.</span><button class="btn" id="handoff">Done</button></div>
+  <div id="handbox" hidden><span class="seg" id="handsize" role="group" aria-label="What the hand takes"><button data-g="0" aria-pressed="true">One</button><button data-g="1" aria-pressed="false">Group</button></span><span>Drag animals, people, water or the round handle of a storm. Let go while moving fast to throw. Tap a tree to shake it.</span><button class="btn" id="handoff">Done</button></div>
   <div id="endbar" role="status" hidden><b>Nothing is left alive.</b><button class="btn pri" id="revive">Bring life back</button><button class="btn" id="endstory">Read the story</button></div>
   <div id="matchbar" hidden></div>
   <div id="followbar" role="status" hidden></div>
@@ -200,6 +200,12 @@
 <li>Hiding. A plant eater under 20 kg that has its square to itself is out of reach on 8 days in 10. That number is made up. In a famous experiment with mites, hunter and prey lasted much longer when the prey had places to get away to (Huffaker 1958). Fresh meat on a kill feeds hunters for some days, and a quarter of it turns each day, which is made up too.</li>
 <li>Bad weather. In a storm, hail, heavy rain, great cold or a heat wave, animals that are not thin stop what they do. If they can walk out of it today they do, and otherwise they wait under the nearest trees. Under trees 0.6 times as many die of wind, hail, cold and heat. All of these rules and numbers are made up.</li>
 <li>What weather leaves behind. Heavy rain makes mud, which slows animals down and dries in weeks to months. It also washes some soil into the hollows, so plants find more there and less on the slopes. A blizzard blows snow into hollows and against trees. Published: walking in snow costs deer and elk more the deeper and denser it is (Parker, Robbins and Hanley 1984). How much slower they are here, how much soil moves and how far snow blows is made up. No soil and no water is made or lost.</li>
+<li>One disaster can set off another. A strong earthquake may start fires in fallen homes, landslides and waves on lakes. Rain on fresh ash makes a mudflow, called a lahar, and so does rain on a burned slope. A meteor in a lake throws a wave ashore. A flood can foul the drinking water. A long drought or heat wave can end in fire, and a big thunderstorm can grow a tornado. Published: earthquakes and heavy rain cause landslides, ash makes lahars, and burned slopes slide more easily (US Geological Survey). How often it happens and how far it reaches is made up. News says what set off what.</li>
+<li>Wounds. Animals and people who live through an attack, a disaster or a fall can be hurt. They get a red patch and limp. They are slower and easier to catch, and hurt hunters miss more. Badly hurt ones lie still. They heal in weeks, faster when they rest and have eaten, and people faster with better medicine. Bad wounds can kill. Vorrgash is never hurt this way. All the numbers are made up.</li>
+<li>People look out. In bad weather they stay indoors. They leave low ground before a cloudburst floods it, and get out of the way of fire and lava, in about 7 of 10 cases. After a flood wrecks their homes they look for higher ground, and remember for 20 years. All of it is made up.</li>
+<li>Ice on lakes. Law: ice thickens with the root of the frost it has had (Stefan 1891), here 1.5 cm for each root of a °C day, inside the range of 1.0 to 2.0 that the US Army's cold regions laboratory gives. What it bears follows Gold's formula, as the Minnesota DNR uses it: 4.5 cm for 70 kg. Real ice is uneven and can be weaker, so never use this to judge real ice. When it melts too thin, whoever stands on it falls in. It only freezes where winters are cold enough. Made up: how fast it melts, and that animals can still drink there.</li>
+<li>Seasons. Leaves turn in autumn, fall, and come back in spring where winters are cold. That is only the picture.</li>
+<li>The giant Hand is made up. Throw an animal or a person by letting go while you move fast: a long throw hurts or kills, and big bodies fall harder. Tap trees to shake down leaves and twigs, which hungry plant eaters come to eat. Drag from water to scoop it up and pour it somewhere else, also on a fire. Water and plants only move, none is made or lost.</li>
 <li>The test pen in the Lab: three fenced worlds of 300 by 220 m with today's climate, for one year, by the same rules as the map. A keeper brings prey for hunters, so the test shows if an animal stands the climate and can catch its food, not if the map can feed it.</li>
 <li>Some play almost alike, because their genes are close: leopard and cougar most of all, then tiger, leopard and jaguar, and elk and mountain goat.</li>
 <li>Rabbits can fill the world to its limit of animals. New ones from the lab still fit in, up to 300, but hardly any are born until there is room again.</li>
@@ -387,6 +393,7 @@
 <script src="people.js"></script>
 <script src="animals.js"></script>
 <script src="beast.js"></script>
+<script src="nature.js"></script>
 <script src="jump.js"></script>
 <script src="pen.js"></script>
 <script src="art.js"></script>

@@ -204,7 +204,7 @@
   const FINE = 1024, EXP = Float64Array.from({ length: 16 * FINE + 2 }, (_, k) => Math.exp(-k / FINE));
   const fade = x => { if (x >= 16) return 0; const q = x * FINE, k = q | 0, a = EXP[k]; return a + (EXP[k + 1] - a) * (q - k); };
 
-  const tally = () => ({ hunger: 0, eaten: 0, age: 0, fire: 0, flood: 0, quake: 0, volcano: 0, lava: 0, meteor: 0, tornado: 0, plague: 0, poison: 0, trap: 0, storm: 0, lightning: 0, hail: 0, cold: 0, heat: 0, thirst: 0, drown: 0, rock: 0, buried: 0, people: 0, you: 0 });
+  const tally = () => ({ hunger: 0, eaten: 0, age: 0, fire: 0, flood: 0, quake: 0, volcano: 0, lava: 0, meteor: 0, tornado: 0, plague: 0, poison: 0, trap: 0, storm: 0, lightning: 0, hail: 0, cold: 0, heat: 0, thirst: 0, drown: 0, rock: 0, buried: 0, slide: 0, wounds: 0, fall: 0, people: 0, you: 0 });
   /* Weather you can call up. Each one changes today's weather c and returns today's temperature. s is how strong it is, from 0 to 1. CHOSEN amounts: the first number is at a strength of a quarter, the second at full strength.
      The full strengths are near the worst that is known: about 70 m/s of wind as in the strongest hurricanes, and 300 mm of rain in a day. */
   const upTo = (now, top, s) => s <= 0.25 ? now * s * 4 : now * Math.pow(top / now, (s - 0.25) / 0.75);
@@ -247,7 +247,7 @@
       ep: new Float64Array(ROOM), em: new Float64Array(ROOM), ed: new Float64Array(ROOM)
     };
     w.ways = !!o.ways; const on = w.waysOn = Object.assign({ pack: 1, care: 1, roam: 1, tone: 1, sleep: 1, brain: 1, scent: 1 }, typeof o.ways === 'object' ? o.ways : {});       // the single switches are for tests
-    if (w.ways) Object.assign(A, { care: new Float64Array(ROOM), roam: new Float64Array(ROOM), tone: new Float64Array(ROOM), sleep: new Float64Array(ROOM), brain: new Float64Array(ROOM), seen: new Float64Array(ROOM).fill(1), mom: new Int32Array(ROOM), pack: new Uint8Array(ROOM), nap: new Uint8Array(ROOM), goal: new Int8Array(ROOM).fill(-1),
+    if (w.ways) Object.assign(A, { care: new Float64Array(ROOM), roam: new Float64Array(ROOM), tone: new Float64Array(ROOM), sleep: new Float64Array(ROOM), brain: new Float64Array(ROOM), seen: new Float64Array(ROOM).fill(1), mom: new Int32Array(ROOM), pack: new Uint8Array(ROOM), nap: new Uint8Array(ROOM), goal: new Int8Array(ROOM).fill(-1), hurt: new Float64Array(ROOM),
       more: new Float64Array(ROOM * 2 * NX), net: new Float64Array(ROOM * NET) });
     const scalars = Object.keys(A).filter(k => k !== 'genes' && k !== 'more' && k !== 'net');
     let nextId = 1;
@@ -340,7 +340,7 @@
     function born(x, y, sp, mass, gen) {
       const i = w.n++;
       A.x[i] = A.px[i] = x; A.y[i] = A.py[i] = y; A.dir[i] = rnd() * 2 * Math.PI; A.sp[i] = sp; A.m[i] = A.lean[i] = mass; A.age[i] = 0; A.wait[i] = 0;
-      A.got[i] = mass * E_WET; A.spent[i] = A.given[i] = 0; A.id[i] = nextId++; A.gen[i] = gen; A.kids[i] = A.kills[i] = A.dead[i] = A.sick[i] = A.tame[i] = A.dose[i] = A.dry[i] = 0; if (w.ways) { A.mom[i] = A.pack[i] = A.nap[i] = 0; A.goal[i] = -1; A.seen[i] = 1; A.net.fill(0, NET * i, NET * (i + 1)); }
+      A.got[i] = mass * E_WET; A.spent[i] = A.given[i] = 0; A.id[i] = nextId++; A.gen[i] = gen; A.kids[i] = A.kills[i] = A.dead[i] = A.sick[i] = A.tame[i] = A.dose[i] = A.dry[i] = 0; if (w.ways) { A.mom[i] = A.pack[i] = A.nap[i] = A.hurt[i] = 0; A.goal[i] = -1; A.seen[i] = 1; A.net.fill(0, NET * i, NET * (i + 1)); }
       return i;
     }
 
@@ -592,7 +592,7 @@
       countCrowd();
       nurses.clear(); if (on.care) for (let i = 0; i < w.n; i++) if (A.kids[i] > 0 && A.care[i] > 0.05) nurses.set(A.id[i], i);
       for (let i = 0; i < w.n; i++) {
-        if (on.tone) { const d = Math.abs(A.tone[i] - shadeAt(cellOf(A.x[i], A.y[i]))); A.seen[i] = SEEN + (1 - SEEN) * Math.min(1, d / 0.45); } if (A.nap[i]) A.seen[i] = Math.min(A.seen[i], DEN);
+        if (on.tone) { const d = Math.abs(A.tone[i] - shadeAt(cellOf(A.x[i], A.y[i]))); A.seen[i] = SEEN + (1 - SEEN) * Math.min(1, d / 0.45); } if (A.nap[i]) A.seen[i] = Math.min(A.seen[i], DEN); if (A.hurt[i] > REST && A.act[i] === 19) A.seen[i] = Math.min(A.seen[i], 0.6);
         if (!on.pack || !(A.em[i] > 0.2 && A.herd[i] > 0.2) || A.lean[i] < 0.5 * A.adult[i]) { A.pack[i] = 0; continue; }
         let n = 1; const lo = kinStart[A.sp[i]], hi = kinStart[A.sp[i] + 1]; for (let k = lo; k < hi && n < MANY_BIG; k++) { const j = kinList[k]; if (j !== i && Math.abs(A.x[j] - A.x[i]) < PACK && Math.abs(A.y[j] - A.y[i]) < PACK && A.lean[j] >= 0.5 * A.adult[j] && !A.nap[j]) n++; } A.pack[i] = n;
       }
@@ -655,9 +655,10 @@
        Deeper than that it must swim to where it can stand. How far it gets: 0.25 km × kg^(1/3). CHOSEN: that power. FITTED to one number, the longest swim known of lions, 1.1 to 1.5 km (Braczkowski and others 2024). A polar bear has swum 687 km (Guinness).
        A square stands for 900 m of real walking, as everywhere here, so 1.5 km are under 2 squares. Up to half its range it is safe, at 1.5 times its range it surely drowns. CHOSEN.
        SIMPLIFIED: water up to 30 cm drowns nobody, since a square is 5 m wide and has drier spots. On their own, animals do not go in deeper than they can safely swim. */
+    w.ice = f64(); w.iced = false;        // cm of ice on standing water, see nature.js
     const SHALLOW = 300, shoreD = w.shore = new Uint8Array(N); w.deepNow = false;
     const swimsFar = id => { const s = w.species[id]; if (s.swims === undefined) { const Z = root.EcoAnimals, real = Z && Z.same(Array.from(s.genes)); s.swims = s.split && s.parent !== undefined ? swimsFar(s.parent) : (real && real.swims) || 0; } return s.swims; };
-    w.swimRange = (m, km) => Math.max(0.25 * Math.cbrt(m), km || 0) * 1000 / WINDING; w.tooDeep = (c, m) => shoreD[c] > 0 && water[c] - BUCKET > 200 * Math.cbrt(m); w.drowns = (D, range) => Math.max(0, Math.min(1, D / range - 0.5));
+    w.swimRange = (m, km) => Math.max(0.25 * Math.cbrt(m), km || 0) * 1000 / WINDING; w.tooDeep = (c, m) => shoreD[c] > 0 && water[c] - BUCKET > 200 * Math.cbrt(m) && !(w.iced && w.ice[c] > 0 && 3.52 * w.ice[c] * w.ice[c] >= m); w.drowns = (D, range) => Math.max(0, Math.min(1, D / range - 0.5));
     w.sound = () => {        // how many squares from each deep square to the nearest shallow one
       let b = 0, a = 0; shoreD.fill(0); w.deepNow = false; if (!w.ways) return; for (let i = 0; i < N; i++) if (water[i] > BUCKET + SHALLOW) { shoreD[i] = 255; w.deepNow = true; } if (!w.deepNow) return;
       const next = [1, -1, W, -W], ok = (i, k) => { const x = i % W; return k === 0 ? x < W - 1 : k === 1 ? x > 0 : k === 2 ? i < N - W : i >= W; };
@@ -682,6 +683,14 @@
       for (let k = 1; k <= 6; k++) { const f = Math.min(1, 0.5 * k * step / d), q = toWater[cellOf(foldX(x0 + tx * f), foldY(y0 + ty * f))]; if (q < 0) continue; const u = q % W + 0.5 - x0, v = ((q / W) | 0) + 0.5 - y0, far = Math.hypot(u, v), on = (u * tx + v * ty) / d; if (far <= can && on > gain) { gain = on; best = q; } }
       return best;
     }
+
+    /* WOUNDS. Only in worlds with ways of living, and never for the monster. hurt runs from 0, sound, to 1. MADE UP: all the numbers, for none could be found for wild animals.
+       Who escapes a hunter is wounded 1 time in 6, and a hunter that attacks prey over half its own weight up to 1 time in 14. Disasters and falls wound as well.
+       A wounded animal is slower, by up to 60%, and easier to catch, and a wounded hunter misses more. When it is badly hurt, not thin and not in danger, it lies still in cover, where it is harder to see. It heals in some weeks: small ones faster, by kg^(-1/4), and twice as fast when it rests and has fat. Healing costs up to 20% more resting energy. The worst wounds kill up to 1 in 100 a day. */
+    const LAME = 0.6, REST = 0.35, HEAL = 0.02;
+    w.wound = (i, q) => { if (w.ways && q > 0) A.hurt[i] = Math.min(1, A.hurt[i] + q); };
+    const mend = (i, lying) => { const q = HEAL * Math.pow(70 / A.adult[i], 0.25) * (A.m[i] > 0.85 * A.lean[i] ? 1 : 0.4) * (lying ? 2 : 1); A.hurt[i] = Math.max(0, A.hurt[i] - q); };
+    const fray = (i, j, got) => { if (!w.ways) return; if (!got && rnd() < 1 / 6) w.wound(j, 0.15 + 0.4 * rnd()); const r = A.m[j] ? A.m[j] / A.m[i] : 0; if (r > 0.5 && rnd() < 0.035 * Math.min(2, r)) w.wound(i, 0.15 + 0.45 * rnd()); };
 
     function live(i) {
       const s = w.species[A.sp[i]], m = A.m[i], frame = w.ways ? Math.max(m, A.lean[i]) : m, cell0 = cellOf(A.x[i], A.y[i]), T = w.tempAt(cell0), rest = resting(m), x0 = A.x[i], y0 = A.y[i];
@@ -728,6 +737,7 @@
       if (w.muddy && w.mud[cell0] > 0) reach *= 1 - w.mud[cell0] * Math.min(0.85, 0.35 + 0.12 * Math.log(1 + m / 5));       // mud holds the heavy ones back most. CHOSEN
       // DRIFTS. Snow that lies deeper than its legs are long holds it back, up to nine tenths. Published: walking in snow costs deer and elk more the deeper and denser it is (Parker, Robbins and Hanley 1984). CHOSEN: how much slower. A drift is taken as 3 mm deep for each mm of water, and those under 5 kg walk on top.
       if (ways && m > 5 && snow[cell0] > 60) { const sink = 3 * snow[cell0] / (90 * Math.cbrt(A.adult[i])); if (sink > 1) reach *= Math.max(0.1, 1 / (sink * sink)); }
+      const lame = ways ? A.hurt[i] : 0; if (lame > 0) reach *= 1 - LAME * lame;
       if (threatD < 1e9) { const d = Math.hypot(fx, fy) || 1; tx = fx / d * reach; ty = fy / d * reach; go = 1; prey = -1; act = 4; }
       else if (hungry) {
         let here = Math.min(room, mealAt(i, cell0, bite)); if (still) here *= Math.exp(still);
@@ -762,6 +772,7 @@
 
       /* BAD WEATHER. In a storm, hail, heavy rain, great cold or heat, an animal that is not thin stops what it is doing. If it can walk out of the weather today it does. Otherwise it goes under the nearest trees it can see and stays there, and small ones stay in their holes. CHOSEN: all of it */
       const woe = ways && w.rough.length && threatD === 1e9 && mom < 0 && m > 0.9 * A.lean[i] ? w.rough.find(e => !e.R || Math.hypot(x0 - e.x, y0 - e.y) < e.R + (e.go ? 6 : 0)) : null;
+      const lying = !woe && lame > REST && threatD === 1e9 && mom < 0 && m > 0.85 * A.lean[i] && !(w.thirst && A.dry[i] > 0.05) && !(shoreD[cell0] && w.deepNow); if (lying) { tx = ty = go = 0; prey = mate = -1; act = 19; }
       if (woe) {
         const dx = x0 - woe.x, dy = y0 - woe.y, d = Math.hypot(dx, dy) || 1, out = woe.R ? woe.R + 7 - d : 1e9; tx = ty = go = 0; prey = mate = -1; act = 18;
         if (out < reach) { tx = dx / d * out; ty = dy / d * out; go = 1; }
@@ -804,7 +815,7 @@
           }
           if (p1 < 0 || v1 <= 0.02 * rest) break; if (w.deepNow && dryWay(i, x1, y1, A.x[p1] - x1, A.y[p1] - y1) < 1) break;
           const go = CHASE * Math.max(0.5, d1); left -= go; moved += go; A.x[i] = A.x[p1]; A.y[i] = A.y[p1];
-          if (rnd() < (1 - SHELL * A.armour[p1]) * hits(i, p1) * guarded(p1)) take(p1, cellOf(A.x[i], A.y[i]));
+          if (rnd() < (1 - SHELL * A.armour[p1]) * hits(i, p1) * guarded(p1)) { fray(i, p1, true); take(p1, cellOf(A.x[i], A.y[i])); } else fray(i, p1, false);
         }
       }
       function take(prey, cell) {
@@ -819,11 +830,11 @@
       if (prey >= 0) act = 2; else if (!act && hungry && go) act = 5;
       if (prey >= 0 && near && !A.dead[prey]) {
         if (rnd() < (1 - SHELL * A.armour[prey]) * (ways ? hits(i, prey) * guarded(prey) : catchChance(m, A.speed[i], A.m[prey], A.speed[prey]))) {
-          // One big meal may exceed the daily limit, which is an average over many days.
+          fray(i, prey, true); // One big meal may exceed the daily limit, which is an average over many days.
           const whole = A.m[prey], mates = ways && A.pack[i] > 1 && whole > 0.3 * m ? callPack(i, whole) : [], kg = Math.min(whole / (1 + mates.length), room / (E_WET * A.em[i])) * DRY;
           flesh[cell] += DRY * A.m[prey]; A.m[prey] = 0; kill(prey, 'eaten'); A.kills[i]++; act = 3; if (mates.length) feedPack(i, mates, whole / (1 + mates.length), cell);
           eat(flesh, Math.min(kg, flesh[cell]), A.em[i]); if (ways) fresh[cell] = Math.min(flesh[cell], fresh[cell] + Math.max(0, DRY * whole - kg));
-        }
+        } else fray(i, prey, false);
       } else if (hungry && threatD === 1e9) {
         let left = Math.min(room, SCOPE * rest * (1 - 0.25 * A.save[i]));
         if (ways && A.em[i] > A.ed[i] && freshAt(cell) > 0) { const kg = Math.min(freshAt(cell), left / (E_DRY * A.em[i])); fresh[cell] -= kg; eat(flesh, kg, A.em[i]); left -= got; act = 8; }
@@ -843,15 +854,15 @@
         }
       }
 
-      if (seeks && ways && threatD === 1e9 && mom < 0 && act !== 18) again(prey >= 0 && !near ? TRIES : 1);
+      if (seeks && ways && threatD === 1e9 && mom < 0 && act !== 18 && act !== 19) again(prey >= 0 && !near ? TRIES : 1);
       if (w.thirst && mom >= 0 && A.dry[i] > 0 && Math.hypot(A.x[mom] - A.x[i], A.y[mom] - A.y[i]) < 3) { A.dry[mom] += A.dry[i] * m / A.m[mom]; A.dry[i] = 0; }      // milk gives the young the water they lack, and the mother pays with hers
       if (mom >= 0 && hungry && threatD === 1e9 && Math.hypot(A.x[mom] - A.x[i], A.y[mom] - A.y[i]) < 3) { const need = Math.min(room, SCOPE * rest) - got; if (need > 0) { const e = suckle(i, mom, need); if (e > 0) { got += e; act = 13; if (w.thirst) { A.dry[i] -= 0.17 * e / m; A.dry[mom] += 0.17 * e / A.m[mom]; } } } }
-      if (got > 0 && act !== 3 && act !== 13 && act !== 15 && act !== 18) act = act === 1 || A.ep[i] > A.ed[i] ? 1 : 8;
+      if (got > 0 && act !== 3 && act !== 13 && act !== 15 && act !== 18 && act !== 19) act = act === 1 || A.ep[i] > A.ed[i] ? 1 : 8;
 
       // Pay. The matter that is burned goes back to the soil as nutrients.
       // CHOSEN: slowing down begins below 90% of full weight and is complete near starvation.
       const thin = A.save[i] > 0 ? Math.max(0, Math.min(1, (0.9 * full - A.m[i]) / Math.max(1e-9, 0.9 * full - STARVE * A.lean[i]))) : 0;
-      const cost = rest * (1 - A.save[i] * thin) * (A.upkeep[i] * heatFactor(T, A.best[i], A.half[i], A.loss[i]) + sightShare(r)) + walkCost(m, moved * WINDING);
+      const cost = rest * (1 - A.save[i] * thin) * (A.upkeep[i] * heatFactor(T, A.best[i], A.half[i], A.loss[i]) + sightShare(r)) * (1 + 0.2 * lame) + walkCost(m, moved * WINDING);
       A.got[i] += got; A.spent[i] += cost; A.m[i] += (got - cost) / E_WET; soil[cell] += cost / E_DRY;
       if (A.m[i] > A.lean[i] && A.lean[i] < A.adult[i])
         A.lean[i] += Math.min(A.m[i] - A.lean[i], GROW * A.growth[i] * Math.pow(A.lean[i], 0.75) * (1 - Math.pow(A.lean[i] / A.adult[i], 0.25)));
@@ -869,20 +880,21 @@
         }
       }
 
-      if (ready && A.wait[i] > 0 && act !== 18) act = 9;
-      if (woe && act !== 11) act = 18;        // it may eat what grows where it waits
+      if (ready && A.wait[i] > 0 && act !== 18 && act !== 19) act = 9;
+      if (lying && act !== 11) act = 19; if (woe && act !== 11) act = 18;        // it may eat what grows where it waits
       A.act[i] = act;
       const greens = act === 1 || (act !== 3 && act !== 8 && A.ep[i] > A.ed[i]), parched = w.thirst && sip(i, cell, T, Math.max(got, hungry ? 0 : rest) / (E_DRY * Math.max(0.2, greens ? A.ep[i] : A.ed[i])), greens);
 
       // Life tables: days lived and deaths, by age.
       const bin = Math.min(40, (A.age[i] / s.bin) | 0); s.seen[bin]++;
       A.age[i]++;
+      if (lame > 0) { mend(i, act === 19); if (lame > 0.6 && rnd() < 0.025 * (lame - 0.6)) return kill(i, 'wounds'); }
       if (A.m[i] < STARVE * A.lean[i]) kill(i, 'hunger'); else if (parched) kill(i, 'thirst'); else if (A.age[i] > A.life[i]) kill(i, 'age');
     }
 
     // How likely an attack works, with packs on either side. Prey that matches the ground is missed more often. A good match of the coat also lets a hunter come closer unseen. CHOSEN: up to a quarter better
     // A thin hunter keeps its frame, so it counts with its lean weight. Otherwise hunger alone would make it a hunter of small prey only.
-    const hits = (i, j) => { const f = Math.max(A.m[i], A.lean[i]), big = A.m[j] > 10 * f; return Math.min(0.95, A.seen[j] * catchPack(f, A.speed[i], A.m[j], A.speed[j], gang(i, big), A.nap[j] ? 1 : gang(j, false)) * (on.tone ? 1 + 0.25 * (1 - A.seen[i]) / (1 - SEEN) : 1)); };
+    const hits = (i, j) => { const f = Math.max(A.m[i], A.lean[i]), big = A.m[j] > 10 * f; return Math.min(0.95, A.seen[j] * catchPack(f, A.speed[i], A.m[j], A.speed[j], gang(i, big), A.nap[j] ? 1 : gang(j, false)) * (on.tone ? 1 + 0.25 * (1 - A.seen[i]) / (1 - SEEN) : 1) * (1 - 0.5 * A.hurt[i]) * (1 + 0.6 * A.hurt[j])); };
     const guarded = j => { const q = on.care ? momOf(j) : -1; return q >= 0 && Math.hypot(A.x[q] - A.x[j], A.y[q] - A.y[j]) < 4 ? 1 - GUARD * A.care[q] : 1; };
     // The hungry ones of the pack within CALLED squares come to the kill, and so do their young. Each walks there and gets an equal part, as far as it is hungry.
     function callPack(i, whole) { const out = [], lo = kinStart[A.sp[i]], hi = kinStart[A.sp[i] + 1], most = Math.min(14, Math.floor(whole / (0.04 * A.m[i]))); for (let k = lo; k < hi && out.length < most; k++) { const j = kinList[k]; if (j !== i && !A.dead[j] && !A.nap[j] && A.em[j] > 0.2 && Math.abs(A.x[j] - A.x[i]) < CALLED && Math.abs(A.y[j] - A.y[i]) < CALLED && A.m[j] < 0.95 * A.fat[j] * A.lean[j]) out.push(j); } return out; }
@@ -922,7 +934,7 @@
     w.step = () => {
       w.day++;
       weather(); grow();
-      if (w.ways) { w.sound(); w.rough = w.sky3.filter(e => e.wind >= 75 || e.hail >= 1 || e.rain >= 60 || e.kind === 'cold' || e.kind === 'blizzard' || e.kind === 'heat'); }
+      if (w.ways) { w.sound(); w.rough = w.sky3.filter(e => e.wind >= 75 || e.hail >= 1 || e.rain >= 60 || e.kind === 'cold' || e.kind === 'blizzard' || e.kind === 'heat'); if (w.people && w.people.look) w.people.look(); }
       if (w.thirst) { raining = w.climate.rain > 0; w.dryDays = w.now.rain > 0 ? 0 : w.dryDays + 1; if (w.day % 3 === 0 || !w.springs.length && !w.dryDays) findWater(); }
       sortIntoBins(); sortByKind(); if (w.ways) prepare();
       const n = w.n, first = (rnd() * n) | 0;                 // nobody is always first to the food
@@ -1100,7 +1112,7 @@
     for (let k = 2; ; k++) { const t = words[0][1][0] + ' ' + beasts[0] + ' ' + k; if (!used.has(t)) return t; }
   }
 
-  const ACTS = ['resting', 'eating plants', 'hunting', 'caught prey', 'running away', 'looking for food', 'looking for a mate', 'joining its herd', 'eating the dead', 'having young', 'staying with people', 'going to drink', 'drinking', 'drinking milk', 'sharing a kill', 'migrating', 'asleep for the winter', 'swimming ashore', 'sheltering from the weather'];
+  const ACTS = ['resting', 'eating plants', 'hunting', 'caught prey', 'running away', 'looking for food', 'looking for a mate', 'joining its herd', 'eating the dead', 'having young', 'staying with people', 'going to drink', 'drinking', 'drinking milk', 'sharing a kill', 'migrating', 'asleep for the winter', 'swimming ashore', 'sheltering from the weather', 'resting a wound'];
 
   root.Eco = { World, LANDS, ACTS, ARRIVE, BUCKET, POND_MAX, SNOW_DIG, STARVE, PLAIN, resting, longest, broodOf, KIN, SKY, STUB, AREA, GENES, NG, WAYS, NX, NT, NET, WAY0, NURSE, Random, survival, budget, bestClimate, needs, describe, nameSpecies, heatFactor, walkCost, uptake, evaporation, clearSun, cloudDim, catchChance, YEAR, BUCKET, SNOW_FULL, E_WET, E_DRY, DRY, CELL, MATURE };
   if (typeof module !== 'undefined') module.exports = root.Eco;

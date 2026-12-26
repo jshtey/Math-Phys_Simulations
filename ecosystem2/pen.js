@@ -4,12 +4,12 @@
   'use strict';
   const node = typeof module !== 'undefined', E = node ? require('./world.js') : root.Eco, need = (f, k) => node ? require(f) : root[k];
   if (node) require('./danger.js');
-  const F = need('./plants.js', 'EcoPlants'), X = need('./disasters.js', 'EcoDisasters'), ST = need('./stuff.js', 'EcoStuff'), P = need('./people.js', 'EcoPeople'), B = need('./beast.js', 'EcoBeast'), Z = need('./animals.js', 'EcoAnimals');
+  const F = need('./plants.js', 'EcoPlants'), X = need('./disasters.js', 'EcoDisasters'), ST = need('./stuff.js', 'EcoStuff'), P = need('./people.js', 'EcoPeople'), B = need('./beast.js', 'EcoBeast'), NA = need('./nature.js', 'EcoNature'), Z = need('./animals.js', 'EcoAnimals');
   const W = 60, H = 44, WARM = 120, DAYS = E.YEAR, PENS = 3;
 
   // job: { kind: 'animals' | 'people' | 'plants', climate, matter, genes, name, folk, crew, plant }
   function make(job, seed) {
-    const w = E.World({ seed, W, H, cap: 900, matter: job.matter, lands: false, thirst: true, ways: true, arrivals: false }); F.add(w); X.add(w); ST.add(w); P.add(w, { cap: 120 }); B.add(w);
+    const w = E.World({ seed, W, H, cap: 900, matter: job.matter, lands: false, thirst: true, ways: true, arrivals: false }); F.add(w); X.add(w); ST.add(w); P.add(w, { cap: 120 }); B.add(w); NA.add(w);
     w.auto = false; w.start(0); w.still = true; if (job.climate) w.climate = Object.assign({}, job.climate);
     w.paint('lake', 9, 9, 4); return w;
   }

@@ -47,7 +47,7 @@
             if (rnd() < p) next.add(j);
           }
         }
-        for (let n = 0; n < w.n; n++) if (!a.dead[n] && next.has(w.cellOf(a.x[n], a.y[n])) && rnd() < Math.min(0.6, (0.06 + 0.28 * hot) * (a.lean[n] < 0.5 * a.adult[n] ? 1.5 : 1) * Math.min(2, Math.pow(a.speed[n], -0.5)))) { w.kill(n, 'fire'); fireDead++; }     // CHOSEN: most get away from a small fire, and the slow and the young least often
+        for (let n = 0; n < w.n; n++) if (!a.dead[n] && next.has(w.cellOf(a.x[n], a.y[n])) && rnd() < Math.min(0.6, (0.06 + 0.28 * hot) * (a.lean[n] < 0.5 * a.adult[n] ? 1.5 : 1) * Math.min(2, Math.pow(a.speed[n], -0.5)))) { w.kill(n, 'fire'); fireDead++; } else if (w.ways && !a.dead[n] && next.has(w.cellOf(a.x[n], a.y[n])) && rnd() < 0.25 * hot) w.wound(n, 0.2 + 0.4 * rnd());     // CHOSEN: most get away from a small fire, and the slow and the young least often
         w.burning = next;
       }
       if (!w.burning.size) { tell(`The fire is out after ${fireDays} day${fireDays > 1 ? 's' : ''}. It killed ${fireDead}.`); fireDead = fireDays = 0; }

@@ -79,7 +79,7 @@
     /* One danger hits everything. at(x, y) says how bad it is there, or null. why is the cause that is written down. part makes it milder, for the later days of a long storm. */
     w.hit = (law, why, at, part = 1) => {
       let n = 0; const B = BEASTS[law], roof = law === 'wind' || law === 'hail';
-      for (let i = 0; i < w.n; i++) if (!a.dead[i]) { const s = at(a.x[i], a.y[i]); if (!s) continue; const p = part * (roof ? cover(i) : 1) * B(s, a.m[i]) * (a.lean[i] < 0.5 * a.adult[i] ? 1.5 : 1); if (p > 0 && rnd() < p) { w.kill(i, why); n++; } }
+      for (let i = 0; i < w.n; i++) if (!a.dead[i]) { const s = at(a.x[i], a.y[i]); if (!s) continue; const p = part * (roof ? cover(i) : 1) * B(s, a.m[i]) * (a.lean[i] < 0.5 * a.adult[i] ? 1.5 : 1); if (p > 0 && rnd() < p) { w.kill(i, why); n++; } else if (p > 0 && w.ways && rnd() < Math.min(0.5, 2 * p)) w.wound(i, 0.2 + 0.5 * rnd()); }        // CHOSEN: about as many are wounded as die, or up to twice as many
       return n + (w.people && w.people.camps.length ? w.people.face(LAWS[law], why, at, part) : 0);
     };
 
@@ -96,7 +96,7 @@
           const area = (e.R ? Math.min(N, Math.PI * e.R * e.R) : N) * Eco.AREA / 1e6, mean = e.bolts * area; let k = Math.floor(mean) + (rnd() < mean % 1 ? 1 : 0);
           for (; k > 0; k--) {
             let x, y; if (e.R) { const r = e.R * Math.sqrt(rnd()), t = 2 * Math.PI * rnd(); x = e.x + r * Math.cos(t); y = e.y + r * Math.sin(t); if (x < 0 || y < 0 || x >= W || y >= H) continue; } else { x = rnd() * W; y = rnd() * H; }
-            w.bolts.push([x, y]); w.near(x, y, BOLT, i => { if (rnd() < BOLT_ANIMAL * hide(a.m[i])) { w.kill(i, 'lightning'); dead++; } });
+            w.bolts.push([x, y]); w.near(x, y, BOLT, i => { if (rnd() < BOLT_ANIMAL * hide(a.m[i])) { w.kill(i, 'lightning'); dead++; } else if (w.ways) w.wound(i, 0.4); });
             if (w.people) dead += w.people.strike(x, y, BOLT, 'lightning', () => 0, c => 0.1 * homeOf(c.level).burn, h => BOLT_PERSON * outside(h, 1) * (1 - 0.5 * h.help));
             if (w.light && rnd() < 0.15) w.light(x, y, 1);        // it can start a fire where the land is dry
           }

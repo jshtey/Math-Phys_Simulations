@@ -108,7 +108,7 @@
     const ageOf = c => AGES[Math.min(AGES.length - 1, Math.floor(c.level))]; P.ageOf = ageOf;
     const target = (y, tr) => (BABY + (GROWN - BABY) * Math.min(1, y / 18)) * (tr ? tr.size : 1);
     P.mixed = false; P.load = 1;        // load: how much a person eats against an ordinary one, by Kleiber's law
-    const lifeOf = p => p.tr ? p.tr.life : 1, works = p => { const y = p.age / YEAR; return y >= 12 && y < 65 * lifeOf(p) && p.sick <= 0; };
+    const lifeOf = p => p.tr ? p.tr.life : 1, works = p => { const y = p.age / YEAR; return y >= 12 && y < 65 * lifeOf(p) && p.sick <= 0 && !(p.hurt > 0.4); };
     // The middle of a group's traits. Sizes and rates are multiplied, so their logarithms are averaged. null when nobody has any.
     const middle = who => { if (!P.mixed || !who.some(p => p.tr)) return null; const o = {}; for (const t of TRAITS) { let s = 0; for (const p of who) { const v = p.tr ? p.tr[t.key] : plainOf(t); s += t.key === 'cold' ? v : Math.log(Math.max(0.01, v)); } s /= who.length; o[t.key] = t.key === 'cold' ? s : Math.exp(s); } return o; };
     /* CHOSEN: a child is halfway between its mother and a man of the camp, with a small chance change of about 2%. Real traits like these depend on many genes, and children lie near the middle of their parents, with more spread than here. */
@@ -151,6 +151,24 @@
       if (p.dead) return; p.dead = true; if (w.watch && w.watch.person && w.watch.id === p.id) w.watch.why = why; if (P.onDeath) P.onDeath(p, why);
       flesh[w.cellOf(p.x, p.y)] += DRY * p.m; w.peopleMass -= DRY * p.m; P.deaths[why] = (P.deaths[why] || 0) + 1; p.camp.n--;
     }
+    /* WOUNDS, as for animals (world.js). MADE UP. A badly wounded person stays at home and does not work. Nursing makes it heal up to three times as fast in the latest ages. */
+    P.wound = (p, q) => { if (w.ways && q > 0) p.hurt = Math.min(1, (p.hurt || 0) + q); };
+    const mend = p => { const help = DANGER.homeOf(p.camp.level).help, h = p.hurt; p.hurt = Math.max(0, h - 0.02 * (1 + 2 * help)); if (h > 0.6 && rnd() < 0.025 * (h - 0.6) * (1 - 0.9 * help)) bury(p, 'wounds'); };
+    /* LOOKING OUT. In bad weather people stay in their homes, and fewer of them are caught outdoors. When a cloudburst comes, or a fire or lava within 14 squares, most camps walk to safer ground until it is over: up out of the hollows, or away from the fire. They remember for 20 years where a flood wrecked homes, and look for higher ground to live on. MADE UP: that 7 in 10 camps see it in time, and all the numbers. */
+    P.wetSpots = []; const RANKS = []; let ranked = -1;
+    const lowness = i => { if (ranked < 0 || w.day - ranked > 30 || w.day < ranked) { ranked = w.day; RANKS.length = 0; const h = Array.from(height).sort((p, q) => p - q); for (let k = 0; k <= 20; k++) RANKS.push(h[Math.min(N - 1, (N * k / 20) | 0)]); } let k = 0; while (k < 20 && RANKS[k + 1] < height[i]) k++; return k / 20; };
+    const over = (e, x, y, more = 0) => !e.R || Math.hypot(e.x - x, e.y - y) <= e.R + more;
+    P.look = () => {
+      for (const c of P.camps) {
+        const A = w.rough.find(e => over(e, c.x, c.y)); c.inside = !!A; const here = w.cellOf(c.x, c.y), pour = w.sky3.find(e => e.rain > 60 && over(e, c.x, c.y, 6)), going = w.going && w.going.find(g => g.kind === 'flood' && Math.hypot(g.x - c.x, g.y - c.y) < g.R); let hot = null, bd = 14;
+        if (w.burning && w.burning.size && w.burning.size < 4000) for (const i of w.burning) { const d = Math.hypot(i % W - c.x, ((i / W) | 0) - c.y); if (d < bd) { bd = d; hot = i; } } if (w.flowing) for (let i = 0; i < N; i++) if (w.glow[i]) { const d = Math.hypot(i % W - c.x, ((i / W) | 0) - c.y); if (d < bd) { bd = d; hot = i; } }
+        const wet = (pour || going) && lowness(here) < 0.4, why = hot !== null ? 'fire' : wet ? 'flood' : ''; if (!why) { c.flee = null; c.saw = 0; continue; } if (c.flee && c.flee.why === why) { c.flee.day = w.day; continue; } if (c.saw) continue; c.saw = 1; if (rnd() > 0.7) continue;
+        let best = null, top = -1e9; for (let k = 0; k < 60; k++) { const r = 3 + 17 * rnd(), t = 6.2832 * rnd(), x = c.x + r * Math.cos(t), y = c.y + r * Math.sin(t); if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) continue; const i = w.cellOf(x, y); if (water[i] > Eco.BUCKET + 100 || w.lava && w.lava[i] > 0) continue; const v = why === 'flood' ? lowness(i) - 0.005 * r : Math.min(25, Math.hypot(hot % W - x, ((hot / W) | 0) - y)) - 0.2 * r + (water[i] > Eco.BUCKET + 5 ? 5 : 0); if (v > top) { top = v; best = [x, y]; } }
+        if (best && (why === 'fire' || top > lowness(here) + 0.1)) { c.flee = { x: best[0], y: best[1], day: w.day, why }; for (const p of P.list) if (p.camp === c && !p.dead) { const t = 6.2832 * rnd(); p.x = wx(best[0] + 1.5 * Math.cos(t)); p.y = wy(best[1] + 1.5 * Math.sin(t)); p.tx = p.x; p.ty = p.y; } P.fled = (P.fled || 0) + 1; w.tell && w.tell(why === 'flood' ? 'People saw the water coming and went to higher ground.' : 'People saw the fire coming and got out of its way.', c.x, c.y); }
+      }
+      if (P.wetSpots.length && w.day % 100 === 0) P.wetSpots = P.wetSpots.filter(q => w.day - q[2] < 20 * YEAR);
+    };
+    const away = p => !!(p.camp.flee && p.camp.flee.day === w.day);
     P.chase = chase; P.slay = (p, why) => bury(p, why); P.sweep = () => { sweep(); count(); };       // for what kills people from outside
     const sweep = () => { if (P.list.some(p => p.dead)) P.list = P.list.filter(p => !p.dead); if (!P.list.length) w.peopleMass = 0; };
     function abandon(c) { litter[w.cellOf(c.x, c.y)] += c.store; w.store -= c.store; c.store = 0; if (c.houses.some(h => h.down)) ruin(c); P.camps.splice(P.camps.indexOf(c), 1); if (!P.camps.length) w.store = 0; markFields(); w.tell && w.tell('A camp stands empty. Its people are gone.', c.x, c.y); }
@@ -158,7 +176,7 @@
     // What disasters do. chance gets the distance as a share of R, and null in place of an animal.
     P.strike = (x, y, R, why, chance, houses, open) => {        // houses: a number, or a function of the camp. open: chance to die outdoors, from what the age has
       let n = 0;
-      for (const p of P.list) { const d = Math.hypot(w.apart(x, p.x, W), w.apart(y, p.y, H)); if (!p.dead && d <= R && rnd() < (open ? open(DANGER.homeOf(p.camp.level)) : chance(d / R, null))) { bury(p, why); n++; } }
+      for (const p of P.list) { const d = Math.hypot(w.apart(x, p.x, W), w.apart(y, p.y, H)); const q = !p.dead && d <= R ? (open ? open(DANGER.homeOf(p.camp.level)) : chance(d / R, null)) : 0; if (!p.dead && d <= R && rnd() < q) { bury(p, why); n++; } else if (w.ways && q > 0 && rnd() < Math.min(0.5, 2 * q)) P.wound(p, 0.2 + 0.5 * rnd()); }
       for (const c of P.camps) for (const h of c.houses) if (!h.down && Math.hypot(w.apart(x, c.x + h.x, W), w.apart(y, c.y + h.y, H)) <= R && rnd() < (typeof houses === 'function' ? houses(c) : houses)) n += wreck(c, h, why);
       return n;
     };
@@ -167,17 +185,17 @@
        Children under 5 and people over 60 die 1.5 times as often. CHOSEN */
     P.face = (L, why, at, part = 1) => {
       let n = 0; const fell = new Set();
-      for (const c of P.camps) { const H1 = DANGER.homeOf(c.level); for (const h of c.houses) { if (h.down) continue; const s = at(wx(c.x + h.x), wy(c.y + h.y)); if (s && rnd() < (part < 1 ? 0.2 : 1) * L.fall(H1, s)) { wreck(c, h, why, false); fell.add(h); } } }
+      for (const c of P.camps) { const H1 = DANGER.homeOf(c.level); for (const h of c.houses) { if (h.down) continue; const s = at(wx(c.x + h.x), wy(c.y + h.y)); if (s && rnd() < (part < 1 ? 0.2 : 1) * L.fall(H1, s)) { wreck(c, h, why, false); fell.add(h); if (w.ways && why === 'flood' && !P.wetSpots.some(q => Math.hypot(q[0] - c.x, q[1] - c.y) < 4)) P.wetSpots.push([c.x, c.y, w.day]); } } }
       for (const p of P.list) {
-        if (p.dead) continue; const c = p.camp, H1 = DANGER.homeOf(c.level), out = !c.houses.length || rnd() < DANGER.outside(H1, L.worth), h = out ? null : c.houses[(rnd() * c.houses.length) | 0], s = out ? at(p.x, p.y) : at(wx(c.x + h.x), wy(c.y + h.y)); if (!s) continue;
-        const y = p.age / YEAR, q = part * (s.hot ? 1 : DANGER.warned(H1, L.worth) * DANGER.saved(H1) * (y < 5 || y > 60 ? 1.5 : 1)) * (out ? L.open(H1, s) : L.home(H1, s, fell.has(h) || h.down > 0)); if (q > 0 && rnd() < q) { bury(p, why); n++; }
+        if (p.dead) continue; const c = p.camp, H1 = DANGER.homeOf(c.level), out = !c.houses.length || (w.ways && away(p)) || rnd() < DANGER.outside(H1, L.worth) * (w.ways && c.inside ? 0.4 : 1), h = out ? null : c.houses[(rnd() * c.houses.length) | 0], s = out ? at(p.x, p.y) : at(wx(c.x + h.x), wy(c.y + h.y)); if (!s) continue;
+        const y = p.age / YEAR, q = part * (s.hot ? 1 : DANGER.warned(H1, L.worth) * DANGER.saved(H1) * (y < 5 || y > 60 ? 1.5 : 1)) * (out ? L.open(H1, s) : L.home(H1, s, fell.has(h) || h.down > 0)); if (q > 0 && rnd() < q) { bury(p, why); n++; } else if (w.ways && q > 0 && rnd() < Math.min(0.5, 2 * q)) P.wound(p, 0.2 + 0.5 * rnd());
       }
       return n;
     };
     // Cold and heat. Clothes, fires and later heating and cooling widen what people can stand, and wrecked homes narrow it, as in their daily food. CHOSEN: now and then someone is caught outdoors, and has only 60% of that.
     P.weatherKills = (inside, chance) => {
       let n = 0; for (const p of P.list) {
-        if (p.dead) continue; const c = p.camp, e = inside(c.x, c.y); if (!e) continue; const A = ageOf(c), H1 = DANGER.homeOf(c.level), T0 = w.tempAt(w.cellOf(c.x, c.y)), bare = c.houses.length ? c.houses.filter(h => h.down).length / c.houses.length : 1, T = T0 + (0.3 + 0.7 * bare) * (DANGER.chill(T0, e.wind) - T0), f = Eco.heatFactor(T, 24, Math.max(2, A.half * (1 - 0.4 * bare) * (rnd() < 0.1 * DANGER.outside(H1, 1) ? 0.6 : 1) + (p.tr ? p.tr.cold : 0))), y = p.age / YEAR;
+        if (p.dead) continue; const c = p.camp, e = inside(c.x, c.y); if (!e) continue; const A = ageOf(c), H1 = DANGER.homeOf(c.level), T0 = w.tempAt(w.cellOf(c.x, c.y)), bare = c.houses.length ? c.houses.filter(h => h.down).length / c.houses.length : 1, T = T0 + (0.3 + 0.7 * bare) * (DANGER.chill(T0, e.wind) - T0), f = Eco.heatFactor(T, 24, Math.max(2, A.half * (1 - 0.4 * bare) * (rnd() < 0.1 * DANGER.outside(H1, 1) * (w.ways && c.inside ? 0.4 : 1) ? 0.6 : 1) + (p.tr ? p.tr.cold : 0))), y = p.age / YEAR;
         const q = chance(f, T < 24) * DANGER.saved(H1) * (y < 5 || y > 60 ? 1.5 : 1); if (q > 0 && rnd() < q) { bury(p, T < 24 ? 'cold' : 'heat'); n++; }
       } return n;
     };
@@ -244,7 +262,7 @@
     // How much food lies in reach of a place.
     const worth = (x, y, A) => { let t = 0; for (let k = 0; k < 40; k++) { const r = A.range * far * Math.sqrt(rnd()), q = 2 * Math.PI * rnd(), i = w.cellOf(wx(x + r * Math.cos(q)), wy(y + r * Math.sin(q))); t += (Math.max(0, grass[i] - Eco.STUB) + shrub[i]) * (water[i] > Eco.BUCKET + 20 ? 0 : 1) * (1 - Math.min(1, snow[i] / Eco.SNOW_DIG)); } return t; };
     const dryAt = (x, y, A) => { if (!w.thirst || AGES.indexOf(A) >= FARM) return false; if (!w.springs.length) w.findWater(); const q = w.toWater[w.cellOf(x, y)]; return q < 0 || Math.hypot(q % W - x, ((q / W) | 0) - y) > 9; };
-    const place = (A, x0, y0, far) => { let best = null, bv = -1; for (let k = 0; k < 14; k++) { const x = rnd() * W, y = rnd() * H, d = x0 === undefined ? 0 : Math.hypot(w.apart(x0, x, W), w.apart(y0, y, H)); if (d < far) continue; const crowd = P.camps.some(c => Math.hypot(w.apart(c.x, x, W), w.apart(c.y, y, H)) < 16), wet = water[w.cellOf(x, y)] > Eco.BUCKET + 5, v = worth(x, y, A) * (crowd ? 0.2 : 1) * (wet ? 0.3 : 1) * (w.ways && water[w.cellOf(x, y)] > Eco.BUCKET + 300 ? 0 : 1) * (dryAt(x, y, A) ? 0.1 : 1); if (v > bv) { bv = v; best = [x, y]; } } return best; };
+    const place = (A, x0, y0, far) => { let best = null, bv = -1; for (let k = 0; k < 14; k++) { const x = rnd() * W, y = rnd() * H, d = x0 === undefined ? 0 : Math.hypot(w.apart(x0, x, W), w.apart(y0, y, H)); if (d < far) continue; const crowd = P.camps.some(c => Math.hypot(w.apart(c.x, x, W), w.apart(c.y, y, H)) < 16), wet = water[w.cellOf(x, y)] > Eco.BUCKET + 5, v = worth(x, y, A) * (crowd ? 0.2 : 1) * (wet ? 0.3 : 1) * (w.ways && water[w.cellOf(x, y)] > Eco.BUCKET + 300 ? 0 : 1) * (dryAt(x, y, A) ? 0.1 : 1) * (P.wetSpots && P.wetSpots.some(q => Math.hypot(q[0] - x, q[1] - y) < 25 && height[w.cellOf(x, y)] < height[w.cellOf(q[0], q[1])] + 0.01) ? 0.2 : 1); if (v > bv) { bv = v; best = [x, y]; } } return best; };
     /* For the jump. The number of people after so many years, and how far they have come. FITTED: the share of the room that they fill, and its spread, from the exact runs.
        If nobody lives here now, nobody will, unless a group was on its way. */
     P.leap = (years, fit) => {
@@ -274,7 +292,7 @@
       const T = w.tempAt(w.cellOf(c.x, c.y)), bare = c.houses.length ? c.houses.filter(h => h.down).length / c.houses.length : 0, half = A.half * (1 - 0.4 * bare), cold = Eco.heatFactor(T, 24, half);       // CHOSEN: without homes, clothes and fires cover 40% less
       for (const p of mine) { if (works(p)) workers++; need += spends(p, cold, T, half) / (E_DRY * A.cook); }
       // What each one did today, for the map.
-      const able = mine.filter(works); for (const p of mine) p.job = p.sick > 0 ? 'sick' : p.age < 6 * YEAR ? 'playing' : p.age < 12 * YEAR ? 'learning' : 'resting';
+      const able = mine.filter(works); for (const p of mine) p.job = p.sick > 0 ? 'sick' : p.hurt > 0.4 ? 'resting a wound' : p.age < 6 * YEAR ? 'playing' : p.age < 12 * YEAR ? 'learning' : 'resting';
       c.need = need; const keep = need * (farm ? 300 : c.level >= 1 ? 25 : 8);
       const homeWet = snow[w.cellOf(c.x, c.y)];
 
@@ -335,6 +353,7 @@
         const m0 = p.m; p.got += got; p.spent += cost; p.m += (got - cost) / E_WET; w.peopleMass += DRY * (p.m - m0);
         const k = w.cellOf(wx(c.x + 6 * rnd.normal()), wy(c.y + 6 * rnd.normal())); const stay = 1 - brought; soil[k] += stay * cost / E_DRY; litter[k] += stay * kg * (1 - A.cook); w.added -= (1 - stay) * (cost / E_DRY + kg * (1 - A.cook));
         p.age++;
+        if (p.hurt > 0) { mend(p); if (p.dead) continue; }
         if (p.m < Eco.STARVE * target(y, p.tr)) { bury(p, 'hunger'); continue; }
         if (c.fever && rnd() < DEADLY / 30 * (y < 5 || y > 55 ? 2 : 0.7)) { bury(p, 'fever'); continue; }
         if (rnd() < risk(y, A.ill, lifeOf(p), A.old) * (1 + bare) / YEAR) { bury(p, y > 60 * lifeOf(p) ? 'age' : 'illness'); continue; }
@@ -406,10 +425,14 @@
     function stroll(p) {
       const c = p.camp, A = ageOf(c), y = p.age / YEAR, R = y < 6 ? 1.5 : y < 12 ? 4 : c.level < 2 ? 0.55 * A.range * far : 5 + Math.sqrt(c.fields.length / 4);
       if (p.wet === w.day) return; p.px = p.x; p.py = p.y;
+      if (w.ways && !p.lured) {
+        if (away(p)) { p.hide = c.flee.why === 'flood' ? 'waiting on higher ground' : 'keeping away from the fire'; return; }
+        if ((c.inside || p.hurt > 0.4) && !c.goal && c.houses.length) { const h = c.houses[p.id % c.houses.length], u = wx(c.x + h.x), v = wy(c.y + h.y), d = Math.hypot(u - p.x, v - p.y), f = d > 0 ? Math.min(1, 6 / d) : 1, X = p.x + (u - p.x) * f, Y = p.y + (v - p.y) * f; if (!w.deepNow || boats(p) || !w.tooDeep(w.cellOf(X, Y), p.m)) { p.x = p.tx = X; p.y = p.ty = Y; } if (c.inside && f >= 1) p.hide = 'indoors, out of the weather'; return; }
+      }
       if (p.lured) { const dx = p.lured.x - p.x, dy = p.lured.y - p.y, d = Math.hypot(dx, dy); if (d > 0) { let f = Math.min(1, 3 / d); while (f < 1 && w.deepNow && !boats(p) && w.tooDeep(w.cellOf(p.x + dx * f, p.y + dy * f), p.m)) f = Math.min(1, f + 1 / d); p.x = wx(p.x + dx * f); p.y = wy(p.y + dy * f); p.tx = p.x; p.ty = p.y; p.job = 'following a sweet smell'; return; } }        // Sweetmaw (plants.js) is calling
       let dx = w.apart(p.x, p.tx, W), dy = w.apart(p.y, p.ty, H), d = Math.hypot(dx, dy);
       if (d < 0.6 || c.goal) { const away = rnd() < 0.5 && !c.goal, r = (away ? R : 2.2) * Math.sqrt(rnd()), t = 2 * Math.PI * rnd(); p.tx = wx(c.x + r * Math.cos(t)); p.ty = wy(c.y + r * Math.sin(t)); dx = w.apart(p.x, p.tx, W); dy = w.apart(p.y, p.ty, H); d = Math.hypot(dx, dy) || 1; }
-      const f = Math.min(1, 4.5 / d), x1 = p.x, y1 = p.y; if (w.deepNow && !boats(p)) for (let k = 1; k < 6; k++) if (w.tooDeep(w.cellOf(wx(x1 + dx * f * k / 5), wy(y1 + dy * f * k / 5)), p.m)) { p.tx = p.x; p.ty = p.y; return; } p.x = wx(p.x + dx * f); p.y = wy(p.y + dy * f);
+      const f = Math.min(1, 4.5 * (1 - 0.5 * (p.hurt || 0)) / d), x1 = p.x, y1 = p.y; if (w.deepNow && !boats(p)) for (let k = 1; k < 6; k++) if (w.tooDeep(w.cellOf(wx(x1 + dx * f * k / 5), wy(y1 + dy * f * k / 5)), p.m)) { p.tx = p.x; p.ty = p.y; return; } p.x = wx(p.x + dx * f); p.y = wy(p.y + dy * f);
     }
 
     /* Animals that hunt can attack people. They choose by the same rule as for other animals: nothing over 1.5 times their own weight. So large hunters are a danger to all, and small ones only to children.
@@ -441,7 +464,8 @@
         const h = mild[a.sp[i]]; if (!(h > 0) || a.dead[i] || a.tame[i] || a.nap[i] || a.m[i] < 0.3 * a.adult[i]) continue; const up = P.upset[a.id[i]] !== undefined, hungry = a.em[i] > a.ep[i] && a.m[i] < 0.95 * a.fat[i] * a.lean[i];
         let p = null, D = up ? 10 : 2 + 6 * h; for (let u = -1; u < 2; u++) for (let v = -1; v < 2; v++) for (const q of grid.get(at(a.x[i] + u * B, a.y[i] + v * B)) || []) { const e = Math.hypot(q.x - a.x[i], q.y - a.y[i]); if (e < D && !q.dead) { D = e; p = q; } }
         if (!p || rnd() > 0.5 * h ** 1.5 * (up ? 1 : CALM) * (hungry ? 2 : 1) * P.fierce) continue; P.attacks = (P.attacks || 0) + 1; P.charges.push({ x: a.x[i], y: a.y[i], X: p.x, Y: p.y, day: w.day, id: a.id[i] }); a.x[i] = p.x; a.y[i] = p.y;
-        const arms = ageOf(p.camp).arms, lost = rnd() < arms * Math.min(1, Math.sqrt(a.m[i] / p.m)), name = w.species[a.sp[i]].name; if (rnd() < 0.3 + 1.6 * (0.4 - arms)) w.kill(i, 'people');
+        const arms = ageOf(p.camp).arms, lost = rnd() < arms * Math.min(1, Math.sqrt(a.m[i] / p.m)), name = w.species[a.sp[i]].name; if (rnd() < 0.3 + 1.6 * (0.4 - arms)) w.kill(i, 'people'); else if (rnd() < 0.4) w.wound(i, 0.2 + 0.4 * rnd());
+        if (!lost && rnd() < 0.5) P.wound(p, 0.2 + 0.4 * rnd());
         if (lost) { bury(p, 'animals'); P.mauled = P.mauled || {}; P.mauled[a.sp[i]] = (P.mauled[a.sp[i]] || 0) + 1; const old = (w.news || []).slice(-8).find(n => n.sp === a.sp[i] && w.day - n.day < 30); if (old) { old.n++; old.day = w.day; old.text = `${name} killed ${old.n} people.`; } else if (w.tell) { w.tell(`${/^[AEIO]/.test(name) ? 'An' : 'A'} ${name} killed a person.`, p.x, p.y); const q = w.news && w.news[w.news.length - 1]; if (q) { q.sp = a.sp[i]; q.n = 1; } } } else p.job = 'fighting off an animal';
       }
       sweep();
@@ -459,6 +483,7 @@
       }
       water1(); const today = P.list; for (const p of today) stroll(p);
       for (const c of P.camps.slice()) campDay(c);
+      if (w.ways) for (const p of P.list) if (p.hide) { p.job = p.hide; p.hide = ''; }
       if (w.day % 5 === 0) pave();
       // How things stood when this age began, to compare with later.
       const era = P.camps.reduce((m, c) => Math.max(m, Math.floor(c.level)), 0); if (!P.era || P.era.k !== era) { const u = P.used(); P.era = { k: era, day: w.day, people: P.list.length, wild: w.n - P.camps.reduce((t, c) => t + (c.herd || 0), 0), used: u[0] + u[1], killed: P.killed() }; }
