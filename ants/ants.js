@@ -30,7 +30,7 @@
     COLD: 10,                   // MADE: no growth below this many C, and a straight line above it
     LIFE: 547,                  // MEASURED: workers live 1 to 2 years on average
     QLIFE: 28 * 365,            // MEASURED: up to 28.75 years (Kutter and Stumper 1969)
-    ROOM: 0.42,                 // MADE: an ant digs when it keeps meeting more nestmates than this in its cell
+    ROOM: 1.5,                  // FIT: an ant digs while she keeps meeting more nestmates than this in her cell. Set so that a nest has about 0.2 cm3 for each ant, between the small Pheidole morrisi (0.09) and the big Formica (0.52)
     // Fights, from 10 against 10 battles of Lasius neglectus and L. paralienus (Martelloni and others 2015, table 1).
     KILL: sqrt(7.7388e-5 * 1.211e-3),   // FIT there: kills per second when two equal ants grip each other (the middle of the two species' rates)
     PART: 6.932e-4,             // FIT there: how often a pair lets go, per second
@@ -195,6 +195,7 @@
         let w = f[j] < 4 ? 3 : open === 0 && near <= 3 ? 1 : open === 0 && near <= 6 ? 0.02 : 0.0006;
         if (dy < 0) w *= 0.9; if (dy > 0) w *= 0.12;
         if (room && dy === 0 && f[j] === 4) { let L1 = 0; for (const g of [-1, 1]) for (let q = 1; ; q++) { const X = a + g * q * abs(dx), Z1 = c + g * q * abs(dz); if (X < 0 || X >= W || Z1 < 0 || Z1 >= D || f[s.i(X, b, Z1)] > 1) break; L1++; } let tall = 0; for (let r = b + 1; r < H && f[s.i(a, r, c)] <= 1; r++) tall++; if (L1 <= 7 && !tall && f[s.i(a, b + 1, c)] === 4) w = max(w, 0.7); }
+        if (this.packed[i] >= 5 && dy === 0 && y < H - 2 && f[j] === 4) { let wide = 0; for (const g of [-1, 1]) for (let q = 1; q < 6; q++) { const X = a + g * q * abs(dx), Z1 = c + g * q * abs(dz); if (X < 0 || X >= W || Z1 < 0 || Z1 >= D || f[s.i(X, b, Z1)] > 1) break; wide++; } if (wide <= 3) w = max(w, 0.6); }   // MADE: in a jam she widens the way, up to 4 cells
         if (from !== i && from === i - (dx + W * (dy + H * dz))) w *= 3; w *= 1 + 2 * this.fresh[j];
         if (!w) continue; sum += w; if (this.rnd() * sum < w) best = j; }
       return this.rnd() < min(1, sum) ? best : -1; }
@@ -268,7 +269,7 @@
     letGo(e) { const a = this.a; if (a.carry[e] === 1) { if (a.place[e] === 1) this.soil.drop(a.x[e], a.z[e], a.load[e]); else return; } else if (a.carry[e] >= 3) { this.dead.push({ x: a.x[e], y: a.y[e], z: a.z[e], cell: a.cell[e], top: a.place[e] === 1, J: a.load[e], age: 0, size: 0.5, col: a.col[e], waste: a.carry[e] >= 5 }); } a.carry[e] = a.load[e] = 0; }
     share(e, dt) {
       const a = this.a, r = this.rnd, i = a.cell[e]; let n = 0, mate = -1; for (let q = this.inNest[i]; q >= 0 && n < 12; q = this.nxt[q]) if (q !== e && a.on[q] && a.place[q] === 0 && this.cols[a.col[q]].team === this.cols[a.col[e]].team) { n++; if (r() * n < 1) mate = q; }
-      if (a.task[e] !== REST) a.meet[e] += (n - a.meet[e]) * min(1, dt / 25);
+      if (a.task[e] !== REST) a.meet[e] += (n - a.meet[e]) * min(1, dt / (a.task[e] === DIG ? 6 : 25));
       a.near = n;
       if (mate >= 0 && r() < 0.6 * dt) { const cap = this.crop(e), capM = this.crop(mate), f = a.crop[e] / cap, g = a.crop[mate] / capM; if (a.cast[e] === 3 || a.cast[mate] === 3) { if (a.cast[e] !== a.cast[mate]) { const jar = a.cast[e] === 3 ? e : mate, sis = jar === e ? mate : e, C1 = this.crop(sis), h = a.crop[sis] / C1, J = h > 0.5 ? min((h - 0.45) * C1, this.crop(jar) - a.crop[jar]) : h < 0.35 ? -min(0.4 * C1, a.crop[jar]) : 0; a.crop[sis] -= J; a.crop[jar] += J; if (this.watch && J && a.id[jar] === this.watch.id) this.note(J > 0 ? 'Took food to store' : 'Gave food to a hungry sister'); } }   // MADE: a replete takes from the full and gives to the hungry
         else if (f > g + 0.03) { const J = min((f - g) * 0.5 * min(cap, capM) * (a.kind[mate] === 2 ? 1.6 : 1), a.crop[e], capM - a.crop[mate]); if (J > 0) { a.crop[e] -= J; a.crop[mate] += J; } }
@@ -294,18 +295,19 @@
       if (a.wait[e] > 0) { a.wait[e] -= dt; if (a.wait[e] > 0) return; }
       if (a.carry[e] === 1 && a.task[e] !== HAUL) this.go(e, HAUL); else if (a.carry[e] === 3 && a.task[e] !== BURY) this.go(e, BURY); else if (a.carry[e] === 5 && a.task[e] !== 13) this.go(e, 13); else if ((a.carry[e] === 4 || a.carry[e] >= 6) && a.task[e] !== HOME && a.task[e] !== 17) this.go(e, HOME);
       a.trip[e] += dt; const special = this.duty(e, dt, i, col); if (special === 1) return; const task = a.task[e]; if (!special && a.kind[e] < 2 && a.cast[e] !== 3 && this.bhead[i] >= 0 && this.eatYoung(e, i)) { a.wait[e] = 2; return; }
-      if (special || task >= 11) { } else if (task === REST) { if (this.packed[i] > 5 && r() < 0.6) this.go(e, ROAM); else this.decide(e); return; }
+      if (special || task >= 11) { } else if (task === REST) { if (this.packed[i] > 2 && a.kind[e] < 2 && r() < 0.3 || this.packed[i] > 5 && r() < 0.6) this.go(e, ROAM); else this.decide(e); return; }
       if (task === HOME && !special) { if (a.carry[e] === 4) { if (col.home[i] > 0.15 || a.trip[e] > 60) { const b = this.lay(col); b.dev = a.fx[e]; b.E = a.load[e]; a.carry[e] = a.load[e] = 0; this.go(e, REST); return; } }
         else if (this.bhead[i] >= 0 && this.tend(e, i, col)) { a.wait[e] = 0.5; return; }
         else if (a.crop[e] < 0.45 * this.crop(e) || a.trip[e] > 45 || (col.home[i] > 0.3 && r() < 0.1 * dt * 4)) { a.carry[e] = 0; a.load[e] = 0; this.go(e, a.crop[e] < 0.5 * this.crop(e) && a.knows[e] && r() < 0.6 ? FORAGE : REST); return; } }
       if (task === NURSE) { if (this.tend(e, i, col)) { a.wait[e] = 1; return; } if (a.trip[e] > 14 || a.crop[e] < 0.2 * this.crop(e)) { this.go(e, REST); a.wait[e] = 2; return; } }
-      if (task === DIG) { if (a.trip[e] > 25) { this.go(e, REST); return; } const j = r() < 0.5 ? this.site(i, col, e, a.from[e]) : -1; if (j >= 0) { this.bite(e, j); return; } }
+      if (task === DIG) { if (a.trip[e] > 25 || a.meet[e] < C.ROOM) { this.go(e, REST); return; } const j = r() < 0.5 ? this.site(i, col, e, a.from[e]) : -1; if (j >= 0) { this.bite(e, j); return; } }
       if (task === ROAM) { if (a.trip[e] > 10) { const enemy = this.enemies && this.foe(e, i); if (enemy) { a.trip[e] = 0; } else { this.go(e, REST); a.wait[e] = 1 + 4 * r(); return; } }
         if (this.pickUp(e, i)) return; }
       if (task === GUARD && a.trip[e] > 40) { this.go(e, REST); return; }
       if (task === RAID) { for (let b = this.bhead[i]; b >= 0; b = this.brood[b].next) if (this.cols[this.brood[b].col].team !== col.team) { const B = this.brood[b]; a.carry[e] = 4; a.load[e] = B.E; a.fx[e] = B.dev; a.fz[e] = B.kind; this.brood.splice(b, 1); this.rehash(); this.go(e, HOME); a.knows[e] = 0; a.place[e] = 0; col.won++; if (this.t - (this.raidSaid || -999) > 60) { this.raidSaid = this.t; this.say('fight', `${col.name} steals young from a rival nest.`, [a.x[e], a.y[e], a.z[e]]); } return; } if (a.trip[e] > 120) { this.go(e, HOME); return; } }
+      if (this.packed[i] >= 5 && a.carry[e] === 0 && a.kind[e] < 2 && r() < 0.04 * dt) { const j = this.site(i, col, e, a.from[e]); if (j >= 0) { this.bite(e, j); return; } }
       // walk: a few cells each step
-      const out = special === 2 || task === FORAGE || task === HAUL || task === BURY || (task === HOME && this.foe(e, i)); let field = out ? this.air : task === HOME || task === NURSE || special === 3 ? col.home : null; if (task === GUARD && a.post[e]) { if (floor(i / this.W) % this.H === this.H - 1 && s.hole(i % this.W, floor(i / (this.W * this.H)))) return; field = this.air; } else if (task === GUARD && this.air[i] < 0.25) field = this.air; else if (task === GUARD) { if (r() < 0.9) return; }
+      const out = special === 2 || task === FORAGE || task === HAUL || task === BURY || (task === HOME && this.foe(e, i)); let field = out ? this.air : task === HOME || task === NURSE || special === 3 ? col.home : task === ROAM && a.age[e] > 60 && r() < 0.3 && this.air[i] < 0.5 ? this.air : null; if (task === GUARD && a.post[e]) { if (floor(i / this.W) % this.H === this.H - 1 && s.hole(i % this.W, floor(i / (this.W * this.H)))) return; field = this.air; } else if (task === GUARD && this.air[i] < 0.25) field = this.air; else if (task === GUARD) { if (r() < 0.9) return; }
       if (task === RAID) { const h = this.cols.find(c => c.team !== col.team && c.home[i] > 1e-12); if (h) field = h.home; }
       let go = this.pace(e) * dt * (task === HAUL ? 0.75 : task === NURSE || task === ROAM ? 0.5 : 1) + a.load[e] * 0; a.go = a.go || new Float32Array(C.MAX); a.go[e] += go; const walked = go; let hops = 0;
       while (a.go[e] >= 1 && hops++ < 4) { a.go[e] -= 1; i = a.cell[e];

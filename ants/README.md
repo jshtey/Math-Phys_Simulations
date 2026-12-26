@@ -19,8 +19,9 @@ A 3D outdoor ant colony: `index.html` (needs a web server, for example `npx http
 - Dirt: off by 0 loads in every run. Food energy: off by at most 0.3 J after a year.
 - Fork: walkers follow the published choice curve with an rms error of 0.02.
 - Double bridge, length ratio 2, 100 runs: 70 end with over 80% on the short path, 27 on the long. Published rule alone: about 71%. Real ants: 11 of 14.
-- A year without help, winter included, 4 seeds: all colonies live. 20 ants grow to 83 to 122, then rise and fall with food and cold.
-- Fed well at a steady 25 C, 4 seeds: three reach the last stage (days 231 to 238; 545 to 627 ants on day 300), **one stays at stage 5 with 243 ants**.
+- A year without help, winter included, 4 seeds: all colonies live. 20 ants grow to 81 to 147, then rise and fall with food and cold.
+- Fed well at a steady 25 C, 4 seeds: three reach the last stage (days 226 to 279; 430 to 672 ants on day 300), **one stays at stage 5 with 385 of the 400 ants it needs**.
+- Nest space for each ant: 0.12 to 0.21 cm3 from 20 to 270 ants (before: 0.72 after 40 days and still rising). Real: about 0.09 in the small *Pheidole morrisi* (Murdock and Tschinkel 2015), 0.52 in big *Formica* (Tschinkel 2026). No number was found for *Lasius niger*. Fitted: `C.ROOM` = 1.5. These papers were read as search summaries only.
 - Jobs: in a dream colony all 25 are done by some ant within 40 days. Rescues in 6 seeds of 25 days with 5 spiders: 3 to 6 each. Hurt ants left alone: 82% die in a day (measured 80%), cared for: 10% (measured 10%). Each real kind of ant shows only its own special jobs.
 - A queen alone: 4 of 4 colonies live, with 38 to 53 ants after 200 days.
 - 10 against 10: bigger ants left 9.3 (paper 9), smaller 1.1 (paper 3). **The small ants lose too many.**
