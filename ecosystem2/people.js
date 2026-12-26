@@ -325,13 +325,17 @@
       for (const p of mine) { if (works(p)) workers++; need += spends(p, cold, T, half) / (E_DRY * A.cook); }
       // What each one did today, for the map.
       const able = mine.filter(works); for (const p of mine) p.job = p.sick > 0 ? 'sick' : p.hurt > 0.4 ? 'resting a wound' : p.age < 6 * YEAR ? 'playing' : p.age < 12 * YEAR ? 'learning' : 'resting';
-      c.need = need; const keep = need * (farm ? 300 : c.level >= 1 ? 25 : 8);
+      /* Foragers in hard lands. Where it is cold or dry they store far more, and frozen food keeps. By the sea they fish. That is how real people live there; every number is CHOSEN.
+         The fish come from the open ocean, far bigger than the map, so their matter counts as added. */
+      const hard = w.ways && !farm ? Math.min(1, Math.max(0, (9 - w.climate.temp + w.chill) / 10, (1.2 - w.climate.rain) / 0.7)) : 0;
+      c.need = need; const keep = need * (farm ? 300 : (c.level >= 1 ? 25 : 8) + 110 * hard);
       const homeWet = snow[w.cellOf(c.x, c.y)];
 
+      // Farmers with less than 20 days of food left leave the fields and gather all day (CHOSEN), as people did in real famines.
       // Gather wild plants. CHOSEN: when more than twice as many foragers live here as the land has room for, such as after a step back from a later age, they share what that many could find.
       const crowd = farm ? 1 : Math.min(1, 2 * P.roomFor(c) / P.list.length);
       if (c.store < keep) for (let k = 0; k < workers; k++) {
-        const most = A.gather * crowd * (farm ? WILD : 1), reach = able[k].tr ? Math.min(W / 2, A.range * able[k].tr.speed) : A.range; let got = 0; for (let q = 0; q < 45 && got < most; q++) {
+        const most = A.gather * crowd * (farm && !(w.ways && c.store < 20 * need) ? WILD : 1), reach = able[k].tr ? Math.min(W / 2, A.range * able[k].tr.speed) : A.range; let got = 0; for (let q = 0; q < 45 && got < most; q++) {
           const r = reach * Math.sqrt(rnd()), t = 2 * Math.PI * rnd(), i = w.cellOf(wx(c.x + r * Math.cos(t)), wy(c.y + r * Math.sin(t))); if (P.field[i]) continue;
           const open = 1 - Math.min(1, snow[i] / Eco.SNOW_DIG), g = Math.min(most - got, A.share * open * Math.max(0, grass[i] - Eco.STUB)), s = w.sown && (w.sorts[w.kindS[i]].poison > 0 || w.sorts[w.kindS[i]].trap > 0) ? 0 : Math.min(most - got - g, A.share * open * shrub[i]);
           grass[i] -= g; shrub[i] -= s; got += g + s; w.kgs[6 * w.kindG[i] + 5] += g; w.kgs[6 * w.kindS[i] + 5] += s;
@@ -340,6 +344,12 @@
         }
         put(c, got); if (got > 0) able[k].job = 'gathering';
       }
+      if (w.ways && !farm && w.seaOn && c.store < keep && workers) {
+        if (!(w.day - c.sought < 10)) { c.sought = w.day; c.sea = false; w.cellsNear(c.x | 0, c.y | 0, Math.round(A.range * 0.7), i => { if (w.seaOn[i]) c.sea = true; }); }
+        if (c.sea) for (let k = 0; k < workers && c.store < keep; k += 2) { const kg = 0.6 * A.gather * rnd(); put(c, kg); w.added += kg; P.fished = (P.fished || 0) + kg; able[k].job = 'fishing'; }
+      }
+      // MADE UP: the last few people get help. When fewer than 12 are left, relatives from outside the map bring food. Without this, chance would sooner or later end every small group. It does not stop monsters, disasters or you.
+      c.kin = w.ways && !rail && P.join > 0 && !(w.preset && w.preset.sides) && P.list.length < 12 && workers > 0 && c.store < 5 * need; if (c.kin) { const kg = Math.min(2 * need, 5 * need - c.store); put(c, kg); w.added += kg; P.helped = (P.helped || 0) + kg; if (!(w.day - P.toldKin < YEAR)) { P.toldKin = w.day; w.tell && w.tell('Few people are left. Relatives from far away bring them food.', c.x, c.y); } }
       // Hunt.
       if ((c.store < keep * 1.3 || c.level >= ROADS) && P.hunting > 0 && workers) {          // CHOSEN: from the Romans on people also hunt for skins and for sport
         const prey = []; w.near(c.x, c.y, A.range, i => { if (a.m[i] <= A.big && a.m[i] > 0.3 && !a.tame[i] && w.species[a.sp[i]].n >= P.rare * A.spare) prey.push(i); });
@@ -400,7 +410,7 @@
         }
       }
       // Old food rots. CHOSEN: 0.2% a day
-      const rot = 0.002 * c.store; put(c, -rot); litter[w.cellOf(c.x, c.y)] += rot;
+      const rot = (w.ways && T < 0 ? 0.0002 : 0.002) * c.store; put(c, -rot); litter[w.cellOf(c.x, c.y)] += rot;
 
       // Learning. At speed 1 each age lasts as long as it really did in Britain. CHOSEN: camps that are behind catch up with the others within some years.
       const n = mine.length; if (!n) return;
@@ -421,13 +431,13 @@
       if (Math.floor(c.level) > c.told) { c.told = Math.floor(c.level); w.tell && w.tell(`A new age: ${AGES[c.told].name}. They ${AGES[c.told].does}.`, c.x, c.y); c.newAge = w.day; }
       P.best = Math.max(P.best, c.level);
       // Wanderers join a camp that has food. CHOSEN. Their bodies are new matter, which w.added records.
-      if (P.join > 0 && c.store > need * (rail ? 40 : farm ? 200 : 4) && n < A.camp && !c.fever && !(w.day - c.hurt < 2 * YEAR) && (c.level >= 2 || P.list.length < 70) && rnd() < P.join * A.pull * spare(c) * Math.sqrt(n / BAND) / (P.list.length < 10 ? 60 : farm ? 300 : 350) && P.list.length + 3 <= P.cap)
+      if (P.join > 0 && c.store > need * (rail ? 40 : farm && !(w.ways && P.list.length < 12) ? 200 : 4) && n < A.camp && !c.fever && !(w.day - c.hurt < 2 * YEAR) && (c.level >= 2 || P.list.length < 70) && rnd() < P.join * A.pull * spare(c) * Math.sqrt(n / BAND) / (P.list.length < 10 ? 60 : farm ? 300 : 350) && P.list.length + 3 <= P.cap)
         for (let k = 0; k < 3; k++) { const p = person(c, k < 2 ? 18 + 14 * rnd() : 8 * rnd(), k & 1, P.mixed ? joiner(mine) : null); w.added += DRY * p.m; p.wait = 500 * rnd(); }
 
       /* Thirst. Hunters carry water from up to 10 squares away, and follow it when there is none. CHOSEN: thirsty people go straight for water, up to 10 squares a day, and choose places near it. From the fourth day without any, 1 in 5 dies each day. From farming on they have wells: the oldest known, in Cyprus, are from about 8500 BC. */
       if (w.thirst && c.level < FARM) {
         const i = w.cellOf(c.x, c.y), q = w.toWater[i], far = q < 0 ? 1e9 : Math.hypot(q % W - c.x, ((q / W) | 0) - c.y); if (far < 10 || w.snow[i] > 1 || (w.sky[i] > 0 && w.climate.rain > 0)) c.parched = 0;
-        else { c.parched = (c.parched || 0) + 1; if (q >= 0) { const f = Math.max(0, 1 - 5 / far); c.goal = [c.x + (q % W - c.x) * f, c.y + (((q / W) | 0) - c.y) * f]; } if (c.parched > 3) for (const p of mine) if (!p.dead && rnd() < 0.2) bury(p, 'thirst'); }
+        else { c.parched = (c.parched || 0) + 1; if (q >= 0) { const f = Math.max(0, 1 - 5 / far); c.goal = [c.x + (q % W - c.x) * f, c.y + (((q / W) | 0) - c.y) * f]; } if (c.parched > 3 && !(w.ways && P.join > 0 && !(w.preset && w.preset.sides) && P.list.length < 12)) for (const p of mine) if (!p.dead && rnd() < 0.2) bury(p, 'thirst'); }
       }
 
       // Move on, or split.
@@ -505,7 +515,7 @@
 
     w.extras.push(() => {
       if (!P.list.length && !P.camps.length) {        // CHOSEN: if they die out, others come after a year, unless you killed them or turned newcomers off
-        if (P.back && P.join > 0 && w.day - P.back > YEAR) { P.back = 0; const c = P.arrive(); P.returns++; w.tell && w.tell('New people have come to the empty land.', c.x, c.y); }
+        if (P.back && P.join > 0 && w.day - P.back > (w.ways && !(w.preset && w.preset.sides) && !(w.beasts && w.beasts.length) ? 90 : YEAR)) { P.back = 0; const c = P.arrive(); P.returns++; w.tell && w.tell('New people have come to the empty land.', c.x, c.y); }
         return;
       }
       if (w.day % YEAR === 0) {
