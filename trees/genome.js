@@ -51,7 +51,7 @@
     const u = (a, b) => a + (b - a) * rnd(), l = [
       gene('always', 'grow', u(0.5, 2.5), -0.3, 20), gene('since', 'split', u(0.6, 2.2), u(0.05, 0.75), 20), gene('always', 'spread', u(0.2, 1.1), -0.3, 20), gene('always', 'twist', u(0.2, 1), -0.3, 20),
       gene('always', 'leaf', u(0.5, 3), -0.3, 20), gene('always', 'last', u(0.1, 1.5), -0.3, 20), gene('always', 'thick', u(0.5, 3), -0.3, 20), gene('always', 'dense', u(0.4, 1.5), -0.3, 20),
-      gene('up', 'rise', u(0, 1.5), u(0.3, 1), -10), gene('always', 'send', u(0, 1.5), -0.3, 20), gene('sent', 'grow', u(-2, 0.3), u(0.1, 0.8), 10), gene('strain', 'thick', u(0, 4), u(0.1, 0.5), 10)];
+      gene('up', 'rise', u(0, 1.5), u(0.3, 1), -10), gene('always', 'send', u(0, 1.5), -0.3, 20), gene('sent', 'grow', u(-2, 0.3), u(0.1, 0.8), 10), gene('strain', 'thick', u(0, 4), u(0.1, 0.5), 10), gene('always', 'broad', u(0, 4), -0.3, 20)];
     const n = extra ?? 4 + pick(rnd, 14); for (let i = 0; i < n; i++) l.push(randomGene(rnd));
     return make(l);
   }

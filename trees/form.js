@@ -56,7 +56,7 @@
     F.equal = grown.length ? grown.filter(b => b.equal).length / grown.length : 0; F.allUp = here.length ? here.filter(b => ax.get(b.id).b > 0.45).length / here.length : 0;
     const kids = new Map(); for (const b of grown) kids.set(b.from, (kids.get(b.from) || 0) + 1); const ended = B.filter(b => b.flower && b.made >= 3 && t.round - b.end > 6); F.perModule = ended.length ? mean(ended.map(b => kids.get(b.id) || 0)) : 0; F.modules = ended.length;
     const born = [...new Set(B.filter(b => b.from === 0 && b.id && (b.made >= 3)).map(b => b.round))].sort((a, b) => a - b), gap = born.slice(1).map((v, i) => v - born[i]); F.gap = median(gap); F.gapSpread = gap.length ? Math.sqrt(mean(gap.map(g => (g - mean(gap)) ** 2))) / mean(gap) : 9; F.rounds = born.length;
-    const shed = grown.filter(b => b.from === 0); F.shed = shed.length ? shed.filter(b => b.shed || !ax.has(b.id)).length / shed.length : 0;
+    const shed = grown.filter(b => b.from === 0 && !b.merged); F.shed = shed.length ? shed.filter(b => b.shed || !ax.has(b.id)).length / shed.length : 0;
     // how branches go on: by new shoots that take over while the old end turns up and lives (apposition)
     const links = grown.filter(b => b.from > 0 && !onTrunk.has(b.id) && ax.has(b.from) && ax.has(b.id)); F.links = links.length; F.turnUp = links.length ? links.filter(b => ax.get(b.from).away > ax.get(b.from).near + 0.3 && !B[b.from].flower).length / links.length : 0;
     // relays of the trunk: how each new trunk shoot compares with its sisters

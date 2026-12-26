@@ -89,8 +89,8 @@
     return { chi, waterPerCarbon, dark: LEAF.dark, best: table[N], gain(I) { const x = I / step; if (x >= N) return table[N]; const i = x | 0; return table[i] + (table[i + 1] - table[i]) * (x - i); } };
   }
   const CARBON = { kgPerMol: 0.0120107 / 0.48 * 0.75 };              // MEASURED: dry plant matter is about 48% carbon (Thomas and Martin 2012 (m)), and a quarter of the carbon is burned to build it (Penning de Vries 1975)
-  const SAP_BURN = 20e-6 * YEAR_S * 0.0120107 / 0.48;                // MEASURED: living wood uses about 20 umol CO2 per m3 a second (conifers, Ryan et al. 1995 and later work); as kg of dry matter a year per m3
-  /* Leaf mass per area. FIT: leaves that live longer are heavier (Wright et al. 2004 (m), slope 1.7), and large leaves need more skeleton (mass goes as area^1.1, Niklas et al. 2007 (m)). */
+  const SAP_BURN = 6.55e-6 * 1.7 * YEAR_S * CARBON.kgPerMol;        // MEASURED: living wood burns 4.8 to 8.3 umol CO2 per m3 a second at 10 C and 1.7 times more for each 10 C (four conifers, Ryan et al. 1995); the middle, at 20 C. As kg of plant that this sugar would have built, in a year per m3
+  /* Leaf mass per area. FIT: leaves that live longer are heavier (Wright et al. 2004 (m), slope 1.7), and large leaves need more skeleton (mass goes as area^1.1, Milla and Reich 2007 (m)). */
   const leafMass = (years, size) => 0.095 * Math.pow(years, 1 / 1.7) * Math.pow(size / 0.004, 0.1);   // kg/m2
 
   /* ---- Wood ---- rho: dry mass over fresh volume, kg/m3 */
@@ -101,8 +101,8 @@
   const sapFail = rho => -2.6 * Math.pow(rho / 500, 1.3);            // MPa where half the flow is lost. Typical size from Choat et al. 2012 (m), the link with density follows Hacke et al. 2001 (m)
   const widen = far => Math.pow(Math.max(far, 0.1), 0.4);            // FIT: pipes widen from the tip down as length^0.2 (Olson et al. 2014 (m)), and flow through an area goes as width^2 (LAW: Hagen and Poiseuille)
   const STRAIN = 1.5e-3;                                             // MEASURED order: reaction wood shrinks 0.1 to 0.3% more than the other side (Alméras and Fournier 2009 (m))
-  /* LAW (thin ring on a round beam): curvature added by a new ring dr thick whose pull differs by "strain" from side to side. */
-  const ringBend = (strain, dr, r) => 4 * strain * dr / (r * r);
+  /* LAW (thin ring on a round beam): curvature added by a new ring dr thick whose pull differs by "strain" between one side and the other, so by strain / 2 from the middle: M = E (strain / 2) pi r^2 dr, and M / (E I). */
+  const ringBend = (strain, dr, r) => 2 * strain * dr / (r * r);
   const tallest = (E, r, rho, g) => Math.cbrt(7.8373 * E * r * r / (4 * rho * g));   // LAW: Greenhill 1881, round column, held at the foot
 
   /* ---- Soil ---- FIT: Clapp and Hornberger 1978, loam (m) */
@@ -113,7 +113,7 @@
   /* ---- Wind ---- */
   const airDensity = world => 101325 * world.pressure * 0.0289644 / (R_GAS * T_AIR);                   // LAW: ideal gas
   const windAt = (z, gust) => gust * Math.pow(Math.max(z, 0.3) / 10, 0.2);                             // FIT: power law with height
-  const DRAG_LEAF = 0.25, DRAG_WOOD = 1.0, BEND_FROM = 9, BEND_POWER = -0.35;                          // MEASURED range: leaf area in crowns 0.15 to 0.3; round rod about 1; above about 9 m/s drag grows more slowly, as U^(2-0.35) (Vogel exponents measured at -0.29 to -0.36)
+  const DRAG_LEAF = 0.25, DRAG_WOOD = 1.0, BEND_FROM = 9, BEND_POWER = -0.8;                           // MEASURED range: leaf area in crowns 0.15 to 0.3 (m); round rod about 1. FIT: above about 9 m/s (CHOSEN) drag grows as U^1.2; whole small conifers gave 0.9 to 1.3 (review by de Langre 2019, arXiv 1905.08055)
   const fold = U => U > BEND_FROM ? Math.pow(U / BEND_FROM, BEND_POWER) : 1;
   const gumbel = (u, usual) => usual * (1 - 0.14 * Math.log(-Math.log(Math.min(0.999999, Math.max(1e-9, u)))));   // the strongest gust of a year varies like this (Gumbel 1958); 0.14 is CHOSEN within the usual range
 

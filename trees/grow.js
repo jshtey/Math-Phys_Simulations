@@ -7,10 +7,10 @@
 (function (root, make) { if (typeof module !== 'undefined' && module.exports) module.exports = make(require('./genome.js'), require('./physics.js'), require('./random.js')); else root.TreeGrow = make(root.TreeGenome, root.TreePhysics, root.TreeRandom); })(typeof self !== 'undefined' ? self : globalThis, function (Gen, P, Rnd) {
   'use strict';
   const { S, A, NS, NA, NSIG } = Gen, PI = Math.PI, ROUNDS = 4;       // rounds of growth in a year
-  const STEP = 0.2, LEAF_AREA = 0.08, BLADE = 0.25, TURN = 0.35, COIL = 0.6, WOBBLE = 0.035, THIN = 0.0015;   // CHOSEN: what a push of 1 does in one round: m, m2, m wide, radians; THIN: thinnest twig, m
+  const STEP = 0.2, LEAF_AREA = 0.08, BLADE = 0.25, TURN = 0.35, COIL = 0.6, WOBBLE = 0.035, THIN = 0.0015, LEAST = 2e-5;   // CHOSEN: what a push of 1 does in one round: m, m2, m wide, radians; THIN: thinnest twig, m; LEAST: smallest leaf, m2 (a needle)
   const PIPE = 2.2e-4, RING = 2e-5;                                   // wood area for each leaf area. PIPE: typical Huber value of a twig (about 1 to 4 cm2 per m2). RING: a push of 1 renews that in about 11 years
   const SEND_FAR = 2, ROOTS = 0.25, SEEDS = 0.1, NUT = 0.05, WET_LEAF = 3.2, BLADE_MASS = 0.35, HEART = 15;    // m a sent signal goes before it fades to 1/e; shares of growth; kg in the seed; fresh over dry leaf; kg/m2 of a green blade; years until wood stops carrying water
-  const FIELDS = ['p', 'x', 'y', 'z', 'dx', 'dy', 'dz', 'bx', 'by', 'bz', 'ux', 'uy', 'uz', 'len', 'area', 'sap', 'rho', 'leaf', 'leafAge', 'life', 'size', 'lma', 'flat', 'order', 'axis', 'born', 'far', 'mx', 'my', 'light', 'open', 'sent', 'strain', 'flower', 'idle', 'above', 'load', 'gain'];
+  const FIELDS = ['p', 'x', 'y', 'z', 'dx', 'dy', 'dz', 'bx', 'by', 'bz', 'ux', 'uy', 'uz', 'len', 'area', 'sap', 'rho', 'leaf', 'leafAge', 'life', 'size', 'lma', 'flat', 'order', 'axis', 'born', 'far', 'mx', 'my', 'light', 'open', 'sent', 'strain', 'flower', 'idle', 'above', 'load', 'gain', 'many', 'span'];    // many: how many real twigs this piece stands for; span: how far apart they are, m
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], unit = a => { const n = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / n, a[1] / n, a[2] / n]; }, crossp = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   /* Turns v about the vector w by |w| radians (Rodrigues). */
   function turn(v, wx, wy, wz) {
@@ -20,6 +20,7 @@
   function toward(d, goal, angle) {                                   // turns d toward goal (or away) by at most the angle between them
     const ax = crossp(d, goal), s = Math.hypot(...ax), c = dot(d, goal); if (s < 1e-6) return d; const gap = Math.atan2(s, c), a = angle > 0 ? Math.min(angle, gap) : -Math.min(-angle, PI - gap); return unit(turn(d, ax[0] / s * a, ax[1] / s * a, ax[2] / s * a));
   }
+  const inertia = (area, many) => area * area / (4 * PI * many);     // LAW: second moment of a round rod, and of a bundle of equal rods that slide freely past each other
   const sideways = d => { const h = Math.hypot(d[0], d[1]); return h > 0.02 ? [-d[1] / h, d[0] / h, 0] : null; };     // the level direction across a branch: gravity gives every branch a left and a right
 
   class Tree {
@@ -29,12 +30,12 @@
       this.n = 0; this.age = 0; this.round = 0; this.pool = NUT; this.food = 1; this.alive = true; this.axes = 1; this.full = false; this.fell = []; this.seeds = 0; this.seedsYear = 0; this.log = { gain: 0, burn: 0, built: 0, roots: 0, seeds: 0, start: NUT };
       this.ringGenes = Gen.placesFor(this.genes, [A.thick, A.right]); this.out = new Float64Array(NA + NSIG); this.sensed = new Float64Array(NS + NSIG); this.sensed[S.always] = 1;
       this.node(-1, [0, 0, 1], [1, 0, 0], 0.03, 0, 0); this.area[0] = PI * 0.002 ** 2; this.sap[0] = this.area[0]; this.rho[0] = 400; this.leaf[0] = 0.02; this.life[0] = 4; this.size[0] = 0.004; this.lma[0] = P.leafMass(1, 0.004); this.light[0] = this.open[0] = 1;
-      this.book = [{ id: 0, from: -1, round: 0, tilt: 1, z: 0, far: 0, made: 0, flower: 0, shed: 0, end: 0, equal: 0, arms: 1, order: 0 }]; this.tips = [this.tip(0, [0, 0, 1], [1, 0, 0], new Float64Array(NSIG), 0, 0)];
+      this.book = [{ id: 0, from: -1, round: 0, tilt: 1, z: 0, far: 0, made: 0, flower: 0, shed: 0, end: 0, equal: 0, arms: 1, order: 0 }]; this.tips = [this.tip(0, [0, 0, 1], [1, 0, 0], new Float64Array(NSIG), 0, 0)]; this.merges = 0;
     }
-    tip(n, d, u, sig, order, axis) { return { n, d, u, sig, order, axis, age: 0, since: 0, phi: 0, idle: 0, dark: 0, send: 0, live: true, see: [0, 0, 1] }; }
+    tip(n, d, u, sig, order, axis) { return { n, d, u, sig, order, axis, age: 0, since: 0, phi: 0, idle: 0, dark: 0, send: 0, live: true, see: [0, 0, 1], many: 1, span: 0 }; }
     node(p, d, u, len, order, axis) {
       const i = this.n; if (i >= this.room) { this.room = Math.min(this.room * 2, this.cap + 8); for (const f of FIELDS) { const a = new Float64Array(this.room); a.set(this[f]); this[f] = a; } const s = new Float32Array(this.room * NSIG); s.set(this.sig); this.sig = s; }
-      this.n++; for (const f of FIELDS) this[f][i] = 0;
+      this.n++; for (const f of FIELDS) this[f][i] = 0; this.many[i] = 1;
       this.p[i] = p; this.dx[i] = this.bx[i] = d[0]; this.dy[i] = this.by[i] = d[1]; this.dz[i] = this.bz[i] = d[2]; this.ux[i] = u[0]; this.uy[i] = u[1]; this.uz[i] = u[2]; this.len[i] = len; this.order[i] = order; this.axis[i] = axis; this.born[i] = this.round;
       this.x[i] = (p < 0 ? 0 : this.x[p]) + d[0] * len; this.y[i] = (p < 0 ? 0 : this.y[p]) + d[1] * len; this.z[i] = Math.max(0.02, (p < 0 ? 0 : this.z[p]) + d[2] * len); this.far[i] = (p < 0 ? 0 : this.far[p]) + len; if (p >= 0) { this.light[i] = this.light[p]; this.open[i] = this.open[p]; } return i;
     }
@@ -77,11 +78,11 @@
     }
     /* Bends every branch under the weight added since last time. LAW: a beam turns by M L / (E I). Wood laid down later grows in the bent shape, so only new weight bends it further. */
     sag(g, rounds = 3) {
-      const n = this.n, { p, x, y, len, area, rho, mx, my } = this, wx = new Float64Array(n), wy = new Float64Array(n);
+      this.gravity = g; const n = this.n, { p, x, y, len, area, rho, mx, my } = this, wx = new Float64Array(n), wy = new Float64Array(n);
       for (let k = 0; k < rounds; k++) {
         this.weigh(g); let most = 0;
         for (let i = 0; i < n; i++) {
-          const q = p[i], cx = ((q < 0 ? 0 : x[q]) + x[i]) / 2, cy = ((q < 0 ? 0 : y[q]) + y[i]) / 2, Mx = -(this.Y[i] - this.W[i] * cy), My = this.X[i] - this.W[i] * cx, EI = P.stiffness(rho[i]) * area[i] * area[i] / (4 * PI);
+          const q = p[i], cx = ((q < 0 ? 0 : x[q]) + x[i]) / 2, cy = ((q < 0 ? 0 : y[q]) + y[i]) / 2, Mx = -(this.Y[i] - this.W[i] * cy), My = this.X[i] - this.W[i] * cx, EI = P.stiffness(rho[i]) * inertia(area[i], this.many[i]);
           let a = (Mx - mx[i]) * len[i] / EI, b = (My - my[i]) * len[i] / EI; const s = Math.hypot(a, b), f = s > 0.25 ? 0.25 / s : 1; a *= f; b *= f; wx[i] = a; wy[i] = b; mx[i] += (Mx - mx[i]) * f; my[i] += (My - my[i]) * f; if (s > most) most = s;
         }
         this.bend(wx, wy); if (most < 1e-4) break;
@@ -103,7 +104,7 @@
       this.weigh(g); const n = this.n, { p, z, len, area, rho } = this; let u = Float64Array.from(z, v => v * v), mu = 0; const own = new Float64Array(n); for (let i = n - 1; i >= 0; i--) own[i] = this.W[i]; for (let i = 0; i < n; i++) if (p[i] >= 0) own[p[i]] -= this.W[i];
       for (let k = 0; k < rounds; k++) {
         const U = new Float64Array(n), th = new Float64Array(n), v = new Float64Array(n); for (let i = n - 1; i >= 0; i--) { U[i] += own[i] * (u[i] + (p[i] < 0 ? 0 : u[p[i]])) / 2; if (p[i] >= 0) U[p[i]] += U[i]; }
-        let top = 0, was = 0; for (let i = 0; i < n; i++) { const q = p[i], uq = q < 0 ? 0 : u[q], zq = q < 0 ? 0 : z[q], M = U[i] - this.W[i] * (u[i] + uq) / 2, d = M * len[i] / (P.stiffness(rho[i]) * area[i] * area[i] / (4 * PI)), t0 = q < 0 ? 0 : th[q]; th[i] = t0 + d; v[i] = (q < 0 ? 0 : v[q]) + (t0 + d / 2) * (z[i] - zq); if (Math.abs(v[i]) > Math.abs(top)) top = v[i]; if (Math.abs(u[i]) > was) was = Math.abs(u[i]); }
+        let top = 0, was = 0; for (let i = 0; i < n; i++) { const q = p[i], uq = q < 0 ? 0 : u[q], zq = q < 0 ? 0 : z[q], M = U[i] - this.W[i] * (u[i] + uq) / 2, d = M * len[i] / (P.stiffness(rho[i]) * inertia(area[i], this.many[i])), t0 = q < 0 ? 0 : th[q]; th[i] = t0 + d; v[i] = (q < 0 ? 0 : v[q]) + (t0 + d / 2) * (z[i] - zq); if (Math.abs(v[i]) > Math.abs(top)) top = v[i]; if (Math.abs(u[i]) > was) was = Math.abs(u[i]); }
         const m = Math.abs(top) / (was || 1); if (!top) return 0; this.mode = th; this.modeTop = top; for (let i = 0; i < n; i++) u[i] = v[i] / top; if (k > 6 && Math.abs(m - mu) < 1e-5 * m) return m; mu = m;
       }
       return mu;
@@ -117,7 +118,7 @@
         for (let i = 0; i < n; i++) if (p[i] >= 0 && gone[p[i]]) gone[i] = 1;
         for (let i = n - 1; i >= 0; i--) { if (gone[i]) continue; const q = p[i]; F[i] += force[i]; Z[i] += force[i] * z[i]; W[i] += this.own[i]; X[i] += this.own[i] * x[i]; Y[i] += this.own[i] * y[i]; if (q >= 0) { F[q] += F[i]; Z[q] += Z[i]; W[q] += W[i]; X[q] += X[i]; Y[q] += Y[i]; } }
         let worst = 1, at = -1;
-        for (let i = 0; i < n; i++) { if (gone[i]) continue; const q = p[i], x0 = q < 0 ? 0 : x[q], y0 = q < 0 ? 0 : y[q], z0 = q < 0 ? 0 : z[q], T = Z[i] - F[i] * z0, Mx = -(Y[i] - W[i] * y0) - T * wy, My = X[i] - W[i] * x0 + T * wx, r = Math.sqrt(area[i] / PI), s = 4 * Math.hypot(Mx, My) / (PI * r ** 3) / P.strength(rho[i]); if (!tries) this.strain[i] = Math.min(1, s); if (s > worst) { worst = s; at = i; } }
+        for (let i = 0; i < n; i++) { if (gone[i]) continue; const q = p[i], x0 = q < 0 ? 0 : x[q], y0 = q < 0 ? 0 : y[q], z0 = q < 0 ? 0 : z[q], T = Z[i] - F[i] * z0, Mx = -(Y[i] - W[i] * y0) - T * wy, My = X[i] - W[i] * x0 + T * wx, N = this.many[i], r = Math.sqrt(area[i] / PI / N), s = 4 * Math.hypot(Mx, My) / (N * PI * r ** 3) / P.strength(rho[i]); if (!tries) this.strain[i] = Math.min(1, s); if (s > worst) { worst = s; at = i; } }
         if (at < 0) break; gone[at] = 1; broke.push(at); this.fell.push({ year: this.age, z: this.z[at], r: Math.sqrt(area[at] / PI), share: this.above[at] / (this.above[0] || 1) });
       }
       if (broke.length) { if (gone[0]) this.die('snapped'); else this.cut(gone); } return broke.length;
@@ -127,7 +128,7 @@
       const n = this.n, { p, z, dz, len, area, rho } = this, ang = new Float64Array(n), zz = Float64Array.from(z), f = Float64Array.from(force);
       for (let k = 0; k < 14; k++) {
         const F = new Float64Array(n), Z = new Float64Array(n); let change = 0; for (let i = n - 1; i >= 0; i--) { F[i] += f[i]; Z[i] += f[i] * zz[i]; if (p[i] >= 0) { F[p[i]] += F[i]; Z[p[i]] += Z[i]; } }
-        for (let i = 0; i < n; i++) { const q = p[i], z0 = q < 0 ? 0 : zz[q], a = Math.min(1.5, (q < 0 ? 0 : ang[q]) + Math.max(0, Z[i] - F[i] * (z0 + zz[i]) / 2) * len[i] * 4 * PI / (P.stiffness(rho[i]) * area[i] * area[i])), b = k ? ang[i] + 0.35 * (a - ang[i]) : a > 0.5 ? 0.5 : a; change = Math.max(change, Math.abs(b - ang[i])); ang[i] = b; const c = Math.cos(b); zz[i] = z0 + dz[i] * len[i] * c; f[i] = force[i] * c * c; }
+        for (let i = 0; i < n; i++) { const q = p[i], z0 = q < 0 ? 0 : zz[q], a = Math.min(1.5, (q < 0 ? 0 : ang[q]) + Math.max(0, Z[i] - F[i] * (z0 + zz[i]) / 2) * len[i] / (P.stiffness(rho[i]) * inertia(area[i], this.many[i]))), b = k ? ang[i] + 0.35 * (a - ang[i]) : a > 0.5 ? 0.5 : a; change = Math.max(change, Math.abs(b - ang[i])); ang[i] = b; const c = Math.cos(b); zz[i] = z0 + dz[i] * len[i] * c; f[i] = force[i] * c * c; }
         if (!k && change < 0.15) return null; if (change < 0.01) break;
       }
       return { f, zz };
@@ -139,11 +140,36 @@
       for (let i = 0; i < n; i++) { if (gone[i]) continue; to[i] = m; if (m !== i) { for (const f of FIELDS) this[f][m] = this[f][i]; for (let k = 0; k < NSIG; k++) this.sig[m * NSIG + k] = this.sig[i * NSIG + k]; } if (this.p[m] >= 0) this.p[m] = to[this.p[m]]; m++; }
       this.n = m; this.tips = this.tips.filter(t => to[t.n] >= 0); for (const t of this.tips) t.n = to[t.n];
     }
+    /* Keeps the number of pieces under the limit without stopping growth: pairs of small outer branches that are near each other become one that stands for both.
+       Leaf area, leaf mass, wood mass, blade area and living wood stay the same to round-off. Which of the two is kept is by chance, weighted by how many twigs each stands for, so that no kind of twig is favored.
+       SIMPLE: a method for drawing large scenes (Cook et al. 2007, stochastic simplification) used on a growing tree. */
+    bundle(share) { for (let size = 6, k = 0; k < 6; k++, size *= 2) if (this.pairUp(size, share)) break; this.full = true; }
+    /* One round: every branch of at most "size" pieces and tips, with all it carries, may pair with one near it. True when enough pieces are free. */
+    pairUp(size, share) {
+      const n = this.n, B = new Map(), { p, axis, x, y, z, len, area, sap, rho, leaf, lma, flat, many, span } = this; let top = 0; for (let i = 0; i < n; i++) if (z[i] > z[top]) top = i;
+      let over = n + this.tips.length - share * this.cap, tips = this.tips.length - 0.5 * this.tipCap; if (over <= 0 && tips <= 0) return true;
+      const unit = (id, from, m) => ({ id, from, m, at: [], tips: [], count: 0, leaf: 0, leafKg: 0, wood: 0, sap: 0, flat: 0, x: 0, y: 0, z: 0, w: 0, span: 0, top: false, live: 0 });
+      for (let i = 0; i < n; i++) { let b = B.get(axis[i]); if (!b) B.set(axis[i], b = unit(axis[i], p[i] < 0 ? -1 : axis[p[i]], many[i])); const f = leaf[i] + flat[i] * len[i], w = 1e-6 + f; b.at.push(i); b.leaf += leaf[i]; b.leafKg += leaf[i] * lma[i]; b.wood += area[i] * len[i] * rho[i]; b.sap += sap[i] * len[i]; b.flat += flat[i] * len[i]; b.x += x[i] * w; b.y += y[i] * w; b.z += z[i] * w; b.w += w; b.span = Math.max(b.span, span[i]); if (i === top) b.top = true; }
+      for (const t of this.tips) { let b = B.get(t.axis); if (!b) { B.set(t.axis, b = unit(t.axis, axis[t.n], t.many)); b.x = x[t.n] * 1e-6; b.y = y[t.n] * 1e-6; b.z = z[t.n] * 1e-6; b.w = 1e-6; b.span = t.span; } b.tips.push(t); b.live += t.many; }
+      const order = [...B.values()].sort((a, b) => b.id - a.id); for (const b of order) { b.count += b.at.length + b.tips.length; b.fits = b.id > 0 && !b.top && b.count <= size; const q = B.get(b.from); if (!q) { b.fits = false; continue; } if (b.fits || b.count <= size) { for (const k of ['leaf', 'leafKg', 'wood', 'sap', 'flat', 'x', 'y', 'z', 'w', 'live', 'count']) q[k] += k === 'count' ? b.count : b[k]; q.at.push(...b.at); q.tips.push(...b.tips); q.top = q.top || b.top; } else { q.count += b.count; q.top = q.top || b.top; } }
+      const L = []; for (const b of order) { const q = B.get(b.from); if (b.fits && !(q && q.fits)) { b.x /= b.w; b.y /= b.w; b.z /= b.w; L.push(b); } }
+      const pairs = []; for (let i = 0; i < L.length; i++) { const a = L[i]; let best = 1e99, at = -1; for (let j = 0; j < L.length; j++) { if (i === j) continue; const b = L[j]; if ((a.live > 0) !== (b.live > 0) || (a.leaf > 0) !== (b.leaf > 0) || (a.flat > 0) !== (b.flat > 0) || (a.wood > 0) !== (b.wood > 0)) continue; const s = a.wood ? Math.log(a.wood * b.m / (b.wood * a.m)) : 0, c = ((a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2 + 0.01) * (a.m + b.m) * (1 + s * s); if (c < best) { best = c; at = j; } } if (at >= 0) pairs.push([best, i, at]); }
+      pairs.sort((q, r) => q[0] - r[0]); const gone = new Uint8Array(n), used = new Uint8Array(L.length), lost = new Set(), moment = () => { this.weigh(1); const o = new Float64Array(this.n * 2); for (let i = 0; i < this.n; i++) { const q = p[i], cx = ((q < 0 ? 0 : x[q]) + x[i]) / 2, cy = ((q < 0 ? 0 : y[q]) + y[i]) / 2; o[2 * i] = -(this.Y[i] - this.W[i] * cy); o[2 * i + 1] = this.X[i] - this.W[i] * cx; } return o; };
+      const before = moment(); let done = 0;
+      for (const [, i, j] of pairs) {
+        if (over <= 0 && tips <= 0) break; if (used[i] || used[j]) continue; used[i] = used[j] = 1; const [a, b] = this.rnd() < L[i].m / (L[i].m + L[j].m) ? [L[i], L[j]] : [L[j], L[i]], N = a.m + b.m, d2 = (a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2, wide = Math.sqrt((a.m * a.span ** 2 + b.m * b.span ** 2) / N + a.m * b.m / N / N * d2), sum = (k) => a[k] ? (a[k] + b[k]) / a[k] : 1;
+        const kw = sum('wood'), ks = sum('sap'), kl = sum('leaf'), km = sum('leafKg') / kl, kf = sum('flat'), kt = sum('live');
+        for (const q of a.at) { area[q] *= kw; sap[q] *= ks; leaf[q] *= kl; lma[q] *= km; flat[q] *= kf; many[q] *= N / a.m; span[q] = wide; } for (const t of a.tips) { t.many *= kt; t.span = wide; }
+        for (const q of b.at) { gone[q] = 1; this.book[axis[q]].merged = 1; } for (const t of b.tips) { lost.add(t); this.book[t.axis].merged = 1; } tips -= b.tips.length; over -= b.count; done++;
+      }
+      if (!done) return false; this.tips = this.tips.filter(t => !lost.has(t)); this.pack(gone); const m0 = []; for (let i = 0; i < n; i++) if (!gone[i]) m0.push(before[2 * i], before[2 * i + 1]); const after = moment(), g = this.gravity || 0; for (let i = 0; i < this.n; i++) { this.mx[i] += (after[2 * i] - m0[2 * i]) * g; this.my[i] += (after[2 * i + 1] - m0[2 * i + 1]) * g; }      // the swap itself bends nothing
+      this.merges += done; return over <= 0 && tips <= 0;
+    }
     /* Two old pieces in a line, with nothing between them, become one longer piece. Saves work; volume, place and bending stay. */
     join() {
       const n = this.n, kids = new Uint16Array(n), busy = new Uint8Array(n), gone = new Uint8Array(n); let any = false; for (let i = 1; i < n; i++) kids[this.p[i]]++; for (const t of this.tips) busy[t.n] = 1;
       for (let i = 1; i < n; i++) {
-        const q = this.p[i]; if (q <= 0 || kids[q] !== 1 || busy[q] || gone[q] || this.leaf[q] || this.flat[q] || this.flat[i] || this.leaf[i] || this.axis[q] !== this.axis[i] || this.round - this.born[i] < 2 * ROUNDS) continue;
+        const q = this.p[i]; if (q <= 0 || kids[q] !== 1 || busy[q] || gone[q] || this.leaf[q] || this.flat[q] || this.flat[i] || this.leaf[i] || this.axis[q] !== this.axis[i] || this.many[q] !== this.many[i] || this.round - this.born[i] < 2 * ROUNDS) continue;
         const L = this.len[q] + this.len[i]; if (L > 1.2 || L > this.far[i] * 0.2 + 0.2 || this.dx[q] * this.dx[i] + this.dy[q] * this.dy[i] + this.dz[q] * this.dz[i] < 0.985) continue;
         const a = this.len[q] / L, b = 1 - a, vol = this.area[q] * this.len[q] + this.area[i] * this.len[i], heavy = this.rho[q] * this.area[q] * this.len[q] + this.rho[i] * this.area[i] * this.len[i], o = this.p[q]; for (const f of ['area', 'sap', 'mx', 'my', 'bx', 'by', 'bz']) this[f][i] = a * this[f][q] + b * this[f][i]; this.rho[i] = heavy / vol; this.born[i] = this.born[q];
         const dx = this.x[i] - this.x[o], dy = this.y[i] - this.y[o], dz = this.z[i] - this.z[o], l = Math.hypot(dx, dy, dz); this.dx[i] = dx / l; this.dy[i] = dy / l; this.dz[i] = dz / l; this.len[i] = l; this.area[i] = vol / l; this.p[i] = o; gone[q] = 1; any = true;
@@ -167,11 +193,12 @@
       return this.ringCost = cost;
     }
     grow() {
+      if (this.n + this.tips.length > 0.85 * this.cap || this.tips.length > 0.7 * this.tipCap) this.bundle(0.65);
       this.send(); const o = this.sensed, plans = []; let cost = 0; const count = this.tips.length;
       for (const t of this.tips) {
         const i = t.n; this.sense(o, i, (1 + t.d[2]) / 2, t.age, t.since, t.order, t.sig, 0); const h = Math.max(0, this.sent[i] - t.send); o[S.sent] = h / (h + 1);
-        if (this.n + count >= this.cap) this.full = true; const v = Gen.express(this.genes, o, new Float64Array(NA + NSIG)), g = Math.min(8, v[A.grow]), life = Math.min(8, 0.4 + v[A.last]), size = 0.0006 * Math.pow(10, Math.min(3.6, v[A.broad])), la = Math.min(60, v[A.leaf] * (1 + v[A.leaf] / 4)) * LEAF_AREA, w = Math.min(4, v[A.flat]) * BLADE, rho = 180 + 1000 * (1 - Math.exp(-0.5 * v[A.dense]));
-        const lma = P.leafMass(life, size), moves = g > 0.1 && this.n + this.tips.length < this.cap, len = g * STEP, a0 = PI * THIN * THIN + PIPE * (la * Math.max(1, Math.min(8, life * ROUNDS / 2)) + w * len * 3) * (0.4 + 0.6 * Math.min(3, v[A.thick])), rests = !moves && (t.age > 2 || !t.order) ? la : 0, add = Math.max(0, rests - this.leaf[i]) + Math.min(rests, this.leaf[i]) / Math.max(1, life * ROUNDS);
+        if (this.n + count >= this.cap) this.full = true; const v = Gen.express(this.genes, o, new Float64Array(NA + NSIG)), g = Math.min(8, v[A.grow]), life = Math.min(8, 0.4 + v[A.last]), size = LEAST * Math.pow(10, Math.min(5.1, v[A.broad])), M = t.many, la = Math.min(60, v[A.leaf] * (1 + v[A.leaf] / 4)) * LEAF_AREA * M, w = Math.min(4, v[A.flat]) * BLADE * M, rho = 180 + 1000 * (1 - Math.exp(-0.5 * v[A.dense]));
+        const lma = P.leafMass(life, size), moves = g > 0.1 && this.n + this.tips.length < this.cap, len = g * STEP, a0 = M * PI * THIN * THIN + PIPE * (la * Math.max(1, Math.min(8, life * ROUNDS / 2)) + w * len * 3) * (0.4 + 0.6 * Math.min(3, v[A.thick])), rests = !moves && (t.age > 2 || !t.order) ? la : 0, add = Math.max(0, rests - this.leaf[i]) + Math.min(rests, this.leaf[i]) / Math.max(1, life * ROUNDS);
         const c = moves ? len * a0 * rho + la * lma + w * len * BLADE_MASS : add * lma; cost += c; plans.push({ t, v, g, moves, len, la, rests, life, size, w, rho, lma, a0, add, c }); Gen.step(v, t.sig);
       }
       const left = ROUNDS - this.round % ROUNDS, q = Math.min(1, Math.max(0, this.pool) / (cost * left + (this.ringCost === undefined ? 0.4 * this.pool : 1.1 * this.ringCost) + 1e-12)); this.food = q; const born = [], drop = [];
@@ -183,15 +210,15 @@
           if (v[A.rise]) d = toward(d, [0, 0, 1], Math.max(-2, Math.min(2, v[A.rise])) * TURN); if (v[A.seek]) d = toward(d, t.see, Math.max(-2, Math.min(2, v[A.seek])) * TURN); if (v[A.coil]) { const a = Math.max(-3, Math.min(3, v[A.coil])) * COIL; d = turn(d, 0, 0, a); t.u = turn(t.u, 0, 0, a); }
           t.u = sideways(d) || unit(crossp(crossp(d, t.u), d)); t.d = d;
           const len = m.len * q; if (len < 0.004) continue;
-          i = this.node(i, d, t.u, len, t.order, t.axis); this.area[i] = m.a0; this.sap[i] = m.a0; this.rho[i] = m.rho; this.leaf[i] = m.la * q; this.life[i] = m.life * ROUNDS; this.size[i] = m.size; this.lma[i] = m.lma; this.flat[i] = m.w; for (let k = 0; k < NSIG; k++) this.sig[i * NSIG + k] = t.sig[k];
+          i = this.node(i, d, t.u, len, t.order, t.axis); this.area[i] = m.a0; this.sap[i] = m.a0; this.rho[i] = m.rho; this.leaf[i] = m.la * q; this.life[i] = m.life * ROUNDS; this.size[i] = m.size; this.lma[i] = m.lma; this.flat[i] = m.w; this.many[i] = t.many; this.span[i] = t.span; for (let k = 0; k < NSIG; k++) this.sig[i * NSIG + k] = t.sig[k];
           if (this.p[i] === 0 && (m.a0 > this.area[0] || this.n === 2)) { const a = Math.max(m.a0, this.area[0]), rho = this.n === 2 ? m.rho : this.rho[0], more = (a * rho - this.area[0] * this.rho[0]) * this.len[0]; this.pool -= more; this.log.built += more; this.area[0] = this.sap[0] = a; this.rho[0] = rho; }      // the seedling's foot is as thick and as dense as its first shoot
-          const spent = len * m.a0 * m.rho + m.la * q * m.lma + m.w * len * BLADE_MASS; this.pool -= spent; this.log.built += spent; t.n = i; t.idle = 0; this.book[t.axis].made++; t.send = v[A.send];
+          const spent = len * m.a0 * m.rho + m.la * q * m.lma + m.w * len * BLADE_MASS; this.pool -= spent; this.log.built += spent; t.n = i; t.idle = 0; this.book[t.axis].made++; t.send = v[A.send] * t.many;
           if (v[A.split] > 0.5) {
             const arms = Math.min(6, Math.round(v[A.split])) || 1, share = Math.min(1, v[A.share]), wide = Math.min(1.9, v[A.spread]) * PI / 2, lean = arms === 1 ? share * wide / 2 : 0, side = crossp(d, t.u), was = d;
             for (let k = 0; k < arms && this.tips.length + born.length < this.tipCap; k++) {
               const a = t.phi + 2 * PI * k / arms, c = Math.cos(a), s = Math.sin(a), out = [t.u[0] * c + side[0] * s, t.u[1] * c + side[1] * s, t.u[2] * c + side[2] * s], b = wide - lean, e = unit([was[0] * Math.cos(b) + out[0] * Math.sin(b), was[1] * Math.cos(b) + out[1] * Math.sin(b), was[2] * Math.cos(b) + out[2] * Math.sin(b)]);
               if (lean) t.d = unit([was[0] * Math.cos(lean) - out[0] * Math.sin(lean), was[1] * Math.cos(lean) - out[1] * Math.sin(lean), was[2] * Math.cos(lean) - out[2] * Math.sin(lean)]);
-              const nt = this.tip(i, e, sideways(e) || unit(crossp(crossp(e, out), e)), Float64Array.from(t.sig), t.order + 1 - share, this.axes++); nt.see = t.see; this.book.push({ id: nt.axis, from: t.axis, round: this.round, tilt: e[2], z: this.z[i], far: this.far[i], made: 0, flower: 0, shed: 0, end: 0, equal: share > 0.8 ? 1 : 0, arms, order: nt.order }); born.push(nt);
+              const nt = this.tip(i, e, sideways(e) || unit(crossp(crossp(e, out), e)), Float64Array.from(t.sig), t.order + 1 - share, this.axes++); nt.see = t.see; nt.many = t.many; nt.span = t.span; this.book.push({ id: nt.axis, from: t.axis, round: this.round, tilt: e[2], z: this.z[i], far: this.far[i], made: 0, flower: 0, shed: 0, end: 0, equal: share > 0.8 ? 1 : 0, arms, order: nt.order }); born.push(nt);
             }
             if (this.tips.length + born.length >= this.tipCap) this.full = true;
             t.since = 0; t.phi += Math.min(2, v[A.twist]) * PI;
@@ -209,8 +236,8 @@
     ring() {
       const n = this.n, q = this.ringCost > 0 ? Math.min(1, Math.max(0, this.pool) / this.ringCost) : 1, wx = new Float64Array(n), wy = new Float64Array(n); let moved = false, spent = 0;
       for (let i = 0; i < this.want.length && i < n; i++) {
-        const a = this.want[i] * q, r = Math.sqrt(this.area[i] / PI); this.area[i] += a; this.sap[i] += a - this.sap[i] / HEART; spent += a * this.len[i] * this.rho[i];
-        if (this.pull[i] && a) { const h = Math.hypot(this.dx[i], this.dy[i]), dr = Math.sqrt(this.area[i] / PI) - r, ang = Math.max(-0.3, Math.min(0.3, P.ringBend(this.pull[i] * P.STRAIN, dr, r + dr / 2) * this.len[i] * h)); if (h > 1e-3) { wx[i] = this.dy[i] / h * ang; wy[i] = -this.dx[i] / h * ang; moved = true; } }
+        const a = this.want[i] * q, N = this.many[i], r = Math.sqrt(this.area[i] / PI / N); this.area[i] += a; this.sap[i] += a - this.sap[i] / HEART; spent += a * this.len[i] * this.rho[i];
+        if (this.pull[i] && a) { const h = Math.hypot(this.dx[i], this.dy[i]), dr = Math.sqrt(this.area[i] / PI / N) - r, ang = Math.max(-0.3, Math.min(0.3, P.ringBend(this.pull[i] * P.STRAIN, dr, r + dr / 2) * this.len[i] * h)); if (h > 1e-3) { wx[i] = this.dy[i] / h * ang; wy[i] = -this.dx[i] / h * ang; moved = true; } }
       }
       this.pool -= spent; this.log.built += spent; if (moved) this.bend(wx, wy);
     }
@@ -245,11 +272,12 @@
         for (let i = 0; i < t.n; i++) {
           const q = t.p[i], xm = t.x[i] + t.at[0], ym = t.y[i] + t.at[1], c = t.cell[i] = g.at(xm, ym, t.z[i]); from[i] = spots.length;
           if (t.leaf[i]) {                                           // leaves have a size: large ones reach out from the stem and do not all sit in one place
-            const l = 1.3 * Math.sqrt(t.size[i]), many = Math.max(1, Math.round(t.leaf[i] / t.size[i])), k = l < cell * 0.8 ? 1 : Math.min(6, Math.max(3, many)); if (k === 1) { spots.push(c); g.add(c, t.leaf[i]); }
-            else { const sx = t.dy[i] * t.uz[i] - t.dz[i] * t.uy[i], sy = t.dz[i] * t.ux[i] - t.dx[i] * t.uz[i], sz = t.dx[i] * t.uy[i] - t.dy[i] * t.ux[i]; for (let e = 0; e < k; e++) { const a = i * 2.4 + (e % many) * 2.4, ca = Math.cos(a), sa = Math.sin(a), r = l * (0.3 + 0.7 * (e + 0.5) / k), c2 = g.at(xm + r * (t.ux[i] * ca + sx * sa + 0.4 * t.dx[i]), ym + r * (t.uy[i] * ca + sy * sa + 0.4 * t.dy[i]), Math.max(0, t.z[i] + r * (t.uz[i] * ca + sz * sa + 0.4 * t.dz[i]))); spots.push(c2); g.add(c2, t.leaf[i] / k); } }
+            if (t.span[i] > cell * 0.4) { const k = Math.min(12, 2 + Math.floor(t.many[i])); for (let e = 0; e < k; e++) { const h = 1 - 2 * (e + 0.5) / k, a = i * 1.7 + e * 2.4, r = t.span[i] * 1.29 * Math.cbrt((e * 0.618 + 0.37) % 1), s = Math.sqrt(1 - h * h) * r, c2 = g.at(xm + s * Math.cos(a), ym + s * Math.sin(a), Math.max(0.02, t.z[i] + h * r)); spots.push(c2); g.add(c2, t.leaf[i] / k); } }      // a bundle hangs its leaves where its twigs would be
+            else { const l = 1.3 * Math.sqrt(t.size[i]), many = Math.max(1, Math.round(t.leaf[i] / t.size[i])), k = l < cell * 0.8 ? 1 : Math.min(6, Math.max(3, many)); if (k === 1) { spots.push(c); g.add(c, t.leaf[i]); }
+            else { const sx = t.dy[i] * t.uz[i] - t.dz[i] * t.uy[i], sy = t.dz[i] * t.ux[i] - t.dx[i] * t.uz[i], sz = t.dx[i] * t.uy[i] - t.dy[i] * t.ux[i]; for (let e = 0; e < k; e++) { const a = i * 2.4 + (e % many) * 2.4, ca = Math.cos(a), sa = Math.sin(a), r = l * (0.3 + 0.7 * (e + 0.5) / k), c2 = g.at(xm + r * (t.ux[i] * ca + sx * sa + 0.4 * t.dx[i]), ym + r * (t.uy[i] * ca + sy * sa + 0.4 * t.dy[i]), Math.max(0, t.z[i] + r * (t.uz[i] * ca + sz * sa + 0.4 * t.dz[i]))); spots.push(c2); g.add(c2, t.leaf[i] / k); } } }
           }
           if (t.flat[i]) { const n = crossp([t.dx[i], t.dy[i], t.dz[i]], [t.ux[i], t.uy[i], t.uz[i]]); g.addFlat(c, t.flat[i] * t.len[i], n[0], n[1], n[2]); }
-          const w = 2 * Math.sqrt(t.area[i] / PI) * t.len[i] * PI / 2; g.add(c, w); t.spots = spots;      // stems shade too: a round stem shows on average a quarter of its surface (LAW: Cauchy), so it counts as a leaf of half its surface
+          const w = 2 * Math.sqrt(t.area[i] * t.many[i] / PI) * t.len[i] * PI / 2; g.add(c, w); t.spots = spots;      // stems shade too: a round stem shows on average a quarter of its surface (LAW: Cauchy), so it counts as a leaf of half its surface
         }
       }
       for (const t of live) t.spotFrom[t.n] = t.spots.length;
@@ -298,7 +326,7 @@
       }
       for (const t of this.trees) {
         if (!t.alive) continue; t.weigh(this.world.gravity); t.own = Float64Array.from(t.W); for (let i = 0; i < t.n; i++) if (t.p[i] >= 0) t.own[t.p[i]] -= t.W[i];
-        const f = new Float64Array(t.n), wx = Math.cos(dir), wy = Math.sin(dir); for (let i = 0; i < t.n; i++) { const U = P.windAt(t.z[i], gust), h = Math.sqrt(Math.max(0, 1 - (t.dx[i] * wx + t.dy[i] * wy) ** 2)); f[i] = q * U * U * pass[t.cell[i]] * (P.DRAG_LEAF * (t.leaf[i] + t.flat[i] * t.len[i]) * P.fold(U) + P.DRAG_WOOD * 2 * Math.sqrt(t.area[i] / PI) * t.len[i] * h); }
+        const f = new Float64Array(t.n), wx = Math.cos(dir), wy = Math.sin(dir); for (let i = 0; i < t.n; i++) { const U = P.windAt(t.z[i], gust), h = Math.sqrt(Math.max(0, 1 - (t.dx[i] * wx + t.dy[i] * wy) ** 2)); f[i] = q * U * U * pass[t.cell[i]] * (P.DRAG_LEAF * (t.leaf[i] + t.flat[i] * t.len[i]) * P.fold(U) + P.DRAG_WOOD * 2 * Math.sqrt(t.area[i] * t.many[i] / PI) * t.len[i] * h); }
         t.push = f.reduce((a, b) => a + b, 0); t.storm(f, dir);
       }
     }
@@ -322,8 +350,17 @@
   /* The parts of a tree that can be seen, 19 numbers for each place: foot, end, radius at the foot and end, leaf area, leaf size, blade width, side direction, flower, the place below, wood density, birth, leaf mass per area. */
   const SHOW = 19;
   function picture(t) {
-    const o = new Float32Array(t.n * SHOW), kid = new Float64Array(t.n); for (let i = t.n - 1; i > 0; i--) if (t.area[i] > kid[t.p[i]]) kid[t.p[i]] = t.area[i];
-    for (let i = 0; i < t.n; i++) { const q = t.p[i], k = i * SHOW, r = Math.sqrt(t.area[i] / PI), e = kid[i] ? Math.sqrt(Math.min(kid[i], t.area[i]) / PI) : r * 0.7; o[k] = q < 0 ? 0 : t.x[q]; o[k + 1] = q < 0 ? 0 : t.y[q]; o[k + 2] = q < 0 ? 0 : t.z[q]; o[k + 3] = t.x[i]; o[k + 4] = t.y[i]; o[k + 5] = t.z[i]; o[k + 6] = r; o[k + 7] = e; o[k + 8] = t.leaf[i]; o[k + 9] = t.size[i]; o[k + 10] = t.flat[i]; o[k + 11] = t.ux[i]; o[k + 12] = t.uy[i]; o[k + 13] = t.uz[i]; o[k + 14] = t.flower[i]; o[k + 15] = q; o[k + 16] = t.rho[i]; o[k + 17] = t.born[i]; o[k + 18] = t.lma[i]; }
+    const kid = new Float64Array(t.n), from = new Int32Array(t.n), num = new Uint8Array(t.n), want = i => t.many[i] < 1.5 ? 1 : Math.min(6, Math.round(t.many[i])); let total = 0; for (let i = t.n - 1; i > 0; i--) if (t.area[i] / t.many[i] > kid[t.p[i]]) kid[t.p[i]] = t.area[i] / t.many[i];
+    let even = 0; for (let i = 0; i < t.n; i++) even += want(i); const most = even > 9000 ? 9000 / even : 1; for (let i = 0; i < t.n; i++) { num[i] = Math.max(1, Math.round(want(i) * most)); from[i] = total; total += num[i]; }
+    const o = new Float32Array(total * SHOW), off = new Float32Array(total * 3);      // a bundle is drawn as up to 6 twigs, spread as far apart as the real ones; only for looks
+    for (let i = 0; i < t.n; i++) {
+      const q = t.p[i], c = num[i], N = t.many[i], r = Math.sqrt(t.area[i] / PI / N), e = kid[i] ? Math.sqrt(Math.min(kid[i], t.area[i] / N) / PI) : r * 0.7;
+      for (let m = 0; m < c; m++) {
+        const k = (from[i] + m) * SHOW, w = (from[i] + m) * 3, pq = q < 0 ? 0 : (from[q] + m % num[q]) * 3; let ax = q < 0 ? 0 : off[pq], ay = q < 0 ? 0 : off[pq + 1], az = q < 0 ? 0 : off[pq + 2]; o[k] = (q < 0 ? 0 : t.x[q]) + ax; o[k + 1] = (q < 0 ? 0 : t.y[q]) + ay; o[k + 2] = (q < 0 ? 0 : t.z[q]) + az;
+        if (c > 1 && m && (q < 0 || N > 1.01 * t.many[q])) { const h = 1 - 2 * ((m * 0.618 + t.axis[i] * 0.37) % 1), a = t.axis[i] * 1.7 + m * 2.4, s = t.span[i] * 1.2, g = Math.sqrt(1 - h * h) * s; ax += g * Math.cos(a); ay += g * Math.sin(a); az = Math.max(az + h * s * 0.7, 0.05 - t.z[i]); }
+        off[w] = ax; off[w + 1] = ay; off[w + 2] = az; o[k + 3] = t.x[i] + ax; o[k + 4] = t.y[i] + ay; o[k + 5] = Math.max(0, t.z[i] + az); o[k + 6] = r; o[k + 7] = e; o[k + 8] = t.leaf[i] / c; o[k + 9] = t.size[i]; o[k + 10] = t.flat[i] / c; o[k + 11] = t.ux[i]; o[k + 12] = t.uy[i]; o[k + 13] = t.uz[i]; o[k + 14] = t.flower[i]; o[k + 15] = q; o[k + 16] = t.rho[i]; o[k + 17] = t.born[i]; o[k + 18] = t.lma[i];
+      }
+    }
     return o;
   }
   return { USUAL: { years: 25, cap: 2000 }, Tree, Site, growTree, picture, SHOW, ROUNDS, PIPE, RING, STEP };
