@@ -53,7 +53,8 @@ precision highp float; layout(location=0) in vec4 a; layout(location=1) in vec4 
 void main(){ ivec2 f=ivec2(gl_FragCoord.xy), t=f/ts; ivec3 p=min(ivec3(f-t*ts,t.y*cols+t.x),n-1); ivec2 u=ivec2(p.x+ts.x*(p.z%cols),p.y+ts.y*(p.z/cols)); vec4 a=texelFetch(A,u,0), c=texelFetch(C,u,0), d=texelFetch(D,u,0); float sat=0.0022*pow(293.0/min(d.y,640.0),1.0)*exp(5400.0*(1.0/273.15-1.0/min(d.y,640.0)))*2.2;
   o=vec4(c.y*1e3, d.y*1e-3, d.w*1e-6, mode==2 ? a.x/d.x : (max(a.z-sat,0.0)+c.z)*1e2); }`],
   fire: [QUAD, HEAD + LIGHTS + `in vec2 uv; out vec4 o; uniform sampler2D L, depth, glow; uniform ivec3 n; uniform ivec2 ts; uniform int cols, steps, mode; uniform vec2 size, lens, range; uniform vec3 eye, ax, ay, az, box, mid; uniform float rad, yellow, h;
-vec4 tile(vec2 xy,float k){ vec2 t=vec2(mod(k,float(cols)),floor(k/float(cols))); return textureLod(L,(t*vec2(ts)+clamp(xy,vec2(0.5),vec2(n.xy)-0.5))/size,0.0); }
+// which layer sits where is worked out in whole numbers: in decimals some graphics cards round k / cols just below a whole number and fetch an empty layer, seen as dark stripes
+vec4 tile(vec2 xy,float k){ int m=int(k+0.5); vec2 t=vec2(m%cols,m/cols); return textureLod(L,(t*vec2(ts)+clamp(xy,vec2(0.5),vec2(n.xy)-0.5))/size,0.0); }
 vec4 at(vec3 p){ vec3 g=p/h; float z=clamp(g.z-0.5,0.0,float(n.z)-1.001), k=floor(z); return mix(tile(g.xy,k),tile(g.xy,k+1.0),z-k); }
 vec3 heat(float t){ return clamp(vec3(1.6*t-0.05,2.2*t-0.75,t<0.5?0.9*sin(t*6.28)+0.12:2.6*t-1.7),0.0,1.0); }
 void main(){ vec3 d=normalize(az+ax*(uv.x*2.0-1.0)*lens.x+ay*(uv.y*2.0-1.0)*lens.y); vec3 i=1.0/d, a=(vec3(0)-eye)*i, b=(box-eye)*i, lo=min(a,b), hi=max(a,b); float t0=max(max(lo.x,lo.y),max(lo.z,0.0)), t1=min(min(hi.x,hi.y),hi.z);
