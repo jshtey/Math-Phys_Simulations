@@ -10,7 +10,7 @@
    count. No page code in here, so it also runs under Node. */
 (function (root) {
 'use strict';
-const G = 9.81, FILM = 0.02, MANNING = 0.035, T = 10, CFL = 0.42, UMAX = 80,
+const G = 9.81, FILM = 0.02, MANNING = 0.035, T = 10, CFL = 0.42, UMAX = 300,
   STILL = 0.005, LEVEL = 0.001; // a tile rests when it is slower than this (m/s) and its surface is level to this (m) from cell to cell
 
 const half = (a, b) => a * b <= 0 ? 0 : 0.5 * (Math.abs(a) < Math.abs(b) ? a : b);
@@ -38,7 +38,7 @@ class Sim {
     this.tx = Math.ceil(nx / T); this.ty = Math.ceil(ny / T);
     this.hot = new Uint8Array(this.tx * this.ty); this.act = new Uint8Array(this.tx * this.ty); this.list = [];
     this.time = 0; this.steps = 0; this.toSound = 0; this.left = 0; this.held = 0; this.clip = 0; this.rained = 0; this.dt = 0; this.open = true; this.manning = MANNING;
-    this.peak = new Float32Array(n);
+    this.peak = new Float32Array(n); this.falling = null;
     this.total0 = this.onMap();
     this.lake = this.volumeOf(1);
   }
@@ -64,8 +64,8 @@ class Sim {
     for (const c of band) { h[c] += add[c]; this.poke(c); }
     this.dirty = true; return sum * this.A;
   }
-  save() { const o = {}; for (const k of ['z', 'h', 'hu', 'hv']) o[k] = Float32Array.from(this[k]); for (const k of ['time', 'left', 'rained', 'held']) o[k] = this[k]; return o; }
-  restore(o) { for (const k of ['z', 'h', 'hu', 'hv']) this[k].set(o[k]); for (const k of ['time', 'left', 'rained', 'held']) this[k] = o[k]; this.hot.fill(1); this.peak.fill(0); this.dirty = true; }
+  save() { const o = {}; for (const k of ['z', 'h', 'hu', 'hv']) o[k] = this[k].slice(); for (const k of ['time', 'left', 'rained', 'held']) o[k] = this[k]; return o; }
+  restore(o) { for (const k of ['z', 'h', 'hu', 'hv']) this[k].set(o[k]); for (const k of ['time', 'left', 'rained', 'held']) this[k] = o[k]; this.falling = null; this.hot.fill(1); this.peak.fill(0); this.dirty = true; }
   poke(c) { const nx = this.nx; this.hot[((c / nx | 0) / T | 0) * this.tx + ((c % nx) / T | 0)] = 1; }
   spread() { // active tiles = moving tiles and their neighbors
     const { tx, ty, hot, act } = this; act.fill(0); this.list.length = 0;
@@ -73,10 +73,11 @@ class Sim {
       for (let q = Math.max(0, b - 1); q <= Math.min(ty - 1, b + 1); q++) for (let p = Math.max(0, a - 1); p <= Math.min(tx - 1, a + 1); p++) act[q * tx + p] = 1;
     for (let k = 0; k < act.length; k++) if (act[k]) this.list.push(k);
   }
-  get moving() { return this.list.length > 0 || this.hot.some(x => x); }
+  get moving() { return !!this.falling || this.list.length > 0 || this.hot.some(x => x); }
 
   step(dtMax) {
     const { nx, ny, dx, z, h, hu, hv, u, v, dh, dU, dV, fixed, wx, wy, act, hot, tx, hx, hy, sx, sy, ux, uy, vx, vy, out, face, flux, h1, u1, v1 } = this;
+    if (this.falling) dtMax = this.landing(dtMax);
     if (this.steps % 4 === 0 || this.dirty) { this.dirty = false; this.spread(); }
     const L = this.list; if (!L.length) { this.time += dtMax; return dtMax; }
     let smax = 0.1;
@@ -218,17 +219,28 @@ class Sim {
     }
     return best;
   }
-  lift(cells) {
+  // cells: where from. take: meters off each, or nothing for all of it. What stays keeps its speed
+  lift(cells, take) {
     const { nx, h, hu, hv, z } = this, H = new Float64Array(cells.length), Z = new Float32Array(cells.length);
     let s = 0, m = 0, was = 0, si = 0, sj = 0, i0 = 1e9, i1 = 0, j0 = 1e9, j1 = 0;
     cells.forEach((c, k) => {
-      const d = h[c]; H[k] = d; Z[k] = z[c]; const i = c % nx, j = c / nx | 0;
+      const d = take ? Math.min(h[c], take[k]) : h[c], stay = h[c] - d; H[k] = d; Z[k] = z[c]; const i = c % nx, j = c / nx | 0;
       s += H[k]; m = Math.max(m, d); if (this.body[c] === 1) was += d; si += i * d; sj += j * d;
       i0 = Math.min(i0, i); i1 = Math.max(i1, i); j0 = Math.min(j0, j); j1 = Math.max(j1, j);
-      h[c] = 0; hu[c] = hv[c] = 0; this.poke(c);
+      hu[c] *= stay / (h[c] || 1); hv[c] *= stay / (h[c] || 1); h[c] = stay; this.poke(c);
     });
     const volume = s * this.A; this.held = volume; this.dirty = true;
     return { cells, h: H, z: Z, volume, max: m, ci: si / s, cj: sj / s, box: [i0, j0, i1, j1], isLake: was / s > 0.7 };
+  }
+  /* Let a body of water fall freely. p: {cells, d: meters in each column, gap: how far each column's foot
+     is above the surface below it, out: m^3 past the map edge}. Water joins the ground layer as it passes the
+     level the surface had at the start, with no sideways speed, like very hard rain. What it had downward is lost. */
+  release(p) { this.falling = Object.assign({ t0: this.time, got: new Float64Array(p.cells.length), first: Math.max(0, Math.min(...p.gap)) }, p); this.dirty = true; }
+  landing(dtMax) {
+    const f = this.falling, t = this.time - f.t0, S = G / 2 * t * t, hit = Math.sqrt(2 * f.first / G); if (t < hit - 1e-9) return Math.min(dtMax, Math.max(1e-6, hit - t)); let on = false;
+    for (let k = 0; k < f.cells.length; k++) { const c = f.cells[k], all = f.d[k], a = Math.min(all, Math.max(0, S - f.gap[k])) - f.got[k]; if (f.got[k] + a < all) on = true; if (a <= 0) continue; this.h[c] += a; f.got[k] += a; this.held -= a * this.A; if (this.h[c] > this.peak[c]) this.peak[c] = this.h[c]; this.poke(c); }
+    this.dirty = true; if (!on) { this.left += f.out; this.held -= f.out; if (Math.abs(this.held) < .01) this.held = 0; this.falling = null; }
+    return Math.min(dtMax, .1);
   }
   drop(b, di, dj) {
     const { nx, ny, h, fixed } = this; let onLand = 0;

@@ -24,7 +24,7 @@
      algebra, checked by the convergence test. A single stage with sloped cells
      is not offered: it makes waves in deep water grow (the pool test).
      Edges: 'wall'; 'open', where the water goes on past the map as it is at the edge; 'through', the same but water may also
-     come in that way; 'sea', held at seaLevel; 'fall', where it drops off a dry ledge: Ritter's flow, 8/27 h sqrt(g h) from rest.
+     come in that way; 'sea', held at seaLevel, for coasts and river mouths; 'ocean', still sea outside, so waves leave; 'fall', where it drops off a dry ledge: Ritter's flow, 8/27 h sqrt(g h) from rest.
      Gates: see narrow() below.
    SOURCE: Delestre et al., FullSWOF, arXiv 1204.3210, eqs 7-12 and 15-22; checked: paper; 2026-12-24
    SOURCE: Audusse et al. 2004, 10.1137/S1064827503431090, eqs 2.9, 2.13, 2.16; checked: paper (by the Solver map, not here); its
@@ -41,7 +41,7 @@ const CFL = 0.42;       // share of a cell a wave may cross in one step. Below t
 const SLOWEST = 1;      // m/s. Steps are never longer than if some wave moved this fast, so new rain cannot jump cells. CHOSEN
 const STILL = 1e-6;     // m/s. A 10 by 10 tile rests when its water is slower than this, its surface is too level to bring it to this speed, and its neighbors are calm. CHOSEN
 const T = 10;
-const SIDES = ['west', 'east', 'north', 'south'], KINDS = ['wall', 'open', 'through', 'sea', 'fall'];
+const SIDES = ['west', 'east', 'north', 'south'], KINDS = ['wall', 'open', 'through', 'sea', 'fall', 'ocean'];
 const half = (a, b) => a * b <= 0 ? 0 : 0.5 * (Math.abs(a) < Math.abs(b) ? a : b);
 
 /* Flood sediment (off unless asked for). Volumes of solid rock are in m; layers on the bed include their pores.
@@ -131,8 +131,10 @@ class Water {
   // A narrow place between cell (i, j) and its neighbor to the 'west', 'east', 'north' or 'south': open for a share of the width, 0 (shut) to 1 (no gate). May change while water flows
   setGate(i, j, side, open) { const s = SIDES.indexOf(side); if (s === 1) i++; if (s === 3) j++; const y = s > 1; if (s < 0 || !(y ? i >= 0 && i < this.nx && j > 0 && j < this.ny : j >= 0 && j < this.ny && i > 0 && i < this.nx)) throw new Error('A gate stands between two cells: ' + SIDES.join(', '));
     if (!(open >= 0 && open <= 1)) throw new Error('A gate is open from 0 to 1'); const c = j * this.nx + i; (y ? this.openY : this.openX)[c] = open; this.wake(c); return this; }
-  // The ground moves by d meters (a map, or one number at cell c). Water on it rides up or down with it, as in tsunami models
-  moveGround(d, c) { const { z } = this; if (c !== undefined) { z[c] += d; if (this.rock) this.rock[c] += d; this.wake(c); } else { for (let k = 0; k < this.n; k++) { z[k] += d[k]; if (this.rock) this.rock[k] += d[k]; } this.wake(); } return this; }
+  // The ground moves by d meters (a map, or one number at cell c). Water on it rides up or down with it, as in tsunami models.
+  // Cells held at sea level (setSea) keep that level, and turn into ordinary dry land once their ground reaches it
+  moveGround(d, c) { const { z, h, fixed } = this; let land = false; const move = (k, v) => { z[k] += v; if (this.rock) this.rock[k] += v; if (fixed[k] && !(h[k] = Math.max(0, this.seaLevel - z[k]))) { fixed[k] = 0; land = true; } };
+    if (c !== undefined) { move(c, d); this.wake(c); } else { for (let k = 0; k < this.n; k++) move(k, d[k]); this.wake(); } if (land) this.mix(); return this; }
   setGround(z) { return this.moveGround(Float64Array.from(z, (v, c) => v - this.z[c])); }
   wake(c) { this.dirty = true; this.touched = (this.touched || 0) + 1; if (c === undefined) this.hot.fill(1); else this.hot[((c / this.nx | 0) / T | 0) * this.tx + ((c % this.nx) / T | 0)] = 1; }
   // Loose mud and gravel on the ground: { mud, gravel } in meters (a number or a map), and any of the SEDIMENT settings. It is laid inside the given heights, not on top
@@ -144,7 +146,7 @@ class Water {
   /* ---------- reading ---------- */
   volume() { let s = 0; const { h, fixed } = this; for (let c = 0; c < h.length; c++) if (!fixed[c]) s += h[c]; return s * this.A; }
   sedimentVolume() { if (!this.sed) return 0; let s = 0, m = 0; const { mud, gravel, hc } = this; for (let c = 0; c < this.n; c++) { s += mud[c] + gravel[c]; m += hc[c]; } return (s * (1 - this.sed.pores) + m) * this.A; }   // m3 of solid rock
-  budget() { const b = this.books, now = this.volume(), all = b.start + b.rained + Math.max(0, b.added), sed = this.sedimentVolume(); return { start: b.start, rained: b.rained, added: b.added, left: b.left, sea: b.sea, now, gap: (now + b.left + b.sea - b.start - b.rained - b.added) / Math.max(1e-9, all),
+  budget() { const b = this.books, now = this.volume(), all = b.start + b.rained + Math.max(0, b.added) + Math.max(0, -b.sea), sed = this.sedimentVolume(); return { start: b.start, rained: b.rained, added: b.added, left: b.left, sea: b.sea, now, gap: (now + b.left + b.sea - b.start - b.rained - b.added) / Math.max(1e-9, all),
       sedStart: b.sedStart, sedNow: sed, sedLeft: b.sedLeft, sedGap: this.sed ? (sed + b.sedLeft - b.sedStart) / Math.max(1e-9, b.sedStart) : 0 }; }
   speed(c) { const h = this.h[c]; return h > this.dry ? Math.hypot(this.hu[c], this.hv[c]) / h : 0; }
   // Anything at x meters east and y meters south of the north-west cell, smooth between cells: heightAt(x, y) or heightAt(x, y, w.h)
@@ -163,11 +165,18 @@ class Water {
 
   /* The fastest wave to expect during the next step. Water that is only starting to move will be faster by its end: no
      more than gravity can add in that time, and no more than Manning's speed for the slope of its surface (or what it has). */
-  fastest(h) { const { nx, ny, tx, list: L, u, v, z, fixed, dry, manning, cell } = this; let top = this.slowest; const reach = this.cfl * cell;
+  fastest(h) { const { nx, ny, tx, list: L, u, v, z, fixed, dry, manning, cell, source } = this; let top = this.slowest; const reach = this.cfl * cell;
+    // Held sea about to enter cell k over the ground between them: a wave on depth D, faster by the drop it still has. On dry ground that is Ritter's front, 2 sqrt(g D)
+    const enter = (w, zc, k) => { const D = w - Math.max(zc, z[k]), drop = w - z[k] - h[k]; if (D > dry && drop > 0) { const x = Math.sqrt(G * D) + Math.sqrt(G * Math.min(D, drop)); if (x > top) top = x; } };
+    // Water arriving at r m/s stands r dt deeper after the step, and on dry ground its front runs at 2 sqrt(g depth). So the wave x to allow for obeys
+    // x^2 = wave^2 + 4 g r reach / x. The first guess is too high, the next too low, the third too high again but close
+    const arrive = (wave, r) => { const K = 4 * G * r * reach, w2 = wave * wave; return Math.sqrt(w2 + K / Math.sqrt(w2 + K / (wave + Math.cbrt(K)))); };
     for (let k = 0; k < L.length; k++) { const a = L[k] % tx, b = L[k] / tx | 0, i1 = Math.min(nx, a * T + T), j1 = Math.min(ny, b * T + T);
-      for (let j = b * T; j < j1; j++) for (let i = a * T; i < i1; i++) { const c = j * nx + i, H = h[c]; if (H <= dry || fixed[c]) continue; const w = z[c] + H, U = u[c], V = v[c]; let dx = 0, dy = 0;
+      for (let j = b * T; j < j1; j++) for (let i = a * T; i < i1; i++) { const c = j * nx + i, H = h[c];
+        if (fixed[c]) { if (H > dry) { const w = z[c] + H; if (i > 0 && !fixed[c - 1]) enter(w, z[c], c - 1); if (i < nx - 1 && !fixed[c + 1]) enter(w, z[c], c + 1); if (j > 0 && !fixed[c - nx]) enter(w, z[c], c - nx); if (j < ny - 1 && !fixed[c + nx]) enter(w, z[c], c + nx); } continue; }
+        if (H <= dry) { if (source[c] > 0) { const x = arrive(0, source[c]); if (x > top) top = x; } continue; } const w = z[c] + H, U = u[c], V = v[c]; let dx = 0, dy = 0;
         if (i > 0) dx = w - z[c - 1] - h[c - 1]; if (i < nx - 1) dx = Math.max(dx, w - z[c + 1] - h[c + 1]); if (j > 0) dy = w - z[c - nx] - h[c - nx]; if (j < ny - 1) dy = Math.max(dy, w - z[c + nx] - h[c + nx]);
-        dx = Math.max(0, dx); dy = Math.max(0, dy); const S = Math.sqrt(dx * dx + dy * dy) / cell, q = Math.sqrt(U * U + V * V), wave = Math.sqrt(G * H), most = q + G * S * reach / Math.max(this.slowest, q + wave), x = (S < 1e-12 ? q : Math.min(most, manning[c] > 0 ? Math.max(q, Math.cbrt(H * H) * Math.sqrt(S) / manning[c]) : most)) + wave; if (x > top) top = x; } }
+        dx = Math.max(0, dx); dy = Math.max(0, dy); const S = Math.sqrt(dx * dx + dy * dy) / cell, q = Math.sqrt(U * U + V * V), wave = Math.sqrt(G * H), most = q + G * S * reach / Math.max(this.slowest, q + wave), x = (S < 1e-12 ? q : Math.min(most, manning[c] > 0 ? Math.max(q, Math.cbrt(H * H) * Math.sqrt(S) / manning[c]) : most)) + (source[c] > 0 ? arrive(wave, source[c]) : wave); if (x > top) top = x; } }
     return top; }
   // Speeds in every wet cell of the active tiles
   speeds(h, hu, hv) { const { nx, ny, tx, list: L, u, v, fixed, dry } = this;
@@ -183,12 +192,14 @@ class Water {
         const c = j * nx + i, H = h[c]; dh[c] = dU[c] = dV[c] = out[c] = hx[c] = hy[c] = sx[c] = sy[c] = ux[c] = uy[c] = vx[c] = vy[c] = 0; if (hc) dC[c] = 0;
         if (H <= dry || fixed[c]) continue; const w = z[c] + H, U = u[c], V = v[c];
         // half the minmod-limited change across the cell. Past an open edge the ground goes on at the same slope with the same water on it; past a sea edge the surface is the sea's; past a wall nothing changes
-        if (i > 0 && i < nx - 1) { const l = c - 1, r = c + 1, hl = h[l] > dry ? h[l] : 0, hr = h[r] > dry ? h[r] : 0; hx[c] = half(H - hl, hr - H); const q = sx[c] = half(w - z[l] - hl, z[r] + hr - w);
-          if (hl && hr) { ux[c] = half(U - u[l], u[r] - U); vx[c] = half(V - v[l], v[r] - V); } dU[c] = -2 * G * H * q; }
-        else if (soft[i ? 1 : 0]) { const p = i ? c - 1 : c + 1, s = i ? 1 : -1, q = sx[c] = h[p] > dry ? s * half(w - z[p] - h[p], this.edges[i ? 1 : 0] === 3 ? this.seaLevel - w : z[c] - z[p]) : 0; dU[c] = -2 * G * H * q; }
-        if (j > 0 && j < ny - 1) { const l = c - nx, r = c + nx, hl = h[l] > dry ? h[l] : 0, hr = h[r] > dry ? h[r] : 0; hy[c] = half(H - hl, hr - H); const q = sy[c] = half(w - z[l] - hl, z[r] + hr - w);
-          if (hl && hr) { uy[c] = half(U - u[l], u[r] - U); vy[c] = half(V - v[l], v[r] - V); } dV[c] = -2 * G * H * q; }
-        else if (soft[j ? 3 : 2]) { const p = j ? c - nx : c + nx, s = j ? 1 : -1, q = sy[c] = h[p] > dry ? s * half(w - z[p] - h[p], this.edges[j ? 3 : 2] === 3 ? this.seaLevel - w : z[c] - z[p]) : 0; dV[c] = -2 * G * H * q; }
+        // CHOSEN, a numerical rule and not physics: beside a gate, nothing slopes along that axis (first order, as at a wall). A slope drawn across a gate
+        // is taken from water that can hardly get through, and then rounding noise in still water grew to 0.5 m/s in 20 hours
+        if (i > 0 && i < nx - 1) { if (openX[c] >= 1 && openX[c + 1] >= 1) { const l = c - 1, r = c + 1, hl = h[l] > dry ? h[l] : 0, hr = h[r] > dry ? h[r] : 0; hx[c] = half(H - hl, hr - H); const q = sx[c] = half(w - z[l] - hl, z[r] + hr - w);
+          if (hl && hr) { ux[c] = half(U - u[l], u[r] - U); vx[c] = half(V - v[l], v[r] - V); } dU[c] = -2 * G * H * q; } }
+        else if (soft[i ? 1 : 0]) { const p = i ? c - 1 : c + 1, s = i ? 1 : -1, q = sx[c] = h[p] > dry ? s * half(w - z[p] - h[p], (this.edges[i ? 1 : 0] === 3 || this.edges[i ? 1 : 0] === 5) ? this.seaLevel - w : z[c] - z[p]) : 0; dU[c] = -2 * G * H * q; }
+        if (j > 0 && j < ny - 1) { if (openY[c] >= 1 && openY[c + nx] >= 1) { const l = c - nx, r = c + nx, hl = h[l] > dry ? h[l] : 0, hr = h[r] > dry ? h[r] : 0; hy[c] = half(H - hl, hr - H); const q = sy[c] = half(w - z[l] - hl, z[r] + hr - w);
+          if (hl && hr) { uy[c] = half(U - u[l], u[r] - U); vy[c] = half(V - v[l], v[r] - V); } dV[c] = -2 * G * H * q; } }
+        else if (soft[j ? 3 : 2]) { const p = j ? c - nx : c + nx, s = j ? 1 : -1, q = sy[c] = h[p] > dry ? s * half(w - z[p] - h[p], (this.edges[j ? 3 : 2] === 3 || this.edges[j ? 3 : 2] === 5) ? this.seaLevel - w : z[c] - z[p]) : 0; dV[c] = -2 * G * H * q; }
       } }
     let m = 0, cut = false; const rim = [];
     for (let k = 0; k < L.length; k++) { const a = L[k] % tx, b = L[k] / tx | 0, i0 = a * T, j0 = b * T, i1 = Math.min(nx, i0 + T), j1 = Math.min(ny, j0 + T), westOn = a > 0 && act[L[k] - 1], northOn = b > 0 && act[L[k] - tx];
@@ -214,7 +225,7 @@ class Water {
     // a cell cannot give more water than it holds: scale what leaves it, and the momentum that water carried
     const share = g => fixed[g] || out[g] * R <= h[g] ? 1 : h[g] / (out[g] * R), wr = weight * dt * cell; let gone = 0, sea = 0, sed = 0;
     for (let k = 0; k < rim.length; k += 5) { const c = rim[k], side = rim[k + 2], y = side > 1, t = rim[k + 1] > 0 ? share(c) : 1, q = rim[k + 1] * t, M = rim[k + 3] - (1 - t) * rim[k + 1] * (y ? v[c] : u[c]), tr = q * rim[k + 4]; dh[c] -= q; if (y) { dV[c] -= M; dU[c] -= tr; } else { dU[c] -= M; dV[c] -= tr; }
-      if (this.edges[side] === 3) sea += q; else gone += q; if (hc && q > 0 && h[c] > dry) { const x = q * hc[c] / h[c]; dC[c] -= x; sed += x; } }
+      if (this.edges[side] === 3 || this.edges[side] === 5) sea += q; else gone += q; if (hc && q > 0 && h[c] > dry) { const x = q * hc[c] / h[c]; dC[c] -= x; sed += x; } }
     for (let k = 0; k < m; k++) { const d = face[k] & 1, c = face[k] >> 1, p = d ? c - nx : c - 1; let F = flux[3 * k], mp = flux[3 * k + 1], mc = flux[3 * k + 2]; const g = F > 0 ? p : c, e = F > 0 ? 1 : -1, wet = h[g] > dry;
       if (cut) { const t = share(g); if (t < 1) { const q = (1 - t) * F * (d ? v[g] : u[g]); mp -= q; mc -= q; F *= t; } }
       const tr = wet ? F * (d ? u[g] + e * uy[g] : v[g] + e * vx[g]) : 0;
@@ -223,12 +234,16 @@ class Water {
       if (hc && wet && !fixed[g]) { const x = F * hc[g] / h[g]; dC[p] -= x; dC[c] += x; if (fixed[p]) { sed -= x; dC[p] = 0; } if (fixed[c]) { sed += x; dC[c] = 0; } } }
     this.books.left += gone * wr; this.books.sea += sea * wr; this.books.sedLeft += sed * wr; }
 
-  // One face of the map's edge: side 0 west, 1 east, 2 north, 3 south
-  rim(side, c, h, rim) { const { z, u, v, fixed, dry } = this, kind = this.edges[side], y = side > 1, s = side & 1 ? 1 : -1, H = h[c]; if (fixed[c]) return; const wet = H > dry; if (!wet && kind !== 3) return;
+  /* One face of the map's edge: side 0 west, 1 east, 2 north, 3 south. The two kinds of sea, neither with anything fitted:
+     'sea'    water running out: the level is held, and the speed there is what the wave reaching the edge carries, u + 2 sqrt(g h) (exact for these
+              equations where the water is slower than its waves). Water running in starts from rest outside. A crest still comes back upside down
+     'ocean'  the sea outside is at rest at its level, always. Waves leave; a river must pile up before it pushes into it */
+  rim(side, c, h, rim) { const { z, u, v, fixed, dry } = this, kind = this.edges[side], y = side > 1, s = side & 1 ? 1 : -1, H = h[c]; if (fixed[c]) return; const wet = H > dry; if (!wet && kind !== 3 && kind !== 5) return;
     const sl = wet ? s * (y ? this.sy[c] : this.sx[c]) : 0, hi = H * wet, zi = z[c] + sl, ui = wet ? s * (y ? v[c] : u[c]) : 0;        // state inside, speed counted outward
-    let ho = hi, uo = ui; if (kind === 0 || (kind === 1 && ui < 0)) uo = -ui; else if (kind === 3) ho = Math.max(0, this.seaLevel - zi); else if (kind === 4) ho = 0;
+    let ho = hi, uo = ui; if (kind === 0 || (kind === 1 && ui < 0)) uo = -ui; else if (kind === 3 || kind === 5) { ho = Math.max(0, this.seaLevel - zi); if (ui < 0 || kind === 5) uo = 0; } else if (kind === 4) ho = 0;
     if (hi <= 0 && ho <= 0) return; const ci = Math.sqrt(G * hi), co = Math.sqrt(G * ho); let a, b; if (hi <= 0) { a = uo - 2 * co; b = uo + co; } else if (ho <= 0) { a = ui - ci; b = ui + 2 * ci; } else { a = Math.min(ui - ci, uo - co); b = Math.max(ui + ci, uo + co); }
     const Pi = 0.5 * G * hi * hi, Po = 0.5 * G * ho * ho, qi = hi * ui, qo = ho * uo; let F, M; if (a >= 0) { F = qi; M = qi * ui + Pi; } else if (b <= 0) { F = qo; M = qo * uo + Po; } else { const w = 1 / (b - a); F = (b * qi - a * qo + a * b * (ho - hi)) * w; M = (b * (qi * ui + Pi) - a * (qo * uo + Po) + a * b * (qo - qi)) * w; }
+    if (kind === 3 && ui >= 0 && hi > 0 && ho > 0) { const us = ui + 2 * (ci - co); if (Math.abs(us) < co && ui < ci) { F = ho * us; M = F * us + Po; } }
     if (kind === 0 || (kind === 1 && ui < 0)) F = 0; rim.push(c, F, side, s * (M - Pi), F > 0 || kind === 2 ? (y ? u[c] : v[c]) : 0); }
 
   // New state = old + dt * rates, then friction. The new speed s solves s + k s^2 = s*, k = dt g n^2 / H^(4/3)

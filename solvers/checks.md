@@ -480,9 +480,9 @@ const Mountain = require('./engine/land/mountain.js'), n = 64, m = new Mountain(
 for (let k = 0; k < 100; k++) m.step(10000);
 m.rain(); m.drain();
 // The one line of world.js that needs a change, made on a copy in memory: rain times w.rainMap
-const old = 'const over = skyMap[row + q] < cover;', src = fs.readFileSync('ecosystem2/world.js', 'utf8'), mod = { exports: {} };
+const old = 'if (T > 0) water[i] += amount; else snow[i] += amount; rained += amount;', src = fs.readFileSync('ecosystem2/world.js', 'utf8'), mod = { exports: {} };
 src.split(old).length   // = 2
-new Function('module', 'exports', src.replace(old, old + ' const amount = cover > 0 ? c.rain / cover * (w.rainMap ? w.rainMap[i] : 1) : 0;'))(mod, mod.exports);
+new Function('module', 'exports', src.replace(old, 'const mm = amount * (w.rainMap ? w.rainMap[i] : 1); ' + old.replaceAll('amount', 'mm')))(mod, mod.exports);
 const w = mod.exports.World({ W: n, H: n, seed: 7, arrivals: false }), mm = m.rainfall.map(r => r * 1000 / 365), mean = mm.reduce((a, b) => a + b) / mm.length;   // m a year to mm a day
 w.climate = { temp: m.temp, swing: 8, rain: mean, cloud: 1, sun: (1 - 0.75 * 0.45 ** 3.4) / 0.25, wind: 15 };   // cloud 1 rains everywhere, and this sun gives it the light of a 0.45 cloud
 w.rainMap = mm.map(v => v / mean); for (let i = 0; i < w.N; i++) w.height[i] = (m.z[i] + m.ice[i]) / 1000;
@@ -694,4 +694,144 @@ const star = new Place(1.2 * PC, 0.3 * PC, -0.8 * PC), pebble = star.clone().add
 pebble.sub(star)[0]   // = 3
 const d = new DroneEngine({ size: 1.7, world: {} }); d.flyTo(star, { stand: 10 }); while (d.trip) d.step(1 / 60);
 d.where.distance(star)   // = 10
+```
+
+## 68. Lift an exact amount, shape it and drop it
+
+```js
+const Sim = require('./pages/lift-mount-baker/sim.js'), Lift = require('./pages/lift-mount-baker/lift.js');
+const nx = 80, N = nx * nx, t = { nx, ny: nx, dx: 75, z: new Float32Array(N), body: new Uint8Array(N), levels: [0] };
+for (let i = 0; i < N; i++) t.z[i] = 200 + 5 * Math.hypot(i % nx - 40, (i / nx | 0) - 40);   // a bowl
+const s = new Sim(t); for (let c = 0; c < s.nx * s.ny; c++) if (s.z[c] < 230) s.rain(c, 230 - s.z[c]);
+// 2 million m3, skimmed from a round patch 1,500 m wide, made into a ball, let go 200 m up
+const V = 2e6, at = { kind: 'round', x: 3600, z: 3000, w: 1500 };
+const cells = Lift.cells(at, s.dx, s.nx, s.ny), m0 = s.onMap() + s.left, got = s.lift(cells, Lift.water(s, cells, V));
+got.volume   // = V
+const ball = Lift.columns('ball', V, 1, 3000, 3000, s.dx, s.nx, s.ny);   // meters of water over each cell
+ball.size.w   // = Math.cbrt(6 * V / Math.PI)
+s.release({ cells: ball.cells, d: ball.d, gap: ball.foot.map(f => 200 + f), out: ball.out }); for (let i = 0; i < 400 && s.falling; i++) s.step(0.1);
+s.onMap() + s.left   // = m0
+```
+
+## 89. Hand any land to any sim
+
+```js
+const Handoff = require('./ecosystem-v3-land/handoff.js'), { Router } = require('./engine/land/mountain.js');
+// your own height map, or a live mountain engine, or a saved one. Meters, row by row from the north-west
+const nx = 50, ny = 40, z = Float32Array.from({ length: nx * ny }, (_, i) => 100 - (i / nx | 0) + 0.5 * Math.abs(i % nx - 25));   // a valley that falls south, 1 m each 100 m
+z[20 * nx + 25] = 60;                                   // and a hole in its floor
+const land = Handoff.land({ nx, ny, cell: 100, z }, { Router, rain: 0.8, temp: 15 });   // rain in m a year, warmth in C at sea level
+const hole = 20 * nx + 25;
+// the hole fills to its lowest way out, the next point down the valley
+land.level[hole]   // = 79
+// all rain leaves the map
+land.order.filter(i => land.to[i] === i).reduce((s, i) => s + land.flow[i], 0)   // = nx * ny * 100 * 100 * 0.8, within 0.001%
+// a finer window of it: 800 by 500 m in cells of 5 m, with one extra cell all round
+const piece = Handoff.piece(land, { x: 2100, y: 1700, width: 800, height: 500, cell: 5 });
+piece.ground.length   // = 162 * 102
+let leak = 0; for (let c = 162; c < 162 * 101; c++) if (piece.body[c] >= 0) for (const d of [-1, 1, -162, 162]) if (piece.body[c + d] < 0 && piece.ground[c + d] < piece.level[c] - 0.011) leak++;
+leak   // = 0
+```
+
+## 90. Rivers and lakes from day to day
+
+```js
+const Handoff = require('./ecosystem-v3-land/handoff.js'), DayWater = require('./ecosystem-v3-land/daywater.js'), { Router } = require('./engine/land/mountain.js');
+// The level of a lake from its water: a round hollow like a cone, 1 m deep for each 10 m
+const bed = [], area = []; for (let y = -50; y < 50; y++) for (let x = -50; x < 50; x++) { bed.push(Math.hypot(x + .5, y + .5) * 0.5); area.push(25); }
+const floor = new DayWater.Floor(bed, area), full = Math.PI * 200 ** 2 * 20 / 3;   // 20 m of water in it
+floor.volume(20)   // = full, within 0.1%
+floor.level(floor.volume(20))   // = 20
+// Rain on a valley, day by day. The laws here are the simplest: 150 mm of soil, nothing dries, no snow
+const nx = 50, ny = 50, z = Float32Array.from({ length: nx * ny }, (_, i) => 200 - 2 * (i / nx | 0) + Math.abs(i % nx - 25));
+const land = Handoff.land({ nx, ny, cell: 100, z }, { Router, rain: 1 }), piece = Handoff.piece(land, { x: 2100, y: 2000, width: 800, height: 500, cell: 5 });
+const d = new DayWater(land, piece, { Router, evaporation: () => 0, bucket: 150, snowFull: 50, MELT: 3, BUCKET_DRY: 0.5, ALB_LAND: 0.2, ALB_SNOW: 0.6 }), N = piece.nx * piece.ny, water = new Float64Array(N).fill(150);
+const held = () => water.reduce((a, b) => a + b, 0) / 40 + d.held(), h0 = held(); let fell = 0;   // m3; 1 mm on a cell is 1 / 40 m3
+for (let day = 0; day < 400; day++) { for (let i = 0; i < N; i++) water[i] += 1000 / 365; fell += N * 1000 / 365 / 40; d.day(water, { T: 10, sun: 0, wet: 1 }); }
+// no water lost or made
+h0 + fell + d.books.rain - d.books.out   // = held()
+// the river at the bottom of the window carries all the rain that fell above it, m3 a day
+const below = 24 * nx + 25; let above = 0; for (let i = 0; i < nx * ny; i++) { let k = i; while (land.to[k] !== k && k !== below) k = land.to[k]; if (k === below) above++; }
+Math.max(...d.flow)   // = above * 100 * 100 / 365, within 5%
+```
+
+## 91. Animals on real land
+
+```js
+const Handoff = require('./ecosystem-v3-land/handoff.js'), Visit = require('./ecosystem-v3-land/visit.js'), Eco = require('./ecosystem-v3-land/eco/world-land.js'), { Router } = require('./engine/land/mountain.js');
+// two hills with 10 m of sea between them
+const nx = 60, ny = 60, z = Float32Array.from({ length: nx * ny }, (_, i) => Math.min(20, 10 * Math.abs(i % nx - 30) - 10)), land = Handoff.land({ nx, ny, cell: 100, z }, { Router, rain: 0.8, temp: 12 });
+const v = new Visit(land, { x: 2600, y: 2600, seed: 2, Eco, Router });   // 800 by 500 m in cells of 5 m
+v.herd(Eco.PLAIN, 20, 10, 50, 'west'); v.herd(Eco.PLAIN, 20, 150, 50, 'east');   // places in cells
+// nobody sees, meets or reaches the other shore
+v.cutOff(0, 20)   // = true
+const side = i => v.w.a.x[i] < 80, was = new Map(); for (let i = 0; i < v.w.n; i++) was.set(v.w.a.id[i], side(i));
+for (let k = 0; k < 60; k++) v.day();
+let crossed = 0; for (let i = 0; i < v.w.n; i++) if (was.has(v.w.a.id[i]) && was.get(v.w.a.id[i]) !== side(i)) crossed++;
+crossed   // = 0
+Math.abs(v.water().gap) < 1e-11   // = true
+```
+
+## 92. One small cell in water
+
+```js
+const C = require('./cells/physics.js');               // micrometers, seconds; amounts in picograms
+// sinking: Stokes' law for a ball 5 um in radius, 20 kg/m3 heavier than water at 20 C
+const eta = C.viscosity(293.15), V = 4 / 3 * Math.PI * 125;
+C.speed(eta, 5, C.weight(V))   // = 2 / 9 * 20 * 9.81 * 25e-12 / eta * 1e6
+// food by diffusion alone, when its pumps are never the limit: 4 pi D r C
+C.uptake(1e-7, 4 * Math.PI * 600 * 5, 1e6, 1e-7)   // = 4 * Math.PI * 600 * 5 * 1e-7, within 0.01%
+// a long or flat cell against a ball of the same volume: [surface, food reaching it, drag lengthwise]
+const p = 6, b = Math.cbrt(1 / p), a = p * b, e = Math.sqrt(1 - b * b / a / a), rod = C.exactForm(p, 1);
+rod[1]   // = 2 * a * e / Math.log((1 + e) / (1 - e))
+rod[0]   // = (b * b + a * b * Math.asin(e) / e) / 2
+```
+
+## 93. Genes as rules
+
+```js
+const G = require('./cells/genome.js'), { Random } = require('./cells/random.js');
+// a gene is one rule: when I sense S, do A, this strongly. [sense, action, weight, threshold, slope]
+const genes = new Float64Array([G.S.light, G.A.catch, 0.8, 0.5, 10, G.S.touch, G.A.swim, 0.5, 0, 0]), out = new Float64Array(G.NA), turn = new Float64Array(G.NS);
+const sensed = new Float64Array(G.NS); sensed[G.S.light] = 1; G.express(genes, sensed, out, turn);
+out[G.A.catch]   // = 0.8 / (1 + Math.exp(-5))
+out[G.A.swim]   // = 0.25
+// copies with chance: how many of 100,000 stay the same
+const rnd = Random(1), all = Object.values(G.RATES).reduce((s, v) => s + v); let same = 0; for (let i = 0; i < 100000; i++) if (!G.mutate(genes, rnd).made) same++;
+same / 100000   // = (1 - all) ** 2, within 0.3%
+```
+
+## 94. Light in a cloud
+
+```js
+const C = require('./pages/light-simulator/cloud-light.js');
+const drops = C.droplets({ re: 10, all: false });       // water droplets 10 um in radius, Mie's exact solution (at 1 of 16 wavelengths here, to save time)
+// a flat, even cloud solved bounce for bounce, at every thickness on the way
+const like = c => { const u = C.angleSpot(Math.acos(Math.max(-1, Math.min(1, c)))), j = Math.min(u | 0, C.NA - 2), f = u - j; return drops.broad[j * 16 + 7] * (1 - f) + drops.broad[(j + 1) * 16 + 7] * f; };
+const s = C.slab(like, 1, [1], { doublings: 27 }), thick = s.stages[27], sun = s.at(0);   // sun: straight above
+// no light lost
+s.reflected(thick, sun) + s.through(thick, sun)   // = 1, within 0.2%
+// a thick cloud lets through what diffusion theory says: 4 / 3 over (its depth + 1.42)
+s.evenT(thick)   // = 4 / 3 / (thick.tau * (1 - drops.gBroad) + 1.42), within 1%
+// single light paths by chance through the same cloud agree
+const stage = s.stages[24], tau = stage.tau, rnd = C.random(1), f = C.makeField({ nx: 8, ny: 8, nz: 8, d: 50, y0: 0, water: new Uint8Array(512).fill(255), unit: tau / 400 / C.extinction(1, drops) / 255, flat: true });
+let up = 0; for (let i = 0; i < 20000; i++) if (C.follow(f, drops, [0, 400, 0], [0, -1, 0], rnd, { cum: drops.cumBroad }).out === 'top') up++;
+up / 20000   // = s.reflected(stage, sun), within 3%
+```
+
+## 95. What a real drum or plate sounds like
+
+```js
+const W = require('./wave25/exact.js'); for (const f of ['wave25/surface', 'wave25/shapes', 'wave25/harmonics', 'wave25/plate', 'wave25/equations', 'wave25/chladni', 'wave26/voice']) require('./' + f + '.js');   // in this order
+const drum = W.finish(W.plateModes({ r: 1 }, { held: true, T: 1, D: 0, kmax: 12 })), V = W.finish(W.flatModes(drum)), R = 0.15;   // a drumhead 30 cm wide
+const skin = W.realObject('waves', R, {}), h = W.finish(W.hear(V, skin, V.k.map(k => k * Math.sqrt(W.SKIN.at))));
+// without air its lowest note is 2.405 / (2 pi R) times the wave speed in the skin
+const dry = 2.404826 / R * Math.sqrt(W.SKIN.T / W.SKIN.rhoh);
+skin.speed * V.k[0] * Math.sqrt(W.SKIN.at)   // = dry, within 0.01%
+// the air it has to move makes it about 30% lower
+h.w[0] / dry > 0.6 && h.w[0] / dry < 0.8   // = true
+// a stiff disc in a wall, for slow sound: resistance (k a)^2 / 2, and the weight of 8 / (3 pi) radii of air
+const disc = Float32Array.from({ length: 300 }, (_, i) => { const q = Math.max(1e-6, i * 0.3); return 2 * (W.bessels(1, q)[1] / q) ** 2; }), [r, m] = W.airLoad(disc, 0.1);
+r * 0.1   // = 0.1 ** 2 / 2, within 1%
+m   // = 8 / (3 * Math.PI), within 1%
 ```
