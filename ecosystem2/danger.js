@@ -75,7 +75,7 @@
     const { W, H, N, rnd, a, height } = w;
     w.scorch = new Float64Array(N); w.ash = new Float64Array(N); w.bolts = []; w.hottest = 0;        // for the picture: burned ground, m of ash, where lightning struck today, and the hottest it got
     // Animals that shelter under trees die of wind, hail, cold and heat only 0.6 times as often. CHOSEN
-    const cover = i => w.ways && a.act[i] === 18 && w.canopy[w.cellOf(a.x[i], a.y[i])] >= 0.5 ? 0.6 : 1;
+    const cover = i => w.cave[w.cellOf(a.x[i], a.y[i])] ? 0 : w.ways && a.act[i] === 18 && w.canopy[w.cellOf(a.x[i], a.y[i])] >= 0.5 ? 0.6 : 1;
     /* One danger hits everything. at(x, y) says how bad it is there, or null. why is the cause that is written down. part makes it milder, for the later days of a long storm. */
     w.hit = (law, why, at, part = 1) => {
       let n = 0; const B = BEASTS[law], roof = law === 'wind' || law === 'hail';
@@ -96,7 +96,7 @@
           const area = (e.R ? Math.min(N, Math.PI * e.R * e.R) : N) * Eco.AREA / 1e6, mean = e.bolts * area; let k = Math.floor(mean) + (rnd() < mean % 1 ? 1 : 0);
           for (; k > 0; k--) {
             let x, y; if (e.R) { const r = e.R * Math.sqrt(rnd()), t = 2 * Math.PI * rnd(); x = e.x + r * Math.cos(t); y = e.y + r * Math.sin(t); if (x < 0 || y < 0 || x >= W || y >= H) continue; } else { x = rnd() * W; y = rnd() * H; }
-            w.bolts.push([x, y]); w.near(x, y, BOLT, i => { if (rnd() < BOLT_ANIMAL * hide(a.m[i])) { w.kill(i, 'lightning'); dead++; } else if (w.ways) w.wound(i, 0.4); });
+            w.bolts.push([x, y]); w.near(x, y, BOLT, i => { if (w.cave[w.cellOf(a.x[i], a.y[i])]) return; if (rnd() < BOLT_ANIMAL * hide(a.m[i])) { w.kill(i, 'lightning'); dead++; } else if (w.ways) w.wound(i, 0.4); });
             if (w.people) dead += w.people.strike(x, y, BOLT, 'lightning', () => 0, c => 0.1 * homeOf(c.level).burn, h => BOLT_PERSON * outside(h, 1) * (1 - 0.5 * h.help));
             if (w.light && rnd() < 0.15) w.light(x, y, 1);        // it can start a fire where the land is dry
           }

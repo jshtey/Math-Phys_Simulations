@@ -29,7 +29,7 @@
   </div>
   <div class="countrow"><p id="hint" role="status" hidden></p><p id="count" class="hint"></p><button class="link" id="t-key">Icon key</button></div>
   <div id="brushbox" hidden><label>Size <input type="range" id="brush" min="1" max="12" step="1" value="4"></label><label id="strongbox">Strength <input type="range" id="strong" min="0" max="100" step="5" value="50"></label><button class="btn" id="brushoff">Done</button></div>
-  <div id="handbox" hidden><span class="seg" id="handsize" role="group" aria-label="What the hand takes"><button data-g="0" aria-pressed="true">One</button><button data-g="1" aria-pressed="false">Group</button></span><span>Drag animals, people, water or the round handle of a storm. Let go while moving fast to throw. Tap a tree to shake it.</span><button class="btn" id="handoff">Done</button></div>
+  <div id="handbox" hidden><span class="seg" id="handsize" role="group" aria-label="What the hand takes"><button data-g="0" aria-pressed="true">One</button><button data-g="1" aria-pressed="false">Group</button><button data-g="2" aria-pressed="false">Land</button></span><span id="handsays">Drag animals, people, water or the round handle of a storm. Let go while moving fast to throw. Tap a tree to shake it.</span><button class="btn" id="handoff">Done</button></div>
   <div id="endbar" role="status" hidden><b>Nothing is left alive.</b><button class="btn pri" id="revive">Bring life back</button><button class="btn" id="endstory">Read the story</button></div>
   <div id="matchbar" hidden></div>
   <div id="followbar" role="status" hidden></div>
@@ -295,6 +295,9 @@
 <li>Sweetmaw is made up, and so are luring and trapping. Real plants that catch animals take insects, and at most something as small as a mouse. Its scent draws animals from up to 125 m and people from up to 250 m. Half of the people who come within reach are drawn in, and 99 in 100 of those die in it. The person this was made for chose those two numbers. Each person is drawn or not once per visit, and walks there step by step. In later ages somewhat fewer are drawn, down to about 1 in 4 in the Internet Age. Children under 3 stay at home, and those born after it sprouted grow up warned. In test worlds on the smaller map, with about 30 cave people and the plant 75 m from one camp, about 11 died in a year and people were left in all 16 worlds. Wary animals resist it, and heavy ones often get away. You can move it with the hand, and it keeps its roots and its count. The bodies feed its soil, so it grows more where it kills more.</li>
 <li>What Sweetmaw can do, all made up: <b>Strong scent</b> makes its scent reach twice as far for 20 days, for animals and people. Still half of the people are drawn. <b>Throw vines</b> catches animals up to 30 m away for 8 days, and it also does that by itself every two months or so. The vines leave people alone. <b>Let it walk</b> makes it pull up its roots and walk about 3 m a day to where it finds the most animals and people. Against Vorrgash it spits acid, holds it in its vines, bites, and drinks its blood and grows from it.</li>
 <li>Ways to beat Sweetmaw: fire burns nearly all of it, frost and drought weaken it, and people cut it down once it has taken someone. Later ages do that much faster. Or pull it out yourself.</li>
+<li>Every new world now has a coast, with an ocean, a beach and sometimes an island, and caves, an oasis if there is a desert, and small ponds. Where they lie is chance, how many there are is my choice. The ocean always stays at the same level, because it is far bigger than this map. Nothing drinks from it, and newcomers don't land in it. The ready-made worlds keep the land they had.</li>
+<li>The air deep in a cave stays all year close to <a href="https://home.nps.gov/articles/000/cave-climates-of-great-basin-national-park.htm">the average temperature of the place outside</a>, says the National Park Service. A cave here has exactly that average. My choices: storms, hail and lightning don't reach animals in a cave, animals go there in bad weather, cave people start beside one, and before the stone villages 8 in 10 people within 35 m of a cave are safe in it.</li>
+<li>With the Hand on Land you can pick up a lake, a forest, a cave, a beach, a hill or a piece of the ocean. This is made up. The two places trade, so no water, soil or plant is made or lost. Animals, people and homes stay on their own ground and come along. A lake keeps its depth. A piece of ocean set down inland becomes a salt lake. Waves, rivers and wind don't wear the land down here.</li>
 <li>In a world with many kinds of land, seeds of real plants blow in about four times a year. That number is made up. Newcomers under World switches it off too.</li>
 </ul></details>
 <details><summary>Kinds of land: what is real and what is made up</summary><ul>
@@ -404,6 +407,7 @@
 <script src="animals.js"></script>
 <script src="beast.js"></script>
 <script src="nature.js"></script>
+<script src="land.js"></script>
 <script src="jump.js"></script>
 <script src="pen.js"></script>
 <script src="art.js"></script>

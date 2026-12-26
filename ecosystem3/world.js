@@ -41,8 +41,8 @@
   const REACH_ALL = 1500;         // CHOSEN: a giraffe of 1,500 kg reaches every leaf, a smaller animal a share that falls as M^0.6. MEASURED: only the order, taller browsers eat higher up (du Toit 1990)
   const DIM = 0.5;                // CHOSEN: under full trees an animal sees half as far
   const FIX = 0.0023;             // From measured 10 to 300 kg of nitrogen per hectare a year in clover pastures (reviews): 150 kg, 3% nitrogen in dry plants (CHOSEN) and 220 days of growth. It stops where the soil is rich, as in real clover
-  const LOAM = 0, SAND = 1, ROCK = 2, BOG = 3, DESERT = 4;
-  const HOLDS = [BUCKET, 75, 40, BUCKET, 75];                // mm of water the ground can hold. MEASURED: sand holds about half as much for plants as loam, 0.08 against 0.15 (LibreTexts, irrigation tables). CHOSEN: thin soil on rock
+  const LOAM = 0, SAND = 1, ROCK = 2, BOG = 3, DESERT = 4, SEA = 5;
+  const HOLDS = [BUCKET, 75, 40, BUCKET, 75, BUCKET];                // mm of water the ground can hold. MEASURED: sand holds about half as much for plants as loam, 0.08 against 0.15 (LibreTexts, irrigation tables). CHOSEN: thin soil on rock
   const RAIN_SHADOW = 0.25, DESERT_WARM = 3;                 // SIMPLIFIED: a real desert is dry because of the climate over hundreds of km. Here this patch gets a quarter of the rain. CHOSEN: 3 °C warmer, since little of the sun's heat goes into drying the ground
   const TOP_COLD = 13;            // SIMPLIFIED: a snowy top is as cold as land 2 km higher (13 °C, by the standard atmosphere), for no real mountain fits on 800 m
   const SEEP = 15, BOG_WET = 40;  // CHOSEN: mm a day of ground water that rises in a wetland, and how deep it stands
@@ -219,7 +219,7 @@
     drought: (c, T, s = 0.25) => { c.rain = 0; c.cloud = Math.min(c.cloud, 0.1); return T + 12 * Math.max(0, s - 0.25); }
   };
   // The kinds of land you can paint, and what w.landAt may answer besides.
-  const LANDS = { forest: 'Forest', meadow: 'Meadow', shrubland: 'Shrubland', desert: 'Desert', wetland: 'Wetland', rocky: 'Rocky hills', snowy: 'Snowy top', lake: 'Lake', beach: 'Beach' };
+  const LANDS = { forest: 'Forest', meadow: 'Meadow', shrubland: 'Shrubland', desert: 'Desert', wetland: 'Wetland', rocky: 'Rocky hills', snowy: 'Snowy top', lake: 'Lake', beach: 'Beach', ocean: 'Ocean', cave: 'Cave' };
   function World(opt) {
     const o = Object.assign({ W: 160, H: 100, seed: 1, cap: 5000, matter: 1.05, mutation: 0.012, neutral: false, arrivals: true }, opt);
     const { W, H, cap } = o, ROOM = cap + 300, N = W * H, rnd = Random(o.seed);
@@ -253,7 +253,7 @@
     let nextId = 1;
 
     // ---- The land
-    w.dug = new Float64Array(N); const ground_ = w.ground = new Uint8Array(N), tree = w.tree = f64(), warm = w.warm = f64(), lift = w.lift = f64(), lapse = f64(), canopy = f64(); w.landed = false;
+    w.dug = new Float64Array(N); const ground_ = w.ground = new Uint8Array(N), tree = w.tree = f64(), warm = w.warm = f64(), lift = w.lift = f64(), lapse = f64(), canopy = f64(); w.landed = false; const cave = w.cave = new Uint8Array(N);        // cave and SEA: see land.js
     /* KINDS OF PLANTS, see plants.js. Each square has one kind in each of its three layers: low plants, bushes and trees. The first three kinds are the wild grass, shrub and tree of the plain rules.
        sown: some other kind grows here. Without it everything runs as before. kgs counts kg for each kind: grown, eaten, died back, burned, crowded out, picked by people. */
     const kindG = w.kindG = new Uint8Array(N), kindS = w.kindS = new Uint8Array(N).fill(1), kindT = w.kindT = new Uint8Array(N).fill(2), kgs = w.kgs = new Float64Array(256 * 6); w.sown = false; w.calls = [];
@@ -280,7 +280,7 @@
     w.canopy = canopy;
     /* Under trees it is cooler in the heat and milder in the cold. MEASURED, mean of 98 places: 4 °C lower at the hottest and 1 °C higher at the coldest (De Frenne et al. 2019). CHOSEN: a straight line between the two. */
     const under = (T, c) => c > 0 ? T - c * Math.max(-1, Math.min(4, 0.16 * (T - 5))) : T;
-    w.tempAt = i => under(w.T + lapse[i] + (w.dT ? w.dT[i] : 0), canopy[i]);
+    w.tempAt = i => cave[i] ? w.climate.temp - w.chill + lapse[i] : under(w.T + lapse[i] + (w.dT ? w.dT[i] : 0), canopy[i]);
 
     w.matter = () => {
       let t = 0;
@@ -438,15 +438,16 @@
     const LEVEL = 4, order = Array.from({ length: N }, (_, i) => i), top0 = f64(), shift = f64(), sides = [right, left, down, up]; let sorted = false;
     const flow = [0, 0, 0, 0];
     w.runoff = () => {
+      const inn = w.seaIn;        // open sea is level, so nothing flows there
       if (!sorted) { order.sort((p, q) => height[q] - height[p]); sorted = true; }
       let any = false; for (let i = 0; i < N; i++) { top0[i] = height[i] * 1e6 + Math.max(BUCKET, water[i]); if (water[i] > BUCKET) any = true; } if (!any) return;
       for (let r = 0; r < N; r++) {
-        const i = order[r], more = water[i] - BUCKET; if (more <= 0) continue; let all = 0;
+        const i = order[r], more = water[i] - BUCKET; if (more <= 0 || inn && inn[i]) continue; let all = 0;
         for (let k = 0; k < 4; k++) { const j = sides[k][i], d = height[j] < height[i] ? height[i] * 1e6 + BUCKET - top0[j] : 0; flow[k] = d > 0 ? d : 0; all += flow[k]; }
         if (all > 0) { for (let k = 0; k < 4; k++) if (flow[k]) water[sides[k][i]] += more * flow[k] / all; water[i] = BUCKET; }
       }
       const wet = []; for (let pass = 0; pass < LEVEL; pass++) {
-        wet.length = 0; for (let i = 0; i < N; i++) if (water[i] > BUCKET) wet.push(i);
+        wet.length = 0; for (let i = 0; i < N; i++) if (water[i] > BUCKET && !(inn && inn[i])) wet.push(i);
         for (const i of wet) {
           const h = height[i] * 1e6 + water[i], most = (water[i] - BUCKET) / 4;
           for (let k = 0; k < 4; k++) { const j = sides[k][i], d = h - height[j] * 1e6 - Math.max(BUCKET, water[j]); if (d > 0) { const move = Math.min(most, d / 5); shift[i] -= move; shift[j] += move; } }
@@ -561,10 +562,10 @@
        CHOSEN: 20 springs, each at the lowest point of its part of the map, give ground water until it has not rained for 90 days. That water comes from outside.
        SIMPLIFIED: rain and snow give enough for everybody. What they drink leaves the square and then this world, as breath and sweat. */
     const OPEN = 3, SPRING = 90, toWater = w.toWater = new Int32Array(N).fill(-1), queue = new Int32Array(N); w.thirst = !!w.opt.thirst; w.dryDays = 0; w.springs = [];
-    let raining = false; const { sky } = w, wetAt = c => water[c] > BUCKET + OPEN || snow[c] > 1 || (raining && sky[c] > 0);
+    let raining = false; const { sky } = w, wetAt = c => water[c] > BUCKET + OPEN && ground_[c] !== SEA || snow[c] > 1 || (raining && sky[c] > 0);
     function findWater() {          // for each square the nearest one with open water, spreading out from all of them at once
-      let a = 0, b = 0; for (let i = 0; i < N; i++) if (water[i] > BUCKET + OPEN) { toWater[i] = i; queue[b++] = i; } else toWater[i] = -1;
-      w.springs = []; if (w.dryDays < SPRING) for (let v = 0; v < 4; v++) for (let u = 0; u < 5; u++) { let low = -1; for (let y = (v * H / 4) | 0; y < (((v + 1) * H / 4) | 0); y++) for (let x = (u * W / 5) | 0; x < (((u + 1) * W / 5) | 0); x++) { const i = y * W + x; if (low < 0 || w.height[i] < w.height[low]) low = i; } w.springs.push(low); if (toWater[low] < 0) { toWater[low] = low; queue[b++] = low; } }
+      let a = 0, b = 0; for (let i = 0; i < N; i++) if (water[i] > BUCKET + OPEN && ground_[i] !== SEA) { toWater[i] = i; queue[b++] = i; } else toWater[i] = -1;
+      w.springs = []; if (w.dryDays < SPRING) for (let v = 0; v < 4; v++) for (let u = 0; u < 5; u++) { let low = -1; for (let y = (v * H / 4) | 0; y < (((v + 1) * H / 4) | 0); y++) for (let x = (u * W / 5) | 0; x < (((u + 1) * W / 5) | 0); x++) { const i = y * W + x; if (ground_[i] !== SEA && (low < 0 || w.height[i] < w.height[low])) low = i; } if (low < 0) continue; w.springs.push(low); if (toWater[low] < 0) { toWater[low] = low; queue[b++] = low; } }
       while (a < b) { const i = queue[a++], x = i % W, from = toWater[i]; if (x > 0 && toWater[i - 1] < 0) { toWater[i - 1] = from; queue[b++] = i - 1; } if (x < W - 1 && toWater[i + 1] < 0) { toWater[i + 1] = from; queue[b++] = i + 1; } if (i >= W && toWater[i - W] < 0) { toWater[i - W] = from; queue[b++] = i - W; } if (i < N - W && toWater[i + W] < 0) { toWater[i + W] = from; queue[b++] = i + W; } }
     }
     w.findWater = findWater; w.bears = i => 0.12 + 0.3 * A.save[i];
@@ -573,7 +574,7 @@
     function sip(i, cell, T, ate, green) {
       if (snow[cell] > 1 || (raining && sky[cell] > 0)) { A.dry[i] = -0.08; return false; }
       const most = 0.12 + 0.3 * A.save[i], m = A.m[i], wet = green ? 0.15 + 0.65 * Math.min(1, water[cell] / (0.3 * BUCKET)) : 1 - DRY; let lack = A.dry[i] * m + daily(i, T) * (A.dry[i] > 0 ? w.ways && A.em[i] > 0.2 ? 0.3 : 0.5 : 1) - ate * wet / (1 - wet);
-      if (lack > 0) { let c = -1; if (water[cell] > BUCKET + OPEN || toWater[cell] === cell) c = cell; else { const q = toWater[cell]; if (q >= 0 && Math.abs(q % W - cell % W) < 2 && Math.abs(((q / W) | 0) - ((cell / W) | 0)) < 2) c = q; } if (c >= 0) { const want = lack + 0.08 * m, own = Math.min(want, Math.max(0, water[c] - BUCKET) * AREA), d = water[c] <= BUCKET + OPEN && toWater[c] === c && w.dryDays < SPRING ? want : own; water[c] -= own / AREA; w.waterOut += d / AREA; w.waterIn += (d - own) / AREA; lack -= d; if (d > 0.02 * m) A.act[i] = 12; } }
+      if (lack > 0) { let c = -1; if (water[cell] > BUCKET + OPEN && ground_[cell] !== SEA || toWater[cell] === cell) c = cell; else { const q = toWater[cell]; if (q >= 0 && Math.abs(q % W - cell % W) < 2 && Math.abs(((q / W) | 0) - ((cell / W) | 0)) < 2) c = q; } if (c >= 0) { const want = lack + 0.08 * m, own = Math.min(want, Math.max(0, water[c] - BUCKET) * AREA), d = water[c] <= BUCKET + OPEN && toWater[c] === c && w.dryDays < SPRING ? want : own; water[c] -= own / AREA; w.waterOut += d / AREA; w.waterIn += (d - own) / AREA; lack -= d; if (d > 0.02 * m) A.act[i] = 12; } }
       A.dry[i] = Math.max(-0.08, lack / m); return A.dry[i] > most;
     }
 
@@ -784,7 +785,7 @@
       if (woe) {
         const dx = x0 - woe.x, dy = y0 - woe.y, d = Math.hypot(dx, dy) || 1, out = woe.R ? woe.R + 7 - d : 1e9; tx = ty = go = 0; prey = mate = -1; act = 18;
         if (out < reach) { tx = dx / d * out; ty = dy / d * out; go = 1; }
-        else if (m >= 10 && canopy[cell0] < COVER) { let near = 1e9; for (let k = 0; k < 8; k++) for (let q = 1; q <= Math.min(r + 3, 14) && q < near; q++) { const lx = x0 + RAY[k][0] * q, ly = y0 + RAY[k][1] * q; if (lx < 0 || ly < 0 || lx >= W || ly >= H) break; if (canopy[cellOf(lx, ly)] >= COVER) { near = q; tx = RAY[k][0] * q; ty = RAY[k][1] * q; go = 1; } } }
+        else if (m >= 10 && canopy[cell0] < COVER && !cave[cell0]) { let near = 1e9; for (let k = 0; k < 8; k++) for (let q = 1; q <= Math.min(r + 3, 14) && q < near; q++) { const lx = x0 + RAY[k][0] * q, ly = y0 + RAY[k][1] * q; if (lx < 0 || ly < 0 || lx >= W || ly >= H) break; if (canopy[cellOf(lx, ly)] >= COVER || cave[cellOf(lx, ly)]) { near = q; tx = RAY[k][0] * q; ty = RAY[k][1] * q; go = 1; } } }
       }
 
       // The young stay with their mother.
@@ -950,7 +951,7 @@
       for (const f of w.extras) f();             // disasters and people
       w.bury(); wander();
       if (w.day % YEAR === 0 && !w.neutral) { split(); w.rename(); }
-      if (w.arrivals && !w.still && rnd() < 1 / (ARRIVE * YEAR) && w.n < 0.9 * cap) { const from = w.kin(w.species.filter(s => s.n)), g = from ? w.cousin(w.genesOf(from.id)) : w.randomGenes(), eats = w.ways && !w.neutral && uptake(g[3])[1] > 0.2 && uptake(g[3])[1] > uptake(g[3])[0], few = g[13] > 0.2 ? 4 : 2; if (!eats || landFeeds(GENES[0].to(g[0]), g[13], few)) { const s = w.release(g, eats ? few : w.groupSize(g), rnd() * W, rnd() * H); if (from) s.parent = from.id; } }      // a new kind of hunter comes in small numbers, and only if there is prey for it
+      if (w.arrivals && !w.still && rnd() < 1 / (ARRIVE * YEAR) && w.n < 0.9 * cap) { const from = w.kin(w.species.filter(s => s.n)), g = from ? w.cousin(w.genesOf(from.id)) : w.randomGenes(), eats = w.ways && !w.neutral && uptake(g[3])[1] > 0.2 && uptake(g[3])[1] > uptake(g[3])[0], few = g[13] > 0.2 ? 4 : 2; if (!eats || landFeeds(GENES[0].to(g[0]), g[13], few)) { const n = eats ? few : w.groupSize(g), at = [rnd() * W, rnd() * H], s = w.release(g, n, ...(w.ashoreSpot ? w.ashoreSpot(...at) : at)); if (from) s.parent = from.id; } }      // a new kind of hunter comes in small numbers, and only if there is prey for it
     };
     function remove(i) {
         const s = w.species[A.sp[i]]; s.died[Math.min(40, (A.age[i] / s.bin) | 0)]++;
@@ -973,7 +974,7 @@
        w.landAt names what a square is now, from what is there, not from what was painted. CHOSEN: all amounts and the lines between the names. */
     const lay = (i, kind, e, low) => {
       const keep = (pool, most) => { const d = pool[i] - most * AREA; if (d > 0) { pool[i] -= d; w.added -= d; } }, least = (pool, amount) => { const d = amount * AREA - pool[i]; if (d > 0) { pool[i] += d; w.added += d; } };
-      const old = lift[i], cold = kind === 'snowy' && warm[i] < 0; height[i] += w.dug[i] - (cold ? 0 : old); w.dug[i] = 0; if (!cold) { lift[i] = 0; warm[i] = 0; } ground_[i] = LOAM; w.landed = true; if (kind !== 'wetland' && water[i] > BUCKET) { w.waterOut += water[i] - BUCKET; water[i] = BUCKET; }        // dry land on top of water
+      cave[i] = 0; const old = lift[i], cold = kind === 'snowy' && warm[i] < 0; height[i] += w.dug[i] - (cold ? 0 : old); w.dug[i] = 0; if (!cold) { lift[i] = 0; warm[i] = 0; } ground_[i] = LOAM; w.landed = true; if (kind !== 'wetland' && water[i] > BUCKET) { w.waterOut += water[i] - BUCKET; water[i] = BUCKET; }        // dry land on top of water
       const rise = h => { const d = Math.max(-height[i], h - lift[i]); if (h < 0 || d > 0) { lift[i] += d; height[i] += d; } };
       if (kind === 'forest') { least(tree, 0.45 + 0.45 * rnd()); keep(shrub, 0.15); least(soil, 0.25); }
       else if (kind === 'meadow') { keep(tree, 0); keep(shrub, 0.02); least(grass, 0.3); least(soil, 0.3); }
@@ -981,19 +982,21 @@
       else if (kind === 'desert') { ground_[i] = DESERT; warm[i] = DESERT_WARM; keep(tree, 0); keep(shrub, 0.05 * rnd()); keep(grass, 0.02); keep(litter, 0.02); keep(soil, 0.25); const d = Math.max(0, water[i] - 20); water[i] -= d; w.waterOut += d; }
       else if (kind === 'beach') { ground_[i] = SAND; keep(tree, 0); keep(shrub, 0.02); keep(grass, 0.03); keep(litter, 0.02); keep(soil, 0.15); }
       else if (kind === 'rocky') { ground_[i] = ROCK; keep(tree, 0.05); keep(shrub, 0.06); keep(grass, 0.05); keep(soil, 0.2); rise(0.12 * e * (0.7 + 0.3 * rnd())); }
+      else if (kind === 'cave') { ground_[i] = ROCK; keep(tree, 0.05); keep(shrub, 0.04); keep(grass, 0.03); keep(soil, 0.2); rise(0.03 * e); if (e > 0.5) cave[i] = 1; }
       else if (kind === 'snowy') { ground_[i] = ROCK; keep(tree, 0); keep(shrub, 0.02); keep(grass, 0.03); keep(soil, 0.15); rise(0.25 * e); warm[i] = Math.min(warm[i], -TOP_COLD * Math.min(1, 1.6 * e)); const d = 120 - snow[i]; if (d > 0 && e > 0.3) { snow[i] += d; w.waterIn += d; } }
       else if (kind === 'wetland') { ground_[i] = BOG; keep(tree, 0.1); keep(shrub, 0.1); least(grass, 0.4); rise(Math.min(0, low - height[i])); const d = BUCKET + BOG_WET - water[i]; if (d > 0) { water[i] += d; w.waterIn += d; } }
     };
+    w.lay = lay;
     w.landAt = i => {
       const A = AREA, g = ground_[i], wet = water[i] - BUCKET, near = j => w.dug[j] > 0.002 && water[j] > BUCKET + 60;
-      if (w.dug[i] > 0.002 && wet > 60) return 'lake'; if (g === BOG && wet > -40) return 'wetland'; if (warm[i] < -3 && (snow[i] > 5 || warm[i] < -7)) return 'snowy'; if (canopy[i] > 0.3) return 'forest'; if (wet > 60) return 'flooded';
+      if (cave[i]) return 'cave'; if (w.dug[i] > 0.002 && wet > 60) return g === SEA ? 'ocean' : 'lake'; if (g === BOG && wet > -40) return 'wetland'; if (warm[i] < -3 && (snow[i] > 5 || warm[i] < -7)) return 'snowy'; if (canopy[i] > 0.3) return 'forest'; if (wet > 60) return 'flooded';
       if (g === DESERT && canopy[i] < 0.3) return 'desert'; if (g === SAND) return 'beach'; if (g === ROCK) return 'rocky'; if (shrub[i] / A > 0.15) return 'shrubland'; return grass[i] / A > 0.05 ? 'meadow' : 'bare';
     };
     /* A map of many lands for a new world. Its own random numbers, so that a world without it is as before. The lowest ground gets lakes, beaches and wetland, the highest rocks and snow, and the rest forest, shrubs, desert or meadow in patches. CHOSEN: the shares. */
     w.mixLands = () => {
       const r = Random(o.seed * 7 + 5), patch = noise(W, H, r, 3, 3), order = Array.from(height.keys()).sort((p, q) => height[p] - height[q]), rank = new Float64Array(N); order.forEach((i, k) => { rank[i] = k / N; });
       const kind = new Array(N), spots = []; for (let i = 0; i < N; i++) kind[i] = patch[i] > 0.66 ? 'forest' : patch[i] < 0.13 ? 'desert' : patch[i] < 0.25 ? 'shrubland' : 'meadow';
-      const put = (share, R, name, f) => { for (let k = 0; k < 400; k++) { const x = R + (W - 2 * R) * r(), y = R + (H - 2 * R) * r(); if (f(rank[cellOf(x, y)], patch[cellOf(x, y)]) && !spots.some(s => Math.hypot(s[0] - x, s[1] - y) < s[2] + R + 3)) { spots.push([x, y, R, name]); return; } } };
+      const put = (share, R, name, f) => { for (let k = 0; k < 400; k++) { const x = R + (W - 2 * R) * r(), y = R + (H - 2 * R) * r(); if (f(rank[cellOf(x, y)], patch[cellOf(x, y)]) && !(w.offshore && w.offshore(cellOf(x, y))) && !spots.some(s => Math.hypot(s[0] - x, s[1] - y) < s[2] + R + 3)) { spots.push([x, y, R, name]); return; } } };
       const s = Math.sqrt(N / 16000); put(0, 11 * s, 'snowy', q => q > 0.85); for (let k = 0; k < 3; k++) put(0, (7 + 3 * r()) * s, 'rocky', q => q > 0.65); put(0, 8 * s, 'lake', (q, p) => q < 0.4 && p > 0.2); put(0, 5 * s, 'lake', (q, p) => q < 0.5 && p > 0.2); for (let k = 0; k < 2; k++) put(0, 8 * s, 'wetland', (q, p) => q < 0.45 && p > 0.25);
       for (let i = 0; i < N; i++) lay(i, kind[i], 1, height[i]);
       for (const [x, y, R, name] of spots) {        // three circles that overlap, so that no lake or hill is round
@@ -1005,18 +1008,18 @@
     };
     w.paint = (kind, x, y, R) => {
       if (typeof kind === 'string' && kind.startsWith('plant:')) return w.plant(+kind.slice(6), x, y, R);
-      if (kind === 'tree') w.landed = true;
+      if (kind === 'tree') w.landed = true; const salty = kind === 'ocean'; if (salty) { kind = 'lake'; w.landed = true; }
       if (kind in LANDS && kind !== 'lake') { let low = Infinity; w.cellsNear(x, y, R, i => { low = Math.min(low, height[i]); }); w.cellsNear(x, y, R, (i, d) => lay(i, kind, 1 - Math.pow(d / (R + 0.5), 2), low)); heights(); return; }
       let bed = Infinity, was = false; if (kind === 'lake') { w.cellsNear(x, y, R, i => { bed = Math.min(bed, height[i]); if (w.dug[i] > 0) was = true; }); if (!was) bed -= 0.008; }        // the bed is level, or the water would run out at the low end
       w.cellsNear(x, y, R, i => {
         const pour = to => { const d = Math.max(0, to - water[i]); water[i] += d; w.waterIn += d; }, plant = (pool, to, step) => { const d = Math.max(0, Math.min(step, to - pool[i])); pool[i] += d; w.added += d; };
         if (kind === 'water') pour(Math.min(Math.max(water[i], BUCKET + POND_MAX), water[i] + 150));
-        else if (kind === 'lake') { const d = height[i] - bed; if (d > 0) { w.dug[i] += d; height[i] -= d; } if (w.landed) { ground_[i] = LOAM; warm[i] = 0; const t = tree[i]; tree[i] = 0; w.added -= t; } pour(BUCKET + LAKE); }
+        else if (kind === 'lake') { const d = height[i] - bed; if (d > 0) { w.dug[i] += d; height[i] -= d; } if (w.landed) { ground_[i] = salty ? SEA : LOAM; cave[i] = 0; warm[i] = 0; const t = tree[i]; tree[i] = 0; w.added -= t; } pour(BUCKET + LAKE); }
         else if (kind === 'grass') plant(grass, 0.5 * AREA, 0.25 * AREA);
         else if (kind === 'shrub') plant(shrub, 0.8 * AREA, 0.4 * AREA);
         else if (kind === 'tree') { plant(tree, 0.9 * AREA, 0.45 * AREA); }
         else if (kind === 'clear') {
-          if (w.landed) { w.added -= tree[i]; tree[i] = 0; ground_[i] = LOAM; warm[i] = 0; height[i] -= lift[i]; lift[i] = 0; }
+          if (w.landed) { w.added -= tree[i]; tree[i] = 0; ground_[i] = LOAM; cave[i] = 0; warm[i] = 0; height[i] -= lift[i]; lift[i] = 0; }
           w.added -= grass[i] + shrub[i]; grass[i] = shrub[i] = 0; const d = Math.max(0, water[i] - BUCKET); water[i] -= d; w.waterOut += d; height[i] += w.dug[i]; w.dug[i] = 0;
         }
       });

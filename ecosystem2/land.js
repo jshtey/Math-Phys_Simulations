@@ -1,0 +1,85 @@
+/* THE COAST, CAVES, AND LAND THAT THE HAND CAN MOVE. Everything here is switched off in a world without a coast, caves or a moved piece.
+   THE SEA. A strip along one side of the map, 5 m below the lowest valley floor. LAW: its level is held, because the water comes from an ocean far bigger than this map. CHOSEN: its size and shape, and that nothing drinks from it, since sea water is too salty.
+   CAVES. MEASURED: the air deep in a cave stays all year near the mean temperature of the place outside (National Park Service). SIMPLIFIED: a cave here has exactly that mean. CHOSEN: how many there are, and how well they shelter.
+   MOVING LAND. MADE UP: no hand can do this. The two places trade, so nothing is made or lost: soil, plants, water, snow and whoever stands there stay on their own ground. The natural slope of the valley stays where it is, and hills and lake beds go along with their piece.
+   Slow wear by waves, wind and rivers is not in here. */
+(function (root) {
+  'use strict';
+  const SEA = 5, ROCK = 2, SAND = 1, LOAM = 0, BED = -0.008, RIM = 14;       // BED: km, 8 m under the valley floor, and the water is 3 m deep. RIM: squares over which the ground slopes down to the shore
+  const HILLS = ['rocky', 'snowy', 'cave'], CAP = 13;                         // CAP: how far from the finger a piece can reach, in squares on a map of 16,000
+  function add(w) {
+    const { W, H, N, height } = w, a = w.a, ground = w.ground, FULL = Eco.BUCKET + 3000, cell = (x, y) => y * W + x, s = Math.sqrt(N / 16000);
+    w.seaOn = w.seaIn = null; w.caves = [];
+    const around = (i, f) => { const x = i % W, y = (i / W) | 0; if (x > 0) f(i - 1); if (x < W - 1) f(i + 1); if (y > 0) f(i - W); if (y < H - 1) f(i + W); }, rimmed = i => { const x = i % W, y = (i / W) | 0; return x === 0 || y === 0 || x === W - 1 || y === H - 1; };
+    // Only sea that still reaches the edge of the map is held at sea level. A piece set down inland becomes a salt lake.
+    const survey = () => {
+      let any = false; const on = new Uint8Array(N), q = []; for (let i = 0; i < N; i++) if (ground[i] === SEA) { any = true; if (rimmed(i)) { on[i] = 1; q.push(i); } }
+      while (q.length) around(q.pop(), j => { if (ground[j] === SEA && !on[j]) { on[j] = 1; q.push(j); } }); w.seaOn = any ? on : null; w.seaIn = any ? on.map((v, i) => { let all = v; around(i, j => { if (!on[j]) all = 0; }); return all; }) : null;
+      w.caves = []; const seen = new Uint8Array(N); for (let i = 0; i < N; i++) if (w.cave[i] && !seen[i]) { const L = [i]; seen[i] = 1; for (let k = 0; k < L.length; k++) around(L[k], j => { if (w.cave[j] && !seen[j]) { seen[j] = 1; L.push(j); } }); w.caves.push([L.reduce((t, j) => t + j % W, 0) / L.length + 0.5, L.reduce((t, j) => t + ((j / W) | 0), 0) / L.length + 0.5, L.length]); }
+    };
+    const settle = () => { w.heights(); survey(); w.findWater(); w.sound(); w.reliefChanged = true; };
+    const runoff = w.runoff; w.runoff = () => { runoff(); if (w.seaOn) for (let i = 0; i < N; i++) if (w.seaOn[i]) { const d = FULL - w.water[i]; w.water[i] = FULL; if (d > 0) w.waterIn += d; else w.waterOut -= d; } };
+    const paint = w.paint; w.paint = (kind, x, y, R, q) => { const c = paint(kind, x, y, R, q); if (w.caves.length || w.seaOn || kind === 'cave' || kind === 'ocean') { if (kind in Eco.LANDS || kind === 'clear') { survey(); w.reliefChanged = true; } } return c; };
+
+    // ---- The coast of a new world
+    const start = w.start; w.start = kinds => { if (w.opt.lands && w.opt.coast) shape(); start(kinds); };
+    function shape() {
+      const r = Eco.Random(w.opt.seed * 11 + 3); let side = 0, best = Infinity;
+      for (let k = 0; k < 4; k++) { let t = 0, n = 0; const D = Math.round(24 * s); for (let i = 0; i < N; i++) { const x = i % W, y = (i / W) | 0, d = k === 0 ? x : k === 1 ? W - 1 - x : k === 2 ? y : H - 1 - y; if (d < D) { t += height[i]; n++; } } t = t / n * (0.7 + 0.6 * r()); if (t < best) { best = t; side = k; } }
+      const L = side < 2 ? H : W, p = [6.28 * r(), 6.28 * r(), 6.28 * r()], line = u => (13 + 5 * Math.sin(6.28 * u + p[0]) + 2.5 * Math.sin(6.28 * 2.3 * u + p[1]) + 1.2 * Math.sin(6.28 * 6 * u + p[2])) * s;
+      const far = i => { const x = i % W, y = (i / W) | 0; return (side === 0 ? x : side === 1 ? W - 1 - x : side === 2 ? y : H - 1 - y) - line((side < 2 ? y : x) / L); };        // squares from the shore, below 0 in the sea
+      const rim = RIM * s; for (let i = 0; i < N; i++) { const d = far(i); if (d < rim) { const q = Math.max(0, d / rim); height[i] *= q * q * (3 - 2 * q); } }
+      w.shoreAt = far; const island = r() < 0.6 ? [0.25 + 0.5 * r(), 0.42] : null, mix = w.mixLands;
+      w.mixLands = () => {
+        w.offshore = i => far(i) < 12 * s; mix(); w.offshore = null; w.mixLands = mix;
+        for (let i = 0; i < N; i++) { const d = far(i); if (d < 0) sea(i); else if (d < (2 + 1.5 * Math.sin(i % W * 0.3 + p[0]) + 1.5 * Math.sin(((i / W) | 0) * 0.23 + p[1])) * Math.max(1, s)) w.lay(i, 'beach', 1, 0); }
+        if (island) { const u = island[0] * L, v = line(island[0]) * island[1], [x, y] = side === 0 ? [v, u] : side === 1 ? [W - 1 - v, u] : side === 2 ? [u, v] : [u, H - 1 - v]; w.paint('beach', x, y, 4 * s); w.paint('forest', x, y, 2.2 * s); }
+        w.heights();
+        const spot = (ok, gap, T) => { for (let k = 0; k < 600; k++) { const x = 5 + (W - 10) * r(), y = 5 + (H - 10) * r(), i = w.cellOf(x, y); if (far(i) > 12 * s && ok(w.landAt(i), i) && !T.some(q => Math.hypot(q[0] - x, q[1] - y) < gap)) { T.push([x, y]); return [x, y]; } } return null; };
+        const holes = []; for (let k = 0; k < Math.round(2 + 2 * s); k++) { const q = spot(l => l === 'rocky', 14 * s, holes); if (q) w.paint('cave', q[0], q[1], 2.2); } if (!holes.length) { const q = spot(l => l !== 'lake' && l !== 'wetland', 9, holes); if (q) w.paint('cave', q[0], q[1], 3.5); }
+        const dry = []; const o = spot(l => l === 'desert', 9, dry); if (o) { w.paint('forest', o[0], o[1], 4.2); w.paint('lake', o[0], o[1], 2.2); }        // an oasis
+        const ponds = []; for (let k = 0; k < Math.round(1 + 2 * s); k++) { const q = spot(l => l === 'meadow' || l === 'forest', 16 * s, ponds); if (q) { w.paint('beach', q[0], q[1], 3.4); w.paint('lake', q[0], q[1], 2.4); } }
+        settle();
+      };
+    }
+    function sea(i) { w.lay(i, 'beach', 1, 0); for (const pool of [w.grass, w.shrub, w.tree]) { w.added -= pool[i]; pool[i] = 0; } ground[i] = SEA; const d = height[i] - BED; w.dug[i] += d; height[i] -= d; const m = FULL - w.water[i]; w.water[i] = FULL; w.waterIn += Math.max(0, m); w.waterOut += Math.max(0, -m); }
+
+    // ---- Picking up a piece of land
+    // The squares joined to this one that are the same kind of land. A lake comes whole. Of a forest or a sea that is very big you get a piece.
+    w.pieceAt = (x, y) => {
+      const c = w.cellOf(x, y), kind = w.landAt(c), hill = HILLS.includes(kind) && kind !== 'cave', same = j => { const k = w.landAt(j); return k === kind || hill && HILLS.includes(k); }, cap = (kind === 'lake' ? 30 : CAP) * s, L = [c], seen = new Uint8Array(N); seen[c] = 1; let whole = true;
+      for (let k = 0; k < L.length; k++) around(L[k], j => { if (seen[j] || !same(j)) return; if (Math.hypot(j % W - x, ((j / W) | 0) - y) > cap) { whole = false; return; } seen[j] = 1; L.push(j); });
+      if (kind === 'cave') for (const i of L.slice()) around(i, j => { if (!seen[j]) { seen[j] = 1; L.push(j); } });
+      if (kind === 'lake') for (let k = 0, k0 = 0, ring = 0; ring < 5; ring++) { const end = L.length; for (k = k0; k < end; k++) around(L[k], j => { if (!seen[j] && w.landAt(j) === 'beach') { seen[j] = 1; L.push(j); } }); k0 = end; }        // with its beach, up to 25 m wide
+      return { kind, cells: L, whole };
+    };
+    // How far it can go without leaving the map.
+    w.fitPiece = (cells, dx, dy) => { let x0 = W, x1 = 0, y0 = H, y1 = 0; for (const i of cells) { const x = i % W, y = (i / W) | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } return [Math.max(-x0, Math.min(W - 1 - x1, Math.round(dx))), Math.max(-y0, Math.min(H - 1 - y1, Math.round(dy)))]; };
+    const FIXED = ['height', 'sky', 'dT', 'dR', 'toWater', 'shore', 'skyMap', 'canopy', 'seaOn', 'seaIn', 'cut'];
+    w.movePiece = (cells, DX, DY) => {
+      const [dx, dy] = w.fitPiece(cells, DX, DY), by = dy * W + dx; if (!by) return null; const mine = new Uint8Array(N); for (const i of cells) mine[i] = 1; const taken = new Uint8Array(N); for (const i of cells) taken[i + by] = 1;
+      // Who goes where. The land that was there goes back the way the piece came, until it finds the empty place.
+      const from = [], to = []; for (const i of cells) { from.push(i); to.push(i + by); } for (const i of cells) { const j = i + by; if (mine[j]) continue; let k = i; while (taken[k]) k -= by; from.push(j); to.push(k); }
+      const n = from.length, base = i => height[i] + w.dug[i] - w.lift[i], low = new Map(), beds = [cells.length, n], place = new Map(); for (let k = 0; k < n; k++) place.set(from[k], to[k]);
+      const kindOf = from.map(i => w.dug[i] > 0.002 ? ground[i] === SEA ? 'sea' : 'lake' : ''), floor = to.map(base), rough = from.map(i => w.dug[i]);
+      // Lakes: each group of water gets one level bed, as deep below its new shore as it was below the old one.
+      const deep = [0, beds[0], beds[1]], bedOf = new Float64Array(n).fill(NaN); for (let g = 0; g < 2; g++) { let was = Infinity, bed = Infinity, now = Infinity; for (let k = deep[g]; k < deep[g + 1]; k++) if (kindOf[k]) { was = Math.min(was, base(from[k])); bed = Math.min(bed, height[from[k]]); now = Math.min(now, floor[k]); around(to[k], j => { now = Math.min(now, base(j)); }); } if (bed < Infinity) for (let k = deep[g]; k < deep[g + 1]; k++) if (kindOf[k]) bedOf[k] = Math.min(floor[k] - 0.0021, now - Math.max(0.0035, was - bed)); }
+      const pools = Object.keys(w).filter(k => ArrayBuffer.isView(w[k]) && w[k].length === N && !FIXED.includes(k)), was = from.map((i, k) => ({ lift: w.lift[i] }));
+      const fires = from.map(i => w.burning.has(i));
+      for (const k of pools) { const p = w[k], v = from.map(i => p[i]); for (let q = 0; q < n; q++) p[to[q]] = v[q]; }
+      const joins = new Set(); let more = true; const near = []; for (let k = 0; k < n; k++) if (kindOf[k] === 'sea') near.push(k);        // sea that touches the edge or other sea lies at sea level
+      if (near.length) { const at = new Map(near.map(k => [to[k], k])); let q = near.filter(k => { let t = rimmed(to[k]); around(to[k], j => { if (ground[j] === SEA && !at.has(j)) t = true; }); return t; }); for (const k of q) joins.add(k); while (q.length) { const k = q.pop(); around(to[k], j => { const m = at.get(j); if (m !== undefined && !joins.has(m)) { joins.add(m); q.push(m); } }); } }
+      for (let k = 0; k < n; k++) { const j = to[k]; let h = floor[k] + was[k].lift; if (kindOf[k]) h = joins.has(k) ? Math.min(BED, floor[k] - 0.003) : bedOf[k]; w.dug[j] = kindOf[k] ? floor[k] + was[k].lift - h : rough[k] > 0 ? 0 : w.dug[j]; height[j] = h; if (fires[k]) w.burning.add(j); else w.burning.delete(j); }
+      // Everybody stays on their own ground.
+      const step = i => { const j = place.get(i); return j === undefined ? null : [j % W - i % W, ((j / W) | 0) - ((i / W) | 0)]; }, P = w.people; let moved = 0;
+      if (P) { const done = new Set(), shift = P.camps.map(c => { let t = step(w.cellOf(c.x, c.y)); if (!t) for (const h of c.houses) if (!h.down) { t = step(w.cellOf(w.foldX(c.x + h.x), w.foldY(c.y + h.y))); if (t) break; } return t; }); P.camps.forEach((c, k) => { if (shift[k]) { P.carry(c, w.foldX(c.x + shift[k][0]), w.foldY(c.y + shift[k][1])); done.add(c); } else if (c.fields.some(f => place.has(f))) { c.fields = []; P.carry(c, c.x, c.y); } }); for (const p of P.list) if (done.has(p.camp)) moved++; else { const t = step(w.cellOf(p.x, p.y)); if (t) { p.x = p.px = p.tx = p.x + t[0]; p.y = p.py = p.ty = p.y + t[1]; moved++; } } }
+      for (let i = 0; i < w.n; i++) { const t = step(w.cellOf(a.x[i], a.y[i])); if (t) { a.x[i] = a.px[i] = a.x[i] + t[0]; a.y[i] = a.py[i] = a.y[i] + t[1]; if (w.ways) a.goal[i] = -1; moved++; } }
+      for (const b of [w.maw, ...(w.beasts || [])]) if (b) { const t = step(w.cellOf(b.x, b.y)); if (t) { b.x += t[0]; b.y += t[1]; } }
+      w.landed = true; settle(); return { dx, dy, moved };
+    };
+    // Newcomers do not land in the sea or right beside it. A spot that is fine stays as it was.
+    w.ashoreSpot = (x, y) => { if (w.seaOn) for (let k = 0; k < 40; k++) { let wet = false; w.cellsNear(x, y, 9, i => { if (ground[i] === SEA) wet = true; }); if (!wet) break; x = w.rnd() * W; y = w.rnd() * H; } return [x, y]; };
+    survey();
+  }
+  root.EcoLand = { add, SEA }; if (typeof module !== 'undefined') module.exports = root.EcoLand;
+})(typeof window !== 'undefined' ? window : globalThis);

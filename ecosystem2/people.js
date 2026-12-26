@@ -159,10 +159,12 @@
     const joiner = mine => { const o = middle(mine); if (o) { const k = kindOf(mine[0]); if (k) o.kind = k; } return o; };
     /* PROTECTION in the ages after today. MADE UP, see safe in the table of ages. */
     const NATURAL = { fire: 'fire', flood: 'flood', tornado: 'tornado', quake: 'earthquake', volcano: 'eruption', lava: 'lava', meteor: 'meteor', storm: 'storm', lightning: 'lightning', hail: 'hail', cold: 'cold', heat: 'heat', thirst: 'drought', drown: 'high water', rock: 'falling rock', buried: 'snow slide', slide: 'mudslide' };
+    // CHOSEN: before stone villages, a camp within 35 m of a cave goes inside in bad weather, and 8 in 10 are safe there.
+    const ROOFED = new Set(['storm', 'hail', 'lightning', 'tornado', 'cold', 'heat']);
     const SHELTER = ['Drones gave warning in time', 'Robots and steel shutters kept people safe', 'Storm-proof towers kept people safe', 'The dome kept people safe', 'Satellites saw it coming, and the dome held', 'The dome stood on its springs', 'The dome and deep shelters held', 'Nothing got through to the people'];
     P.spared = 0; P.toldSafe = -99;
     const kept = (c, why) => {
-      if (!w.ways || !NATURAL[why]) return false; const A = ageOf(c); if (!(A.safe > 0) || rnd() >= A.safe) return false; P.spared++; c.held = w.day;
+      if (!w.ways || !NATURAL[why]) return false; if (w.caves && w.caves.length && c.level < 3 && ROOFED.has(why) && w.caves.some(q => Math.hypot(q[0] - c.x, q[1] - c.y) < 7) && rnd() < 0.8) { c.held = w.day; return true; } const A = ageOf(c); if (!(A.safe > 0) || rnd() >= A.safe) return false; P.spared++; c.held = w.day;
       if (w.day - P.toldSafe > 40) { P.toldSafe = w.day; w.tell && w.tell(`${SHELTER[Math.min(SHELTER.length - 1, Math.floor(c.level) - NOW)]} (${NATURAL[why]}).`, c.x, c.y); } return true;
     };
     function bury(p, why) {
@@ -313,7 +315,8 @@
         const need = mine.reduce((t, p) => t + spends(p, 1, 24, A.half) / (E_DRY * A.cook), 0), keep = need * (garden(c) > 0 ? 220 : 20); put(c, keep - c.store); sow(c);
       }
     };
-    P.arrive = (x, y) => { const lv = P.best, A = AGES[Math.floor(lv)], n0 = P.list.length, many = Math.max(12, Math.min(BAND, Math.round(P.roomFor({ level: lv })))), groups = Math.max(2, Math.round(many / 6)); let c; for (let g = 0; g < groups; g++) { const s = x === undefined ? place(A) : [wx(x + 14 * Math.cos(g * 1.6)), wy(y + 14 * Math.sin(g * 1.6))]; c = P.found(s[0], s[1], Math.floor((many + g) / groups), lv); } w.tell && w.tell(`${P.list.length - n0} people have arrived and started ${groups} camps.`, c.x, c.y); return c; };
+    const byCave = q => { for (let k = 0; k < 24; k++) { const t = k * 0.7 + 1.57, r = 3 + k / 8, x = q[0] + r * Math.cos(t), y = q[1] + r * Math.sin(t); if (x > 2 && y > 2 && x < W - 2 && y < H - 2 && water[w.cellOf(x, y)] < Eco.BUCKET + 5) return [x, y]; } return null; };        // cave people start beside a cave
+    P.arrive = (x, y) => { const lv = P.best, A = AGES[Math.floor(lv)], n0 = P.list.length, many = Math.max(12, Math.min(BAND, Math.round(P.roomFor({ level: lv })))), groups = Math.max(2, Math.round(many / 6)); let c; for (let g = 0; g < groups; g++) { const q = w.caves && w.caves.length && x === undefined && lv < 1 && g < w.caves.length ? w.caves[g] : null, s = q ? byCave(q) || place(A) : x === undefined ? place(A) : [wx(x + 14 * Math.cos(g * 1.6)), wy(y + 14 * Math.sin(g * 1.6))]; c = P.found(s[0], s[1], Math.floor((many + g) / groups), lv); } w.tell && w.tell(`${P.list.length - n0} people have arrived and started ${groups} camps.`, c.x, c.y); return c; };
 
     function campDay(c) {
       const A = ageOf(c), g = garden(c), farm = g > 0, rail = farm && c.level >= RAIL; let need = 0, workers = 0;
