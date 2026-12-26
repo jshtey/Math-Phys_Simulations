@@ -9,9 +9,16 @@ Open `index.html` from a web server. Nothing here is linked from the site yet.
 | `lift.js` | **The lift** (`SkiLift`): towers, stations, chairs, motor, brakes, warnings. No page code. Takes any ground. |
 | `view.js` | The three.js drawing. No physics. |
 | `app.js`, `index.html`, `style.css` | The page: controls, cameras, plots |
-| `lib/drone-engine.js` | Unchanged copy of `../drone/drone-engine.js`, the free camera |
+| `lib/drone-engine.js` | Unchanged copy of `../drone/drone-engine.js`, the drone camera |
 | `sky.js` | Sky colors, made by `tools/bake-sky.js` from the light solver |
 | `tests/` | `sh skilift/tests/run.sh` runs all 18 tests; `node skilift/tests/test.js 5` runs one |
+
+## The drone
+
+Press **Drone** on the main view. Space goes up, Shift (or Ctrl) goes down. Scroll, or W and S, sets the speed, and past zero it flies backward.
+Drag or the arrow keys look around, X hovers, Esc leaves. On a phone the same controls are on the screen.
+It is a camera (easy mode of `drone-engine.js`), without real flight physics. It stays above the snow but passes through towers and buildings.
+The reverse gear is a few lines in `app.js` (`CameraDrone`); the engine is unchanged.
 
 ## Put the lift on other ground
 
