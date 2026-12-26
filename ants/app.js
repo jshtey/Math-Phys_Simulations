@@ -234,5 +234,5 @@
   addEventListener('resize', () => view.resize()); addEventListener('pagehide', () => store()); document.addEventListener('visibilitychange', () => { if (document.hidden) store(); });
   setTimeout(() => {
     try { view = new AntView($('c'), { small }); } catch (e) { $('loadt').textContent = 'This browser cannot draw 3D (WebGL is off), so the colony cannot open.'; return; }
-    let s = read('auto'), ok = false; if (s) try { open(s); ok = true; } catch (e) { ok = false; } if (!ok) { ui = null; enter(build('first', undefined, { seed: 7 })); } Object.assign(view.eye, view.want); $('load').hidden = true; window.antGame = { pick: pickAnt, get world() { return world; }, get view() { return view; }, get me() { return me; }, enter, build, store, setTool, panel, set speed(v) { speed = v; times(); } }; requestAnimationFrame(loop); }, 30);
+    let s = read('auto'), ok = false; if (s) try { open(s); ok = true; } catch (e) { ok = false; } if (!ok) { ui = null; enter(build('first', undefined, { seed: 7 })); } Object.assign(view.eye, view.want); $('load').hidden = true; window.antGame = { pick: pickAnt, flyStep, keys, get world() { return world; }, get view() { return view; }, get me() { return me; }, enter, build, store, setTool, panel, set speed(v) { speed = v; times(); } }; requestAnimationFrame(loop); }, 30);
 }
