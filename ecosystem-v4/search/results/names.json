@@ -1,0 +1,52 @@
+{
+ "first": "b191",
+ "maps": {
+  "b191": [
+   "Volcanic islands",
+   "Volcanoes in the sea, 103 km, 9 °C. Herds on different islands never meet; those higher up like it cooler"
+  ],
+  "b161": [
+   "Snowy volcanoes",
+   "Forest coasts to an icy top, 103 km, 7 °C. Herds fit the warmth of their own height"
+  ],
+  "b193": [
+   "Warm giant",
+   "A 4,600 m volcano, 103 km, 18 °C. Rainforest to bare rock, and herds that fit their height"
+  ],
+  "r286": [
+   "Frozen giant",
+   "Dry and cold, 103 km, −6 °C. Life on under half of the land, with large bodies in places"
+  ],
+  "b199": [
+   "Small islands",
+   "Nine tenths sea, 103 km, 27 °C. Little life, on islands with no way between them"
+  ],
+  "b150": [
+   "Drowning rift",
+   "Crust pulled apart, 52 km, 26 °C. Lakes and arms of the sea cut wet lowland in three"
+  ],
+  "b34": [
+   "Cold rift",
+   "The same kind of land at −2 °C with little rain, so the snow stays thin enough to graze"
+  ],
+  "r2": [
+   "Two shores",
+   "13 km, 13 °C. Bare mountains keep two coasts apart. Differences here are mostly chance"
+  ],
+  "b48": [
+   "Dry lake country",
+   "Woodland and grass, 52 km, 23 °C. Wide lakes part the herds"
+  ],
+  "b206": [
+   "Low folded land",
+   "Plates that close, 52 km, 25 °C, wet. Much life and no barriers"
+  ],
+  "b115": [
+   "Rainforest hills",
+   "26 km, 28 °C. The most life of all, and nearly the same animal everywhere"
+  ]
+ },
+ "lead": "600 maps were tried: 360 drawn at random, then 240 bred from the best ones. Life lasted on 152 of the 360 random maps (42%), and on 237 of the 240 bred ones. Rain decides first: with less than 0.1 m a year life lasted on 2 of 96 maps, with more than 0.5 m on two thirds. Where the year is below freezing on average, life lasted on 12 of 22 maps with 0.2 to 0.5 m of rain but on 7 of 30 with more than 1 m: deep snow buries the food. Very dry, very cold and sunken maps are empty; the rest differ in how much life they carry, how unlike it is from place to place, and whether herds are cut off.",
+ "trust": "The number of gene mixes is the weakest measure. On most maps the genes that matter differ from place to place about as much as a marker gene that does nothing, so the difference is chance. Four maps show more than chance: Warm giant, Low folded land, Drowning rift and, less clearly, Snowy volcanoes. On the tall volcanoes the best temperature of the herds follows the warmth of their own height, by 0.6 to 0.8 °C for each °C.",
+ "done": "The random maps come from the terrain engine's own ranges of causes, 13 to 103 km wide and 100,000 to 3 million years old. On each, average grazers start in warmth that cools to the map's own climate, and live 30 years day by day that stand for 30,000. Bred maps come from MAP-Elites (Mouret and Clune 2015): a table with a box for every mix of gene mixes and separate herds, where each box keeps the map with the most life, and new maps are kept ones with a cause or three changed a little. Breeding filled 19 of the 25 boxes, random maps 14. Ten maps took over 5 minutes and were given up, nine of them more than 40° from the equator, so that corner is covered less well. Fields of dunes were left out, because they are only 2 km wide."
+}

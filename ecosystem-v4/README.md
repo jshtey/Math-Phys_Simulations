@@ -32,6 +32,23 @@ Serve this folder and open `index.html` (the page uses a Web Worker). Tests: `no
 
 **When the predator fix is ready**, run `node update.js --fetch`. If a line that a hook needs has changed, it stops and names it. Without a land, the hooked file runs exactly like the original (`tests/world.js`).
 
+## The search (Dec 26)
+
+`node search/search.js quick.jsonl 360 240`, then `full.js`, `keep.js`, `report.js`, `pictures.js`. About 1.5 hours on 4 cores in all. All results are in `search/results/`; the page's 11 maps are in `maps/`.
+
+| Question | Answer |
+|---|---|
+| How many random maps keep the average grazer alive? | 152 of 360. Of 96 with less than 0.1 m of rain: 2. Of 128 with more than 0.5 m: 88 |
+| What decides whether life lasts? (share of the difference, one cause alone) | Rain 29%; latitude, map width and what lifts the land 5% each; the rest not above chance |
+| What decides how much life? | Latitude 20%, map width 13%, what lifts the land 12%, rain 11% |
+| Does breeding help? | Yes: 237 of 240 bred maps kept life, 113 with herds that are truly cut off (random: 13), and 19 of 25 kinds of outcome against 14 |
+| Does the quick run (30 lived years, wide places) foretell the full one (60, narrow places)? | 39 maps, rank correlation: life 0.99, separate herds 0.93, gene mixes 0.76. None lost its life |
+| Are the gene mixes adaptation? | Mostly chance: on 7 of the 12 maps saved in full the useful genes scatter no more than about the marker gene. One map with 112 "mixes" was pure chance and was left out. On tall volcanoes the best temperature follows local warmth, 0.6 to 0.8 °C for each °C (r2 0.46 to 0.71) |
+
+**What to doubt.** The map carries about ten times the herds of real African parks (0.1 to 10 t/km2) where it is warm and wet: no hunters, no disease, nearly all plants can be eaten. On cold, dry Snowy volcanoes numbers swing by 40% every other year; the fit to every-animal runs never saw such a climate. Map width is mixed up with what lifts the land, because hotspots were always 103 km wide. Ten maps that took over 5 minutes to grow were given up (nine beyond 40 degrees of latitude). One release of one kind of grazer judged every map.
+
+**How the two engines meet.** Shared: height, rain, warmth, ice, lakes, seasons of warmth, season of rain, sunlight by latitude. Not shared: cloudiness (the ecosystem keeps its usual sky), how much water dries up, and how plants grow; each engine works out its own.
+
 ## Use the shared file
 
 ```js
@@ -107,4 +124,5 @@ const zoom = new Zoom(M, { x, y, seed: 1, Visit, Router });      // meters
 - In deep time ten years are lived for every 10,000, in places of 1.2 km. Four gave wrong body sizes.
 - After a patch is opened, its first quarter is within 4% of the map (3 seeds). Later it swings more than the map: a boom, a fall to a quarter or half of the map's numbers, then a slow return.
 - Clouds on the map are the usual ones every day, so no dry years. Seeds do not cross from place to place. Rivers stop nobody.
+- Patches stop at 14,000 animals; on lush maps births wait there.
 - Not tried on a real phone, only in a phone-sized window.
