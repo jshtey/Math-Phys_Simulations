@@ -4,12 +4,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="stylesheet" href="style.css"></head>
 <body>
-<canvas id="sea" tabindex="0" aria-label="3D view of the ocean. Drag to look, scroll for speed, F to stop."></canvas><div id="marks" aria-hidden="true"></div><div id="line" hidden><i></i><b class="l">Real sea water</b><b class="r">Your setting</b></div>
+<canvas id="sea" tabindex="0" aria-label="3D view of the ocean. Click or press T to look with the mouse, or drag. Scroll for speed, F to stop."></canvas><div id="marks" aria-hidden="true"></div><div id="line" hidden><i></i><b class="l">Real sea water</b><b class="r">Your setting</b></div>
 <div id="load"><h1>Clear ocean</h1><p id="loadText">Loading the real seafloor off Hawaii</p><div class="bar"><i id="loadBar"></i></div><div id="loadHelp" hidden><button id="again">Try again</button><button id="lighter">Use a lighter picture</button></div></div>
 <header><h1>Clear ocean</h1><p id="place"></p><dl id="facts"></dl></header>
 <nav id="tabs" aria-label="Sections"><button data-p="places">Places</button><button data-p="life">Life</button><button data-p="sea">Sea and sun</button><button data-p="drone">Drone</button><button data-p="about">How real is it?</button></nav>
 <p id="say" role="status"></p>
-<section id="dock"><div class="water"><p id="truth"></p><div class="track"><input id="clarity" type="range" min="0" max="1000" value="0" aria-label="How clear the water is"><div class="ticks"><button data-c="0">Real sea</button><button data-c="500">Pure water</button><button data-c="1000">Perfectly clear</button></div></div></div><button id="clear">Make it clear</button><button id="compare" aria-pressed="false">Compare</button></section>
+<section id="dock"><p id="hint" hidden></p><div class="water"><p id="truth"></p><div class="track"><input id="clarity" type="range" min="0" max="1000" value="0" aria-label="How clear the water is"><div class="ticks"><button data-c="0">Real sea</button><button data-c="500">Pure water</button><button data-c="1000">Perfectly clear</button></div></div></div><button id="clear">Make it clear</button><button id="compare" aria-pressed="false">Compare</button></section>
 <div id="pads"><button id="up" aria-label="Go up">Up</button><button id="down" aria-label="Go down">Down</button></div><div id="pads2"><button id="fast" aria-label="Faster">+</button><output id="speed">0 km/h</output><button id="slow" aria-label="Slower, then backward">−</button></div>
 <aside id="panel" hidden><button id="close" aria-label="Close">Close</button><div id="body"></div></aside>
 <script>

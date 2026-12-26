@@ -27,3 +27,4 @@ label{display:block;margin:0 0 12px}label span{display:flex;justify-content:spac
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 
 #load p{max-width:46ch}#loadHelp:not([hidden]){display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+#hint{position:absolute;left:0;right:0;bottom:calc(100% + 8px);margin:0;text-align:center;font-size:14px;color:var(--foam);text-shadow:0 1px 8px rgba(0,20,40,.9),0 0 2px #001a30;pointer-events:none}
