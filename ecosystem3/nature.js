@@ -37,7 +37,23 @@
     const landslide = (deep, why) => { const i = steepest(j => w.lava[j] > 0 ? 0 : 1); if (i < 0) return; const s = w.slide(i, deep, 'slide'); w.links++; tell(`${why} set off a landslide.${dead_(s.dead)}`, s.x, s.y); const l = lakeAt(s.x, s.y, 3); if (l) { const n = w.wave(1.5, l[0], l[1], 30); if (n >= 0) { w.links++; tell(`The landslide fell into a lake and made a wave.${dead_(n)}`, l[0], l[1]); } } };
 
     // What each disaster can set off. The things that it sets off are done here and do not go through w.disaster again, so no chain runs on forever.
+    /* PUSHING A METEOR AWAY, from the Fusion Age on. A craft hits it long before it arrives, as NASA's DART did to the small moon Dimorphos in 2022.
+       LAW: conservation of momentum. The meteor of mass m changes its speed by β M V / m. MEASURED: V = 6.14 km/s (DART), β = 3.6 (Cheng and others 2023: the thrown-out rock adds to the push). SIMPLIFIED: it then drifts off by that speed times the days left, and must miss the middle of the Earth by one Earth radius, 6,371 km. An iron ball, as everywhere here. Beyond 100 m/s it is simply counted as off course.
+       MADE UP: how heavy a craft each age can send, and how many days before the fall such a small meteor is found, on average. So a big one that is found late still gets through. No force field: nothing stops it in the air. */
+    const CRAFT = { 21: [1e3, 6], 22: [1e4, 12], 23: [1e5, 30], 24: [1e6, 60], 25: [1e7, 120], 26: [1e8, 250] };
+    w.guard = (L, level) => {
+      const c = CRAFT[Math.min(26, Math.floor(level))]; if (!c) return null; const m = 7800 * Math.PI / 6 * L ** 3, push = Math.min(100, 3.6 * c[0] * 6140 / m), days = -c[1] * Math.sqrt(L / 2) * Math.log(1 - rnd()), fly = Math.max(0, days - 2), km = push * fly * 86.4;        // two days to launch
+      return { push, days, km, ok: km > 6371 };
+    };
+    w.passed = null; w.pushed = 0;
     const strike = w.disaster; w.disaster = (kind, size = 0.5, x, y, o = {}) => {
+      if (kind === 'meteor' && !o.sure && w.people && w.people.camps.length) {
+        const c = w.people.camps.reduce((a, b) => b.level > a.level ? b : a), L = o.wide || 0.5 * Math.pow(16, clamp(size)), g = w.guard(L, c.level);
+        if (g) {
+          if (g.ok) { w.pushed++; w.passed = { day: w.day, x: c.x, y: c.y }; tell(`A meteor ${L.toFixed(1)} m wide was on its way here. ${Math.round(g.days)} days ahead, a spacecraft hit it and changed its speed by ${g.push < 1 ? (100 * g.push).toFixed(0) + ' cm/s' : g.push.toFixed(0) + ' m/s'}. It missed the Earth.`, c.x, c.y); return 0; }
+          tell(`A meteor ${L.toFixed(1)} m wide was found only ${g.days < 1 ? 'hours' : Math.round(g.days) + (Math.round(g.days) === 1 ? ' day' : ' days')} ahead, too late to push it away.`, c.x, c.y);
+        }
+      }
       const down = new Set(); if (w.people) for (const c of w.people.camps) for (const h of c.houses) if (h.down) down.add(h);
       if (x === undefined && (kind === 'flood' || kind === 'meteor' || kind === 'volcano')) { x = rnd() * W; y = rnd() * H; } const dead = strike(kind, size, x, y, o), s = o.strong === undefined ? clamp(size) : clamp(o.strong);
       if (o.alone) return dead;

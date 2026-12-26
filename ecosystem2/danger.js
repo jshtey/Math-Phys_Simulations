@@ -40,14 +40,14 @@
   /* CHOSEN: the share that freezes or overheats in a day. It starts when a body burns 1.6 times (cold) or 1.2 times (heat) its resting energy only to keep its temperature. So genes for the right climate, a wide comfort range and thick fur save lives. */
   const freeze = (f, used = 1) => Math.min(0.5, 0.4 * Math.max(0, f - Math.max(1.6, used)) ** 1.5), swelter = (f, used = 1) => Math.min(0.5, 1.3 * Math.max(0, f - Math.max(1.2, used)) ** 2);        // used: the strain it lives with anyway
 
-  /* What each of the 19 ages has against all this. CHOSEN: every number, except that a warning makes tornado deaths about three times fewer (Simmons and Sutter 2005, in Rumpf), that 13% of a day is spent outdoors now (the same),
+  /* What each age has against all this. The last 8 lie after today and are MADE UP. CHOSEN: every number, except that a warning makes tornado deaths about three times fewer (Simmons and Sutter 2005, in Rumpf), that 13% of a day is spent outdoors now (the same),
      and that burns kill half as many when they are treated (Rumpf, after the American Burn Association).
      wind: m/s at which half the homes fall. An ordinary home of the tables is 62. shake: steps on the Mercalli scale that a home is better (+) or worse (−) than those in the tables. Light tents and timber fall softly, stone does not. roof: how much ash it holds, against a middling one.
      burn: how easily homes burn. deep: m of water that wrecks a home. warn: 0 to 1, how well people are warned. help: 0 to 1, how good the care is. out: share of the time outdoors when nobody is warned. */
   const T = {
-    wind: [50, 28, 38, 48, 38, 38, 40, 50, 40, 45, 50, 52, 54, 55, 57, 60, 66, 70, 74], shake: [0.5, 5, 2, -0.5, 1.5, 1.5, 1.5, -0.3, 1.5, 0, 0, 0, 0, 0, 0.2, 0.5, 1, 1.5, 2.2], roof: [8, 0.5, 0.7, 0.9, 0.7, 0.7, 0.7, 1, 0.7, 0.9, 1, 1, 1, 1.1, 1.2, 1.3, 1.6, 1.8, 2],
-    burn: [0.15, 0.9, 0.9, 0.6, 0.9, 0.9, 0.9, 0.6, 0.9, 0.85, 0.75, 0.6, 0.5, 0.4, 0.35, 0.25, 0.15, 0.12, 0.08], deep: [3, 0.5, 1, 1.5, 1, 1, 1, 2, 1.2, 1.5, 2, 2.2, 2.4, 2.6, 2.8, 3, 3.6, 4, 4.5],
-    warn: [0, 0, 0, 0, 0, 0, 0, 0.05, 0.05, 0.05, 0.05, 0.1, 0.1, 0.2, 0.3, 0.4, 0.7, 0.85, 1], help: [0, 0, 0, 0, 0, 0, 0.05, 0.1, 0.05, 0.05, 0.1, 0.15, 0.2, 0.25, 0.45, 0.6, 0.85, 0.95, 1], out: [0.6, 0.6, 0.55, 0.5, 0.5, 0.5, 0.5, 0.45, 0.5, 0.45, 0.42, 0.4, 0.35, 0.33, 0.3, 0.25, 0.2, 0.15, 0.13]
+    wind: [50, 28, 38, 48, 38, 38, 40, 50, 40, 45, 50, 52, 54, 55, 57, 60, 66, 70, 74, 80, 90, 105, 130, 150, 170, 190, 220], shake: [0.5, 5, 2, -0.5, 1.5, 1.5, 1.5, -0.3, 1.5, 0, 0, 0, 0, 0, 0.2, 0.5, 1, 1.5, 2.2, 2.6, 3, 3.4, 3.8, 4.2, 4.8, 5.4, 6], roof: [8, 0.5, 0.7, 0.9, 0.7, 0.7, 0.7, 1, 0.7, 0.9, 1, 1, 1, 1.1, 1.2, 1.3, 1.6, 1.8, 2, 2.4, 3, 4, 8, 10, 12, 16, 20],
+    burn: [0.15, 0.9, 0.9, 0.6, 0.9, 0.9, 0.9, 0.6, 0.9, 0.85, 0.75, 0.6, 0.5, 0.4, 0.35, 0.25, 0.15, 0.12, 0.08, 0.06, 0.05, 0.04, 0.02, 0.02, 0.01, 0.01, 0.005], deep: [3, 0.5, 1, 1.5, 1, 1, 1, 2, 1.2, 1.5, 2, 2.2, 2.4, 2.6, 2.8, 3, 3.6, 4, 4.5, 5, 5.5, 6.5, 9, 10, 12, 14, 18],
+    warn: [0, 0, 0, 0, 0, 0, 0, 0.05, 0.05, 0.05, 0.05, 0.1, 0.1, 0.2, 0.3, 0.4, 0.7, 0.85, 1, 1, 1, 1, 1, 1, 1, 1, 1], help: [0, 0, 0, 0, 0, 0, 0.05, 0.1, 0.05, 0.05, 0.1, 0.15, 0.2, 0.25, 0.45, 0.6, 0.85, 0.95, 1, 1, 1, 1, 1, 1, 1, 1, 1], out: [0.6, 0.6, 0.55, 0.5, 0.5, 0.5, 0.5, 0.45, 0.5, 0.45, 0.42, 0.4, 0.35, 0.33, 0.3, 0.25, 0.2, 0.15, 0.13, 0.12, 0.11, 0.1, 0.08, 0.07, 0.06, 0.05, 0.05]
   };
   const HOMES = T.wind.map((_, k) => { const o = { age: k }; for (const q in T) o[q] = T[q][k]; return o; });
   const homeOf = level => HOMES[Math.max(0, Math.min(HOMES.length - 1, Math.floor(level)))];

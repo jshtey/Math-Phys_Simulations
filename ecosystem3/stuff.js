@@ -35,7 +35,7 @@
     /* Rock and snow that fall on somebody. Only in worlds with ways of living. MEASURED: of the people whom an avalanche buried whole, 47% lived (Haegeli and others 2011). It holds here for everybody. CHOSEN: fresh snow is ten times as deep as its water, a body is 0.43 m × kg^(1/3) high (1.7 m for a person), and falling rock kills 4 to 9 in 10. */
     const fall = (x, y, R, why, chance, homes) => {
       let n = 0; for (let i = 0; i < w.n; i++) if (!a.dead[i] && Math.hypot(a.x[i] - x, a.y[i] - y) <= R && rnd() < chance(w.cellOf(a.x[i], a.y[i]), a.m[i])) { w.kill(i, why); n++; }
-      if (w.people) { for (const p of w.people.list) if (!p.dead && Math.hypot(p.x - x, p.y - y) <= R && rnd() < chance(w.cellOf(p.x, p.y), p.m)) { w.people.slay(p, why); n++; } if (homes) n += w.people.strike(x, y, R, why, () => 0, homes, () => 0); w.people.sweep(); }
+      if (w.people) { for (const p of w.people.list) if (!p.dead && Math.hypot(p.x - x, p.y - y) <= R && rnd() < chance(w.cellOf(p.x, p.y), p.m)) { if (w.people.slay(p, why)) n++; } if (homes) n += w.people.strike(x, y, R, why, () => 0, homes, () => 0); w.people.sweep(); }
       if (n) tell(why, why === 'rock' ? `Falling rock killed ${n}.` : `Snow buried ${n} for good.`, x, y); return n;
     };
     const plop = w.put; w.put = (kind, x, y, R, s = 0.5) => {

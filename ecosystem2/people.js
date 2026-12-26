@@ -47,15 +47,25 @@
     { name: 'Cars and planes', from: 1911, hunt: 0.008, half: 41, field: 11.7, crop: 0.68, camp: 56, land: 3.8, fever: 0.03, cull: 0.001, arms: 0.05, ill: 0.27, old: 0.85, kids: 2.4, brought: 0.45, does: 'drive cars and tractors, and take off in the first planes' },
     { name: 'Jet Age', from: 1952, hunt: 0.004, cook: 0.93, half: 44, field: 11.4, crop: 0.7, camp: 60, land: 4, fever: 0.01, cull: 0.0003, arms: 0.04, ill: 0.07, old: 0.6, kids: 2.9, brought: 0.35, birth: 0.0005, spare: 1, does: 'have vaccines, plastics, tower blocks and jets' },
     { name: 'Computer Age', from: 1981, hunt: 0.002, half: 46, field: 11, crop: 0.72, camp: 63, land: 4.1, cull: 0, arms: 0.03, ill: 0.045, old: 0.42, kids: 1.7, brought: 0.25, birth: 0.0001, spare: 2, does: 'use computers, and protect rare animals by law' },
-    { name: 'Internet Age', from: 1991, hunt: 0.0015, half: 48, field: 10.8, camp: 66, land: 4.2, ill: 0.02, old: 0.25, kids: 1.5, brought: 0.38, does: 'are all online, with wind turbines and solar roofs. This is as far as they go' }
+    { name: 'Internet Age', from: 1991, hunt: 0.0015, half: 48, field: 10.8, camp: 66, land: 4.2, ill: 0.02, old: 0.25, kids: 1.5, brought: 0.38, does: 'are all online, with wind turbines and solar roofs' },
+    /* FROM HERE ON EVERYTHING IS MADE UP: names, dates, numbers and what they can do. Nobody knows what comes after today.
+       safe: the share of all weather and natural disasters that their homes, warnings and shelters keep off people. It grows until, in the last age, nobody dies of them. It protects people and homes, not the land and not the animals. */
+    { name: 'Drone Age', from: 2026, hunt: 0.001, guard: 0.32, half: 50, field: 10.4, crop: 0.74, camp: 68, land: 4, ill: 0.018, old: 0.23, kids: 1.6, arms: 0.02, spare: 3, safe: 0.3, does: 'have drones that carry parcels and watch the weather, and robots in the fields' },
+    { name: 'Robot Age', from: 2060, hunt: 0, guard: 0.36, half: 52, field: 9.8, crop: 0.76, camp: 70, land: 3.7, ill: 0.015, old: 0.2, arms: 0.015, safe: 0.5, does: 'live with robots, ride trains that float on magnets, and close steel shutters in a storm' },
+    { name: 'Fusion Age', from: 2100, guard: 0.4, half: 55, field: 9, crop: 0.78, camp: 72, land: 3.4, ill: 0.012, old: 0.17, arms: 0.01, safe: 0.7, does: 'have power from fusion, grow food in towers, and send craft to push meteors away' },
+    { name: 'Dome Age', from: 2150, half: 60, field: 8, crop: 0.8, camp: 74, land: 3, ill: 0.01, old: 0.15, arms: 0.005, safe: 0.85, does: 'live under clear domes that keep out storms, floods and ash' },
+    { name: 'Rocket Age', from: 2200, half: 64, field: 7.4, camp: 76, land: 2.8, ill: 0.008, old: 0.13, safe: 0.92, does: 'fly rockets every day and have satellites that see every danger coming' },
+    { name: 'Moon Age', from: 2300, half: 68, field: 6.8, crop: 0.82, camp: 78, land: 2.6, ill: 0.006, old: 0.12, safe: 0.96, does: 'have towns on the Moon, and domes that stand on springs against earthquakes' },
+    { name: 'Sky Lift Age', from: 2450, half: 72, field: 6.2, camp: 80, land: 2.4, ill: 0.005, old: 0.11, safe: 0.99, does: 'ride a lift on a cable up to space' },
+    { name: 'Star Age', from: 2700, half: 80, field: 5.6, crop: 0.84, camp: 82, land: 2.2, ill: 0.004, old: 0.1, safe: 1, does: 'send ships to the stars, and live through any weather or natural disaster. This is as far as they go' }
   ];
   // What a row leaves out is as in the age before.
-  AGES.reduce((was, A) => { for (const k in was) if (!(k in A)) A[k] = was[k]; return A; }, { gather: 1.9, share: 0.02, hunt: 0.012, guard: 0, big: 150, range: 26, cook: 0.72, half: 22, field: 0, crop: 0, ill: 1, old: 1, kids: 5.6, camp: 9, land: 1, brought: 0, fever: 0.02, cull: 0, arms: 0.4, pull: 1, spare: 1, birth: BIRTH });
+  AGES.reduce((was, A) => { for (const k in was) if (!(k in A)) A[k] = was[k]; return A; }, { gather: 1.9, share: 0.02, hunt: 0.012, guard: 0, big: 150, range: 26, cook: 0.72, half: 22, field: 0, crop: 0, ill: 1, old: 1, kids: 5.6, camp: 9, land: 1, brought: 0, fever: 0.02, cull: 0, arms: 0.4, pull: 1, spare: 1, birth: BIRTH, safe: 0 });
   /* For the jump. fill: the share of the room that people fill, spread: how much that varies, wild: animals left, against the first ages. FITTED roughly: 4 worlds for each age, each run day by day for 8 years. */
-  [[0.93, 0.05, 1], [0.91, 0.05, 1], [0.82, 0.1, 1], [0.83, 0.1, 0.9], [0.78, 0.1, 0.85], [0.71, 0.1, 0.75], [0.66, 0.1, 0.65], [0.68, 0.1, 0.6], [0.64, 0.12, 0.6], [0.69, 0.1, 0.55], [0.67, 0.11, 0.5], [0.64, 0.13, 0.42], [0.62, 0.16, 0.36], [0.93, 0.03, 0.22], [0.94, 0.03, 0.18], [0.95, 0.03, 0.16], [0.95, 0.03, 0.14], [0.95, 0.03, 0.13], [0.95, 0.03, 0.12]].forEach(([fill, spread, wild], k) => Object.assign(AGES[k], { fill, spread, wild }));
+  [[0.93, 0.05, 1], [0.91, 0.05, 1], [0.82, 0.1, 1], [0.83, 0.1, 0.9], [0.78, 0.1, 0.85], [0.71, 0.1, 0.75], [0.66, 0.1, 0.65], [0.68, 0.1, 0.6], [0.64, 0.12, 0.6], [0.69, 0.1, 0.55], [0.67, 0.11, 0.5], [0.64, 0.13, 0.42], [0.62, 0.16, 0.36], [0.93, 0.03, 0.22], [0.94, 0.03, 0.18], [0.95, 0.03, 0.16], [0.95, 0.03, 0.14], [0.95, 0.03, 0.13], [0.95, 0.03, 0.12], ...[0.14, 0.17, 0.21, 0.26, 0.3, 0.34, 0.38, 0.42].map(wild => [0.95, 0.03, wild])].forEach(([fill, spread, wild], k) => Object.assign(AGES[k], { fill, spread, wild }));
   const FARM = 2, ROADS = 7, RAIL = 13;     // the first ages with fields, with roads and with trains
-  // One age is one level. The last one runs to 2026 and stays there. There was no year 0, so the years from BC to AD are one fewer.
-  const TOP = AGES.length - 0.001, END = 2026, start = k => k < AGES.length ? AGES[k].from : END, span = k => start(k + 1) - start(k) - (start(k) < 0 && start(k + 1) > 0 ? 1 : 0);
+  // One age is one level. The last one runs to the year 3000 and stays there. There was no year 0, so the years from BC to AD are one fewer.
+  const TOP = AGES.length - 0.001, NOW = 19, END = 3000, start = k => k < AGES.length ? AGES[k].from : END, span = k => start(k + 1) - start(k) - (start(k) < 0 && start(k + 1) > 0 ? 1 : 0);
   const dateOf = level => { const k = Math.min(AGES.length - 1, Math.floor(level)); let y = Math.round(start(k) + (level - k) * span(k)); if (start(k) < 0 && y >= 0) y++; return y; };
   const later = (level, years) => { while (years > 0 && level < TOP) { const k = Math.floor(level), left = (k + 1 - level) * span(k); if (years < left) return level + years / span(k); years -= left; level = k + 1; } return Math.min(TOP, level); };
   /* Chance of dying in a year at age y, in three parts (the shape is Siler's, 1979): dangerous first years, a steady risk, and old age that doubles every 8.1 years. MEASURED: the 8.1.
@@ -147,12 +157,20 @@
     const kindOf = p => p.tr && p.tr.kind || '';
     P.kinds = () => { const m = new Map(); for (const p of P.list) { const k = kindOf(p); m.set(k, (m.get(k) || 0) + 1); } return [...m].sort((a, b) => b[1] - a[1]); };
     const joiner = mine => { const o = middle(mine); if (o) { const k = kindOf(mine[0]); if (k) o.kind = k; } return o; };
+    /* PROTECTION in the ages after today. MADE UP, see safe in the table of ages. */
+    const NATURAL = { fire: 'fire', flood: 'flood', tornado: 'tornado', quake: 'earthquake', volcano: 'eruption', lava: 'lava', meteor: 'meteor', storm: 'storm', lightning: 'lightning', hail: 'hail', cold: 'cold', heat: 'heat', thirst: 'drought', drown: 'high water', rock: 'falling rock', buried: 'snow slide', slide: 'mudslide' };
+    const SHELTER = ['Drones gave warning in time', 'Robots and steel shutters kept people safe', 'Storm-proof towers kept people safe', 'The dome kept people safe', 'Satellites saw it coming, and the dome held', 'The dome stood on its springs', 'The dome and deep shelters held', 'Nothing got through to the people'];
+    P.spared = 0; P.toldSafe = -99;
+    const kept = (c, why) => {
+      if (!w.ways || !NATURAL[why]) return false; const A = ageOf(c); if (!(A.safe > 0) || rnd() >= A.safe) return false; P.spared++; c.held = w.day;
+      if (w.day - P.toldSafe > 40) { P.toldSafe = w.day; w.tell && w.tell(`${SHELTER[Math.min(SHELTER.length - 1, Math.floor(c.level) - NOW)]} (${NATURAL[why]}).`, c.x, c.y); } return true;
+    };
     function bury(p, why) {
-      if (p.dead) return; p.dead = true; if (w.watch && w.watch.person && w.watch.id === p.id) w.watch.why = why; if (P.onDeath) P.onDeath(p, why);
-      flesh[w.cellOf(p.x, p.y)] += DRY * p.m; w.peopleMass -= DRY * p.m; P.deaths[why] = (P.deaths[why] || 0) + 1; p.camp.n--;
+      if (p.dead || kept(p.camp, why)) return false; p.dead = true; if (w.watch && w.watch.person && w.watch.id === p.id) w.watch.why = why; if (P.onDeath) P.onDeath(p, why);
+      flesh[w.cellOf(p.x, p.y)] += DRY * p.m; w.peopleMass -= DRY * p.m; P.deaths[why] = (P.deaths[why] || 0) + 1; p.camp.n--; return true;
     }
     /* WOUNDS, as for animals (world.js). MADE UP. A badly wounded person stays at home and does not work. Nursing makes it heal up to three times as fast in the latest ages. */
-    P.wound = (p, q) => { if (w.ways && q > 0) p.hurt = Math.min(1, (p.hurt || 0) + q); };
+    P.wound = (p, q, nature) => { if (w.ways && q > 0 && !(nature && ageOf(p.camp).safe > 0 && rnd() < ageOf(p.camp).safe)) p.hurt = Math.min(1, (p.hurt || 0) + q); };
     const mend = p => { const help = DANGER.homeOf(p.camp.level).help, h = p.hurt; p.hurt = Math.max(0, h - 0.02 * (1 + 2 * help)); if (h > 0.6 && rnd() < 0.025 * (h - 0.6) * (1 - 0.9 * help)) bury(p, 'wounds'); };
     /* LOOKING OUT. In bad weather people stay in their homes, and fewer of them are caught outdoors. When a cloudburst comes, or a fire or lava within 14 squares, most camps walk to safer ground until it is over: up out of the hollows, or away from the fire. They remember for 20 years where a flood wrecked homes, and look for higher ground to live on. MADE UP: that 7 in 10 camps see it in time, and all the numbers. */
     P.wetSpots = []; const RANKS = []; let ranked = -1;
@@ -188,7 +206,7 @@
     // What disasters do. chance gets the distance as a share of R, and null in place of an animal.
     P.strike = (x, y, R, why, chance, houses, open) => {        // houses: a number, or a function of the camp. open: chance to die outdoors, from what the age has
       let n = 0;
-      for (const p of P.list) { const d = Math.hypot(w.apart(x, p.x, W), w.apart(y, p.y, H)); const q = !p.dead && d <= R ? (open ? open(DANGER.homeOf(p.camp.level)) : chance(d / R, null)) : 0; if (!p.dead && d <= R && rnd() < q) { bury(p, why); n++; } else if (w.ways && q > 0 && rnd() < Math.min(0.5, 2 * q)) P.wound(p, 0.2 + 0.5 * rnd()); }
+      for (const p of P.list) { const d = Math.hypot(w.apart(x, p.x, W), w.apart(y, p.y, H)); const q = !p.dead && d <= R ? (open ? open(DANGER.homeOf(p.camp.level)) : chance(d / R, null)) : 0; if (!p.dead && d <= R && rnd() < q) { if (bury(p, why)) n++; } else if (w.ways && q > 0 && rnd() < Math.min(0.5, 2 * q)) P.wound(p, 0.2 + 0.5 * rnd(), true); }
       for (const c of P.camps) for (const h of c.houses) if (!h.down && Math.hypot(w.apart(x, c.x + h.x, W), w.apart(y, c.y + h.y, H)) <= R && rnd() < (typeof houses === 'function' ? houses(c) : houses)) n += wreck(c, h, why);
       return n;
     };
@@ -197,10 +215,10 @@
        Children under 5 and people over 60 die 1.5 times as often. CHOSEN */
     P.face = (L, why, at, part = 1) => {
       let n = 0; const fell = new Set();
-      for (const c of P.camps) { const H1 = DANGER.homeOf(c.level); for (const h of c.houses) { if (h.down) continue; const s = at(wx(c.x + h.x), wy(c.y + h.y)); if (s && rnd() < (part < 1 ? 0.2 : 1) * L.fall(H1, s)) { wreck(c, h, why, false); fell.add(h); if (w.ways && why === 'flood' && !P.wetSpots.some(q => Math.hypot(q[0] - c.x, q[1] - c.y) < 4)) P.wetSpots.push([c.x, c.y, w.day]); } } }
+      for (const c of P.camps) { const H1 = DANGER.homeOf(c.level); for (const h of c.houses) { if (h.down) continue; const s = at(wx(c.x + h.x), wy(c.y + h.y)); if (s && rnd() < (part < 1 ? 0.2 : 1) * L.fall(H1, s)) { wreck(c, h, why, false); if (h.down) fell.add(h); if (w.ways && why === 'flood' && !P.wetSpots.some(q => Math.hypot(q[0] - c.x, q[1] - c.y) < 4)) P.wetSpots.push([c.x, c.y, w.day]); } } }
       for (const p of P.list) {
         if (p.dead) continue; const c = p.camp, H1 = DANGER.homeOf(c.level), out = !c.houses.length || (w.ways && away(p)) || rnd() < DANGER.outside(H1, L.worth) * (w.ways && c.inside ? 0.4 : 1), h = out ? null : c.houses[(rnd() * c.houses.length) | 0], s = out ? at(p.x, p.y) : at(wx(c.x + h.x), wy(c.y + h.y)); if (!s) continue;
-        const y = p.age / YEAR, q = part * (s.hot ? 1 : DANGER.warned(H1, L.worth) * DANGER.saved(H1) * (y < 5 || y > 60 ? 1.5 : 1)) * (out ? L.open(H1, s) : L.home(H1, s, fell.has(h) || h.down > 0)); if (q > 0 && rnd() < q) { bury(p, why); n++; } else if (w.ways && q > 0 && rnd() < Math.min(0.5, 2 * q)) P.wound(p, 0.2 + 0.5 * rnd());
+        const y = p.age / YEAR, q = part * (s.hot ? 1 : DANGER.warned(H1, L.worth) * DANGER.saved(H1) * (y < 5 || y > 60 ? 1.5 : 1)) * (out ? L.open(H1, s) : L.home(H1, s, fell.has(h) || h.down > 0)); if (q > 0 && rnd() < q) { if (bury(p, why)) n++; } else if (w.ways && q > 0 && rnd() < Math.min(0.5, 2 * q)) P.wound(p, 0.2 + 0.5 * rnd(), true);
       }
       return n;
     };
@@ -208,13 +226,14 @@
     P.weatherKills = (inside, chance) => {
       let n = 0; for (const p of P.list) {
         if (p.dead) continue; const c = p.camp, e = inside(c.x, c.y); if (!e) continue; const A = ageOf(c), H1 = DANGER.homeOf(c.level), T0 = w.tempAt(w.cellOf(c.x, c.y)), bare = c.houses.length ? c.houses.filter(h => h.down).length / c.houses.length : 1, T = T0 + (0.3 + 0.7 * bare) * (DANGER.chill(T0, e.wind) - T0), f = Eco.heatFactor(T, 24, Math.max(2, A.half * (1 - 0.4 * bare) * (rnd() < 0.1 * DANGER.outside(H1, 1) * (w.ways && c.inside ? 0.4 : 1) ? 0.6 : 1) + (p.tr ? p.tr.cold : 0))), y = p.age / YEAR;
-        const q = chance(f, T < 24) * DANGER.saved(H1) * (y < 5 || y > 60 ? 1.5 : 1); if (q > 0 && rnd() < q) { bury(p, T < 24 ? 'cold' : 'heat'); n++; }
+        const q = chance(f, T < 24) * DANGER.saved(H1) * (y < 5 || y > 60 ? 1.5 : 1); if (q > 0 && rnd() < q) { if (bury(p, T < 24 ? 'cold' : 'heat')) n++; }
       } return n;
     };
     function wreck(c, h, why, kills = true) {
+      if (kept(c, why)) return 0;
       const up = c.houses.filter(q => !q.down).length, k = w.cellOf(wx(c.x + h.x), wy(c.y + h.y)), lost = c.store / up * (LOSS[why] || 0.5), live = P.list.filter(p => p.camp === c && !p.dead); let n = 0;
       h.down = WORK; h.how = why; P.wrecked++; c.hurt = w.day; put(c, -lost); (why === 'fire' ? soil : litter)[k] += lost;
-      for (let q = kills ? Math.round(live.length / up) : 0; q > 0 && live.length; q--) { const p = live.splice((rnd() * live.length) | 0, 1)[0]; if (rnd() < INSIDE * (LETHAL[why] || 0)) { bury(p, why); n++; } }
+      for (let q = kills ? Math.round(live.length / up) : 0; q > 0 && live.length; q--) { const p = live.splice((rnd() * live.length) | 0, 1)[0]; if (rnd() < INSIDE * (LETHAL[why] || 0)) { if (bury(p, why)) n++; } }
       return n;
     }
     /* After a hit, the living build again, or leave. CHOSEN: they leave when most homes are down and there is food for less than 20 days, or when their ground is under water, lava or a crater. */
@@ -516,6 +535,6 @@
     P.townR = townR; P.killed = () => w.species.reduce((t, s) => t + (s.deaths.people || 0), 0);
     P.mass = () => P.list.reduce((t, p) => t + DRY * p.m, 0);
   }
-  root.EcoPeople = { temper, add, TRAITS, KINDS, WALKS, isPlain, spends, AGES, ROADS, RAIL, TOP, dateOf, later, risk, expect, GROWN, PAL };
+  root.EcoPeople = { temper, add, TRAITS, KINDS, WALKS, isPlain, spends, AGES, ROADS, RAIL, NOW, TOP, dateOf, later, risk, expect, GROWN, PAL };
   if (typeof module !== 'undefined') module.exports = root.EcoPeople;
 })(typeof window !== 'undefined' ? window : globalThis);
