@@ -75,7 +75,9 @@
 
     // What one day of each lasting disaster does. Each entry of w.going has the days left.
     const RUN = {
-      flood: g => { const { x, y, R, deep, band, base } = g; w.cellsNear(x, y, R, i => { if (deep * (1 - (height[i] - base) / band) > 0.05) { const add = Math.max(0, Eco.BUCKET + Eco.POND_MAX - water[i]); water[i] += add; w.waterIn += add; } }); },
+      flood: g => { const { x, y, R, deep, band, base } = g; if (w.ways) {        // as deep as the news says. w.high: how much of it has not run off yet
+          if (!w.high) w.high = new Float64Array(N); w.cellsNear(x, y, R, i => { if (w.seaIn && w.seaIn[i]) return; const mm = 1000 * deep * Math.min(1, 1 - (height[i] - base) / band); if (mm > 50) { const add = Math.max(0, Eco.BUCKET + mm - water[i]); water[i] += add; w.waterIn += add; w.high[i] = Math.max(w.high[i], mm); } }); w.sound && w.sound(); return; }
+        w.cellsNear(x, y, R, i => { if (deep * (1 - (height[i] - base) / band) > 0.05) { const add = Math.max(0, Eco.BUCKET + Eco.POND_MAX - water[i]); water[i] += add; w.waterIn += add; } }); },
       volcano: g => { if (g.left % 3 === 0) erupt(g, 0.35, false); },
       quake: g => { shake(g, true); }, locusts: g => { const l = swarm(g); g.x = l[0]; g.y = l[1]; }, tornado: g => { twist(g); }
     };

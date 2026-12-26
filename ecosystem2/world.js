@@ -454,7 +454,9 @@
         }
         for (let i = 0; i < N; i++) if (shift[i]) { water[i] += shift[i]; shift[i] = 0; }
       }
-      for (let i = 0; i < N; i++) { const most = w.dug[i] > 0 ? BUCKET + LAKE : BUCKET + POND_MAX; if (water[i] > most) { w.waterOut += water[i] - most; water[i] = most; } }
+      // CHOSEN: a flood runs off the map by 20% a day.
+      if (w.high) { let left = 0; for (let i = 0; i < N; i++) if (w.high[i]) { w.high[i] = w.high[i] < 30 ? 0 : 0.8 * w.high[i]; left += w.high[i]; } if (!left) w.high = null; }
+      for (let i = 0; i < N; i++) { const most = (w.dug[i] > 0 ? BUCKET + LAKE : BUCKET + POND_MAX) + (w.high ? w.high[i] : 0); if (water[i] > most) { w.waterOut += water[i] - most; water[i] = most; } }
     };
 
     // ---- Plants and fungi
