@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Terrain Engine</title>
-<meta name="claude:search" content="A 3D terrain generator where land is grown from physical causes: plates, rock, rain, rivers, ice, wind, sand, waves, climate and plants. Pick one of 25 starting lands or a random one, change the causes with sliders, sculpt with brushes, set off avalanches and floods, and watch the land change over years. It looks like a block of earth cut out and floating in the sky, a landscape sandbox or world builder.">
+<meta name="claude:search" content="A 3D terrain generator where land is grown from physical causes: plates, rock, rain, rivers, ice, wind, sand, waves, climate and plants. Pick one of 25 starting lands or a random one, change the causes with sliders, sculpt with brushes, pour and lift water, add streams, pick up mountains and drop them, set off avalanches and floods, and watch the land change over years. It looks like a block of earth cut out and floating in the sky, a landscape sandbox or world builder.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -15,13 +15,14 @@
 <aside id="panel" hidden><div id="grip"><h2 id="ptitle"></h2><button id="close" aria-label="Close">Close</button></div><div id="body">
   <section id="s-lands"><div class="row"><button id="random" class="main">Random land</button><button id="again" class="ghost">Same causes, new seed</button></div><p class="small">Each land below is a point in one space of causes, already grown by the engine. Random picks any point, and you watch it grow.</p><div id="cards"></div><button id="grow2" class="ghost wide">Grow this land from the beginning</button></section>
   <section id="s-causes"><p class="small">Change these while time runs. The land answers from then on.</p><div id="live"></div><h3>Needs a new land</h3><div id="lifts" role="radiogroup" aria-label="What lifts the land"></div><div id="shape"></div><button id="make" class="main wide">Grow a new land from these causes</button></section>
-  <section id="s-tools"><div id="tools" role="radiogroup" aria-label="Tool"></div><p class="small" id="how"></p><div id="sizes"></div></section>
+  <section id="s-tools"><div id="tools" role="radiogroup" aria-label="Tool"></div><div id="set"><p class="small" id="how"></p><div id="sizes"></div></div></section>
   <section id="s-look"><div id="looks"></div><h3>Color the land by</h3><div id="layers" role="radiogroup" aria-label="Layer"></div></section>
   <section id="s-facts"><div id="facts"></div><button id="copy" class="ghost wide">Copy this land for another sim</button><p class="small">Copies the land in the format of solver 89, so the ecosystem, moist air and drone sims can open it.</p></section>
   <section id="s-about">
     <p>No land here is a picture that was stored as a type. The engine starts from causes, such as moving plates, rock, rain and wind, and the shapes come out of them.</p>
     <h3>Solved from laws</h3><ul>
       <li>Rock, soil and sand add up in every step. The facts panel shows by how much they do not.</li><li>The plate bends under the weight of rock, ice and sea.</li><li>Water runs downhill, fills lakes and spills. Lakes lose water to dry air.</li><li>Ice flows and slides under its own weight.</li><li>Wind over dunes: the pressure of air over low hills, sand set moving above a threshold, and the lag before the wind is full of sand. Slopes steeper than 34° slip.</li><li>Avalanches and landslides: moving mass on real ground, with friction. Floods: the shallow water equations.</li><li>Sunlight by latitude and season, the water balance of the soil, and how deep the ground thaws.</li></ul>
+    <h3>Your hands, and two clocks</h3><p>The land runs in years. Water that you pour, lift or drop runs in seconds, on its own clock, and only one clock runs at a time. Going back to years drops the water you moved, because it would have run off long before. Streams stay: on the clock of years they feed the rivers and cut the land.</p><ul><li><b>Laws:</b> every cubic meter of water and rock adds up. A dropped body falls as height = ½ × gravity × time². Water on the ground follows the shallow water equations, so a mountain dropped in the sea makes a wave.</li><li><b>Fit:</b> the friction of rubble (as for a rock slide here) and of water on ground.</li><li><b>Simplified:</b> each column of a falling body drops straight down and stops where it lands. A piece either stays whole or counts as fully broken the moment it lands. Rubble pushes water aside, but water does not slow it. A piece that lands covers the soil under it, and the soil is moved to the top. Water runs at Earth’s gravity. Rivers start one cell wide at the depth that carries their yearly mean flow.</li><li><b>Left out:</b> the splash, craters, shock waves and air drag, water soaking in, and mud carried by a flood.</li><li><b>Not physics:</b> lifting, carrying and hanging in the air, and raising or digging ground by hand.</li></ul>
     <h3>Fits to measurements</h3><ul>
       <li>How fast rivers and glaciers cut rock, and how fast slopes creep.</li><li>How fast rock turns to soil.</li><li>Snow and ice melt for each warm day.</li><li>Sand moved along a shore by slanting waves, and how fast cliffs step back (rates of 1,680 real cliffs).</li><li>Average temperature by latitude, and how plant growth follows warmth and rain.</li><li>Which plants can live where: limits on cold, warmth and water from global plant maps. This is not a law.</li></ul>
     <h3>Simplified</h3><ul>
@@ -34,6 +35,7 @@
   </section></div></aside>
 <div id="legend" hidden><b id="ln"></b><i id="lbar"></i><span id="lo"></span><span id="hi"></span></div>
 <p id="tip" hidden></p><p id="note" role="status" hidden></p>
+<div id="clock" hidden><span id="clockt"></span><button id="years">Back to years</button></div>
 <footer id="time"><button id="back" hidden>Wider map</button><button id="undo" disabled>Undo</button><button id="play" class="main">Run time</button><button id="less" aria-label="Shorter steps">−</button><p><b id="year">Year 0</b><span id="pace"></span></p><button id="more" aria-label="Longer steps">+</button><button id="grow">From the beginning</button></footer>
 <script src="three.min.js"></script><script src="view.js"></script><script src="app.js"></script>
 </body>

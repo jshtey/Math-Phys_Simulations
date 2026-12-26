@@ -17,6 +17,8 @@ t.z, t.loose, t.sand, t.ice, t.lake, t.biome, t.cover, t.summary(), t.save()
 | Climate, plants, frozen ground | `engine/climate.js` | `climate.js` | any place on Earth | fits; 17 of 20 real places right |
 | Avalanches, landslides, slope strength | `engine/slides.js` | `slides.js` | cells up to 60 m | dry or fully mixed flow, no pick-up of new snow |
 | Coasts: sand along the shore, cliffs | `engine/coast.js` | `coast.js` | sand: cells up to 150 m; cliffs: any | no tides, currents or wave-bending round islands |
+| Hands: pour, lift and drop water, streams, lift and drop land, on a clock of seconds | `engine/hands.js` | `hands.js` | any cells | no splash, crater, air drag or soaking in; a falling piece lands column by column |
+| Lifting water to a level, a ball as columns | `engine/reused/lift.js` | in `hands.js` | copy from Lift Mount Baker, unchanged | |
 | Plates, rivers, rain, glaciers, slopes (22 to 26, 71) | `engine/reused/plates.js`, `mountain.js` | their own | copies, unchanged | see the Solver map |
 | Flowing water (28) | `engine/reused/water.js` | its own | cloudbursts | copy, unchanged; erosion in a flood (73) is not switched on |
 
