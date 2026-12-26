@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sauna simulator V1</title>
+<meta name="claude:search" content="A sauna you can sit in and fly around: hot air solved in three dimensions, a heater and stones, water poured on the rocks, a door that lets the cold rush in, sweat worked out from body-heat models, an ice bath, and a fart that spreads through the room with the share of people who would smell it. Seven places, from a barrel to a frozen lake to the UW IMA. Also: sauna physics, loyly, steam room simulator, thermal comfort model.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{--ink:#f6ece2;--soft:#c3a991;--dim:#8c7361;--bg:#140d0a;--panel:#1f1512e8;--line:#f6ece226;--hot:#ff7a2f;--cool:#6fb7ff;--good:#7ad17a;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:var(--bg)}
+body{font:500 16px/1.45 "Barlow Semi Condensed","Arial Narrow",Arial,sans-serif;color:var(--ink);user-select:none;-webkit-user-select:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#ui{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none;padding:10px;gap:8px;padding-top:max(10px,env(safe-area-inset-top));padding-bottom:max(10px,env(safe-area-inset-bottom))}
+#ui>*{pointer-events:auto}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:12px;backdrop-filter:blur(7px)}
+header{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap}
+h1{font:700 19px/1 "Barlow Semi Condensed",sans-serif;margin:0;padding:9px 12px;letter-spacing:.2px;white-space:nowrap}
+h1 i{display:block;font:500 12px/1.3 Inter,sans-serif;color:var(--soft);font-style:normal;margin-top:3px}
+button,select{font:600 15px/1 "Barlow Semi Condensed",sans-serif;color:var(--ink);background:#2a1d17;border:1px solid var(--line);border-radius:10px;padding:0 12px;height:38px;min-height:38px;cursor:pointer}
+button:hover{background:#3a2920}button:focus-visible,select:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+button.on{background:var(--hot);border-color:var(--hot);color:#1a0d05}
+button:disabled{opacity:.42;cursor:not-allowed}
+.grp{display:flex;gap:6px;padding:6px;flex-wrap:wrap;align-items:center}
+.grp b{font:600 11px/1 Inter,sans-serif;color:var(--dim);text-transform:uppercase;letter-spacing:.08em;padding:0 4px 0 6px;align-self:center}
+#read{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:2px;padding:8px 10px;max-width:470px}
+#read div{padding:2px 6px}
+#read span{display:block;font:500 11px/1.3 Inter,sans-serif;color:var(--soft)}
+#read b{font:700 20px/1.1 "Barlow Semi Condensed",sans-serif;font-variant-numeric:tabular-nums}
+footer{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}
+#say{padding:8px 12px;max-width:min(430px,92vw);font:500 14px/1.4 Inter,sans-serif;color:var(--ink)}
+#say:empty{display:none}
+#real{display:none;padding:7px 12px;font:600 13px/1.4 Inter,sans-serif;color:#ffd9a8;border-color:#7a4a18}
+#hint{font:500 12px/1.4 Inter,sans-serif;color:var(--soft);padding:7px 10px;max-width:330px}
+dialog{background:#191110;color:var(--ink);border:1px solid var(--line);border-radius:14px;max-width:min(860px,94vw);max-height:86vh;padding:0;overflow:auto}
+dialog::backdrop{background:#0a0605cc}
+.pad{padding:16px 20px 22px}
+dialog h2{font:700 24px/1.1 "Barlow Semi Condensed",sans-serif;margin:0 0 4px}
+dialog h3{font:700 15px/1.2 "Barlow Semi Condensed",sans-serif;margin:18px 0 6px;color:var(--hot);text-transform:uppercase;letter-spacing:.06em}
+dialog p,dialog li,dialog td,dialog th{font:400 14px/1.5 Inter,sans-serif}
+dialog p{color:#e4d6c9;max-width:68ch}
+.shut{position:sticky;top:0;float:right;margin:10px 10px 0 0}
+table{border-collapse:collapse;width:100%;margin:6px 0 2px}
+th,td{text-align:right;padding:5px 7px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+th:first-child,td:first-child,td.name,th.name{text-align:left}
+th{font:600 12px/1.2 Inter,sans-serif;color:var(--soft);text-transform:uppercase;letter-spacing:.05em}
+a{color:var(--hot)}
+.bar{height:7px;border-radius:4px;background:#ffffff1a;overflow:hidden;min-width:60px}
+.bar i{display:block;height:100%;background:var(--hot)}
+.scroll{overflow-x:auto}
+.note{font:400 12px/1.45 Inter,sans-serif;color:var(--soft)}
+#wait{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);z-index:5;text-align:center;padding:24px}
+#wait p{font:400 14px/1.5 Inter,sans-serif;color:var(--soft);max-width:34ch;margin:8px auto}
+#wait h2{font:700 34px/1 "Barlow Semi Condensed",sans-serif;margin:0;color:var(--hot)}
+@media(max-width:700px){h1{font-size:15px;padding:6px 9px}h1 i{display:none}#read{flex:1 0 100%;max-width:none;grid-template-columns:repeat(4,1fr);padding:6px}#read b{font-size:16px}#read span{font-size:10px}#read div{padding:1px 3px}button,select{height:36px;font-size:14px;padding:0 9px}#hint{display:none}footer{max-height:50vh;overflow-y:auto;flex-wrap:wrap}.grp{flex:1 0 100%}#say{font-size:13px;padding:6px 10px}.pad{padding:12px 14px 18px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ui">
+  <header>
+    <div class="box"><h1>Sauna simulator<i>V1 &middot; air, sweat, steam and one fart</i></h1></div>
+    <div class="box grp"><select id="place" aria-label="Which sauna"></select><button id="playB" class="on">Pause</button><select id="speedS" aria-label="Speed"><option value="1">1&times;</option><option value="4" selected>4&times;</option><option value="15">15&times;</option><option value="60">60&times;</option></select></div>
+    <div class="box" id="read"></div>
+  </header>
+  <div id="say" class="box" role="status"></div>
+  <div id="real" class="box" role="status"></div>
+  <footer>
+    <div class="box grp"><b>You</b><button id="sitB" class="on">Sit</button><select id="actS" aria-label="What you are doing"></select><button id="hatB">Sauna hat</button><button id="iceB">Ice bath</button></div>
+    <div class="box grp"><b>Room</b><button id="doorB">Open door</button><button id="pourB">Pour 200 ml</button><button id="heatB" class="on">Heater on</button><button id="addB">Add a bather</button></div>
+    <div class="box grp"><b>Fart</b><select id="dietS" aria-label="Your diet"></select><button id="fartB">Let one go</button></div>
+    <div class="box grp"><b>Look</b><button id="viewB">Cutaway</button><button id="airB" class="on">Air</button><button id="eyeB">Your eyes</button><button id="outB">Step out</button><button id="seatB">Move seat</button></div>
+    <div class="box grp"><b>Tables</b><button id="tabB">Numbers</button><button id="smellB">Smell</button><button id="aboutB">What is real</button></div>
+    <div class="box" id="hint"></div>
+  </footer>
+</div>
+<div id="wait"><div><h2>Heating up</h2><p id="waitP">Building the room, the air and the people&hellip;</p></div></div>
+
+<dialog id="tabD" aria-labelledby="tabH"><button class="shut" data-shut>Close</button><div class="pad"><h2 id="tabH">Numbers</h2><div id="tabBody"></div></div></dialog>
+<dialog id="smellD" aria-labelledby="smH"><button class="shut" data-shut>Close</button><div class="pad"><h2 id="smH">The fart, and who would smell it</h2><div id="smBody"></div></div></dialog>
+<dialog id="aboutD" aria-labelledby="abH"><button class="shut" data-shut>Close</button><div class="pad" id="aboutBody"><h2 id="abH">What is real here</h2></div></dialog>
+
+<script src="lib/three.min.js"></script>
+<script src="lib/rocket-physics.js"></script>
+<script src="lib/drone-engine.js"></script>
+<script src="view.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
