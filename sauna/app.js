@@ -10,16 +10,20 @@ const DIETS = { usual: 'Usual food', beans: 'Beans and lentils', brassica: 'Cabb
 const store = { get: k => { try { return localStorage.getItem('sauna-' + k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem('sauna-' + k, v); } catch {} } };
 
 const view = new View.Scene($('c'));
-let state = null, built = false, home = null, seatPlace = null, tool = null, ring = .5, lastFart = null, place = store.get('place') || 'wooden', paused = false;
+let state = null, built = false, home = null, mode = 'seat', zoom = 1, tool = null, ring = .5, lastFart = null, place = store.get('place') || 'wooden', paused = false;
 const say = t => { const s = $('say'); s.textContent = t || ''; clearTimeout(say.t); if (t) say.t = setTimeout(() => s.textContent = '', 6000); };
 
 /* ---- the drone: the same one every sim here uses ---- */
 const drone = new DroneEngine({ at: [1.2, 1.15, 1.0], size: 1.7, world: { ground: () => 0, gravity: 0, air: 0 } });
 drone.dial = .12;
-const hand = drone.controls($('c'), { fov: () => view.cam.fov, then: say, mouse: m => {
-  $('hint').innerHTML = m === 'locked' ? 'Mouse looks around. <b>Left click</b> down, <b>right click</b> up, <b>T</b> or <b>Esc</b> frees the mouse.'
-    : 'Click the room to look around with the mouse. Scroll to fly, press the wheel or <b>F</b> to stop, <b>Space</b> up, <b>Q</b> down. Shift+scroll zooms.'; } });
-$('hint').textContent = 'Click the room to look around. Scroll to fly, wheel or F stops.';
+let locked = false;
+const hint = () => { $('hint').innerHTML = mode === 'seat'
+  ? (locked ? 'You are on the bench. Move the mouse to look around; <b>T</b> or <b>Esc</b> gives the mouse back. Scroll zooms. <b>Fly around</b> lifts you off the bench.'
+            : 'You are sitting in the sauna. <b>Click the room</b>, then look around with the mouse (or drag). Scroll zooms. <b>Fly around</b> lifts you off the bench.')
+  : (locked ? 'Flying. Mouse looks around, <b>left click</b> down, <b>right click</b> up, <b>T</b> or <b>Esc</b> frees the mouse. Scroll faster or slower, wheel or <b>F</b> stops.'
+            : 'Flying. <b>Click the room</b> to look with the mouse. Scroll forward to speed up, back to slow and reverse, wheel or <b>F</b> stops, <b>Space</b> up, <b>Q</b> down, Shift+scroll zooms.'); };
+const hand = drone.controls($('c'), { fov: () => view.cam.fov, then: say, mouse: m => { locked = m === 'locked'; hint(); } });
+hint();
 
 /* ---- the worker ---- */
 let worker = null;
@@ -37,8 +41,9 @@ function got(m) {
   if (m.kind === 'said') { if (m.bad) { $('waitP').textContent = m.text; console.error(m.text); } return say(m.text); }
   if (m.kind === 'fart') { lastFart = m; openSmell(); return; }
   if (m.kind === 'state') {
-    if (m.place) { view.build(m); built = true; $('wait').style.display = 'none'; fitPlace(m); }
-    state = m; if (built) { readout(m); if ($('tabD').open) tables(m); if ($('smellD').open) smellBody(m); }
+    const first = !!m.place; state = m;
+    if (first) { view.build(m); built = true; $('wait').style.display = 'none'; fitPlace(m); }
+    if (built) { readout(m); if ($('tabD').open) tables(m); if ($('smellD').open) smellBody(m); }
   }
 }
 function fitPlace(m) {
@@ -46,13 +51,37 @@ function fitPlace(m) {
   const mid = [S[0] / 2, S[2] * .62, S[1] / 2], back = max(S[0], S[1]) * 1.25 + 2.2;
   drone.where = new DroneEngine.Place(mid[0] - back * .62, mid[1] + back * .34, mid[2] - back * .78);
   drone.face([back * .62, -back * .34, back * .78]); drone.velocity = [0, 0, 0]; drone.dial = 0; drone.trip = null;
-  home = drone.save(); seatPlace = [seat.x, seat.z + .72, seat.y + .3];
+  home = drone.save();                                                   // where Step out takes you: outside, looking in
+  sit(S, m.heater);                                                      // but you begin on the bench, in your own eyes
   const want = round(m.target || m.place.target || 85);
   $('tgtS').innerHTML = [60, 65, 70, 75, 80, 85, 90, 95].concat(want).filter((v, i, a) => a.indexOf(v) === i).sort((a, b) => a - b)
     .map(v => `<option value="${v}"${v === want ? ' selected' : ''}>${v}\u00b0 aim</option>`).join('');
   $('pourB').disabled = !m.place.pour; $('iceB').disabled = !m.ice;
   if (!m.place.pour) $('pourB').title = 'This sauna does not allow water on the heater';
   say(m.place.about);
+}
+
+/* ---- where you are: on the bench in your own eyes, or flying ---- */
+function sit(S, heater) {
+  mode = 'seat'; zoom = 1; drone.dial = 0; drone.velocity = [0, 0, 0]; drone.trip = null; drone.pitch = -.06;
+  const you = state && state.people.find(p => p.you), h = heater || (state && state.heater);
+  const from = you ? you.pos : [S ? S[0] / 2 : 1, S ? S[1] / 2 : 1];
+  if (h) drone.yaw = Math.atan2((h.x + h.w / 2) - from[0], -((h.y + h.d / 2) - from[1]));
+  eye(); cutaway(false);                                                 // sitting inside, the room has all its walls
+  $('modeB').textContent = 'Fly around'; $('modeB').classList.remove('on'); hint();
+}
+function fly(from) {
+  mode = 'drone'; zoom = 1;
+  if (from === 'out' && home) drone.load(home);
+  else { const w = drone.where.xyz; drone.where = new DroneEngine.Place(w[0], w[1], w[2]); }
+  drone.dial = 0; drone.velocity = [0, 0, 0]; drone.trip = null; cutaway(true);
+  $('modeB').textContent = 'Sit back down'; $('modeB').classList.add('on'); hint();
+}
+/* your head, from the person the engine is solving: it rises when you stand up to stretch */
+function eye() {
+  const you = state && state.people.find(p => p.you); if (!you) return;
+  const h = you.h || 1.75, z = you.stand ? h * .93 : (you.seat ? you.seat.z : .45) + h * .52;
+  drone.where = new DroneEngine.Place(you.pos[0], z, you.pos[1]);
 }
 
 /* ---- the readings along the top ---- */
@@ -89,24 +118,29 @@ $('dietS').onchange = e => worker.postMessage({ cmd: 'gut', v: { diet: e.target.
 $('fartB').onclick = () => worker.postMessage({ cmd: 'fart' });
 $('iceB').onclick = () => { const you = state && state.people.find(p => p.you); if (you && you.where === 'ice') { worker.postMessage({ cmd: 'back' }); say('Back into the heat.'); $('iceB').classList.remove('on'); }
   else { worker.postMessage({ cmd: 'ice' }); say('Into the cold water. Skin first, then slowly the core.'); $('iceB').classList.add('on'); } };
-$('viewB').classList.add('on');
-$('viewB').onclick = e => { view.cut = !view.cut; e.target.classList.toggle('on', view.cut); e.target.textContent = view.cut ? 'Cutaway' : 'Walls on'; };
+function cutaway(on) { view.cut = on; $('viewB').classList.toggle('on', on); $('viewB').textContent = on ? 'Cutaway' : 'Walls on'; }
+cutaway(true);
+$('viewB').onclick = () => cutaway(!view.cut);
 $('airB').onclick = e => { view.showAir = !view.showAir; e.target.classList.toggle('on', view.showAir);
   say(view.showAir ? (view.inside ? 'The heat map is on. From inside the room it would be right against your face, so fly out through a wall to see it; the steam and the fart show either way.' : 'A slice of the air through where you are, and one across the room at 1.1 m. Red is hot, blue is cold, white is steam, green is the fart.') : 'Heat map off.'); };
-$('eyeB').onclick = () => { if (!seatPlace) return; drone.where = new DroneEngine.Place(...seatPlace); drone.pitch = -.05; drone.velocity = [0, 0, 0]; drone.dial = 0; drone.trip = null; say('Back on the bench, where you are sitting.'); };
-$('outB').onclick = () => { if (home) { drone.load(home); say('Back outside, looking in.'); } };
+$('modeB').onclick = () => { if (mode === 'seat') { fly(); say('Off the bench. Scroll forward to fly, back to slow down and reverse; the wheel or F stops you. Space goes up, Q down.'); }
+  else { sit(state && state.size, state && state.heater); say('Back on the bench, in your own eyes.'); } };
+$('outB').onclick = () => { fly('out'); say('Outside, looking in. The walls nearest you are cut away.'); };
 $('seatB').onclick = e => { tool = tool === 'seat' ? null : 'seat'; e.target.classList.toggle('on', tool === 'seat');
-  say(tool ? 'The circle shows where you would sit. Scroll sets how wide it is; click to take the nearest seat in it.' : ''); };
+  if (tool) { hand.free && hand.free(); say('The circle shows where you would sit: look at a bench, scroll to set how wide the circle is, then click to take the nearest seat in it.'); } else say(''); };
 $('tabB').onclick = () => { tables(state); $('tabD').showModal(); };
 $('smellB').onclick = () => openSmell();
 $('aboutB').onclick = () => { about(); $('aboutD').showModal(); };
 document.querySelectorAll('[data-shut]').forEach(b => b.onclick = () => b.closest('dialog').close());
 
 /* scroll sets the circle's radius while a tool is on; otherwise it flies the drone */
-addEventListener('wheel', e => { if (!tool || e.shiftKey) return; e.preventDefault(); ring = min(2.5, max(.18, ring * (e.deltaY > 0 ? 1.12 : .89))); }, { passive: false, capture: true });
+addEventListener('wheel', e => { if (document.querySelector('dialog[open]')) return;
+  if (tool && !e.shiftKey) { e.preventDefault(); ring = min(2.5, max(.18, ring * (e.deltaY > 0 ? 1.12 : .89))); return; }
+  if (mode === 'seat') { e.preventDefault(); zoom = min(3.2, max(.75, zoom * (e.deltaY > 0 ? .9 : 1.11))); } }, { passive: false, capture: true });
 $('c').addEventListener('click', () => { if (tool !== 'seat' || !state) return; const p = aim(); if (!p) return;
   let best = null, d = 1e9; state.seats.forEach(s => { const q = hypot(s.x - p.x, s.y - p.z); if (q < d && q < ring) { d = q; best = s; } });
-  if (best) { worker.postMessage({ cmd: 'seat', v: best }); say('You move along the bench.'); } else say('No bench inside the circle: make it wider or aim at a bench.'); });
+  if (best) { worker.postMessage({ cmd: 'seat', v: best }); tool = null; $('seatB').classList.remove('on'); say('You move along the bench.'); }
+  else say('No bench inside the circle: make it wider or aim at a bench.'); });
 function aim() { if (!state) return null; const e = drone.view(), o = drone.where.xyz, f = e.fwd; if (abs(f[1]) < 1e-3) return null;
   const t = (.45 - o[1]) / f[1]; if (t < 0 || t > 12) { const t2 = (0 - o[1]) / f[1]; if (t2 < 0) return null; return { x: o[0] + f[0] * t2, z: o[2] + f[2] * t2, y: 0 }; }
   return { x: o[0] + f[0] * t, z: o[2] + f[2] * t, y: .45 }; }
@@ -172,6 +206,16 @@ function smellBody(s) {
 function about() {
   $('aboutBody').innerHTML = `<h2>What is real here</h2>
   <p>The air, the people and the farts are worked out from the laws below. Everything on this page is a model, not advice. Saunas are hard on the body: this is a toy, and it is not a reason to stay in one longer.</p>
+  <h3>Getting about</h3><ul>
+  <li>You begin <b>sitting on the bench, in your own eyes</b>. Click the room, then move the mouse to look around
+  (dragging works too, and <b>T</b> or <b>Esc</b> gives the mouse back). Scroll zooms. Your head follows the body the
+  engine is solving, so it rises when you stand up to stretch.</li>
+  <li><b>Fly around</b> lifts you off the bench as a drone: scroll forward to speed up, back to slow down and then reverse,
+  the wheel or <b>F</b> stops you, left click goes down and right click up, <b>Space</b> or <b>E</b> up, <b>Q</b> or
+  <b>Alt</b> down, Shift+scroll zooms. <b>Step out</b> puts you outside looking in, <b>Sit back down</b> puts you back on
+  the bench.</li>
+  <li><b>Move seat</b> draws a circle where you are looking; scroll sets how wide it is, and a click takes the nearest seat
+  inside it.</li></ul>
   <h3>Solved from laws</h3><ul>
   <li>The air in the room: mass of gas, of water vapor, of fart gas and of fog, each carried through the sides of cells so none is lost; Newton's second law for the wind, with buoyancy against the outside air; the gas law at one pressure, so warm air swells and light air rises.</li>
   <li>Water turns to fog, and back, by the Clausius-Clapeyron law, with the heat it gives up.</li>
@@ -194,7 +238,7 @@ function about() {
   <li>A felt hat changes head skin by under a degree here, and it can go either way: it keeps heat off, but it also stops the scalp sweating. No measurement of a sauna hat was found to check this against.</li>
   <li>Cells are 13 to 15 cm, so the thin layer of air along each wall is modelled by a fit, not resolved. Swirls smaller than a cell are a Smagorinsky fit.</li>
   <li>No sound, no smells besides the three sulfur gases, no wet floor, no sun on the walls, no wind outside, no clothing, and nobody leaves because they are uncomfortable.</li>
-  <li>The drone is a camera with no forces, and it passes through walls.</li></ul>
+  <li>The drone is a camera with no forces, and it passes through walls. Seated, you cannot lean or walk: your head is wherever the engine has put your body.</li></ul>
   <h3>Checked against known answers</h3>
   <p>53 checks run with <code>node tests/test.js</code>: cold air through an open doorway (discharge coefficient 0.50, measured 0.4 to 0.65), still air staying still and keeping its mass, warm air over cold staying put, a hot blob rising no faster than free fall, heating a shut room against the first law, fart gas never lost, fog appearing exactly at saturation with its latent heat, Fiala's sweat equation, a bather against the measured sauna range, cold-water heat flux, the fart volumes and the fiber-free diet against the ward measurements, and the share who notice against the measured thresholds.</p>`;
 }
@@ -205,12 +249,13 @@ function frame() {
   requestAnimationFrame(frame);
   const now = performance.now(), dt = min(.1, (now - lastT) / 1000); lastT = now;
   drone.step(dt);
+  if (mode === 'seat') { drone.dial = 0; drone.velocity = [0, 0, 0]; drone.trip = null; eye(); }
   const e = drone.view(), w = drone.where.xyz;
   view.cam.position.set(w[0], w[1], w[2]);
   view.cam.up.set(e.up[0], e.up[1], e.up[2]);
   view.cam.lookAt(w[0] + e.fwd[0], w[1] + e.fwd[1], w[2] + e.fwd[2]);
-  view.cam.fov = hand.lens(62); view.cam.updateProjectionMatrix();
-  if (state && built) { view.showYou = !inYou(); view.update(state, { x: w[0], y: w[1], z: w[2] }); }
+  view.cam.fov = min(100, max(16, hand.lens(62) / zoom)); view.cam.updateProjectionMatrix();
+  if (state && built) { view.showYou = mode !== 'seat' && !inYou(); view.update(state, { x: w[0], y: w[1], z: w[2] }); }
   if (tool === 'seat' && view.ring) { const p = aim(); view.ring.visible = !!p; if (p) { view.ring.position.set(p.x, (p.y || 0) + .02, p.z); view.ring.scale.setScalar(ring / .3); } }
   else if (view.ring) view.ring.visible = false;
   const r = drone.readout().reality;

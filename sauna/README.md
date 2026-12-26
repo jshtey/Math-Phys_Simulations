@@ -8,6 +8,11 @@ wind as the heat, with the share of people who would notice it where you are sit
 Seven places: a wooden cabin, a barrel, an outdoor hut in the woods, a basement, a hut on a
 frozen lake, the UW IMA, and a Seattle public pool.
 
+You start sitting on the bench in your own eyes: click the room and look around with the mouse,
+scroll to zoom. **Fly around** lifts you off the bench as a drone (scroll forward to speed up, back
+to slow and reverse, wheel or F stops, left click down, right click up, Space up, Q down,
+Shift+scroll zooms), **Step out** goes outside looking in, **Sit back down** returns you to the bench.
+
 Open `index.html` from a web server (the engine runs in a Web Worker, so `file://` will not do):
 
     python3 -m http.server 8731     # then open http://localhost:8731/index.html
@@ -111,7 +116,8 @@ Checks: `node tests/test.js` (or `node tests/test.js door` for one block).
   30 minutes (3.0 kWh) and 75-80 C near the hour.
 * No sound, no smells besides the three sulfur gases, no wet floor, no sun, no wind outside,
   no clothing, and nobody leaves because they are uncomfortable.
-* The drone is a camera with no forces, and it passes through walls.
+* The drone is a camera with no forces, and it passes through walls. Seated, you cannot lean or
+  walk: your head is wherever the engine has put your body.
 
 ## What the checks cover
 
