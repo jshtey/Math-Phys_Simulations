@@ -4,7 +4,7 @@
    If a new world.js has changed one of these lines, build() stops and says which one. */
 const HOOKS = [
   ['numbers the land needs too', `root.Eco = { World,`, `root.Eco = { LAWS: { MELT, BUCKET_DRY, ALB_LAND, ALB_SNOW, LAPSE, WINDING }, World,`],
-  ['the map has edges for seeds, spores and nutrients', `up[i] = ((y + H - 1) % H) * W + x;`, `up[i] = ((y + H - 1) % H) * W + x; if (o.edged) { if (x === W - 1) right[i] = i; if (x === 0) left[i] = i; if (y === H - 1) down[i] = i; if (y === 0) up[i] = i; }`],
+  ['the map has edges for seeds, spores and nutrients, or every square stands alone (lifemap.js)', `up[i] = ((y + H - 1) % H) * W + x;`, `up[i] = ((y + H - 1) % H) * W + x; if (o.edged) { if (x === W - 1) right[i] = i; if (x === 0) left[i] = i; if (y === H - 1) down[i] = i; if (y === 0) up[i] = i; } if (o.alone) right[i] = left[i] = i;`],
   ['rain differs from place to place', `amount = g === DESERT ? rain1 * RAIN_SHADOW : rain1;`, `amount = (g === DESERT ? rain1 * RAIN_SHADOW : rain1) * (w.rainShare ? w.rainShare[i] : 1);`],
   ['nobody meets, hunts or flees across deep water', `if (j === i || aDead[j]) continue;`, `if (j === i || aDead[j] || (w.cutOff && w.cutOff(i, j))) continue;`],
   ['nor calls a partner across it', `if (j === i || A.dead[j] || A.lean[j] < MATURE * A.adult[j]) continue;`, `if (j === i || A.dead[j] || A.lean[j] < MATURE * A.adult[j] || (w.cutOff && w.cutOff(i, j))) continue;`],
@@ -15,6 +15,7 @@ const HOOKS = [
   ['walking stops at deep water', `A.x[i] = foldX(nx); A.y[i] = foldY(ny);`, `A.x[i] = foldX(nx); A.y[i] = foldY(ny); if (w.walk && w.walk(i, x0, y0)) near = false;`],
   ['slopes cost energy', `+ walkCost(m, moved * WINDING);\n      A.got[i] += got;`, `+ walkCost(m, moved * WINDING) + (w.climb ? w.climb(i, m, moved * WINDING, x0, y0) : 0);\n      A.got[i] += got;`],
   ['newcomers stand on land', `foldY(y + r * Math.sin(t)), s.id, 1, 0);`, `foldY(y + r * Math.sin(t)), s.id, 1, 0); if (w.ashore) w.ashore(i, foldX(x), foldY(y), GENES[0].to(genes[0]));`],
+  ['a body from its genes, for animals that come in from the map (zoom.js)', `w.inherit = inherit;`, `w.inherit = inherit; w.express = express;`],
   ['those called to a kill stand on land', `A.y[j] = foldY(A.y[i] + 1.5 * (rnd() - 0.5));`, `A.y[j] = foldY(A.y[i] + 1.5 * (rnd() - 0.5)); if (w.ashore) w.ashore(j, A.x[i], A.y[i], A.adult[j]);`]
 ];
 function apply(text) {

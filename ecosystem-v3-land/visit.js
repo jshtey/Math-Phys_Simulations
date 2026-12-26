@@ -2,6 +2,7 @@
 
      const v = new Visit(land, { x, y, seed, Eco, Router });      // land from handoff.js; x, y in meters
      v.herd(genes, 40, x, y, 'name');                            // x, y in cells of 5 m
+     o.ways: which of the ecosystem's newer ways are on. o.even: the usual clouds every day, as the map has them (lifemap.js), in place of changing ones
      v.day();                                                     // one day
      v.water()                                                    // the water books, m3
 
@@ -19,11 +20,11 @@ class Visit {
   constructor(land, o) {
     const { Eco, Router } = o, W = o.W || 160, H = o.H || 100, cell = Eco.CELL, P = this.P = Handoff.piece(land, { x: o.x, y: o.y, width: W * cell, height: H * cell, cell }), N = W * H, B = Eco.BUCKET, inner = i => ((i / W | 0) + 1) * P.gx + i % W + 1;
     this.land = land; this.Eco = Eco; this.W = W; this.H = H; this.days = 0; this.mm = 1000 / (cell * cell);
-    const w = this.w = Eco.World({ W, H, seed: o.seed || 1, arrivals: false, edged: true, ways: true, cap: o.cap || 3000 });
+    const w = this.w = Eco.World({ W, H, seed: o.seed || 1, arrivals: false, edged: true, ways: o.ways || true, cap: o.cap || 3000 });
     const d = this.d = new DayWater(land, P, Object.assign({ Router, evaporation: Eco.evaporation, bucket: B, snowFull: Eco.SNOW_FULL }, Eco.LAWS));
     // Height, warmth and rain
     let rain = 0; for (let i = 0; i < N; i++) rain += P.rain[inner(i)] / N; w.rainShare = Float64Array.from({ length: N }, (_, i) => rain > 0 ? P.rain[inner(i)] / rain : 1);
-    w.climate = { temp: P.temp, swing: P.swing, rain: rain * 1000 / 365, cloud: CLOUD, sun: 1, wind: WIND }; for (let i = 0; i < N; i++) w.height[i] = (P.body[inner(i)] === -1 ? P.ground[inner(i)] : P.level[inner(i)]) / 1000; w.heights();        // over water the air is as warm as at its surface, not at its bed
+    w.climate = { temp: P.temp, swing: P.swing, rain: rain * 1000 / 365, cloud: o.even ? 1 : CLOUD, sun: o.even ? Eco.cloudDim(CLOUD) / Eco.cloudDim(1) : 1, wind: WIND }; for (let i = 0; i < N; i++) w.height[i] = (P.body[inner(i)] === -1 ? P.ground[inner(i)] : P.level[inner(i)]) / 1000; w.heights();        // over water the air is as warm as at its surface, not at its bed
    
     // Water and ice as the land has them. What would have grown under them is soil
     const pond = new Map(); for (const [r, p] of d.ponds) if (p.named) for (const q of p.cells) pond.set(d.own[q], [r, p]);

@@ -272,7 +272,7 @@
     }
     const right = new Int32Array(N), down = new Int32Array(N), left = new Int32Array(N), up = new Int32Array(N);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const i = y * W + x; right[i] = y * W + (x + 1) % W; left[i] = y * W + (x + W - 1) % W; down[i] = ((y + 1) % H) * W + x; up[i] = ((y + H - 1) % H) * W + x; if (o.edged) { if (x === W - 1) right[i] = i; if (x === 0) left[i] = i; if (y === H - 1) down[i] = i; if (y === 0) up[i] = i; }
+      const i = y * W + x; right[i] = y * W + (x + 1) % W; left[i] = y * W + (x + W - 1) % W; down[i] = ((y + 1) % H) * W + x; up[i] = ((y + H - 1) % H) * W + x; if (o.edged) { if (x === W - 1) right[i] = i; if (x === 0) left[i] = i; if (y === H - 1) down[i] = i; if (y === 0) up[i] = i; } if (o.alone) right[i] = left[i] = i;
     }
     /* The map has an edge for everything that walks: whoever comes to it turns back, like a ball off a wall. Water, seeds, spores and clouds still go around to the other side, so nothing is lost there. */
     const fold = (v, L) => { v = Math.abs(v); if (v >= L) v = 2 * L - v; return v < 0 ? 0 : v > L - 1e-6 ? L - 1e-6 : v; }, foldX = w.foldX = x => fold(x, W), foldY = w.foldY = y => fold(y, H);
@@ -330,7 +330,7 @@
         for (let k = 0; k < NET; k++) A.net[NET * child + k] = Math.max(-2, Math.min(2, A.net[NET * (rnd() < 0.5 ? mother : father) + k] + 10 * mu * rnd.normal()));
       }
     }
-    w.inherit = inherit;
+    w.inherit = inherit; w.express = express;
     const alike = (i, j) => {
       if (w.neutral) return true;
       let s = 0; const a = 2 * NG * i, b = 2 * NG * j;
