@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fire simulator V1</title>
-<meta name="claude:search" content="A 3D fire simulator at night. Light a campfire, an oil pan or a bonfire, feed it grass, twigs, logs, bark or gasoline, then put it out with water, CO2, powder, foam, sand, a lid or a blanket. Live readouts show temperature, flame height, heat, oxygen, smoke and flicker, with scoreboards for the best fuel and the best extinguisher. Other names: campfire simulator, combustion simulator, fire extinguisher game.">
+<meta name="claude:search" content="A 3D fire simulator at night. Light a campfire, an oil pan or a bonfire, feed it grass, twigs, logs, bark or gasoline, then put it out with water, CO2, powder, foam, sand, a lid or a blanket. Live readouts show temperature, flame height, heat, oxygen, smoke and flicker. Other names: campfire simulator, combustion simulator, fire extinguisher game.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -12,13 +12,8 @@
 <main class="band app">
 <section class="stage" aria-label="Simulation">
   <div class="cv" id="box"><canvas id="cv" role="img" aria-label="A fire at night, seen in 3D"></canvas><p id="warn" role="alert" hidden></p><p id="msg" role="status">Loading</p></div>
-  <div class="bar">
-    <button class="ib" id="play" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="pico" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
-    <button class="ib" id="nearer" aria-label="Move closer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg></button>
-    <button class="ib" id="farther" aria-label="Move back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11h14v2H5z"/></svg></button>
-    <span class="seg" id="look" role="group" aria-label="What to show"><button data-v="0" aria-pressed="true">Eye</button><button data-v="1" aria-pressed="false">Heat</button><button data-v="2" aria-pressed="false">Used-up air</button></span>
-    <button class="out" id="out">Put it out</button>
-  </div>
+  <p id="next" aria-live="polite"></p>
+  <div class="bar main"><button class="ib" id="play" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="pico" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button><button class="ib" id="nearer" aria-label="Move closer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg></button><button class="ib" id="farther" aria-label="Move back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11h14v2H5z"/></svg></button><button class="chip" id="again">Start over</button><button class="chip" id="clear">Empty pit</button><button class="out" id="out">Put it out</button></div>
   <dl class="nums">
     <div><dd id="n-T">–</dd><dt id="l-T">hottest gas</dt></div>
     <div><dd id="n-H">–</dd><dt>flame height</dt></div>
@@ -31,37 +26,30 @@
   </dl>
 </section>
 <div class="ctl">
-  <section><h2>Fires</h2><div class="chips" id="scenes"></div>
-    <div class="bar"><span class="seg" id="state" role="group" aria-label="How the fire begins"><button data-v="hot" aria-pressed="true">Already burning</button><button data-v="cold" aria-pressed="false">Unlit</button></span></div>
-    <p class="hint" id="about"></p></section>
-  <section><h2>Light it</h2><div class="chips" id="starters"></div></section>
-  <section><h2>Add fuel</h2>
-    <h3>What</h3><div class="chips" id="kinds"></div>
-    <h3>Size</h3><div class="chips" id="cuts"></div>
-    <h3>Moisture</h3><span class="seg" id="wet" role="group" aria-label="Moisture"><button data-v="dry" aria-pressed="true">Dry 10%</button><button data-v="damp" aria-pressed="false">Damp 25%</button><button data-v="green" aria-pressed="false">Fresh cut</button></span>
-    <div class="bar"><button class="chip go" id="add">Add to the fire</button><button class="chip" id="stir">Stir</button></div>
-    <p class="hint" id="kindhint"></p></section>
-  <section><h2>Pour</h2><div class="chips" id="pours"></div>
-    <label class="sl"><span>How much</span><input type="range" id="rate" min="0" max="100" value="40"><output id="o-rate"></output></label>
-    <div class="bar"><button class="chip go" id="pour" aria-pressed="false">Start pouring</button><button class="chip" id="lid" aria-pressed="false">Lid</button><button class="chip" id="blanket" aria-pressed="false">Blanket</button><button class="chip" id="stove" aria-pressed="false" hidden>Stove heat</button></div>
-    <p class="hint" id="pourhint"></p></section>
-  <section><h2>Air and time</h2>
+  <section><h2>Pick a fire</h2><div class="chips" id="scenes"></div><div class="bar"><span class="seg" id="state" role="group" aria-label="How the fire begins"><button data-v="hot" aria-pressed="true">Already burning</button><button data-v="cold" aria-pressed="false">Unlit</button></span></div><p class="hint" id="about"></p></section>
+  <section id="s1"><h2><i>1</i>Add fuel</h2><div class="tabs" id="sizes" role="group" aria-label="Fuel size"></div><p class="hint" id="sizehint"></p><div class="cards" id="fuels"></div>
+    <label class="sl" id="fuelrate"><span>How much</span><input type="range" id="frate" min="5" max="100" value="40"><output id="o-frate"></output></label>
+    <details id="wetbox"><summary>Wet or dry</summary><span class="seg" id="wet" role="group" aria-label="Moisture"><button data-v="dry" aria-pressed="true">Dry 10%</button><button data-v="damp" aria-pressed="false">Damp 25%</button><button data-v="green" aria-pressed="false">Fresh cut</button></span><p class="hint" id="wethint"></p></details><button class="chip" id="stir">Stir the fire</button></section>
+  <section id="s2"><h2><i>2</i>Light it</h2><div class="cards" id="starters"></div></section>
+  <section id="s3"><h2><i>3</i>Put it out</h2><div class="cards" id="pours"></div>
+    <label class="sl"><span>How much</span><input type="range" id="rate" min="5" max="100" value="40"><output id="o-rate"></output></label>
+    <div class="bar"><button class="chip" id="lid" aria-pressed="false">Lid</button><button class="chip" id="blanket" aria-pressed="false">Fire blanket</button><button class="chip" id="stove" aria-pressed="false" hidden>Stove heat</button></div></section>
+  <section><h2>Saved fires</h2><form class="bar" id="saveform"><input type="text" id="name" maxlength="40" aria-label="Name for this fire" placeholder="My fire" autocomplete="off"><button class="chip">Save</button></form><ul id="saves"></ul><p class="hint" id="savehint">Kept in this browser only.</p></section>
+  <section><details><summary>More settings</summary>
     <label class="sl"><span>Wind</span><input type="range" id="wind" min="0" max="4" step="0.1" value="0"><output id="o-wind"></output></label>
     <label class="sl"><span>Fuel time</span><input type="range" id="speed" min="0" max="100" value="0"><output id="o-speed"></output></label>
     <p class="hint">Flames always run in real time. Fuel time lets logs burn down faster, and slows itself when the fuel changes quickly.</p>
-    <h3>Detail</h3><span class="seg" id="detail" role="group" aria-label="Grid detail"><button data-v="auto" aria-pressed="true">Auto</button><button data-v="32" aria-pressed="false">Low</button><button data-v="48" aria-pressed="false">Medium</button><button data-v="64" aria-pressed="false">High</button></span><p class="hint" id="grid"></p></section>
-  <section><h2>Saved fires</h2><form class="bar" id="saveform"><input type="text" id="name" maxlength="40" aria-label="Name for this fire" placeholder="My fire" autocomplete="off"><button class="chip">Save</button></form><ul id="saves"></ul><p class="hint" id="savehint">Kept in this browser only.</p></section>
+    <h3>View</h3><span class="seg" id="look" role="group" aria-label="What to show"><button data-v="0" aria-pressed="true">Eye</button><button data-v="1" aria-pressed="false">Heat</button><button data-v="2" aria-pressed="false">Used-up air</button></span><h3>Detail</h3><span class="seg" id="detail" role="group" aria-label="Grid detail"><button data-v="auto" aria-pressed="true">Auto</button><button data-v="32" aria-pressed="false">Low</button><button data-v="48" aria-pressed="false">Medium</button><button data-v="64" aria-pressed="false">High</button></span><p class="hint" id="grid"></p></details></section>
 </div>
 </main>
 <section class="band notes" id="notes">
-  <h2>Scoreboards</h2>
-  <p class="hint" id="boardhint"></p><div class="boards" id="boards"></div>
   <h2>What is real here</h2>
   <div class="cols">
     <div><h3>Solved from laws</h3><ul><li>Air and smoke: Newton's law and conservation of mass for a gas that gets thinner as it warms, in 3D. Sound is left out.</li><li>Flicker: comes only out of that flow. Nothing random is added to the gas.</li><li>Burning: fuel gas + O₂ → CO₂ + water + soot + heat. Atoms, mass and energy are counted in every cell.</li><li>Wood: heat soaks in ring by ring, water boils off, then the wood turns to gas and char. Thin twigs catch before logs because of heat flow alone.</li><li>Liquids: they evaporate by the Clausius-Clapeyron law, from the heat that reaches them.</li><li>Lid and blanket: they block the flow. The fire then runs out of oxygen by itself.</li><li>Water, CO₂ and steam: they take up heat and push oxygen aside.</li><li>Drops and sparks: weight, drag, heating and burning.</li><li>Color of flame and embers: Planck's law.</li></ul></div>
     <div><h3>Fitted to measurements</h3><ul id="fits"></ul></div>
     <div><h3>Simplified</h3><ul><li>One reaction instead of hundreds. No carbon monoxide.</li><li>Fuel burns as fast as it mixes with air. Swirls smaller than a cell are modeled (as in NIST's Fire Dynamics Simulator).</li><li>Flame radiation goes evenly in all directions from 4 × 4 × 4 cell blocks. Smoke does not block it.</li><li>Each piece of wood is evenly hot all the way around. It does not crack or roll. Pieces sink straight down.</li><li>Grass, needles and brush are heaps of small loose clumps, each in three groups of straws. Where a cell holds a flame, the next group to burn sits in the flame part of the cell and the others in the fresh air part. The average stays the cell’s own temperature.</li><li>Every wood leaves the same share of char.</li><li>Spilled fuel spreads as a round puddle.</li><li>Blue flame is drawn by a rule: it follows the heat released. Glowing soot is drawn hotter than its cell, because real flame sheets are thinner than a cell.</li><li>Sky, ground, bark and grain are painted.</li></ul></div>
   </div>
+  <h2>How the fuel reviews were made</h2><p>Each fuel was held in the same steady flame, using this sim’s own model of wood: gas at 830 °C moving 2 m/s, with little oxygen, plus 30 kW/m² of radiation. “Catches” is when it gives off enough gas to keep a flame, 2.5 g per m² and second (a usual figure, from memory). “Gone” is when 90% of the dry mass has burned. A real fire heats less evenly, so expect longer times.</p>
   <h2>Checks</h2><div id="checks" class="scroll"></div>
   <h2>Numbers and where they come from</h2>
   <p class="hint">Read: I read the source. Seen: the source was closed to me, and I saw the number quoted in search results. Chosen: picked for this sim, not measured.</p>
@@ -69,6 +57,6 @@
   <details><summary>Liquids, wood behavior and extinguishers</summary><div class="scroll"><table id="liqs"></table></div><ul id="more"></ul></details>
   <details><summary>Not found</summary><ul id="missing"></ul></details>
 </section>
-<script src="reaction.js"></script><script src="gas.js"></script><script src="gas-gpu.js"></script><script src="materials.js"></script><script src="fuel.js"></script><script src="drops.js"></script><script src="world.js"></script><script src="scenes.js"></script><script src="ready.js"></script><script src="results.js"></script><script src="draw.js"></script><script src="app.js"></script>
+<script src="reaction.js"></script><script src="gas.js"></script><script src="gas-gpu.js"></script><script src="materials.js"></script><script src="fuel.js"></script><script src="drops.js"></script><script src="world.js"></script><script src="scenes.js"></script><script src="ready.js"></script><script src="results.js"></script><script src="reviews.js"></script><script src="draw.js"></script><script src="app.js"></script>
 </body>
 </html>
