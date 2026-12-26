@@ -23,10 +23,10 @@
   /* m: kg grown. food: 0 weed, 1 grass and leaves, 2 meat. young: how many, and their share of the mother's weight. gap: days between broods. life: years. win: chance that a strike works. grow: most that the lean body gains in a day. first, most: how many at the start and at most. */
   const KINDS = [
     { key: 'fish', name: 'Silver fish', many: 'Silver fish', m: 0.3, water: 1, food: 0, young: 10, share: 0.028, gap: 90, life: 5, grow: 0.02, first: 400, most: 800, says: 'Eats water weed and hides in it.' },
-    { key: 'shark', name: 'Big hunter fish', many: 'Big hunter fish', m: 10, water: 1, food: 2, young: 2, share: 0.05, gap: 330, life: 18, grow: 0.007, first: 4, most: 14, win: 0.02, prey: 0, each: 130, says: 'Eats smaller fish.' },
+    { key: 'shark', name: 'Big hunter fish', many: 'Big hunter fish', m: 10, water: 1, food: 2, young: 2, share: 0.05, gap: 330, life: 18, grow: 0.007, first: 4, most: 10, win: 0.02, prey: 0, each: 130, says: 'Eats smaller fish.' },
     { key: 'pigeon', name: 'Meadow dove', many: 'Meadow doves', m: 0.35, water: 0, food: 1, young: 2, share: 0.05, gap: 75, life: 7, grow: 0.05, first: 200, most: 450, says: 'Eats grass and young leaves, and flies to where they are thick.' },
     { key: 'hawk', name: 'Red hawk', many: 'Red hawks', m: 0.9, water: 0, food: 2, young: 2, share: 0.05, gap: 300, life: 14, grow: 0.04, first: 4, most: 14, win: 0.02, prey: 2, each: 70, says: 'Circles on warm rising air and hunts doves and small land animals. Eats meat it finds too.' },
-    { key: 'puffin', name: 'Diver bird', many: 'Diver birds', m: 0.5, water: 0, dive: 1, food: 2, young: 1, share: 0.09, gap: 200, life: 16, grow: 0.04, first: 8, most: 24, win: 0.15, prey: 0, each: 60, says: 'Flies out to sea and dives for young fish on one breath.' }];
+    { key: 'puffin', name: 'Diver bird', many: 'Diver birds', m: 0.5, water: 0, dive: 1, food: 2, young: 1, share: 0.09, gap: 120, life: 16, grow: 0.04, first: 12, most: 16, win: 0.2, prey: 0, each: 60, says: 'Flies out to sea and dives for young fish on one breath.' }];
   const NG = 4;        // genes: size, speed, sight, how early it breeds. 1 is usual
   function add(w) {
     w.wild = []; w.wildMass = 0; w.wildDeaths = {}; w.wildNext = 1; w.wildDead = []; w.wildKinds = KINDS;
@@ -102,7 +102,7 @@
     }
     /* Dives. One breath lasts 3.61 M^0.735 minutes at most, and it uses half of that. So it gets down to a quarter of the way it swims in that time, and stays there for as long as is left. */
     function dives(q, k, hop) {
-      if (!hungry(q)) return 0; const b = biggest(); if (!b || b.vol < 3000) return 0; let cost = 0, to = null; for (let j = 0; j < 6; j++) { const i = b.cells[(rnd() * b.cells.length) | 0], d = Math.hypot(i % W - q.x, ((i / W) | 0) - q.y); if (!to || d < to[1]) to = [i, d]; } const x = to[0] % W + 0.5, y = ((to[0] / W) | 0) + 0.5; cost += hop(x, y, 8 + 10 * rnd());
+      leftovers(q); if (!hungry(q)) return 0; const b = biggest(); if (!b || b.vol < 3000) return 0; let cost = 0, to = null; for (let j = 0; j < 6; j++) { const i = b.cells[(rnd() * b.cells.length) | 0], d = Math.hypot(i % W - q.x, ((i / W) | 0) - q.y); if (!to || d < to[1]) to = [i, d]; } const x = to[0] % W + 0.5, y = ((to[0] / W) | 0) + 0.5; cost += hop(x, y, 8 + 10 * rnd());
       const v = swimSpeed(q.m) * 2 * q.g[1], air = breath(q.m) * 0.5, deep = Math.min(depth(to[0]), v * air / 4), stay = air - 2 * deep / v, n = 60; q.deep = deep; const L = v * air * n; cost += swimCost(q.m, L) * 4;        // CHOSEN: it swims twice as fast as is cheapest, which costs 4 times as much for each meter, and makes 60 dives
       for (let t = 0; t < 3; t++) q.trail.push([x + t * 0.8, y, top(to[0]) - deep], [x + t * 0.8 + 0.4, y, top(to[0])]); q.act = 'dive'; const won = chase(q, k, b, Math.PI * (SEE * q.g[2] * 0.5) ** 2 * v * stay * n, 0.35 * q.m); if (won) { q.act = 'dive'; } q.z = top(cell(q)); return cost;
     }
