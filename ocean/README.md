@@ -1,7 +1,7 @@
 # Clear ocean V1
 
 A real piece of sea (Kealakekua Bay, Hawaii, and 100 by 100 km round it) that can go from real sea water to perfectly clear, seen from a swimming drone.
-Open `index.html` through any web server. Tests: `node ocean/tests/test.js`, or with words from a title to run only some of them.
+Open `index.html` through any web server. Tests: `node ocean/tests/test.js`, or with words from a title to run only some of them. `node ocean/tests/test-page.js` opens the page itself, and checks that a broken or missing file is reported: run it before every update of the page.
 
 ## Files other sims can use
 

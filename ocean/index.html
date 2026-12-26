@@ -2,16 +2,29 @@
 <html lang="en"><head><meta charset="utf-8"><title>Clear ocean V1</title>
 <meta name="claude:search" content="A 3D ocean you explore with a swimming drone. One button makes real sea water perfectly clear, so you see all the way to the real seafloor off Hawaii, from coral reef to 4,000 m. Has real waves, light patterns, fish, corals, dolphins and whales at true size, plus settings, tests and sources. Also: underwater simulator, dive, reef, deep sea.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap"><link rel="stylesheet" href="style.css"></head>
+<link rel="stylesheet" href="style.css"></head>
 <body>
 <canvas id="sea" tabindex="0" aria-label="3D view of the ocean. Drag to look, scroll for speed."></canvas><div id="marks" aria-hidden="true"></div><div id="line" hidden><i></i><b class="l">Real sea water</b><b class="r">Your setting</b></div>
-<div id="load"><h1>Clear ocean</h1><p id="loadText">Loading the real seafloor off Hawaii</p><div class="bar"><i id="loadBar"></i></div></div>
+<div id="load"><h1>Clear ocean</h1><p id="loadText">Loading the real seafloor off Hawaii</p><div class="bar"><i id="loadBar"></i></div><div id="loadHelp" hidden><button id="again">Try again</button><button id="lighter">Use a lighter picture</button></div></div>
 <header><h1>Clear ocean</h1><p id="place"></p><dl id="facts"></dl></header>
 <nav id="tabs" aria-label="Sections"><button data-p="places">Places</button><button data-p="life">Life</button><button data-p="sea">Sea and sun</button><button data-p="drone">Drone</button><button data-p="about">How real is it?</button></nav>
 <p id="say" role="status"></p>
 <section id="dock"><div class="water"><p id="truth"></p><div class="track"><input id="clarity" type="range" min="0" max="1000" value="0" aria-label="How clear the water is"><div class="ticks"><button data-c="0">Real sea</button><button data-c="500">Pure water</button><button data-c="1000">Perfectly clear</button></div></div></div><button id="clear">Make it clear</button><button id="compare" aria-pressed="false">Compare</button></section>
 <div id="pads"><button id="up" aria-label="Go up">Up</button><button id="down" aria-label="Go down">Down</button></div><div id="pads2"><button id="fast" aria-label="Faster">+</button><output id="speed">0 km/h</output><button id="slow" aria-label="Slower, then backward">−</button></div>
 <aside id="panel" hidden><button id="close" aria-label="Close">Close</button><div id="body"></div></aside>
+<script>
+/* Start-up guard. It comes first and stands alone, so that a fault in any other file is shown, never a loading screen that stays forever. */
+(() => {
+  const $ = id => document.getElementById(id); let up = false, bad = false; window.lighter = false; try { window.lighter = sessionStorage.getItem('lighter') === '1'; } catch {}
+  const reload = light => { try { sessionStorage.setItem('lighter', light ? '1' : '0'); } catch {} location.reload(); }; window.setLighter = reload;
+  window.booted = () => { up = true; }; window.bootFail = why => { if (up && !/graphics card/.test(why)) return; if (bad) return; bad = window.bootBad = true; let l = $('load'); if (!l) { l = document.createElement('div'); l.id = 'load'; l.innerHTML = '<h1>Clear ocean</h1><p id="loadText"></p><div id="loadHelp"><button id="again">Try again</button><button id="lighter">Use a lighter picture</button></div>'; document.body.append(l); wire(); } l.classList.remove('off'); $('loadText').textContent = 'It could not start: ' + why; $('loadHelp').hidden = false; };
+  const wire = () => { $('again').onclick = () => reload(window.lighter); $('lighter').onclick = () => reload(true); }; wire();
+  addEventListener('error', e => { const t = e.target; if (t && t.src) bootFail('the file ' + t.src.split('/').pop() + ' did not load.'); else if (e.message) bootFail(e.message + (e.filename ? ' (' + e.filename.split('/').pop() + ', line ' + e.lineno + ')' : '')); }, true);
+  addEventListener('unhandledrejection', e => bootFail(String(e.reason && e.reason.message || e.reason)));
+  setTimeout(() => { if (!up && !bad) $('loadHelp').hidden = false; }, 20000);
+  const f = document.createElement('link'); f.rel = 'stylesheet'; f.href = 'https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap'; document.head.append(f);   /* later, so a slow font never holds up the page */
+})();
+</script>
 <script src="lib/three.min.js"></script><script src="lib/light-engine.js"></script><script src="lib/drone-engine.js"></script>
 <script src="water-light.js"></script><script src="sea-waves.js"></script><script src="wave-pixels.js"></script><script src="seafloor.js"></script><script src="sea-life.js"></script><script src="shapes.js"></script><script src="swim-drone.js"></script><script src="view.js"></script><script src="app.js"></script>
 </body></html>

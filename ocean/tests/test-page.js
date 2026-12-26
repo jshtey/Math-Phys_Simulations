@@ -1,0 +1,10 @@
+/* Opens the real page in a browser and fails if it doesn't come up. node ocean/tests/test-page.js (needs Playwright). Slow: about half a minute. */
+'use strict';
+const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), root = path.join(__dirname, '..'), T = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png' };
+async function open(name, spoil, want) {
+  const s = http.createServer((q, r) => { const f = path.join(root, decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html')); fs.readFile(f, (e, b) => { if (spoil && f.endsWith(spoil[0])) { if (spoil[1] === null) e = true; else b = b + spoil[1]; } r.writeHead(e ? 404 : 200, { 'content-type': T[path.extname(f)] || 'x' }); r.end(e ? '' : b); }); }).listen(0), errors = [];
+  const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 480, height: 300 } }); p.on('pageerror', e => errors.push(e.message || String(e)));
+  const t = Date.now(); await p.goto(`http://localhost:${s.address().port}/`); let got = ''; while (Date.now() - t < 55000) { await p.waitForTimeout(500); got = await p.evaluate(() => { const l = document.getElementById('load'); return !l || l.classList.contains('off') ? 'open' : document.getElementById('loadText').textContent; }); if (got === 'open' || /could not start/.test(got)) break; }
+  const pass = want.test(got) && (spoil || !errors.length); console.log(`  ${pass ? 'ok  ' : 'FAIL'} ${name}: ${got} ${((Date.now() - t) / 1000).toFixed(0)} s ${errors.join(' | ')}`); if (!pass) process.exitCode = 1; await b.close(); s.close();
+}
+(async () => { await open('the page opens', null, /^open$/); await Promise.all([open('a broken script says so', ['app.js', "\nconst x = 'Fry's';"], /could not start.*app\.js/), open('a missing file says so', ['sea-waves.js', null], /could not start.*sea-waves\.js/), open('missing depth data says so', ['mid.png', null], /could not start.*mid\.png/)]); })();
