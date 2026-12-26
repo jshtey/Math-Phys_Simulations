@@ -43,6 +43,10 @@ class Wood {
     const { T, dry, wet, char, full, ri } = this, W = M.wood, A = this.area, open = 1 - this.cover, K = this.top, len = 2 * Math.PI * this.L * this.n, Ta = this.T0;
     const Tf = Math.min(2000, 0.5 * (env.Tg + this.Ts)); let h = cylinder(2 * this.rad, env.speed, Tf); h = Math.max(h, env.hot || 0);
     const B = (this.lastOut || 0) / A * CPG / h, blow = blown(B); let hc = Math.min(h * blow * A * open, env.limit);
+    /* A flame film: gas leaving a straw or twig meets O2 a few millimeters away, far below the size of a cell, and burns there (Spalding's film theory, the same as over a liquid). near: the share of the arriving O2 that the gas can use up.
+       The film is hotter than the gas around by near x (1 - radiated) x heat per kg of O2 x O2 share / cp. It starts where the gas is hot enough to light, and lives while it stays above the critical flame temperature. That heat is taken from the cell, where the same gas burns. */
+    const ga = this.m.gas, nO = OC * ga[0] + (18.015 / 2.016 - 1) * ga[1] - ga[2], near = Math.min(1, (this.lastGas || 0) * nO / Math.max(h * blow / CPG * A * open * env.O2, 1e-12)); let film = near * (1 - W.rad) * this.m.gasHeat / nO * env.O2 / CPG;
+    this.flame = (this.flame || env.Tg > W.Tign || env.touched) && env.Tg + film > W.Tcrit; if (!this.flame) film = 0; const Tw = env.Tg + film, taken = film ? near : 0;
     // conductivity and heat capacity of each ring
     const kk = this.kk ||= new Float64Array(this.k), C = this.C ||= new Float64Array(this.k), g = this.g ||= new Float64Array(this.k + 1), a = this.a ||= new Float64Array(this.k), b = this.b ||= new Float64Array(this.k);
     for (let i = 0; i <= K; i++) { const x = dry[i] / full[i], t = T[i], kw = this.m.G * (W.kB + W.kC * 100 * Math.min(0.3, wet[i] / Math.max(dry[i], 1e-12))) + W.kA, kc = W.charK * Math.pow(t / 295.65, 0.435) + 3.3e-3 * SB * t ** 3; kk[i] = x * kw + (1 - x) * kc;
@@ -52,12 +56,12 @@ class Wood {
     // the surface: what arrives equals what is conducted in
     const gs = Math.min(1e6, len * kk[K] / Math.max(Math.log(Math.max(this.rad, 1.001 * mid(K)) / mid(K)), 1e-4)), es = W.eps * SB * A * this.sees * open, qr = W.eps * env.rad * A * this.sees * open;
     // glowing: the charred share of the outer ring burns with the O2 that reaches it
-    let burn = 0; if (char[K] > 0) { const hm = h * blow / CPG * A * open * env.O2 * (1 - dry[K] / full[K]), t = this.Ts, kin = char[K] * W.oxA * Math.exp(-W.oxE / (R * Math.max(t, 300))) * env.O2 * OC; if (kin > 1e-15) burn = Math.min(1 / (1 / hm + 1 / kin) / OC, char[K] / dt, (env.O2max ?? 1e9) / OC); if (!(burn > 0)) burn = 0; }
-    const qb = burn * W.charHeat; let ts = this.Ts; for (let n = 0; n < 6; n++) { const f = qr + qb + hc * (env.Tg - ts) - es * (ts ** 4 - Ta ** 4) - gs * (ts - T[K]), d = hc + 4 * es * ts ** 3 + gs; ts += f / d; if (ts < 200) ts = 200; }
+    let burn = 0; if (char[K] > 0) { const hm = h * blow / CPG * A * open * env.O2 * (1 - taken) * (1 - dry[K] / full[K]), t = this.Ts, kin = char[K] * W.oxA * Math.exp(-W.oxE / (R * Math.max(t, 300))) * env.O2 * OC; if (kin > 1e-15) burn = Math.min(1 / (1 / hm + 1 / kin) / OC, char[K] / dt, (env.O2max ?? 1e9) / OC); if (!(burn > 0)) burn = 0; }
+    const qb = burn * W.charHeat; let ts = this.Ts; for (let n = 0; n < 6; n++) { const f = qr + qb + hc * (Tw - ts) - es * (ts ** 4 - Ta ** 4) - gs * (ts - T[K]), d = hc + 4 * es * ts ** 3 + gs; ts += f / d; if (ts < 200) ts = 200; }
     const slope = hc + 4 * es * ts ** 3, lin = gs * slope / (gs + slope), qs = gs * (ts - T[K]);
     // implicit heat flow (Thomas)
     for (let i = 0; i <= K; i++) { const c = C[i] / dt, lo = i ? g[i - 1] : 0, hi = i < K ? g[i] : 0; let d = c + lo + hi, f = c * T[i]; if (i === K) { d += lin; f += qs + lin * T[K]; } if (i) { d -= lo * a[i - 1]; f += lo * b[i - 1]; } a[i] = hi / d; b[i] = f / d; }
-    const old = T[K]; T[K] = b[K]; for (let i = K - 1; i >= 0; i--) T[i] = b[i] + a[i] * T[i + 1]; const dTs = lin / slope * 0 + (T[K] - old) * gs / (gs + slope); this.Ts = Math.min(3000, ts + dTs); o.conv = hc * (env.Tg - this.Ts); o.touch = hc; o.touchT = this.Ts;
+    const old = T[K]; T[K] = b[K]; for (let i = K - 1; i >= 0; i--) T[i] = b[i] + a[i] * T[i + 1]; const dTs = lin / slope * 0 + (T[K] - old) * gs / (gs + slope); this.Ts = Math.min(3000, ts + dTs); o.conv = hc * (Tw - this.Ts); o.touch = hc; o.touchT = this.Ts - film;
     // water, fuel gas, char
     let gas = 0, steam = 0; for (let i = 0; i <= K; i++) {
       if (i === K && this.film > 0 && T[i] > T100) { const e = Math.min(this.film, (T[i] - T100) * C[i] / LV); this.film -= e; T[i] -= e * LV / C[i]; steam += e; if (this.film < 1e-9) this.film = 0; }
@@ -66,7 +70,7 @@ class Wood {
     if (burn) { const c = Math.min(char[K], burn * dt); char[K] -= c; o.char = c / dt; o.O2 = o.char * OC; o.CO2 = o.char * CC; if (dry[K] < 1e-3 * full[K] && char[K] < 0.02 * W.char * full[K]) { this.lost = (this.lost || 0) + dry[K]; dry[K] = 0; this.lost = (this.lost || 0) + char[K]; char[K] = 0; this.film = this.film; this.top--; if (this.top >= 0) this.Ts = Math.max(this.T[this.top], Math.min(this.Ts, this.T[this.top] + 200)); } }
     if (this.oil > 0) { const l = this.oilKind, Y = share(l, Math.min(this.Ts, l.Tb - 0.05)); let e = h * blow / CPG * A * open * this.sees * Math.log(1 / Math.max(1 - Y, 1e-3)) * dt, C1 = C[Math.max(0, this.top)] + this.oil * l.cp, most = Math.max(0, T[Math.max(0, this.top)] - 250) * C1 / l.L * 0.3; e = Math.min(e, this.oil, most); this.oil -= e; if (this.top >= 0) T[this.top] -= e * l.L / C1; o.oil = e / dt; o.oilT = Math.min(this.Ts, l.Tb); if (this.oil < 1e-8) this.oil = 0; }
     if (this.foam > 0) { this.foam = Math.max(0, this.foam - steam); if (this.foam <= 0) this.cover = this.sand || 0; }
-    o.gas = gas / dt; o.steam = steam / dt; this.lastOut = o.gas + o.steam + o.oil; this.shape(); return o; }
+    o.gas = gas / dt; o.steam = steam / dt; this.lastGas = o.gas; this.lastOut = o.gas + o.steam + o.oil; this.shape(); return o; }
 }
 
 class Pool {             // liquid in a round pan or a puddle
@@ -81,8 +85,8 @@ class Pool {             // liquid in a round pan or a puddle
       const th = this.mass / l.rho / A, gc = l.k * A / (th / k), gs = Math.max(2 * gc, this.Ts < Tl[k - 1] ? 0.14 * l.k * A * Math.cbrt(G * 7e-4 * (Tl[k - 1] - this.Ts) / (1e-6 * 1e-7)) : 0), dT = Math.abs(env.Tg - this.Ts) + 1, Tf = 0.5 * (env.Tg + this.Ts); // under a cooler surface the liquid itself turns over: the same law with expansion 7e-4 1/K, viscosity 1e-6 and heat spread 1e-7 m2/s (chosen, typical of hot thin liquids)
       // natural convection over a flat plate, Nu = 0.14 Ra^(1/3); or a stream along it, Nu = 0.037 Re^0.8 Pr^(1/3)
       const nu = gasNu(Tf), h = Math.max(0.14 * gasK(Tf) * Math.cbrt(G * dT / Tf * PR / nu ** 2), 0.037 * gasK(Tf) / (2 * this.R) * Math.pow(env.speed * 2 * this.R / nu, 0.8) * Math.cbrt(PR));
-      // a flame can sit in the thin film over the liquid, far below the size of a cell: O2 that reaches the film burns there and warms the surface (Spalding's film theory). B gains (1 - radiated) x heat per kg of O2 x O2 share. Counted only while the fire is lit and the gas above holds enough O2 for a flame
-      const film = env.lit && env.O2 > 0.16 ? (1 - l.rad) * l.heat / (OC * l.atoms[0] + (18.015 / 2.016 - 1) * l.atoms[1] - l.atoms[2]) * env.O2 / CPG : 0, Tw = env.Tg + film;
+      // the flame film over the liquid, as for wood above. Vapor is plentiful, so all the O2 that arrives is used
+      let film = (1 - l.rad) * l.heat / (OC * l.atoms[0] + (18.015 / 2.016 - 1) * l.atoms[1] - l.atoms[2]) * env.O2 / CPG; if (!env.lit || env.Tg + film < M.Tcrit) film = 0; const Tw = env.Tg + film;
       const flux = T => { const Y = Math.min(0.9999, share(l, T)), Yv = Math.min(env.Yv || 0, 0.95), m = Y > Yv ? h / CPG * Math.log((1 - Yv) / (1 - Y)) : 0, b = blown(m * CPG / h); return [m, h * b]; };
       let lo = 200, hi = l.Tb - 1e-3, m = 0, hc = 0; for (let n = 0; n < 40; n++) { const T = 0.5 * (lo + hi); [m, hc] = flux(T); const q = (0.95 * env.rad + hc * (Tw - T) - 0.95 * SB * (T ** 4 - 293 ** 4) - m * l.L) * A * open - gs * (T - Tl[k - 1]); if (q > 0) lo = T; else hi = T; }
       this.Ts = lo; hc = Math.min(hc * A * open, env.limit * env.Tg / Tw); let gas = Math.min(m * A * open * dt, this.mass);

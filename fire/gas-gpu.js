@@ -52,13 +52,13 @@ void main(){ ivec3 p=me(); if(!cell(p)){ oA=oB=oC=vec4(0); return; } Q q=get(p);
     if(k>0){ flux(p-e,e,k-1,m,U0,get(p-e),q,fa,fb,fc); a+=fa; b+=fb; c+=fc; } else if(U0>0.0){ a+=U0*airA; c+=U0*airC; } else { a+=U0*q.a; b+=U0*q.b; c+=U0*q.c; }
     if(k<m-1){ flux(p,e,k,m,U1,q,get(p+e),fa,fb,fc); a-=fa; b-=fb; c-=fc; } else if(U1<0.0){ a-=U1*airA; c-=U1*airC; } else { a-=U1*q.a; b-=U1*q.b; c-=U1*q.c; } }
   oA=a; oB=b; oC=c; }`,
-  burn: head + Rx.glsl + `uniform sampler2D A,B,C,D; uniform vec4 fuel; uniform float powderK; uniform vec4 pilot[8]; uniform int pilots;
+  burn: head + Rx.glsl + `uniform sampler2D A,B,C,D,SC; uniform vec4 fuel; uniform float powderK; uniform vec4 pilot[8]; uniform int pilots;
 layout(location=0) out vec4 oA; layout(location=1) out vec4 oB; layout(location=2) out vec4 oC; layout(location=3) out vec4 oD;
 float Tat(ivec3 p,inout float lit){ if(!cell(p)) return 0.0; ivec2 t=at(p); lit+=texelFetch(D,t,0).w; return temperature(texelFetch(A,t,0),texelFetch(B,t,0),texelFetch(C,t,0)); }
 void main(){ ivec3 p=me(); if(!cell(p)){ oA=oB=oC=oD=vec4(0); return; } ivec2 t=at(p); vec4 a=texelFetch(A,t,0), b=texelFetch(B,t,0), c=texelFetch(C,t,0), d=texelFetch(D,t,0); float T=temperature(a,b,c), q=0.0;
   if(b.w>1e-3){ float lit=d.w, hot=T; hot=max(hot,Tat(p+ivec3(1,0,0),lit)); hot=max(hot,Tat(p-ivec3(1,0,0),lit)); hot=max(hot,Tat(p+ivec3(0,1,0),lit)); hot=max(hot,Tat(p-ivec3(0,1,0),lit)); hot=max(hot,Tat(p+ivec3(0,0,1),lit)); hot=max(hot,Tat(p-ivec3(0,0,1),lit));
     if(lit>0.0) hot=1e4; else for(int i=0;i<pilots;i++){ vec3 r=(vec3(p)+0.5)*h-pilot[i].xyz; if(dot(r,r)<pilot[i].w*pilot[i].w) hot=1e4; }
-    float tau=min(min(h*h/2e-5, 0.4*h/sqrt(0.6666667*d.z+1e-12)), sqrt(2.0*h/9.81)); q=react(a,b,c,T,hot,dt,tau,fuel,powderK)/dt; if(q!=0.0) T=temperature(a,b,c); }
+    float tau=min(min(h*h/2e-5, 0.4*h/sqrt(0.6666667*d.z+1e-12)), sqrt(2.0*h/9.81)); tau=1.0/(1.0/tau+texelFetch(SC,at(p),0).y*1e3/(1100.0*density(a,b,c))); q=react(a,b,c,T,hot,dt,tau,fuel,powderK)/dt; if(q!=0.0) T=temperature(a,b,c); }
   oA=a; oB=b; oC=c; oD=vec4(density(a,b,c),T,d.z,q); }`,
   force: head + speeds + small + `uniform sampler2D D,D1,F0,SM; uniform float a1,a0,rhoAir; layout(location=0) out vec4 oV; layout(location=1) out vec4 oF;
 vec4 cl(sampler2D s,ivec3 p){ return texelFetch(s,at(clamp(p,ivec3(0),n-1)),0); }
@@ -111,7 +111,7 @@ void main(){ ivec3 p=me(); if(!cell(p)){ o=vec4(0); return; } vec3 s=(mid(p-ivec
 void main(){ ivec2 f=ivec2(gl_FragCoord.xy); ivec3 b=ivec3(f.x,f.y%m.y,f.y/m.y)*4; vec4 s=vec4(0), t=vec4(0), e=vec4(0,1,0,0); for(int i=0;i<64;i++){ ivec3 p=b+ivec3(i&3,(i>>2)&3,i>>4); ivec2 q=at(p); vec4 d=texelFetch(D,q,0); vec3 v=texelFetch(V,q,0).xyz; float y=texelFetch(A,q,0).x/d.x; s+=vec4(d.y,y,d.x,v.x)/64.0; t+=vec4(v.y/64.0,v.z/64.0,d.w*h*h*h,0); vec3 g=abs(v); e=vec4(max(e.x,d.y),min(e.y,y),max(e.z,g.x+g.y+g.z),max(e.w,nuOf(d))); } o0=s; o1=t; o2=e; }`,
   probe: head + `uniform sampler2D A,C,V,D,P; layout(location=0) out vec4 o0; layout(location=1) out vec4 o1;
 void main(){ vec3 q=texelFetch(P,ivec2(gl_FragCoord.xy),0).xyz; ivec3 p=clamp(ivec3(floor(q/h)),ivec3(0),n-1); ivec2 t=at(p); vec4 d=texelFetch(D,t,0), a=texelFetch(A,t,0); vec3 v=texelFetch(V,t,0).xyz, w=vec3(texelFetch(V,at(p+ivec3(1,0,0)),0).x,texelFetch(V,at(p+ivec3(0,1,0)),0).y,texelFetch(V,at(p+ivec3(0,0,1)),0).z);
-  float ox=1.0, least=1e9, r=1e9, T=0.0; vec3 g=q/h-0.5, c=floor(g), f=g-c; for(int i=0;i<8;i++){ ivec3 e=ivec3(i&1,(i>>1)&1,i>>2); ivec2 u=at(clamp(ivec3(c)+e,ivec3(0),n-1)); float y=texelFetch(A,u,0).x; vec2 z=texelFetch(D,u,0).xy; vec3 m=mix(1.0-f,f,vec3(e)); T+=z.y*m.x*m.y*m.z; ox=min(ox,y/z.x); least=min(least,y); r=min(r,z.x); } o0=vec4(T,ox,r,0.5*(v.x+w.x)); o1=vec4(0.5*(v.yz+w.yz),least,texelFetch(C,t,0).z/d.x); }`,
+  float ox=0.0, least=1e9, r=1e9, T=0.0, fl=0.0; vec3 g=q/h-0.5, c=floor(g), f=g-c; for(int i=0;i<8;i++){ ivec3 e=ivec3(i&1,(i>>1)&1,i>>2); ivec2 u=at(clamp(ivec3(c)+e,ivec3(0),n-1)); float y=texelFetch(A,u,0).x; vec4 z=texelFetch(D,u,0); vec3 m=mix(1.0-f,f,vec3(e)); float k=m.x*m.y*m.z; T+=z.y*k; ox+=y/z.x*k; fl+=z.w*k; least=min(least,y); r=min(r,z.x); } o0=vec4(T,ox,r,0.5*(v.x+w.x)); o1=vec4(0.5*(v.yz+w.yz),least,fl); }`,
   fill: `#version 300 es
 precision highp float; uniform vec4 a,b,c,d; layout(location=0) out vec4 oA; layout(location=1) out vec4 oB; layout(location=2) out vec4 oC; layout(location=3) out vec4 oD; void main(){ oA=a; oB=b; oC=c; oD=d; }`
 };
@@ -149,7 +149,7 @@ class FireGasGPU {
     const gl = this.gl, { A, B, C, V, F, D, D1, L, src, air } = this; gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST); this.dt = dt; this.drawSources(); const r = this.dt0 ? dt / this.dt0 : 0, f = this.fuel;
     this.run('carry', [A[1], B[1], C[1]], { A: A[0], B: B[0], C: C[0], V: V[0], D: D[0], SA: src[0], SB: src[1], SC: src[2], airA: [...air.slice(0, 4)], airC: [air[8], 0, 0, 0] });
     const pl = new Float32Array(32); this.pilot.slice(0, 8).forEach((p, i) => pl.set(p, 4 * i));
-    this.run('burn', [A[0], B[0], C[0], D1], { A: A[1], B: B[1], C: C[1], D: D[0], fuel: [f.soot, f.rad, f.Tign, f.Tcrit], powderK: f.powderK, pilot: pl, pilots: Math.min(8, this.pilot.length) });
+    this.run('burn', [A[0], B[0], C[0], D1], { A: A[1], B: B[1], C: C[1], D: D[0], SC: src[2], fuel: [f.soot, f.rad, f.Tign, f.Tcrit], powderK: f.powderK, pilot: pl, pilots: Math.min(8, this.pilot.length) });
     this.run('force', [V[1], F[1]], { V: V[0], D: D[0], D1, F0: F[0], SM: src[3], a1: 1 + 0.5 * r, a0: -0.5 * r, rhoAir: this.rhoAir }); F.reverse();
     this.run('setup', [L[0].K, L[0].b], { A: A[0], C: C[0], D1, V: V[1], leak: this.leak, p0: this.p });
     for (let q = 1; q < L.length; q++) this.run('coarsen', [L[q].K], { K: L[q - 1].K, ts2: L[q - 1].ts, cols2: L[q - 1].cols }, L[q]);
