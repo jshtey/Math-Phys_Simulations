@@ -15,27 +15,27 @@
     "commit": "9b11bea"
   },
   "terrain/terrain.js": {
-    "from": "terrain/terrain.js",
+    "from": "terrain/engine/terrain.js",
     "branch": "claude/adoring-cannon-feicqx",
     "commit": "71f7d6c"
   },
   "terrain/climate.js": {
-    "from": "terrain/climate.js",
+    "from": "terrain/engine/climate.js",
     "branch": "claude/adoring-cannon-feicqx",
     "commit": "71f7d6c"
   },
   "terrain/coast.js": {
-    "from": "terrain/coast.js",
+    "from": "terrain/engine/coast.js",
     "branch": "claude/adoring-cannon-feicqx",
     "commit": "71f7d6c"
   },
   "terrain/dunes.js": {
-    "from": "terrain/dunes.js",
+    "from": "terrain/engine/dunes.js",
     "branch": "claude/adoring-cannon-feicqx",
     "commit": "71f7d6c"
   },
   "terrain/slides.js": {
-    "from": "terrain/slides.js",
+    "from": "terrain/engine/slides.js",
     "branch": "claude/adoring-cannon-feicqx",
     "commit": "71f7d6c"
   }

@@ -3,6 +3,9 @@
      const land  = Handoff.land(source, { Router });          // a live Mountain, a saved one (Mountain.terrain(json)), or { nx, ny, cell, z, ... }
      const piece = Handoff.piece(land, { x, y, width: 800, height: 500, cell: 5 });
 
+     const land  = Handoff.terrain(t, { Router });           // a land of Terrain Engine V1 (terrain/terrain.js), with its latitude and its season of rain
+     const f     = land.sky(Eco);  f(day) = { sun, rain }    // factors on the ecosystem's usual day: sunlight for the latitude (Allen et al. 1998, FAO 56, eq. 21-25), rain by season. null for a land without a latitude
+
    UNITS, always: meters, m3 a year, meters of rain a year, degrees C. Heights are above the sea, which stands at 0.
    A map runs row by row from the north-west corner, x east and y south. Point i of a map stands at (i % nx) * cell, (i / nx | 0) * cell.
 

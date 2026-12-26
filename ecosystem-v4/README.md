@@ -1,8 +1,8 @@
-# Ecosystem V3: a land and the life on it
+# Ecosystem V4: life on many possible lands
 
-A 25 km region on 100 m cells ages by up to millions of years. Plants and one plant eater live on all of it, spread, evolve and change by chance. One patch, 800 x 500 m on 5 m cells, can be cut out of the map to see every animal, and handed back. Separate from Noah's `ecosystem3`, which it does not touch.
+Terrain Engine V1 grows a land from its causes (13 to 103 km wide). Plants and one plant eater live on all of it, spread, evolve and change by chance. One patch, about 800 x 500 m on 5 m cells, can be cut out of the map to see every animal, and handed back. `search/` looks through the space of possible lands for ones where life does well in different ways. Separate from Noah's `ecosystem3`, which it does not touch.
 
-Serve this folder and open `index.html` (the page uses a Web Worker). Tests: `node ecosystem-v4/tests/all.js`, about 5 minutes.
+Serve this folder and open `index.html` (the page uses a Web Worker). Tests: `node ecosystem-v4/tests/all.js`, about 5 minutes on 4 free cores.
 
 | File | What it does |
 |---|---|
@@ -16,10 +16,17 @@ Serve this folder and open `index.html` (the page uses a Web Worker). Tests: `no
 | `zoom.js` | The patch as the zoom of the map: takes its squares and animals out, puts them back |
 | `history.js` | Life and land together through deep time |
 | `genes.js` | Helper worker, so that several cores measure genes |
-| `region.js`, `sites.js` | The region with its one step size; finding a strait, a lake, a river |
+| `grown.js` | A land of Terrain Engine V1 that goes on aging, new or as saved |
+| `region.js` | The older land of V3 (25 km, two causes). Only the tests use it now |
+| `sites.js` | Finding a strait, a lake, a river |
+| `search/lab.js` | Grows a map from its causes, lets life live on it, measures it |
+| `search/search.js` | **The search**: random maps, then MAP-Elites |
+| `search/full.js`, `report.js` | Does the quick run tell what the full one finds? Which causes matter? |
+| `search/keep.js`, `pictures.js` | Saves the chosen maps and their pictures in `maps/` |
+| `terrain/` | Terrain Engine V1, exact copies |
 | `hooks.js` | The 14 places where the ecosystem asks the land something |
 | `update.js` | Fetches newer engine and ecosystem files: `node update.js --fetch`, then run the tests |
-| `land/`, `eco/world.js` | Exact copies, never edited. `sources.json` says from which commit |
+| `land/`, `terrain/`, `eco/world.js` | Exact copies, never edited. `sources.json` says from which commit |
 | `eco/world-land.js` | Built from `eco/world.js` by `hooks.js`. Do not edit |
 | `worker.js`, `page.js`, `index.html`, `style.css` | The test page |
 

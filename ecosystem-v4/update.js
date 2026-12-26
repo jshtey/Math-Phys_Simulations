@@ -5,7 +5,7 @@ const git = (...a) => execFileSync('git', a, { cwd: __dirname, maxBuffer: 1 << 2
 const FROM = [
   { branch: 'claude/gallant-thompson-vroikk', files: { 'engine/land/mountain.js': 'land/mountain.js', 'engine/land/plates.js': 'land/plates.js' } },
   { branch: 'claude/cool-noether-1pptpe', files: { 'ecosystem3/world.js': 'eco/world.js' } },
-  { branch: 'claude/adoring-cannon-feicqx', files: Object.fromEntries(['terrain', 'climate', 'coast', 'dunes', 'slides'].map(f => ['terrain/' + f + '.js', 'terrain/' + f + '.js'])) }
+  { branch: 'claude/adoring-cannon-feicqx', files: Object.fromEntries(['terrain', 'climate', 'coast', 'dunes', 'slides'].map(f => ['terrain/engine/' + f + '.js', 'terrain/' + f + '.js'])) }
 ];
 const log = {};
 for (const { branch, files } of FROM) {
