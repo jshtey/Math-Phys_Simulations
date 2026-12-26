@@ -57,3 +57,4 @@ label.c{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:500
 @media(max-width:1000px){#read.show{background:var(--bg);padding:6px 16px 12px}#read.show #rshort{margin-left:auto;text-decoration:none!important}}
 #head,#read{z-index:1}
 #out{margin-bottom:6px;flex-wrap:wrap;max-width:min(430px,calc(100vw - 36px))}#ways .main{background:var(--hot);color:var(--hotink)}#ways .main:hover{background:#c93620}
+#fmouse{grid-column:1/-1;font-weight:600;margin:2px 0 0}
