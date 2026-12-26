@@ -90,7 +90,7 @@ The smallest leaf is now 0.2 cm² instead of 6 cm², so needles are possible. Ol
 - The first tree of the page is a new flat top. The old one uses more sugar than it makes under the corrected physics and dies at 21 to 23 years.
 - The definitions of the 23 models are from memory of the book's key. Koriba, Prévost, Fagerlind, Petit, Nozeran, McClure, Aubréville and Cook were checked against excerpts of a reprint of it.
 
-`worlds.js 500 4`: seven worlds, four stands each, about 10 generations, all from the same random starts (`worlds-result.txt`). Clear against the spread between stands: on dry land the wood grows denser (744 ± 178 against 414 ± 186 kg/m3), the leaf area is a third, and starving is 29% of deaths against 6%; in the heavy world trunks are twice as thick for their height (30 ± 6 against 15 ± 6%); under the red star a stand makes a sixth of the seed. Not clear: height, in any world. Four stands are few.
+`worlds.js 500 4`: seven worlds, four stands each, about 15 generations, all from the same random starts (`worlds-result.txt`), after the corrections. Clear against the spread between stands: on dry land the leaf area is a fifth of Earth's (0.8 ± 0.2 against 4.0 ± 0.5), and under the red star a stand has about a quarter of the leaf and makes a fifth of the seed. Not clear: height and wood density in any world, and thicker trunks in the heavy world, which the first version did show. Starving is now the main death (46% on Earth, 6% before), because growth no longer stops at the piece limit. Four stands are few.
 
 ## Where the space is still too small
 
