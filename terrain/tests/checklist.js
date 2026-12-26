@@ -1,0 +1,13 @@
+/* Can the engine make every kind of land on Earth? The World Terrestrial Ecosystems map (Sayre et al. 2020) sorts land into 18 climate regions x 4 landforms (x plant cover).
+   Nothing is set to be a region: the causes below are given (latitude, warmth, rain, uplift), the engine runs, and what comes out is named afterwards.
+   node terrain/tests/checklist.js [k of 4]    prints one line for each of the 72, and the misses */
+'use strict';
+const T = require('../engine/terrain.js'), { check, note } = require('./tools.js'), turn = process.argv[2] === undefined ? -1 : +process.argv[2];
+const zones = { Tropical: { latitude: 5, seaside: 0.6 }, Subtropical: { latitude: 28, seaside: 0.4 }, 'Warm temperate': { latitude: 37, seaside: 0.4 }, 'Cool temperate': { latitude: 47, seaside: 0.4 }, Boreal: { latitude: 60, seaside: 0.35 }, Polar: { latitude: 72, seaside: 0.8 } };
+const wets = { moist: 1.1, dry: 0.4, desert: 0.03 };          // rain over what the air could take, roughly: 1.1, 0.4, 0.03
+const forms = { plains: { low: 0, high: 40, rough: 12, uplift: 0.005, bend: 1, width: 60000, years: 1e5 }, tablelands: { n: 100, low: 0, high: 250, rough: 12, uplift: 0.1, bend: 6, width: 24000, years: 2e5, hardness: 0.4 }, hills: { n: 100, low: 0, high: 40, rough: 85, grain: 2000, uplift: 0.12, bend: 1, width: 24000, years: 1e5 }, mountains: { low: 0, high: 500, rough: 500, uplift: 0.6, bend: 1, width: 60000, years: 3e5 } };
+let k = 0; const hit = [], miss = [];
+for (const z in zones) for (const w in wets) for (const f in forms) { if (turn >= 0 && k++ % 4 !== turn) continue; const { years, ...g } = forms[f], c = new T.Climate(Object.assign({}, T.base, zones[z], { rain: 0.5 })), mid = f === 'mountains' ? 900 : f === 'tablelands' ? 200 : 60, warmer = f === 'mountains' ? 5 : 1, pet = c.at(mid - warmer / 0.0065, 0.5, 1).pet, rain = Math.max(0.005, pet * wets[w] / (f === 'mountains' ? 1.25 : 1));
+  const t = new T(Object.assign({ n: 66, seed: 11, base: 10 }, g, zones[z], { warmer, rain })); t.run({ years }); const s = t.summary(), want = z + ' ' + w, ok = s.region === want && s.landform === f; (ok ? hit : miss).push(want + ' ' + f);
+  console.log((ok ? 'came out  ' : 'MISSED    ') + (want + ' ' + f).padEnd(36) + (ok ? '' : `got ${s.region} ${s.landform}; `) + `${s.temp.toFixed(0)} C, ${s.rain.toFixed(2)} m, relief ${s.relief | 0} m, ${s.biomes.slice(0, 2).map(b => b[0] + ' ' + Math.round(b[1] * 100) + '%').join(', ')}`); }
+note(`${hit.length} of ${hit.length + miss.length} came out`); check('at least 80% of the kinds of land come out', hit.length / (hit.length + miss.length) >= 0.8);
