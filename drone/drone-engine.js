@@ -162,11 +162,13 @@ class DroneEngine {
     return () => off.forEach(f => f());
   }
   /* In a page: every control of the drone, the same in all sims. Call it once with the element that shows the picture, then step() reads the controls by itself.
-       Scroll: faster, or slower and then backward. Press the wheel, or F: stop. Left drag: look. Shift + scroll: zoom. Space or E: up. Q or Alt: down.
+       Scroll: faster, or slower and then backward. Press the wheel, or F: stop. Shift + scroll: zoom. Space or E: up. Q or Alt: down.
+       A click on the picture, or T, takes the mouse: moving it looks around, left click held goes down, right click held goes up. T or Escape gives it back.
+       While the mouse is free, left drag looks and all other clicks are the page's own.
        W S: speed in easy mode, forward and back in real mode. A D: turn, or sideways in real mode. Arrows: turn and look.
      o: { fov: () => degrees from top to bottom of the picture now, then: what => ... after a stop, zoomMost: 15,
-          mouse: state => ... turns mouse look on (a trial): a click or T takes the mouse, T or Escape gives it back. state: 'free', 'locked' or 'refused' }
-     Returns { zoom: 1 is the widest view, lens(fov): that angle zoomed in, touch: add turn, look, climb, forward, side from sticks on the screen, stop(), clear(), off(), and with mouse look locked, lock(), free() } */
+          mouse: state => ... to show who has the mouse: 'free', 'locked' or 'refused' by the browser. false: never take it }
+     Returns { zoom: 1 is the widest view, lens(fov): that angle zoomed in, touch: add turn, look, climb, forward, side from sticks on the screen, stop(), clear(), off(), and where the browser can lend its mouse, locked, lock(), free() } */
   controls(el, o = {}) {
     const keys = {}, off = [], on = (t, n, f, c) => { t.addEventListener(n, f, c); off.push(() => t.removeEventListener(n, f, c)); }, is = (...a) => a.some(c => keys[c]) ? 1 : 0, FLY = ['Space', 'KeyE', 'KeyQ', 'AltLeft', 'AltRight', 'KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
     let drag = null, tap = false; const typing = t => t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable || t.tagName === 'INPUT' && !/^(range|checkbox|radio|button)$/.test(t.type);
@@ -174,18 +176,22 @@ class DroneEngine {
     const C = { zoom: 1, touch: {}, lens: f => 2 * Math.atan(Math.tan(f * PI / 360) / C.zoom) * 180 / PI, clear() { for (const k in keys) keys[k] = false; drag = null; }, stop() { const what = this_.stop(); C.clear(); if (o.then) o.then(what); return what; }, off() { C.clear(); C.touch = {}; off.forEach(f => f()); if (this_.hands === hands) { this_.hands = null; hands(0); } } }, this_ = this;
     const hands = dt => {
       const i = this.input, t = Object.assign({ turn: 0, look: 0, climb: 0, forward: 0, side: 0 }, C.touch), real = this.mode === 'real', ws = is('KeyW') - is('KeyS'), ad = is('KeyD') - is('KeyA'), way = is('ArrowRight') - is('ArrowLeft');
-      i.climb = clamp(is('KeyE', 'Space') - is('KeyQ', 'AltLeft', 'AltRight') + t.climb, -1, 1); i.look = clamp(is('ArrowUp') - is('ArrowDown') + t.look, -1, 1);
+      i.climb = clamp(is('KeyE', 'Space', 'Mouse2') - is('KeyQ', 'AltLeft', 'AltRight', 'Mouse0') + t.climb, -1, 1); i.look = clamp(is('ArrowUp') - is('ArrowDown') + t.look, -1, 1);
       i.turn = clamp(way + (real ? 0 : ad) + t.turn, -1, 1); i.forward = real ? clamp(ws + t.forward, -1, 1) : 0; i.side = real ? clamp(ad + t.side, -1, 1) : 0; if (!real && ws) this.nudge(ws * .32 * dt);
     };
-    if (o.mouse && el.requestPointerLock) {                                                   // mouse look: the browser holds the mouse, and moving it turns the camera
-      let want = false, freed = -1e9, since = 0, again = 0; const doc = el.ownerDocument, now = () => performance.now(); C.locked = false;
-      const no = () => { if (!want || C.locked || again < 0) return; if (!again && now() - freed < 1500) { again = setTimeout(() => { again = -1; if (want) ask(); again = 0; }, max(50, 1350 - now() + freed)); return; } if (again) return; want = false; o.mouse('refused'); };
+    if (o.mouse !== false && el.requestPointerLock) {                                                   // mouse look: the browser holds the mouse, and moving it turns the camera
+      let want = false, freed = -1e9, since = 0, again = 0; const tell = s => { if (o.mouse) o.mouse(s); }, mine = {}, doc = el.ownerDocument, now = () => performance.now(); C.locked = false;
+      const no = () => { if (!want || C.locked || again < 0) return; if (!again && now() - freed < 1500) { again = setTimeout(() => { again = -1; if (want) ask(); again = 0; }, max(50, 1350 - now() + freed)); return; } if (again) return; want = false; tell('refused'); };
       const ask = () => { try { const p = el.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { no(); } };        // a refusal also sends pointerlockerror
       C.lock = () => { if (want) return; want = true; ask(); }; C.free = () => { want = false; clearTimeout(again); again = 0; if (doc.pointerLockElement === el) doc.exitPointerLock(); };
-      on(doc, 'pointerlockchange', () => { const l = doc.pointerLockElement === el; if (l === C.locked) return; C.locked = l; since = now(); drag = null; clearTimeout(again); again = 0; if (l && !want) { C.free(); return; } if (!l) { want = false; freed = now(); C.clear(); } o.mouse(l ? 'locked' : 'free'); });
+      on(doc, 'pointerlockchange', () => { const l = doc.pointerLockElement === el; if (l === C.locked) return; C.locked = l; since = now(); drag = null; clearTimeout(again); again = 0; if (l && !want) { C.free(); return; } if (!l) { want = false; freed = now(); C.clear(); } tell(l ? 'locked' : 'free'); });
       on(doc, 'pointerlockerror', no);
-      on(doc, 'mousemove', e => { if (!C.locked) return; if (doc.querySelector('dialog[open]')) { C.free(); return; } const x = e.movementX, y = e.movementY; if (max(abs(x), abs(y)) > (now() - since < 300 ? 100 : 500)) return;       // some browsers report a huge jump, mostly just after the lock
+      on(doc, 'mousemove', e => { if (!C.locked) return; if (doc.querySelector('dialog[open]')) { C.free(); return; } if (!(e.buttons & 1)) keys.Mouse0 = false; if (!(e.buttons & 2)) keys.Mouse2 = false; const x = e.movementX, y = e.movementY; if (max(abs(x), abs(y)) > (now() - since < 300 ? 100 : 500)) return;       // some browsers report a huge jump, mostly just after the lock
         if (!this.trip) look(-x, -y); });                                                      // mouse right looks right; a drag pulls the picture along instead. A nudge of the mouse doesn't end a trip: keys, scrolling or F do
+      // While the drone has the mouse, both buttons are its own: nothing else on the page hears them. The rest of a press that began then is swallowed too, so letting go after T does nothing
+      for (const n of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick', 'auxclick', 'contextmenu']) on(window, n, e => {
+        const k = n === 'contextmenu' ? 2 : e.button; if (k !== 0 && k !== 2) return; if (n === 'mousedown') { mine[k] = C.locked; if (C.locked) { this.trip = null; keys['Mouse' + k] = true; } } if (n === 'mouseup') keys['Mouse' + k] = false;
+        if (C.locked || mine[k] && !n.endsWith('down')) { e.stopImmediatePropagation(); if (n !== 'pointerdown') e.preventDefault(); } }, { capture: true });
       on(el, 'click', e => { if (!C.locked && tap && !e.button) C.lock(); });
       on(window, 'keydown', e => { if (e.code === 'Escape') { C.free(); return; } if (e.code !== 'KeyT' || e.repeat || e.ctrlKey || e.metaKey || typing(e.target) || doc.querySelector('dialog[open]')) return; e.preventDefault(); want ? C.free() : C.lock(); });
       off.push(() => C.free());

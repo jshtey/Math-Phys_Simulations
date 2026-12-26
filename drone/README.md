@@ -42,7 +42,7 @@ Each plug-in gets `(p, t, place, size)`: plain meters `[x, y, z]`, the time in s
 One call gives a page all of them. After it, `drone.step()` reads the controls by itself.
 
 ```js
-const hand = drone.controls(canvas, { fov: () => camera.fov, then: what => say(what) });
+const hand = drone.controls(canvas, { fov: () => camera.fov, then: what => say(what), mouse: state => show(state) });
 camera.fov = hand.lens(60);                                // each picture: your widest view in degrees, zoomed in
 ```
 
@@ -50,7 +50,10 @@ camera.fov = hand.lens(60);                                // each picture: your
 | --- | --- |
 | Scroll forward, back | Faster; slower, and past zero backward. It rests at a standstill for three notches first |
 | Press the scroll wheel, or F | Stops, always |
-| Left click and drag | Looks around |
+| Click on the picture, or T | Takes the mouse; T or Escape gives it back |
+| Move the mouse, while taken | Looks around |
+| Hold left click, right click, while taken | Down, up |
+| Left click and drag, while the mouse is free | Looks around |
 | Shift + scroll, or a pinch on a trackpad | Zooms, from your widest view to 15 times |
 | Space or E, Q or Alt | Up, down |
 | W S | Speed in easy mode; forward and back in real mode |
@@ -59,7 +62,7 @@ camera.fov = hand.lens(60);                                // each picture: your
 
 In real mode, scrolling sets `drone.cruise`, a speed that the autopilot keeps with no key held. The dial stays the speed at full stick. `hand.touch = { climb, turn, look, forward, side }` adds sticks on the screen, `hand.stop()` is for a stop button, and `hand.off()` takes all of it away. For your own buttons, `drone.nudge(0.04)` is one notch faster. Don't also write to `drone.input`: `step()` overwrites it.
 
-**Mouse look, on trial.** Add `mouse: state => show(state)` to the options. Then a click on the picture or T takes the mouse, and moving it turns the camera with no button held. T or Escape gives it back. `state` is `'locked'`, `'free'` or `'refused'`; show the way out while it is locked. Dragging still works while the mouse is free. After Escape, browsers refuse for about a second, so it asks once more by itself. During a trip, moving the mouse does nothing.
+**Mouse look.** While the drone has the mouse, both buttons belong to it and nothing else on the page hears them. So tools work while the mouse is free, and T switches. The click that takes the mouse doesn't move the drone. The `mouse: state => show(state)` option tells the page who has it: `'locked'`, `'free'` or `'refused'`. While it is locked, always show the way out, such as "Left click down, right click up. T or Esc: free the mouse". After Escape, browsers refuse for about a second, so it asks once more by itself. During a trip, moving the mouse does nothing. `mouse: false` leaves mouse look out. Call `hand.off()` when the drone stops flying: until then, a click on the picture takes the mouse.
 
 Ctrl and Shift are not flying keys: Ctrl + W closes the tab. On Windows, Alt + Space opens the window's menu, and no page can block that.
 
