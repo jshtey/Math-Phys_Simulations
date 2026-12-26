@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ant colony V1</title>
-<meta name="claude:search" content="A 3D outdoor ant colony game and simulator. A nest lies in the ground of a meadow; open the soil with a sliding cut, or follow one ant and read what she does, why, and her diary. Ants dig real tunnels, follow scent trails to food, raise young, fight rival nests and grow through six stages. Drop food, dig, make rain, breed queens and fly through the nest. Also known as an ant hill or ant nest sandbox.">
+<meta name="claude:search" content="A 3D outdoor ant colony game and simulator. A nest lies in the ground of a meadow; open the soil with a sliding cut, or follow one ant and read what she does, why, and her diary. Ants dig real tunnels, follow scent trails to food, raise young, fight rival nests and grow through six stages. All 25 ant jobs, from nurse and drone to honeypot, farmer, weaver and paramedic. Drop food, dig, make rain, breed queens and fly through the nest. Also known as an ant hill or ant nest sandbox.">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@500;700;800&display=swap">
 <style>
@@ -106,6 +106,9 @@ details{border-top:1px solid var(--line);padding:4px 0}summary{font:600 17px var
  #fly{flex-wrap:wrap;justify-content:center;gap:4px 12px;padding:8px 12px;bottom:auto;top:8px;left:8px;right:8px;transform:none;max-width:none;width:auto;font-size:14px}#fly>div{flex-basis:100%}.stick{bottom:40px}.flying #say{display:none!important}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.jobname{display:inline-block;background:var(--leaf);color:#fff;border-radius:9px;padding:2px 10px;font:600 15px var(--head);margin:8px 0 0!important}.jobname+h3{margin-top:4px!important}
+.job{border-top:1px solid var(--line);padding:10px 0 12px}.job>div{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:46px;font:600 18px var(--head)}.job span{color:var(--soft);margin-left:6px}.job p{margin:2px 0}.job .real{color:var(--soft);font-size:14px}.job .btn{margin:0;white-space:nowrap}
+.kinds{display:grid;grid-template-columns:1fr 1fr;gap:8px}.kinds button{min-height:52px;padding:6px 10px;border:2px solid var(--line);border-radius:12px;background:#fff;text-align:left;font:inherit;font-size:15px;color:inherit;cursor:pointer}.kinds b,.kinds i{display:block;line-height:1.2}.kinds i{font-size:12px;color:var(--soft)}.kinds [aria-pressed=true]{border-color:var(--sun);background:#fff6dc}
 </style>
 </head>
 <body>
@@ -128,6 +131,7 @@ details{border-top:1px solid var(--line);padding:4px 0}summary{font:600 17px var
 <script src="soil.js"></script>
 <script src="trails.js"></script>
 <script src="ants.js"></script>
+<script src="jobs.js"></script>
 <script src="view.js"></script>
 <script src="app.js"></script>
 </body>
