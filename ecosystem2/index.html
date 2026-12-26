@@ -27,6 +27,7 @@
     <span class="seg" id="speed" role="group" aria-label="Speed"><button data-v="6">Slow</button><button data-v="30">Normal</button><button data-v="1000">Fast</button></span>
     <select id="show" aria-label="What the map shows"><option value="land">Land</option><option value="night">Night</option><option value="water">Water</option><option value="temp">Temperature</option><option value="soil">Nutrients</option><option value="fungi">Fungi</option><option value="dead">Dead matter</option></select>
   </div>
+  <div id="mixrow" role="group" aria-label="Who lives here. Press one to see more"><i id="mixline" aria-hidden="true"></i><span id="mixbtns"></span></div>
   <div class="countrow"><p id="hint" role="status" hidden></p><p id="count" class="hint"></p><button class="link" id="t-key">Icon key</button></div>
   <div id="brushbox" hidden><label>Size <input type="range" id="brush" min="1" max="12" step="1" value="4"></label><label id="strongbox">Strength <input type="range" id="strong" min="0" max="100" step="5" value="50"></label><button class="btn" id="brushoff">Done</button></div>
   <div id="handbox" hidden><span class="seg" id="handsize" role="group" aria-label="What the hand takes"><button data-g="0" aria-pressed="true">One</button><button data-g="1" aria-pressed="false">Group</button><button data-g="2" aria-pressed="false">Land</button></span><span id="handsays">Drag anything: animals, people, homes, trees, rocks, water, fire, monsters. Or tap it, then tap where it should go. Let go while moving fast to throw an animal or a person.</span><button class="btn" id="handshake" hidden>Shake it</button><button class="btn" id="handoff">Done</button></div>
@@ -42,13 +43,23 @@
 <div class="newsbox"><div class="newshead"><h3>What just happened</h3><button class="btn" id="tostory">Story so far</button></div><ul id="news"></ul></div>
 </div>
 <div class="ctl" id="panels">
-  <div class="menu" id="menu"><div class="tabs" role="tablist" id="tabs" aria-label="Everything you can do"><button role="tab" id="t-animals" data-t="zoo">Animals</button><button role="tab" id="t-people" data-t="people">People</button><button role="tab" id="t-plants" data-t="flora">Plants</button><button role="tab" id="t-land" data-t="land">Land</button><button role="tab" id="t-lab" data-t="lab">Lab</button><button role="tab" id="t-weather" data-t="weather">Weather</button><button role="tab" id="t-hazard" data-t="hazard">Disasters</button><button role="tab" id="t-monsters" data-t="monsters">Monsters</button><button role="tab" id="t-world" data-t="world">World</button><button role="tab" id="t-charts" data-t="charts">Charts</button></div>
+  <div class="menu" id="menu"><div class="tabs" role="tablist" id="tabs" aria-label="Everything you can do"><button role="tab" id="t-worlds" data-t="worlds">Worlds</button><button role="tab" id="t-animals" data-t="zoo">Animals</button><button role="tab" id="t-people" data-t="people">People</button><button role="tab" id="t-plants" data-t="flora">Plants</button><button role="tab" id="t-land" data-t="land">Land</button><button role="tab" id="t-lab" data-t="lab">Lab</button><button role="tab" id="t-weather" data-t="weather">Weather</button><button role="tab" id="t-hazard" data-t="hazard">Disasters</button><button role="tab" id="t-monsters" data-t="monsters">Monsters</button><button role="tab" id="t-world" data-t="world">Rules</button><button role="tab" id="t-charts" data-t="charts">Charts</button></div>
   <div class="subs" id="subs" role="group" aria-label="More choices" hidden></div></div>
 
   <section id="key" aria-label="Key">
     <div id="keylist"></div>
     <div id="howto"></div>
   </section>
+
+  <section id="worlds" role="tabpanel" aria-labelledby="t-worlds" hidden>
+    <div class="row worldbtns" id="life" role="group" aria-label="This world"><button class="btn pri" id="fresh">New world</button><button class="btn" id="surprise">Surprise me</button><button class="btn" id="restart">Restart ecosystem</button><button class="btn bad" id="killall">Kill all</button></div>
+    <p class="hint">Or press a ready-made one. It starts at once and replaces the world you have.</p>
+    <div class="pickrow" id="worldgroups" role="group" aria-label="Kinds of worlds"></div>
+    <div id="worldlist"></div>
+    <p class="hint">Nobody is meant to win: every start is a little different. New world has a coast and random species. Restart ecosystem keeps this land and lets new animals go.</p>
+  </section>
+
+  <section id="split" role="region" aria-label="Who lives here" hidden></section>
 
   <section id="zoo" role="tabpanel" aria-labelledby="t-animals" hidden>
     <p class="hint" id="zoohint">Pick one, then tap the map to let a group go there.</p>
@@ -59,10 +70,10 @@
   </section>
 
   <section id="land" role="tabpanel" aria-labelledby="t-land" hidden>
-    <h2>Paint the land</h2><p class="hint">Pick one, then tap or drag on the map. Size is under the map.</p>
+    <details class="fold" name="land" open><summary>Paint the land</summary><p class="hint">Pick one, then tap or drag on the map. Size is under the map.</p>
     <div class="brushes tiles" id="lands" role="group" aria-label="Paint a kind of land"><button class="chip" id="wipe" data-brush="clear">Clear</button></div>
-    <h2>Water and materials</h2><p class="hint" id="stuffsays">Pick one, then tap or drag on the map.</p>
-    <div class="brushes jars" id="stuff" role="group" aria-label="Put a material on the map"></div>
+    </details><details class="fold" name="land"><summary>Water and materials</summary><p class="hint" id="stuffsays">Pick one, then tap or drag on the map.</p>
+    <div class="brushes jars" id="stuff" role="group" aria-label="Put a material on the map"></div></details>
   </section>
 
   <section id="monsters" role="tabpanel" aria-labelledby="t-monsters" hidden>
@@ -80,7 +91,7 @@
     <p class="hint">Tap one to start it. Tap it again to stop it. You can run several at once. The sliders also change what is already running.</p>
     <details class="fold more"><summary>More weather controls</summary><div id="callmore"></div><button class="btn" id="callauto">Set these back to automatic</button></details>
     </details>
-    <details class="fold" open><summary>Climate</summary>
+    <details class="fold"><summary>Climate</summary>
     <div class="chips" id="presets"></div>
     <div class="sl"><label for="temp">Temperature</label><input type="range" id="temp" min="-20" max="40" step="0.5"><output id="tempout"></output></div>
     <div class="sl"><label for="swing">Seasons</label><input type="range" id="swing" min="0" max="25" step="0.5"><output id="swingout"></output></div>
@@ -93,12 +104,14 @@
   </section>
 
   <section id="hazard" role="tabpanel" aria-labelledby="t-hazard" hidden>
+    <label class="tick"><input type="checkbox" id="aimed" checked>Let me choose the place on the map</label>
+    <div id="hazards"></div>
+    <details class="fold" open><summary>Size, strength and time</summary>
     <div class="sl"><label for="power">How big</label><input type="range" id="power" min="0" max="100" step="1" value="50"><output id="powerout"></output></div>
     <div class="sl"><label for="force">How strong</label><input type="range" id="force" min="0" max="100" step="1" value="50"><output id="forceout"></output></div>
     <div class="sl"><label for="hazdays">How long</label><input type="range" id="hazdays" min="1" max="30" step="1" value="1"><output id="hazdaysout"></output></div>
     <div class="sl"><label for="howmany">How many</label><input type="range" id="howmany" min="1" max="10" step="1" value="1"><output id="howmanyout"></output></div>
-    <label class="tick"><input type="checkbox" id="aimed" checked>Let me choose the place on the map</label>
-    <div id="hazards"></div>
+    </details>
     <details class="fold more"><summary>More disaster controls</summary><div id="hazmore"></div><button class="btn" id="hazauto">Set these back to automatic</button></details>
     <label class="tick"><input type="checkbox" id="auto">Disasters also come by themselves</label>
   </section>
@@ -118,10 +131,10 @@
 
   <section id="flora" role="tabpanel" aria-labelledby="t-plants" hidden>
     <div id="plantcard"></div>
-    <h2>Plant something</h2><p class="hint">Pick one, then tap or drag on the map.</p><div class="chips" id="realplants"></div>
+    <details class="fold" name="flora" open><summary>Plant something</summary><p class="hint">Pick one, then tap or drag on the map.</p><div class="chips" id="realplants"></div>
     <div class="row brushes" id="brushes" role="group" aria-label="Wild plants of this land"><span>Wild ones:</span><button class="chip" data-brush="tree">Trees</button><button class="chip" data-brush="shrub">Shrubs</button><button class="chip" data-brush="grass">Grass</button></div>
-    <h2>Growing now</h2><p class="hint">Tap one to see what it is and what eats it. You can also tap a plant on the map.</p>
-    <div id="plantlist" class="kinds"></div>
+    </details><details class="fold" name="flora"><summary>Growing now</summary><p class="hint">Tap one to see what it is and what eats it. You can also tap a plant on the map.</p>
+    <div id="plantlist" class="kinds"></div></details>
   </section>
 
   <section id="lab" role="tabpanel" aria-labelledby="t-lab" hidden>
@@ -240,8 +253,10 @@
 <li>Fewer foragers live where little grows. That link is measured (Tallavaara and others 2018). That their number follows plant growth in a straight line is my choice.</li>
 <li>Camps are small, about 6 to 15 people in the first ages, so that there can be many. Real groups were often larger.</li>
 <li>Foragers in cold or dry places store up to about 120 days of food, and frozen food hardly rots. Near the ocean they fish. Before this, everybody on the tundra starved within three years. Real foragers get less of their food from plants the closer they live to the poles (<a href="https://pubmed.ncbi.nlm.nih.gov/21745624/">a study of 229 diets</a>), but how much is stored and caught here is my choice. The fish themselves are not simulated: their matter comes in from the ocean, and the books count it. Farmers whose stores are nearly empty go gathering instead of farming.</li>
-<li>The last few people get help, and that is made up. When fewer than 12 are left, relatives from outside the map bring food, new people join sooner, and nobody dies of thirst. This stops from the railways on, and in the versus worlds. If everybody is gone, new people come after 90 days, or after a year while a monster is around. Monsters, disasters, animals and you can still kill everybody. The slider for newcomers under World turns the help off.</li>
-<li>Any animal can attack people. How hostile each kind is, how often it attacks and how it ends are all made up. Real attacks are much rarer. For the real animals the number follows how they are known to behave: bison have injured more people in Yellowstone than any other animal (US National Park Service). Other kinds get one from their size, wariness and food. An animal that you put down close to people is upset for 30 days and attacks 50 times as often as one that nobody disturbed. An attack is less often deadly when the animal is lighter than the person, and later ages defend themselves better. In 10 test worlds on the smaller map, 10 bison put down on a camp of 28 cave people attacked 13 times in 30 days and killed 5 people on average, and about 5 bison were left. Against 30 people of the Electric Age they killed fewer than 1, and in the Computer Age nobody. Tame and sleeping animals do not attack. Set the hostility of a kind in the Lab. Danger from animals, under World, multiplies it for all kinds, and at none no animal attacks.</li>
+<li>The last few people get help, and that is made up. When fewer than 12 are left, relatives from outside the map bring food, new people join sooner, and nobody dies of thirst. This stops from the railways on, and in the versus worlds. If everybody is gone, new people come after 90 days, or after a year while a monster is around. Monsters, disasters, animals and you can still kill everybody. The slider for newcomers under Rules turns the help off.</li>
+<li>The first world you see is always the same one. I tried 14 starts by chance and picked one that still had plant eaters, hunters and people after most of two years. New world is pure chance, and there some groups often die out.</li>
+<li>The percents under the map count animals and people, each one the same, or by weight if you choose that. Plants are not in them, because a plant here is an amount on a square and not a number. Plant eaters, hunters and so on are sorted by the food gene that each kind came with, and the lines between them are my choice: up to 17% meat is a herbivore, up to 35% an omnivore, up to 83% a carnivore, above that a scavenger.</li>
+<li>Any animal can attack people. How hostile each kind is, how often it attacks and how it ends are all made up. Real attacks are much rarer. For the real animals the number follows how they are known to behave: bison have injured more people in Yellowstone than any other animal (US National Park Service). Other kinds get one from their size, wariness and food. An animal that you put down close to people is upset for 30 days and attacks 50 times as often as one that nobody disturbed. An attack is less often deadly when the animal is lighter than the person, and later ages defend themselves better. In 10 test worlds on the smaller map, 10 bison put down on a camp of 28 cave people attacked 13 times in 30 days and killed 5 people on average, and about 5 bison were left. Against 30 people of the Electric Age they killed fewer than 1, and in the Computer Age nobody. Tame and sleeping animals do not attack. Set the hostility of a kind in the Lab. Danger from animals, under Rules, multiplies it for all kinds, and at none no animal attacks.</li>
 <li>All the numbers for taming are made up too: from the first farmers on, people tame plant eaters that live in herds, at most one for each person.</li>
 <li>Real foragers need far more land than this map. Here they can eat about 2% of the plants in a square each time they pass.</li>
 <li>Left out: war, trade, religion, money, cities’ waste, families and choices.</li>
@@ -249,7 +264,7 @@
 <li>Every animal has its own icon. When there are many, the icons get smaller, and animals standing on one spot are drawn a little apart so you can see them. The icons glide after the animals, which can walk far in a day. Only the picture does this. A number at a camp, such as ×5, says how many people are at home; zoom in to see them.</li>
 <li>Zoom in to see a word under each one. For animals it is what they really did that day in the model. For people it is the work they did for their camp. Where each person walks is only for show.</li>
 <li>Names such as “Lone donkey” or “Snoozy badger” are nicknames made from the genes: the animal word from the food and size, the first word from how it lives and looks. In the lab the name changes as you change the genes, unless you type your own. The animals are invented, so a “pig” here is just a big plant eater. No two species in a world share a name.</li>
-<li>People clear animals that crowd their camp, from Stone Age hunters on. When more wild animals than people stand near, up to half the workers go after the extra ones, and each later age is better at it. No published rate was found, so these numbers are made up. The Hunting slider under World makes it stronger or stops it. For food, people hunt less in later ages, because they farm.</li>
+<li>People clear animals that crowd their camp, from Stone Age hunters on. When more wild animals than people stand near, up to half the workers go after the extra ones, and each later age is better at it. No published rate was found, so these numbers are made up. The Hunting slider under Rules makes it stronger or stops it. For food, people hunt less in later ages, because they farm.</li>
 <li>The ready-made people in the lab are made up: which traits each kind has, and how strong. Hunters, gatherers, farmers, herders and builders are ways of life, and giants, tiny people and the rest are fantasy. None stands for a real people. Several kinds can live here at once. A child is the kind its mother is.</li>
 <li>People from the lab: a bigger body costs more food by the same measured rule as for animals. Walking further costs what the measured walking formula says, on top of 8 km a day, which is made up. Longer life and standing more heat and cold cost upkeep, at the made-up prices of the animals. Hunting skill has no price, because I know no law for it. More children have none either, but each child’s body comes out of its mother’s.</li>
 <li>Children of lab people are halfway between their mother and a man of the camp, give or take about 2%. Real children vary more. People who join a camp are like the people in it. A jump keeps the average traits, but how many people there are afterwards comes from the formulas for ordinary people.</li>
@@ -300,7 +315,7 @@
 <li>Every new world now has a coast, with an ocean, a beach and sometimes an island, and caves, an oasis if there is a desert, and small ponds. Where they lie is chance, how many there are is my choice. The ocean always stays at the same level, because it is far bigger than this map. Nothing drinks from it, and newcomers don't land in it. The ready-made worlds keep the land they had.</li>
 <li>The air deep in a cave stays all year close to <a href="https://home.nps.gov/articles/000/cave-climates-of-great-basin-national-park.htm">the average temperature of the place outside</a>, says the National Park Service. A cave here has exactly that average. My choices: storms, hail and lightning don't reach animals in a cave, animals go there in bad weather, cave people start beside one, and before the stone villages 8 in 10 people within 35 m of a cave are safe in it.</li>
 <li>With the Hand on Land you can pick up a lake, a forest, a cave, a beach, a hill or a piece of the ocean. This is made up. The two places trade, so no water, soil or plant is made or lost. Animals, people and homes stay on their own ground and come along. A lake keeps its depth. A piece of ocean set down inland becomes a salt lake. Waves, rivers and wind don't wear the land down here.</li>
-<li>In a world with many kinds of land, seeds of real plants blow in about four times a year. That number is made up. Newcomers under World switches it off too.</li>
+<li>In a world with many kinds of land, seeds of real plants blow in about four times a year. That number is made up. Newcomers under Rules switches it off too.</li>
 </ul></details>
 <details><summary>Kinds of land: what is real and what is made up</summary><ul>
 <li>You paint a kind of land once. After that nothing holds it in place. A forest that is eaten, burned or too dry thins out, and plants move in from the sides. The name of a square comes from what grows and lies there now.</li>
@@ -335,7 +350,7 @@
 <li>The fight with Vorrgash is made up too. Its form is Lanchester’s square law of combat (1916), in which twice as many fighters are worth four times as much. I set it so that about 300 monster hunters barely win. In 10 fights each, 275 hunters or fewer never won, 300 won 9 times with 24 to 110 left, and 325 always won. Ordinary people do almost nothing to it. Its health comes back slowly when nobody fights it.</li>
 <li>You can send Vorrgash after one species, one kind of people, one settlement or one animal. It leaves the rest alone, unless monster hunters attack it. When the last one is dead it vanishes, and the matter of its body settles over the whole valley as dust, so nothing is lost. It finds its target from anywhere on the map. On a rampage it runs four times as far, sees three times as far, kills up to 60 a day for 15 days without eating them, and burns its body six times as fast. Without a target it also wrecks homes and flattens plants on its way. With a target it still hurts nothing else. Then it needs 60 days of rest. All of that is made up.</li>
 <li>Restart also brings people back if there are none, at the stage they had reached.</li>
-<li>Kill all ends every animal and person, and nothing comes back by itself, in a jump either. Press Restart ecosystem or New world, release a creature under Animals, or tick new arrivals again under World. Their matter is not lost: bodies stay as remains, fungi break them down and plants grow from them.</li>
+<li>Kill all ends every animal and person, and nothing comes back by itself, in a jump either. Press Restart ecosystem or New world, release a creature under Animals, or tick new arrivals again under Rules. Their matter is not lost: bodies stay as remains, fungi break them down and plants grow from them.</li>
 </ul></details>
 <details><summary>How much can be simulated</summary><ul>
 <li>People: at most 700 on a laptop and 400 on a phone, also my choice.</li>
@@ -357,12 +372,9 @@
 </details>
 </section>
 </section>
-<section role="region" hidden id="worlds" aria-labelledby="worldstitle"><div class="worldshead"><h2 id="worldstitle">Ready-made worlds</h2><button class="btn pri" id="surprise">Surprise me</button><button class="btn" id="worldsclose">Back</button></div><p class="hint">Pick one to start it. Your world now is replaced. Nobody is meant to win: every start is a little different.</p><div id="worldlist"></div></section>
 <section role="region" hidden id="storybook" aria-labelledby="storytitle"><div class="worldshead"><h2 id="storytitle"></h2><button class="btn" id="storyclose">Back</button></div><div id="storytext"></div><div class="row" id="storydo"><button class="btn pri" id="storygo">Keep watching</button><button class="btn" id="storycopy">Copy the story</button><button class="btn" id="storyworlds">Ready-made worlds</button></div><p class="hint">Made from what was counted in this world. Nothing is added.</p></section>
 
   <section id="world" role="tabpanel" aria-labelledby="t-world" hidden>
-    <div class="row worldbtns" id="life" role="group" aria-label="World"><button class="btn pri" id="toworlds2">Ready-made worlds</button><button class="btn" id="fresh">New world</button><button class="btn" id="restart">Restart ecosystem</button><button class="btn bad" id="killall">Kill all</button></div>
-    <p class="hint">New world starts over on new land. Restart ecosystem keeps this land and lets new animals go.</p>
     <details class="fold" open><summary>Rules for animals</summary>
     <label class="tick"><input type="checkbox" id="arrivals" checked>Now and then a new random species arrives</label>
     <label class="tick"><input type="checkbox" id="mixedland" checked>New worlds have many kinds of land</label>
