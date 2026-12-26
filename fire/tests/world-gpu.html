@@ -1,0 +1,9 @@
+<!DOCTYPE html><meta charset="utf-8"><title>a whole fire on the graphics card, step by step</title><pre id="o">working</pre>
+<script src="../reaction.js"></script><script src="../gas.js"></script><script src="../gas-gpu.js"></script><script src="../materials.js"></script><script src="../fuel.js"></script><script src="../drops.js"></script><script src="../world.js"></script><script src="../scenes.js"></script>
+<script>
+/* ?scene,n,steps. Runs a ready-made fire without drawing it, and reports the first bad number */
+(async () => { const [sc, n, N] = (location.search.slice(1) || 'gasoline,32,120').split(','), S = FireScenes.scenes[sc], gl = document.createElement('canvas').getContext('webgl2'), g = FireGasGPU.make(gl, { nx: +n, ny: +n, nz: n * 1.5, h: S.box / n }), w = new FireWorld(g), log = []; S.build(w, 'fir', true); w.light(S.light); w.relight();
+  for (let i = 0; i < +N; i++) { const dt = w.step(0.02); gl.finish(); await new Promise(r => setTimeout(r, 0)); const T = g.field(g.D[0], 1), r = g.field(g.D[0], 0), u = g.field(g.V[0], 0), v = g.field(g.V[0], 1), z = g.field(g.V[0], 2); let bad = -1, Tm = 0, um = 0, rm = 9; for (let c = 0; c < T.length; c++) { if (!isFinite(T[c] + r[c] + u[c] + v[c] + z[c])) { bad = c; break; } Tm = Math.max(Tm, T[c]); um = Math.max(um, Math.abs(u[c]) + Math.abs(v[c]) + Math.abs(z[c])); rm = Math.min(rm, r[c]); }
+    if (i % 10 === 0 || bad >= 0 || um > 30) log.push([i, dt.toFixed(4), 'T', Tm.toFixed(0), 'u', um.toFixed(2), 'fast', g.fast.toFixed(2), 'rho', rm.toFixed(3), 'nu', g.nuMax.toExponential(1), 'bad', bad].join(' ')); if (bad >= 0) break; }
+  window.result = log; document.getElementById('o').textContent = log.join('\n'); })();
+</script>

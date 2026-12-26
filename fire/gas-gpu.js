@@ -111,7 +111,7 @@ void main(){ ivec3 p=me(); if(!cell(p)){ o=vec4(0); return; } vec3 s=(mid(p-ivec
 void main(){ ivec2 f=ivec2(gl_FragCoord.xy); ivec3 b=ivec3(f.x,f.y%m.y,f.y/m.y)*4; vec4 s=vec4(0), t=vec4(0), e=vec4(0,1,0,0); for(int i=0;i<64;i++){ ivec3 p=b+ivec3(i&3,(i>>2)&3,i>>4); ivec2 q=at(p); vec4 d=texelFetch(D,q,0); vec3 v=texelFetch(V,q,0).xyz; float y=texelFetch(A,q,0).x/d.x; s+=vec4(d.y,y,d.x,v.x)/64.0; t+=vec4(v.y/64.0,v.z/64.0,d.w*h*h*h,0); vec3 g=abs(v); e=vec4(max(e.x,d.y),min(e.y,y),max(e.z,g.x+g.y+g.z),max(e.w,nuOf(d))); } o0=s; o1=t; o2=e; }`,
   probe: head + `uniform sampler2D A,C,V,D,P; layout(location=0) out vec4 o0; layout(location=1) out vec4 o1;
 void main(){ vec3 q=texelFetch(P,ivec2(gl_FragCoord.xy),0).xyz; ivec3 p=clamp(ivec3(floor(q/h)),ivec3(0),n-1); ivec2 t=at(p); vec4 d=texelFetch(D,t,0), a=texelFetch(A,t,0); vec3 v=texelFetch(V,t,0).xyz, w=vec3(texelFetch(V,at(p+ivec3(1,0,0)),0).x,texelFetch(V,at(p+ivec3(0,1,0)),0).y,texelFetch(V,at(p+ivec3(0,0,1)),0).z);
-  o0=vec4(d.y,a.x/d.x,d.x,0.5*(v.x+w.x)); o1=vec4(0.5*(v.yz+w.yz),a.z/d.x,texelFetch(C,t,0).z/d.x); }`,
+  float ox=a.x/d.x; ivec3 c=ivec3(floor(q/h-0.5)); for(int i=0;i<8;i++){ ivec2 u=at(clamp(c+ivec3(i&1,(i>>1)&1,i>>2),ivec3(0),n-1)); ox=min(ox,texelFetch(A,u,0).x/texelFetch(D,u,0).x); } o0=vec4(d.y,ox,d.x,0.5*(v.x+w.x)); o1=vec4(0.5*(v.yz+w.yz),a.z/d.x,texelFetch(C,t,0).z/d.x); }`,
   fill: `#version 300 es
 precision highp float; uniform vec4 a,b,c,d; layout(location=0) out vec4 oA; layout(location=1) out vec4 oB; layout(location=2) out vec4 oC; layout(location=3) out vec4 oD; void main(){ oA=a; oB=b; oC=c; oD=d; }`
 };
@@ -144,7 +144,7 @@ class FireGasGPU {
   clearSources() { this.ns = 0; }
   splat(x, y, z, a) { if (this.ns >= this.maxS) return; const d = this.sdata, o = 19 * this.ns++; d[o] = x; d[o + 1] = y; d[o + 2] = z; for (let i = 0; i < 16; i++) d[o + 3 + i] = a[i]; d[o + 10] *= 1e-6; d[o + 11] *= 1e-6; }
   drawSources() { const gl = this.gl; this.target(this.src); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); if (!this.ns) return; const P = this.P.splat; gl.useProgram(P.p); this.set(P, { n: this.lay.n, ts: this.lay.ts, cols: this.lay.cols, h: this.h, size: [this.lay.w, this.lay.h] }); gl.bindVertexArray(this.svao); gl.bindBuffer(gl.ARRAY_BUFFER, this.sbuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.sdata, 0, 19 * this.ns); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.drawArraysInstanced(gl.POINTS, 0, 8, this.ns); gl.disable(gl.BLEND); gl.bindVertexArray(null); }
-  maxdt(cfl = 0.7) { const h = this.h, m = this.fast * (1 + 0.03 * this.age) + 0.5 * Math.sqrt(9.81 * h); return Math.min(cfl * h / m, h * h / (16 * this.nuMax), Math.sqrt(h / G) * 0.35); }
+  maxdt(cfl = 0.5) { const h = this.h, m = this.fast * (1 + 0.02 * this.age) + 0.5 * Math.sqrt(9.81 * h) + 40 * this.age * this.dt0;     /* the reading is age steps old: hot gas may have sped up since, by up to about 4 g */ return Math.min(cfl * h / m, h * h / (16 * this.nuMax), Math.sqrt(h / G) * 0.35); }
   step(dt) {
     const gl = this.gl, { A, B, C, V, F, D, D1, L, src, air } = this; gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST); this.dt = dt; this.drawSources(); const r = this.dt0 ? dt / this.dt0 : 0, f = this.fuel;
     this.run('carry', [A[1], B[1], C[1]], { A: A[0], B: B[0], C: C[0], V: V[0], D: D[0], SA: src[0], SB: src[1], SC: src[2], airA: [...air.slice(0, 4)], airC: [air[8], 0, 0, 0] });

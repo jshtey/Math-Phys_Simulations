@@ -107,7 +107,7 @@ class FireGas {
       const q = ks[c] = 0.5 * (a * a + b * b + d * d), t = Tc[c] / 293.15; nu[c] = CNU * h * Math.sqrt(q) + 1.5e-5 * t * Math.sqrt(t); }
   }
   inside(i, j, k) { const c = this.cover; if (!c) return 0; const h = this.h, x = (i + 0.5) * h - c.x, y = (j + 0.5) * h - c.y, z = (k + 0.5) * h; return z < c.z1 && z > c.z0 && x * x + y * y < c.r * c.r ? 1 : 0; }
-  maxdt(cfl = 0.8) { const { nx, ny, nz, u, v, w, nu, h, PX, PXY, V0 } = this; let m = 1e-9, d = 0, c = 0;
+  maxdt(cfl = 0.5) { const { nx, ny, nz, u, v, w, nu, h, PX, PXY, V0 } = this; let m = 1e-9, d = 0, c = 0;
     for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0, e = V0 + PX * j + PXY * k; i < nx; i++, c++, e++) {
       const s = Math.max(Math.abs(u[e]), Math.abs(u[e + 1])) + Math.max(Math.abs(v[e]), Math.abs(v[e + PX])) + Math.max(Math.abs(w[e]), Math.abs(w[e + PXY])); if (s > m) m = s; if (nu[c] > d) d = nu[c]; }
     this.fast = m; return Math.min(cfl * h / m, h * h / (8 * d / PRT), Math.sqrt(h / G) * 0.35); }
@@ -199,7 +199,7 @@ class FireGas {
   totals() { return this.s.map(a => { let t = 0; for (let c = 0; c < a.length; c++) t += a[c]; return t * this.h ** 3; }); }
   /* what the fuel feels: at points (x, y, z), 8 numbers each: T, O2 mass share, density, u, v, w, steam share, powder share */
   probe(pts, m, out) { const { nx, ny, nz, h, s, rho, Tc, u, v, w } = this; for (let q = 0; q < m; q++) { const i = cl(Math.floor(pts[4 * q] / h), nx), j = cl(Math.floor(pts[4 * q + 1] / h), ny), k = cl(Math.floor(pts[4 * q + 2] / h), nz), c = i + nx * (j + ny * k), e = this.V0 + i + this.PX * j + this.PXY * k, r = rho[c];
-      out[8 * q] = Tc[c]; out[8 * q + 1] = s[0][c] / r; out[8 * q + 2] = r; out[8 * q + 3] = 0.5 * (u[e] + u[e + 1]); out[8 * q + 4] = 0.5 * (v[e] + v[e + this.PX]); out[8 * q + 5] = 0.5 * (w[e] + w[e + this.PXY]); out[8 * q + 6] = s[2][c] / r; out[8 * q + 7] = s[10][c] / r; } return out; }
+      out[8 * q] = Tc[c]; { let o = s[0][c] / r; const I = Math.floor(pts[4 * q] / h - 0.5), J = Math.floor(pts[4 * q + 1] / h - 0.5), K = Math.floor(pts[4 * q + 2] / h - 0.5); for (let b = 0; b < 8; b++) { const d = cl(I + (b & 1), nx) + nx * (cl(J + (b >> 1 & 1), ny) + ny * cl(K + (b >> 2), nz)); o = Math.min(o, s[0][d] / rho[d]); } out[8 * q + 1] = o; } out[8 * q + 2] = r; out[8 * q + 3] = 0.5 * (u[e] + u[e + 1]); out[8 * q + 4] = 0.5 * (v[e] + v[e + this.PX]); out[8 * q + 5] = 0.5 * (w[e] + w[e + this.PXY]); out[8 * q + 6] = s[2][c] / r; out[8 * q + 7] = s[10][c] / r; } return out; }
 }
 const cl = (i, n) => i < 0 ? 0 : i >= n ? n - 1 : i, z12 = () => new Float64Array(N);
 FireGas.Multigrid = Multigrid; FireGas.G = G;

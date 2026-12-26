@@ -4,7 +4,7 @@
    WOOD: one Wood object is a stretch of n equal round pieces. Each is cut into rings, thin at the surface.
      Heat flows between rings (Fourier), solved implicitly so any step is stable.
      Water boils off at 100 C and takes its heat of evaporation. Dry wood breaks down at the rate A exp(-E / R T) into gas and char and takes heat for it.
-     Char conducts less, so it shields the wood below. Where the outer ring is all char it burns with the O2 that reaches it:
+     Char conducts less, so it shields the wood below. The charred share of the outer ring burns with the O2 that reaches it:
      the slower of getting there (heat and mass transfer alike) and reacting. Gas streaming out pushes air and heat away (Stefan flow, B / (e^B - 1)).
      Heat arrives from hot gas (Churchill & Bernstein's fit for a cylinder in a stream), from flames and from other glowing pieces; it leaves as thermal radiation.
      So thin twigs catch before logs because of heat flow. There is no rule for it.
@@ -51,8 +51,8 @@ class Wood {
     for (let i = 0; i < K; i++) { const rf = ri[i + 1]; g[i] = len / (Math.log(rf / mid(i)) / kk[i] + Math.log(mid(i + 1) / rf) / kk[i + 1]); }
     // the surface: what arrives equals what is conducted in
     const gs = Math.min(1e6, len * kk[K] / Math.max(Math.log(Math.max(this.rad, 1.001 * mid(K)) / mid(K)), 1e-4)), es = W.eps * SB * A * this.sees * open, qr = W.eps * env.rad * A * this.sees * open;
-    // glowing: only where the outer ring is char
-    let burn = 0; if (char[K] > 0 && dry[K] < 0.05 * full[K]) { const hm = h * blow / CPG * A * open * env.O2, t = this.Ts, kin = char[K] * W.oxA * Math.exp(-W.oxE / (R * Math.max(t, 300))) * env.O2 * OC; if (kin > 1e-15) burn = Math.min(1 / (1 / hm + 1 / kin) / OC, char[K] / dt, (env.O2max ?? 1e9) / OC); if (!(burn > 0)) burn = 0; }
+    // glowing: the charred share of the outer ring burns with the O2 that reaches it
+    let burn = 0; if (char[K] > 0) { const hm = h * blow / CPG * A * open * env.O2 * (1 - dry[K] / full[K]), t = this.Ts, kin = char[K] * W.oxA * Math.exp(-W.oxE / (R * Math.max(t, 300))) * env.O2 * OC; if (kin > 1e-15) burn = Math.min(1 / (1 / hm + 1 / kin) / OC, char[K] / dt, (env.O2max ?? 1e9) / OC); if (!(burn > 0)) burn = 0; }
     const qb = burn * W.charHeat; let ts = this.Ts; for (let n = 0; n < 6; n++) { const f = qr + qb + hc * (env.Tg - ts) - es * (ts ** 4 - Ta ** 4) - gs * (ts - T[K]), d = hc + 4 * es * ts ** 3 + gs; ts += f / d; if (ts < 200) ts = 200; }
     const slope = hc + 4 * es * ts ** 3, lin = gs * slope / (gs + slope), qs = gs * (ts - T[K]);
     // implicit heat flow (Thomas)
@@ -63,7 +63,7 @@ class Wood {
       if (i === K && this.film > 0 && T[i] > T100) { const e = Math.min(this.film, (T[i] - T100) * C[i] / LV); this.film -= e; T[i] -= e * LV / C[i]; steam += e; if (this.film < 1e-9) this.film = 0; }
       if (wet[i] > 0 && T[i] > T100) { const e = Math.min(wet[i], (T[i] - T100) * C[i] / LV); wet[i] -= e; T[i] -= e * LV / C[i]; steam += e; if (wet[i] < 1e-7 * full[i]) wet[i] = 0; }
       if (dry[i] > 0 && T[i] > 420) { let d = dry[i] * -Math.expm1(-W.A * Math.exp(-W.E / (R * T[i])) * dt); d = Math.min(d, C[i] * 40 / W.heat); if (dry[i] - d < 1e-5 * full[i]) d = dry[i]; dry[i] -= d; char[i] += d * W.char; T[i] -= d * W.heat / C[i]; gas += d * (1 - W.char); } }
-    if (burn) { const c = Math.min(char[K], burn * dt); char[K] -= c; o.char = c / dt; o.O2 = o.char * OC; o.CO2 = o.char * CC; if (char[K] < 0.02 * W.char * full[K]) { this.lost = (this.lost || 0) + char[K]; char[K] = 0; this.film = this.film; this.top--; if (this.top >= 0) this.Ts = Math.max(this.T[this.top], Math.min(this.Ts, this.T[this.top] + 200)); } }
+    if (burn) { const c = Math.min(char[K], burn * dt); char[K] -= c; o.char = c / dt; o.O2 = o.char * OC; o.CO2 = o.char * CC; if (dry[K] < 1e-3 * full[K] && char[K] < 0.02 * W.char * full[K]) { this.lost = (this.lost || 0) + dry[K]; dry[K] = 0; this.lost = (this.lost || 0) + char[K]; char[K] = 0; this.film = this.film; this.top--; if (this.top >= 0) this.Ts = Math.max(this.T[this.top], Math.min(this.Ts, this.T[this.top] + 200)); } }
     if (this.oil > 0) { const l = this.oilKind, Y = share(l, Math.min(this.Ts, l.Tb - 0.05)); let e = h * blow / CPG * A * open * this.sees * Math.log(1 / Math.max(1 - Y, 1e-3)) * dt, C1 = C[Math.max(0, this.top)] + this.oil * l.cp, most = Math.max(0, T[Math.max(0, this.top)] - 250) * C1 / l.L * 0.3; e = Math.min(e, this.oil, most); this.oil -= e; if (this.top >= 0) T[this.top] -= e * l.L / C1; o.oil = e / dt; o.oilT = Math.min(this.Ts, l.Tb); if (this.oil < 1e-8) this.oil = 0; }
     if (this.foam > 0) { this.foam = Math.max(0, this.foam - steam); if (this.foam <= 0) this.cover = this.sand || 0; }
     o.gas = gas / dt; o.steam = steam / dt; this.lastOut = o.gas + o.steam + o.oil; this.shape(); return o; }
