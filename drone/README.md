@@ -59,6 +59,8 @@ camera.fov = hand.lens(60);                                // each picture: your
 
 In real mode, scrolling sets `drone.cruise`, a speed that the autopilot keeps with no key held. The dial stays the speed at full stick. `hand.touch = { climb, turn, look, forward, side }` adds sticks on the screen, `hand.stop()` is for a stop button, and `hand.off()` takes all of it away. For your own buttons, `drone.nudge(0.04)` is one notch faster. Don't also write to `drone.input`: `step()` overwrites it.
 
+**Mouse look, on trial.** Add `mouse: state => show(state)` to the options. Then a click on the picture or T takes the mouse, and moving it turns the camera with no button held. T or Escape gives it back. `state` is `'locked'`, `'free'` or `'refused'`; show the way out while it is locked. Dragging still works while the mouse is free. After Escape, browsers refuse for about a second, so it asks once more by itself. During a trip, moving the mouse does nothing.
+
 Ctrl and Shift are not flying keys: Ctrl + W closes the tab. On Windows, Alt + Space opens the window's menu, and no page can block that.
 
 ## Stopping

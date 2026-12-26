@@ -52,12 +52,13 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
 input[type=range]::-moz-range-thumb{width:20px;height:28px;border-radius:7px;background:var(--hot);border:3px solid var(--onInk)}
 #ticks{position:relative;height:17px;margin:-6px 13px 0;font-size:13px;color:var(--soft)}#ticks i{position:absolute;transform:translateX(-50%);font-style:normal;white-space:nowrap}#ticks i:first-child{transform:none;left:-13px!important}#ticks i:last-child{transform:translateX(-100%);margin-left:13px}
 #keys{color:var(--ink);text-align:center;font-size:15px;padding:6px 14px;justify-self:center}
+#mouse{justify-self:center;font-size:15px;font-weight:600;padding:5px 14px}
 #sticks{display:none}
 .stick{width:112px;height:112px;border-radius:50%;position:relative;touch-action:none;background:var(--paper)}
 .stick:before{content:"";position:absolute;inset:33px;border-radius:50%;background:var(--ink);transform:translate(var(--x,0),var(--y,0))}
 .stick:after{content:attr(data-name);position:absolute;inset:6px 0 auto;text-align:center;font-size:13px;font-weight:600}
 #moreB{display:none}
-@media(pointer:coarse){#keys{display:none}#sticks{display:contents}footer{grid-template-columns:112px minmax(0,1fr) 112px;align-items:end}#dash{grid-column:2;grid-row:1}#sL{grid-column:1;grid-row:1}#sR{grid-column:3;grid-row:1}}
+@media(pointer:coarse){#keys,#mouse{display:none}#sticks{display:contents}footer{grid-template-columns:112px minmax(0,1fr) 112px;align-items:end}#dash{grid-column:2;grid-row:1}#sL{grid-column:1;grid-row:1}#sR{grid-column:3;grid-row:1}}
 @media(max-width:700px),(max-height:520px){h1,#home span{display:none}#home{padding:0 12px}header{gap:5px}button,select{padding:0 8px}#moreB{display:block}header:not(.open) .more{display:none}}
 @media(max-width:700px){
  .hud{gap:6px;grid-template:auto auto auto 1fr auto/minmax(0,1fr)}#warn{font-size:16px;padding:7px 12px}
@@ -96,6 +97,7 @@ dialog .shut{position:sticky;top:0;float:right;background:var(--on);color:var(--
   </section>
   <div id="say" class="box" role="status"></div>
   <footer>
+    <div id="mouse" class="box"></div>
     <div id="keys" class="box"></div>
     <div id="dash" class="box">
       <div id="info"><div id="speed">0 km/h</div><div id="facts"></div></div>

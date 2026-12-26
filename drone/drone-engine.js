@@ -164,24 +164,40 @@ class DroneEngine {
   /* In a page: every control of the drone, the same in all sims. Call it once with the element that shows the picture, then step() reads the controls by itself.
        Scroll: faster, or slower and then backward. Press the wheel, or F: stop. Left drag: look. Shift + scroll: zoom. Space or E: up. Q or Alt: down.
        W S: speed in easy mode, forward and back in real mode. A D: turn, or sideways in real mode. Arrows: turn and look.
-     o: { fov: () => degrees from top to bottom of the picture now, then: what => ... after a stop, zoomMost: 15 }
-     Returns { zoom: 1 is the widest view, lens(fov): that angle zoomed in, touch: add turn, look, climb, forward, side from sticks on the screen, stop(), clear(), off() } */
+     o: { fov: () => degrees from top to bottom of the picture now, then: what => ... after a stop, zoomMost: 15,
+          mouse: state => ... turns mouse look on (a trial): a click or T takes the mouse, T or Escape gives it back. state: 'free', 'locked' or 'refused' }
+     Returns { zoom: 1 is the widest view, lens(fov): that angle zoomed in, touch: add turn, look, climb, forward, side from sticks on the screen, stop(), clear(), off(), and with mouse look locked, lock(), free() } */
   controls(el, o = {}) {
     const keys = {}, off = [], on = (t, n, f, c) => { t.addEventListener(n, f, c); off.push(() => t.removeEventListener(n, f, c)); }, is = (...a) => a.some(c => keys[c]) ? 1 : 0, FLY = ['Space', 'KeyE', 'KeyQ', 'AltLeft', 'AltRight', 'KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
-    let drag = null; const C = { zoom: 1, touch: {}, lens: f => 2 * Math.atan(Math.tan(f * PI / 360) / C.zoom) * 180 / PI, clear() { for (const k in keys) keys[k] = false; drag = null; }, stop() { const what = this_.stop(); C.clear(); if (o.then) o.then(what); return what; }, off() { C.clear(); C.touch = {}; off.forEach(f => f()); if (this_.hands === hands) { this_.hands = null; hands(0); } } }, this_ = this;
+    let drag = null, tap = false; const typing = t => t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable || t.tagName === 'INPUT' && !/^(range|checkbox|radio|button)$/.test(t.type);
+    const look = (x, y) => { const k = (o.fov ? o.fov() : C.lens(60)) * PI / 180 / max(1, el.clientHeight) * 1.35; this.turn(-x * k, y * k); };
+    const C = { zoom: 1, touch: {}, lens: f => 2 * Math.atan(Math.tan(f * PI / 360) / C.zoom) * 180 / PI, clear() { for (const k in keys) keys[k] = false; drag = null; }, stop() { const what = this_.stop(); C.clear(); if (o.then) o.then(what); return what; }, off() { C.clear(); C.touch = {}; off.forEach(f => f()); if (this_.hands === hands) { this_.hands = null; hands(0); } } }, this_ = this;
     const hands = dt => {
       const i = this.input, t = Object.assign({ turn: 0, look: 0, climb: 0, forward: 0, side: 0 }, C.touch), real = this.mode === 'real', ws = is('KeyW') - is('KeyS'), ad = is('KeyD') - is('KeyA'), way = is('ArrowRight') - is('ArrowLeft');
       i.climb = clamp(is('KeyE', 'Space') - is('KeyQ', 'AltLeft', 'AltRight') + t.climb, -1, 1); i.look = clamp(is('ArrowUp') - is('ArrowDown') + t.look, -1, 1);
       i.turn = clamp(way + (real ? 0 : ad) + t.turn, -1, 1); i.forward = real ? clamp(ws + t.forward, -1, 1) : 0; i.side = real ? clamp(ad + t.side, -1, 1) : 0; if (!real && ws) this.nudge(ws * .32 * dt);
     };
+    if (o.mouse && el.requestPointerLock) {                                                   // mouse look: the browser holds the mouse, and moving it turns the camera
+      let want = false, freed = -1e9, since = 0, again = 0; const doc = el.ownerDocument, now = () => performance.now(); C.locked = false;
+      const no = () => { if (!want || C.locked || again < 0) return; if (!again && now() - freed < 1500) { again = setTimeout(() => { again = -1; if (want) ask(); again = 0; }, max(50, 1350 - now() + freed)); return; } if (again) return; want = false; o.mouse('refused'); };
+      const ask = () => { try { const p = el.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { no(); } };        // a refusal also sends pointerlockerror
+      C.lock = () => { if (want) return; want = true; ask(); }; C.free = () => { want = false; clearTimeout(again); again = 0; if (doc.pointerLockElement === el) doc.exitPointerLock(); };
+      on(doc, 'pointerlockchange', () => { const l = doc.pointerLockElement === el; if (l === C.locked) return; C.locked = l; since = now(); drag = null; clearTimeout(again); again = 0; if (l && !want) { C.free(); return; } if (!l) { want = false; freed = now(); C.clear(); } o.mouse(l ? 'locked' : 'free'); });
+      on(doc, 'pointerlockerror', no);
+      on(doc, 'mousemove', e => { if (!C.locked) return; if (doc.querySelector('dialog[open]')) { C.free(); return; } const x = e.movementX, y = e.movementY; if (max(abs(x), abs(y)) > (now() - since < 300 ? 100 : 500)) return;       // some browsers report a huge jump, mostly just after the lock
+        if (!this.trip) look(-x, -y); });                                                      // mouse right looks right; a drag pulls the picture along instead. A nudge of the mouse doesn't end a trip: keys, scrolling or F do
+      on(el, 'click', e => { if (!C.locked && tap && !e.button) C.lock(); });
+      on(window, 'keydown', e => { if (e.code === 'Escape') { C.free(); return; } if (e.code !== 'KeyT' || e.repeat || e.ctrlKey || e.metaKey || typing(e.target) || doc.querySelector('dialog[open]')) return; e.preventDefault(); want ? C.free() : C.lock(); });
+      off.push(() => C.free());
+    }
     this.hands = hands; off.push(this.wheelStops(what => { C.clear(); if (o.then) o.then(what); }));
-    on(el, 'pointerdown', e => { if (e.button) return; if (el.focus) el.focus({ preventScroll: true }); drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; el.setPointerCapture(e.pointerId); });
-    on(el, 'pointermove', e => { if (!drag || drag.id !== e.pointerId) return; this.trip = null; const k = (o.fov ? o.fov() : C.lens(60)) * PI / 180 / max(1, el.clientHeight) * 1.35; this.turn(-(e.clientX - drag.x) * k, (e.clientY - drag.y) * k); drag.x = e.clientX; drag.y = e.clientY; });
+    on(el, 'pointerdown', e => { if (e.button || C.locked) return; tap = e.pointerType === 'mouse'; if (el.focus) el.focus({ preventScroll: true }); drag = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY }; el.setPointerCapture(e.pointerId); });
+    on(el, 'pointermove', e => { if (!drag || drag.id !== e.pointerId) return; if (hypot(e.clientX - drag.x0, e.clientY - drag.y0) > 4) tap = false; this.trip = null; look(e.clientX - drag.x, e.clientY - drag.y); drag.x = e.clientX; drag.y = e.clientY; });
     for (const n of ['pointerup', 'pointercancel']) on(el, n, e => { if (drag && drag.id === e.pointerId) drag = null; });
     on(el, 'wheel', e => { e.preventDefault(); const z = e.shiftKey || e.ctrlKey, d = clamp((z ? e.deltaY || e.deltaX : e.deltaY) * (e.deltaMode ? 33 : 1), -80, 80);     // Shift can make it a sideways scroll. Ctrl: a pinch on a trackpad
       if (z) C.zoom = clamp(C.zoom * exp(-d * .0025), 1, o.zoomMost || 15); else if (d) this.nudge(-d * .0005); }, { passive: false });
     on(window, 'keydown', e => {
-      if (e.metaKey) C.clear(); if (e.metaKey || e.ctrlKey && !e.getModifierState('AltGraph')) return; const t = e.target, tag = t.tagName, range = t.type === 'range'; if (tag === 'SELECT' || tag === 'TEXTAREA' || t.isContentEditable || tag === 'INPUT' && !range && !/^(checkbox|radio|button)$/.test(t.type)) return;
+      if (e.metaKey) C.clear(); if (e.metaKey || e.ctrlKey && !e.getModifierState('AltGraph')) return; const t = e.target, range = t.type === 'range'; if (typing(t)) return;
       if (e.code === 'KeyF') { e.preventDefault(); if (!e.repeat) C.stop(); return; }
       if (!FLY.includes(e.code) || document.querySelector('dialog[open]') || range && e.code.startsWith('Arrow')) return;
       e.preventDefault(); if (e.code === 'Space' && t !== el && t.blur) t.blur(); if (!e.repeat) { this.trip = null; keys[e.code] = true; } });     // blur: Space must not press the button clicked last
