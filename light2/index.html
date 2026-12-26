@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Light simulator V2</title>
+<meta name="claude:search" content="A clear sky you can add a cloud to, and sunlight through that cloud, bounce by bounce: why clouds are white on top and gray below, silver linings, sunset colors on clouds, and a color scale of every shade a cloud can take. Drag the Sun, go round the cloud, change its water, droplet size and height, or follow single light paths. Dark page. Cloud renderer, path tracer, multiple scattering, Mie scattering, cumulus cloud light simulator.">
+<meta name="description" content="Sunlight through a cloud, bounce by bounce, from physical laws.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="band top"><a href="https://jshtey.github.io/Math-Phys_Simulations/">&#8592; All simulations</a></nav>
+<header class="band simhead">
+<h1>Light simulator V2</h1>
+<p>Start with the Sun and a clear sky, then add a cloud. Sunlight goes in and bounces from droplet to droplet until it finds a way out. The white, the gray and the sunset colors come from that alone.</p>
+</header>
+<main class="band app" id="app" data-view="sky">
+<section class="stage" aria-label="Simulation">
+  <div class="modes"><div class="seg views" role="group" aria-label="Mode"><button id="tosky" aria-pressed="true">Sky</button><button id="tocloud" aria-pressed="false">Cloud</button></div>
+  <button class="btn" id="reset">Reset</button>
+  <div class="seg views" id="cloudviews" role="group" aria-label="In cloud mode, show" hidden><button data-view-to="cloud" aria-pressed="false">Look at it</button><button data-view-to="paths" aria-pressed="false">Light paths</button><button data-view-to="scale" aria-pressed="false">Color scale</button></div></div>
+  <div class="cv" id="cv">
+    <canvas id="sky" tabindex="0" role="img" aria-label="The sky, or a cloud in sunlight. Drag to look around or go round the cloud, drag the ringed Sun to move it. Arrow keys look around, plus and minus zoom."></canvas>
+    <canvas id="flat" tabindex="0" role="img" aria-label="Light paths through a slice of the cloud, or the scale of cloud colors. In the scale, arrow keys choose a square."></canvas>
+    <div id="ring" hidden><span>Drag the Sun</span></div>
+    <p id="now"><b id="head">Working out the light…</b><span id="facts"></span></p>
+    <p id="fail" role="alert" hidden></p><i id="prog"></i>
+  </div>
+  <div class="bar panel p-sky"><button class="btn pri" id="add">Add a cloud</button></div>
+  <div class="bar panel p-cloud">
+    <button class="btn" data-look="below">From below</button><button class="btn" data-look="side">From the side</button><button class="btn" data-look="above">From above</button><button class="btn" data-look="toward">Toward the Sun</button>
+  </div>
+  <div class="bar panel p-paths"><div class="chips" id="many" role="group" aria-label="How many" style="margin:0"><button class="chip" data-v="one">One at a time</button><button class="chip" data-v="many">Thousands</button></div><button class="btn" id="again">Start over</button></div>
+</section>
+<div class="ctl">
+<div class="panel p-cloud">
+<section><h2>Scenes</h2><div class="chips" id="scenes"></div></section>
+</div>
+<div class="panel p-sky">
+<section><h2>Scenes</h2><div class="chips" id="skies" style="margin:0"></div></section>
+</div>
+<div class="panel p-paths">
+<section><h2>Where the light ends up</h2>
+  <div class="stats"><div><b id="s-up">–</b>leaves going up</div><div><b id="s-down">–</b>leaves going down</div><div><b id="s-mid">–</b>bounces, middle path</div><div><b id="s-max">–</b>bounces, longest path</div></div>
+  <p class="legend"><span><i style="background:#7fb4ff"></i>Ends going up</span><span><i style="background:#ffb35c"></i>Ends going down</span></p>
+  <p class="hint">Paths go in all three directions. The picture shows them against the cloud's middle slice, so a path in front of or behind it can seem to turn in clear air. The numbers count only light that meets the cloud.</p>
+</section>
+</div>
+<div class="panel p-scale">
+<section><h2>Show</h2>
+  <div class="chips" id="tones" role="group" aria-label="Brightness"><button class="chip" data-v="row">Each Sun height exposed for itself</button><button class="chip" data-v="true">One exposure for all</button><button class="chip" data-v="color">Color only</button></div>
+  <div id="pickrow" hidden><div id="pick"><i id="pickcolor"></i><span id="picktext" aria-live="polite"></span></div><button class="btn" id="goto">Go to this cloud</button></div>
+  <p class="hint">Each square is an even layer of cloud under a clear sky, solved bounce for bounce. Top and base belong to a level layer. The other two belong to a layer turned to face the Sun, like the side of a tall cloud. The air between you and the cloud is left out here.</p>
+  <p class="hint"><b>White and gray:</b> thin cloud lets most light through, so its base is brighter than its top. Past an optical depth of about 16 it turns over: white top, ever grayer base.</p>
+  <p class="hint"><b>Orange and red:</b> near sunset the light comes in almost level. Tops and bases hardly catch it and stay blue-gray under the sky, while the sides facing the Sun turn yellow, orange and red.</p>
+  <p class="hint"><b>Lit from beneath:</b> just after sunset the Sun still reaches high clouds from below. Raise the base to 6 km to see bases turn pink.</p>
+</section>
+</div>
+<div class="panel p-share">
+<section class="p-air2"><h2>Sun and air</h2>
+  <div class="p-air">
+  <div class="sl"><label for="sun">Sun height</label><input type="range" id="sun" data-k="sun" min="-4" max="90" step="0.1"><output></output></div>
+  <div class="panel p-cloud"><div class="sl"><label for="az">Sun around</label><input type="range" id="az" data-k="az" min="-180" max="180" step="1"><output></output></div></div></div>
+  <button class="btn panel p-sky p-cloud" id="play" style="margin:4px 0">Play a sunset</button>
+  <div class="sl"><label for="haze">Haze</label><input type="range" id="haze" data-k="haze" min="0" max="0.6" step="0.01"><output></output></div>
+  <div class="sl"><label for="expo">Exposure</label><input type="range" id="expo" data-k="expo" min="-4" max="3" step="0.1"><output></output></div>
+</section>
+<section id="cloudsec" hidden><h2>Cloud</h2>
+  <div class="p-air"><div class="chips" id="clouds" role="group" aria-label="Cloud"><button class="chip" data-v="grown">Growing cloud</button><button class="chip" data-v="sheet">Flat sheet</button><button class="chip" data-v="round">Test shape</button></div>
+  <p class="hint" id="cloudhint"></p>
+  <div class="sl" id="timerow"><label for="time">Age</label><input type="range" id="time" data-k="time" min="240" max="900" step="10"><output></output></div>
+  <button class="btn panel p-sky p-cloud" id="grow" style="margin:4px 0">Grow the cloud</button>
+  <div class="sl"><label for="water">Water</label><input type="range" id="water" data-k="water" min="-2" max="0.9" step="0.02"><output id="waterout"></output></div>
+  <p class="hint" id="depthhint"></p></div>
+  <div class="sl"><label for="re">Droplet radius</label><input type="range" id="re" data-k="re" min="4" max="20" step="0.5"><output></output></div>
+  <div class="sl"><label for="base">Base height</label><input type="range" id="base" data-k="base" min="400" max="6000" step="100"><output></output></div>
+  <p class="hint">The cloud engine gives the amount of water but no droplet size, so the size is chosen here. Satellites find about 11 µm on average. Larger droplets from the same water make a clearer, grayer cloud.</p>
+</section>
+</div>
+</div>
+</main>
+<section class="band notes">
+<h2>What is physics here, and what is not</h2>
+<div class="kinds">
+<div><h3>Solved from laws</h3><ul>
+<li>How a droplet scatters light: Mie's exact solution for water spheres, at 16 wavelengths. The bright forward light behind silver linings comes out of it.</li>
+<li>Every bounce: light flies a random distance set by the water in its way, meets a droplet, turns by the droplet's own pattern and flies on until it leaves. Averaging many such paths solves the equation for light in a cloud.</li>
+<li>Droplets take no light away. White, gray and shadow come only from where the light gets out.</li>
+<li>The color of the sunlight and sky that reach the cloud at each height, from <a href="https://claude.ai/artifact/4RJoTKgeaxYg7duB571UCi">Light simulator V1</a>. The planet's shadow is in it, so high clouds stay lit after sunset.</li>
+<li>Where the growing cloud has water: the moist air engine. Rising air cools, its vapor condenses, and the heat that sets free drives it higher.</li>
+</ul></div>
+<div><h3>Chosen, measured or fitted</h3><ul>
+<li>Droplet radius: 10 µm, chosen. Satellites find 11 µm on average for low clouds. The spread of sizes is a fitted curve (Hansen and Travis, variance 0.1).</li>
+<li>The refractive index of water, the Sun's spectrum, the eye's response and the haze, as in V1.</li>
+<li>Screen white is a white sheet lying in the open with the Sun 60° up, like a camera set to daylight. Exposure follows the light. Both are display choices.</li>
+<li>The starting bubbles of warm, damp air, and the lumps of the test shape.</li>
+</ul></div>
+<div><h3>Simplified</h3><ul>
+<li>The cloud engine works in a flat slice. To make a round cloud, eight half slices from four runs stand around one axis and blend into each other. That turning is made up, and so is the exact shape.</li>
+<li>Its clouds are wetter than most real ones of this size, up to 5 g of water per cubic meter in the core, because a flat slice mixes in too little dry air. Lower Water to thin them.</li>
+<li>The cloud is stored in cubes 33 m wide, so finer wisps are missing. All droplets are the same mix of sizes everywhere. There is no rain or ice.</li>
+<li>Wavelengths share one path. Droplets block all colors alike to within 2%, but the slight color of a corona or fogbow is only right for the last bounce.</li>
+<li>Light that a droplet hardly turns, about half of it, stays in the beam. On the last bounce before your eye it is put back with a small-angle formula.</li>
+<li>The sky lights the cloud as seen from its middle height. The air in front of the cloud is lit as if the cloud cast no shadow in it, so there are no sunbeams. This holds in Sky mode too: the sky lights the cloud, but the cloud does not change the sky or its color.</li>
+<li>The color scale takes the sky as equally bright all over. In a thin base with a low Sun that shifts the blue by up to 10%.</li>
+<li>The ground is flat, gray and reflects 10%. Bending of light in air is left out, so colors come half a degree of Sun height too early.</li>
+</ul></div>
+</div>
+<h2>How it was checked</h2>
+<ul style="margin-bottom:16px;max-width:90ch">
+<li>Known answers: van de Hulst's published slab reflects 0.0974 and lets through 0.6610, and this engine gives the same. An endless cloud matches Chandrasekhar's formula to 4 digits.</li>
+<li>Energy: light out of the top plus light out of the base makes 100% to within 0.03%, even at an optical depth of thousands.</li>
+<li>Thick clouds: the light let through falls off as diffusion theory says, to within 0.4%.</li>
+<li>The picture on your graphics card against the slab solver: within about 2% for flat sheets, in all three screen colors.</li>
+<li>The picture against a second, plainer program without shortcuts: the lumpy test cloud agrees from four directions, within that program's own noise of 4 to 8%.</li>
+<li>Not checked: against photographs or measurements of a real cloud.</li>
+</ul>
+<p>Sources: <a href="https://www.giss.nasa.gov/pubs/abs/ha06800b.html">Han and others 1994 on droplet sizes</a>, van de Hulst 1980, Chandrasekhar 1960, Hansen and Travis 1974, and the sources of <a href="https://claude.ai/artifact/4RJoTKgeaxYg7duB571UCi">V1</a>. The cloud comes from <a href="https://claude.ai/artifact/WjmKmpHLwNVV9rWUGM1gZq">the moist air engine</a>.</p>
+</section>
+<script src="light-engine.js"></script>
+<script src="cloud-light.js"></script>
+<script src="cloud-view.js"></script>
+<script src="flat-view.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

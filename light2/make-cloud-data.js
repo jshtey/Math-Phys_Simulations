@@ -1,0 +1,17 @@
+/* Grows the cloud shown on the page with the moist air engine (moist-air.js, unchanged) and writes cloud-data.js. Run: node make-cloud-data.js   (about 25 s)
+   Four warm, moist bubbles of slightly different shape rise through the same air in a flat 2D slice. Every slice has a left and a right half: eight half slices.
+   buildCloud in cloud-light.js stands them round one upright axis, 45 degrees apart, and blends between neighbors. That turning is made up; the water in each slice is the engine's. */
+"use strict";
+const M = require("./moist-air.js"), fs = require("fs"), path = require("path"), zlib = require("zlib"), { Worker, isMainThread, workerData, parentPort } = require("worker_threads");
+const D = 100 / 3, nx = 208, nz = 136, FIRST = 240, LAST = 900, EVERY = 60, RUNS = [[1800, 800, 7], [1650, 800, 1234], [1900, 750, 991], [1750, 850, 5501]];
+if (!isMainThread) {
+  const [w, h, seed] = workerData, a = new M({ nx, nz, dx: D, dz: D, air: M.standardAir({ T: 296, RH: .7, lapse: .0065 }), wind: 0 }), W = a.width; let s0 = seed; const rnd = () => { s0 = (s0 * 16807) % 2147483647; return s0 / 2147483647; }; for (let i = 0; i < 5; i++) rnd();
+  const ph = Array.from({ length: 9 }, () => rnd() * 6.28); a.fill((x, z, p, b) => { const u = x - W / 2, rip = 1 + .12 * [3, 5, 7, 11, 13].reduce((s, k, i) => s + Math.sin(k * u / w * 1.6 + ph[i]) / Math.sqrt(i + 1), 0), L = Math.hypot(u / w, z / (h * rip)); if (L >= 1) return null; const s = Math.min(1, (1 - L) * 3), T = b.T + s, e = .85 * a.th.es(T), r = a.th.eps * e / (p - e); return { T, q: b.q + Math.max(0, r / (1 + r) - b.q) * s }; });
+  const out = []; a.run(FIRST - EVERY); for (let t = FIRST; t <= LAST; t += EVERY) { a.run(EVERY); const f = a.fields(), g = new Float32Array(nx * nz); for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) { const j = i * a.S + k; g[k * nx + i] = f.ql[j] / a.a0[j] || 0; } out.push(g); }
+  parentPort.postMessage(out);
+} else Promise.all(RUNS.map(r => new Promise((ok, no) => { const w = new Worker(__filename, { workerData: r }); w.on("message", ok); w.on("error", no); }))).then(runs => {
+  const T = runs[0].length, half = nx / 2; let R = 0, lo = nz, hi = 0, max = 0; for (const run of runs) for (const g of run) for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) { const v = g[k * nx + i]; if (v > max) max = v; if (v > 1e-5) { R = Math.max(R, Math.abs(i + .5 - half) + .5); lo = Math.min(lo, k); hi = Math.max(hi, k); } }
+  R = Math.min(half, R + 1); const H = hi - lo + 1, o = new Uint8Array(T * 8 * H * R); let q = 0; for (let t = 0; t < T; t++) for (let s = 0; s < 8; s++) { const g = runs[s % 4][t], right = s < 4; for (let k = lo; k <= hi; k++) for (let r = 0; r < R; r++) o[q++] = Math.round(255 * Math.sqrt(g[k * nx + (right ? half + r : half - 1 - r)] / max)); }
+  const z = zlib.deflateSync(o, { level: 9 }).toString("base64"); fs.writeFileSync(path.join(__dirname, "cloud-data.js"), `/* Made by make-cloud-data.js with the moist air engine. Cloud water in half slices: time, slice, height, distance from the middle; square root coded, deflated. */\n(function (r, d) { if (typeof module === "object" && module.exports) module.exports = d; else r.CloudData = d; })(typeof self !== "undefined" ? self : this, ${JSON.stringify({ times: T, first: FIRST, every: EVERY, slices: 8, H, R, d: D, base: lo * D, max, z })});\n`);
+  console.log({ T, H, R, lo, max, raw: o.length, packed: z.length });
+});

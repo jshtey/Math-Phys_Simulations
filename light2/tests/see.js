@@ -1,0 +1,10 @@
+/* Slow, plain, separate: follows paths from the eye with the droplets' whole pattern and real extinction, no shortcuts. Sunlight only, one wavelength. Used by browser.js. */
+"use strict";
+const { workerData: q, parentPort } = require("worker_threads"), C = require("../cloud-light.js"), d = C.droplets({ re: 10 }), f = C.roundCloud(), sun = q.sun, sm = C.extinction(f.max, d) * q.thick, r = C.random(q.seed), lo = [f.x0, f.y0, f.z0], hi = [f.x0 + f.nx * f.d, f.y0 + f.ny * f.d, f.z0 + f.nz * f.d];
+const enter = (p, v) => { let a = -1e30, b = 1e30; for (let i = 0; i < 3; i++) { const k = 1 / (v[i] || 1e-12), s = (lo[i] - p[i]) * k, t = (hi[i] - p[i]) * k; a = Math.max(a, Math.min(s, t)); b = Math.min(b, Math.max(s, t)); } return [a, b]; }, c1 = C.extinction(1, d) * q.thick;
+// depth to the Sun by even steps with a random start
+const depth = p => { const e = enter(p, sun)[1]; if (e <= 0) return 0; const st = f.d * .8; let s = 0; for (let t = st * r(); t < e; t += st) s += C.waterAt(f, p[0] + sun[0] * t, p[1] + sun[1] * t, p[2] + sun[2] * t); return s * st * c1; };
+const P = c => { const u = C.angleSpot(Math.acos(Math.min(1, Math.max(-1, c)))), j = Math.min(u | 0, C.NA - 2), k = u - j; return d.phase[j * 16 + 7] * (1 - k) + d.phase[(j + 1) * 16 + 7] * k; };
+let sum = 0, sq = 0, n = 0; const end = Date.now() + q.ms, [a] = enter(q.eye, q.dir), start = q.eye.map((v, i) => v + q.dir[i] * Math.max(0, a));
+while (Date.now() < end) { let p = start.slice(), v = q.dir.slice(), L = 0; for (;;) { const s = -Math.log(1 - r()) / sm; for (let i = 0; i < 3; i++) p[i] += v[i] * s; const [x, y] = enter(p, v); if (y <= 0 || x > 0 && x >= y || p.some((w, i) => w < lo[i] - 1 && v[i] < 0 || w > hi[i] + 1 && v[i] > 0)) break; if (r() * f.max >= C.waterAt(f, ...p)) continue; L += P(v[0] * sun[0] + v[1] * sun[1] + v[2] * sun[2]) * Math.exp(-depth(p)) / (4 * Math.PI); v = C.deflect(v, C.draw(d.cumFull, r()), 2 * Math.PI * r()); } sum += L; sq += L * L; n++; }
+const m = sum / n; parentPort.postMessage({ mean: m, se: Math.sqrt((sq / n - m * m) / n), n });

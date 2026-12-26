@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Light simulator V1</title>
+<meta name="claude:search" content="Light from physical laws: a sky whose blue, sunset colors and twilight come from sunlight scattering in real air, rainbows from rays traced through water drops, and a bench with a prism, drop and slab. Drag the Sun, change haze, air, ozone and drop size, or go to Mars. Dark page with a full sky view. Atmosphere simulator, sky renderer, optics bench, refraction sandbox.">
+<meta name="description" content="Blue sky, sunsets, rainbows and refraction, worked out from physical laws.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="band top"><a href="https://jshtey.github.io/Math-Phys_Simulations/">&#8592; All simulations</a></nav>
+<header class="band simhead">
+<h1>Light simulator V1</h1>
+<p>Sunlight meets air, haze and water, one wavelength at a time. No sky color or rainbow is painted in.</p>
+</header>
+<main class="band app" id="app" data-view="sky">
+<section class="stage" aria-label="Simulation">
+  <div class="seg views" role="group" aria-label="What to show"><button data-view-to="sky" aria-pressed="true">Sky</button><button data-view-to="rainbow" aria-pressed="false">Rainbow drop</button><button data-view-to="bench" aria-pressed="false">Refraction bench</button></div>
+  <div class="cv" id="cv">
+    <canvas id="sky" tabindex="0" role="img" aria-label="The sky. Drag the ringed Sun to move it, drag elsewhere to look around. Arrow keys look around, plus and minus zoom."></canvas>
+    <canvas id="flat" tabindex="0" role="img" aria-label="Rays of light through water or glass. On the bench, drag to turn the beam."></canvas>
+    <div id="ring" hidden><span>Drag the Sun</span></div>
+    <p id="now"><b id="head">Working out the sky…</b><span id="facts"></span></p>
+    <p id="fail" role="alert" hidden></p>
+  </div>
+  <div class="bar panel p-sky">
+    <button class="ib pri" id="play" aria-label="Play a sunset"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="pico" d="M8 5v14l11-7z"/></svg></button>
+    <button class="btn" id="tosun">Look at the Sun</button>
+    <button class="btn" id="fromsun">Look away from it</button>
+  </div>
+</section>
+<div class="ctl">
+<div class="panel p-sky">
+<section><h2>Scenes</h2><div class="chips" id="scenes"></div></section>
+<section><h2>Sun and air</h2>
+  <div class="chips" id="planets" role="group" aria-label="Planet"><button class="chip" data-v="earth">Earth</button><button class="chip" data-v="mars">Mars</button></div>
+  <div class="sl"><label for="sun">Sun height</label><input type="range" id="sun" min="-6" max="90" step="0.1"><output id="sunout"></output></div>
+  <div class="sl"><label for="haze" id="hazename">Haze</label><input type="range" id="haze" min="0" max="1" step="0.01"><output id="hazeout"></output></div>
+  <div class="sl"><label for="air">Amount of air</label><input type="range" id="air" min="0" max="5" step="0.1"><output id="airout"></output></div>
+  <div class="sl" id="ozonerow"><label for="ozone">Ozone</label><input type="range" id="ozone" min="0" max="600" step="10"><output id="ozoneout"></output></div>
+  <label class="tick"><input type="checkbox" id="multiple"> Let light scatter more than once</label>
+</section>
+<section id="rainsec"><h2>Rain</h2>
+  <div class="sl"><label for="rain">Rain shower</label><input type="range" id="rain" min="0" max="2" step="0.05"><output id="rainout"></output></div>
+  <div class="sl"><label for="drop1">Drop size</label><input type="range" id="drop1" class="dropsize" min="0" max="1" step="0.02"><output></output></div>
+  <p class="hint" id="rainhint"></p>
+</section>
+<section><h2>White paper in this light</h2>
+  <div class="swatches"><div><i id="s1"></i>Facing the Sun, no sky</div><div><i id="s2"></i>In shade, lit by the sky</div><div><i id="s3"></i>Flat on the ground</div></div>
+  <p class="hint">Each square is made equally bright, so only the color differs.</p>
+  <div class="sl"><label for="expo">Exposure</label><input type="range" id="expo" min="-3" max="3" step="0.1"><output id="expoout"></output></div>
+</section>
+</div>
+<div class="panel p-rainbow">
+<section><h2>One drop of water</h2>
+  <div class="sl"><label for="hit">Ray hits at</label><input type="range" id="hit" min="0.02" max="0.99" step="0.005"><output id="hitout"></output></div>
+  <button class="btn" id="least" style="margin:4px 0 8px">Put the ray at the primary bow</button>
+  <label class="tick"><input type="checkbox" id="all"> Show rays across half the drop</label>
+  <div class="sl"><label for="drop2">Drop size</label><input type="range" id="drop2" class="dropsize" min="0" max="1" step="0.02"><output></output></div>
+  <p class="hint" id="bowhint"></p>
+  <p class="hint">The color strip shows what one drop size sends back to your eye at each angle, with the Sun's real width. Dashed lines are the exact angles of least turning for each wavelength.</p>
+</section>
+</div>
+<div class="panel p-bench">
+<section><h2>Bench</h2>
+  <div class="chips" id="shapes" role="group" aria-label="Shape"><button class="chip" data-v="prism">Prism</button><button class="chip" data-v="drop">Drop</button><button class="chip" data-v="slab">Slab</button></div>
+  <div class="chips" id="materials" role="group" aria-label="Material"><button class="chip" data-v="water">Water</button><button class="chip" data-v="crown">Crown glass</button><button class="chip" data-v="flint">Flint glass</button></div>
+  <div class="sl"><label for="angle">Beam direction</label><input type="range" id="angle" min="-180" max="180" step="0.5"><output id="angleout"></output></div>
+  <div class="sl"><label for="offset">Beam offset</label><input type="range" id="offset" min="-1.2" max="1.2" step="0.01"><output id="offsetout"></output></div>
+  <div class="sl"><label for="width">Beam width</label><input type="range" id="width" min="0.02" max="1" step="0.02"><output id="widthout"></output></div>
+</section>
+<section><h2>Light</h2>
+  <label class="tick"><input type="checkbox" id="white"> White light</label>
+  <div class="sl" id="nmrow"><label for="nm">Wavelength</label><input type="range" id="nm" min="400" max="700" step="1"><output id="nmout"></output></div>
+  <p class="hint" id="benchhint" aria-live="off"></p>
+</section>
+</div>
+</div>
+</main>
+<section class="band notes">
+<h2>What is physics here, and what is not</h2>
+<div class="kinds">
+<div><h3>Solved from laws</h3><ul>
+<li>How strongly air scatters each wavelength: Rayleigh's law, from the measured refractive index of air. Blue at 450 nm scatters 4.5 times more than red at 650 nm.</li>
+<li>How air thins with height: the weight of the air above and the gas law, for the U.S. Standard Atmosphere's temperatures.</li>
+<li>Light scattered once, and light lost on the way, added up through a round planet's air at 16 wavelengths.</li>
+<li>Mars dust: Mie's exact solution for spheres, from published grain sizes and iron oxide. The blue glow round the setting Sun comes out of it.</li>
+<li>Refraction and reflection: Snell's and Fresnel's laws at each surface. Both rainbows and the dark band between them come from these rays.</li>
+</ul></div>
+<div><h3>Measured or fitted</h3><ul>
+<li>The Sun's spectrum (ASTM G173), ozone's absorption, the eye's response (CIE 1931), and the refractive index of water and glass.</li>
+<li>Earth haze: a fitted curve for how it throws light forward (Cornette and Shanks), with published typical values. It is not one real kind of haze.</li>
+<li>The height of the haze and ozone layers, and the size mix of Mars dust.</li>
+<li>Brightness on screen: the exposure follows the light, as eyes and cameras do, and a film-like curve squeezes it into the screen's range. That is a display choice.</li>
+</ul></div>
+<div><h3>Simplified</h3><ul>
+<li>Light scattered more than once is an estimate: Hillaire's 2020 method, with delta scaling and the small-angle approximation for haze. With the Sun up it is typically off by 4% in clean air, 8% in light haze (0.1), 20% in thick haze (0.5) and 13% on Mars. The worst spots, low in thick haze, were off by almost a factor of two. With the Sun 4° down it is typically off by 20 to 40%, with single spots off by two or three times.</li>
+<li>Drop size changes the bows by Airy's 1838 wave theory, an approximation. Drops are round; real ones over about 1 mm across flatten.</li>
+<li>The rain is an even sheet, placed opposite the Sun, and sunlight scatters in it once.</li>
+<li>Left out: bending of light in the air, which lifts the real setting Sun by about half a degree, plus clouds, stars, the Moon and polarization of the sky.</li>
+<li>The ground is a plain gray ball that reflects 10% (25% on Mars).</li>
+</ul></div>
+</div>
+<h2>How it was checked</h2>
+<ul style="margin-bottom:16px;max-width:90ch">
+<li>Rainbow angles: traced rays peak within 0.06° of the exact least-turn angles, 42.4° for red and 40.6° for violet, and 50.2° and 53.6° for the second bow.</li>
+<li>Bow shape: 7% overall difference from Mie's exact solution for 0.2 mm drops, with the peak in the same place.</li>
+<li>Sky scattered once: within 0.5% of the exact formula for flat air.</li>
+<li>Sky scattered many times: compared with a separate program that follows random light paths bounce by bounce. It exposed errors of up to 5 times near the Sun on Mars in an early version, now fixed. The errors that remain are listed above.</li>
+<li>Energy: on the bench, light out plus light still bouncing equals light in to 15 digits. For clean air, light to space plus light into the ground makes 99.9% of the sunlight.</li>
+<li>Daylight: 2.8 lux with the Sun 6° down, where about 3.2 to 3.4 is measured. At sunset it gives 570 lux where about 330 to 400 is usual, so that is too bright.</li>
+</ul>
+<p>Sources: <a href="https://github.com/ebruneton/precomputed_atmospheric_scattering">Bruneton's sky model and its data</a>, <a href="https://diglib.eg.org/handle/10.1111/cgf14050">Hillaire 2020</a>, <a href="https://diglib.eg.org/handle/10.1111/cgf15010">Schneegans et al. 2024 on Mars dust</a>, <a href="https://github.com/polyanskiy/refractiveindex.info-database">refractiveindex.info</a>.</p>
+</section>
+<script src="light-engine.js"></script>
+<script src="sky-view.js"></script>
+<script src="flat-view.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
