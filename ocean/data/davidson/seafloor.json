@@ -1,0 +1,38 @@
+{
+ "name": "Davidson Seamount, California",
+ "lat": 35.65,
+ "lon": -122.7,
+ "metersPerDegree": [
+  90560.40561301955,
+  110952.52586921303
+ ],
+ "levels": [
+  {
+   "file": "near.png",
+   "n": 1024,
+   "cell": 40,
+   "x": -20460.0,
+   "z": -20460.0,
+   "low": -3776,
+   "step": 0.1,
+   "share": [
+    0.0,
+    0.5996
+   ]
+  },
+  {
+   "file": "far.png",
+   "n": 1024,
+   "cell": 200,
+   "x": -102300.0,
+   "z": -102300.0,
+   "low": -4343,
+   "step": 0.2,
+   "share": [
+    0.0,
+    0.275
+   ]
+  }
+ ],
+ "source": "MBARI ship sonar survey of 1998 (EM300) from NOAA's public archive, in 40 m cells. One sonar beam covers about 50 to 100 m at the bottom, so smaller rocks can't be seen. The flat sea floor to the south, and all beyond: NOAA ETOPO1, 1.8 km cells."
+}

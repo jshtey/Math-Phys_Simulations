@@ -1,0 +1,49 @@
+{
+ "name": "Monterey Bay, California",
+ "lat": 36.6225,
+ "lon": -121.912,
+ "metersPerDegree": [
+  89449.77159581866,
+  110970.58116386858
+ ],
+ "levels": [
+  {
+   "file": "near.png",
+   "n": 1536,
+   "cell": 3,
+   "x": -2302.5,
+   "z": -2302.5,
+   "low": -72,
+   "step": 0.05,
+   "share": [
+    1.0
+   ]
+  },
+  {
+   "file": "mid.png",
+   "n": 2048,
+   "cell": 16,
+   "x": -19876.0,
+   "z": -27376.0,
+   "low": -2213,
+   "step": 0.1,
+   "share": [
+    1.0
+   ]
+  },
+  {
+   "file": "far.png",
+   "n": 1024,
+   "cell": 100,
+   "x": -68150.0,
+   "z": -57150.0,
+   "low": -3298,
+   "step": 0.2,
+   "share": [
+    0.5876,
+    0.3019
+   ]
+  }
+ ],
+ "source": "NOAA National Centers for Environmental Information, Continuously Updated Digital Elevation Model (CUDEM), 1/9 arc-second, 2023, moved to mean sea level. Farther out: MBARI ship sonar survey of 1998 (EM300) from NOAA's public archive. What is left: NOAA ETOPO1, 1.8 km cells."
+}

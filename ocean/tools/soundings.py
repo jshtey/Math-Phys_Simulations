@@ -38,7 +38,7 @@ def pings(path):                                                                
 def grid(sets, lat, lon, n, cell, x=0, z=0, steep=.5, slack=(50, .008)):        # sets: [(files, trust, meters to add)]; a weighted mean about 1.5 cells wide. Returns depth, NaN where nobody sounded, and the share of cells hit
     mx, mz = scale(lat); P = []
     for files, trust, add in sets:
-        for f in files: a = pings(f); u = ((a[0] - lon) * mx - x) / cell + n / 2; v = ((lat - a[1]) * mz - z) / cell + n / 2; k = (u >= 0) & (v >= 0) & (u < n) & (v < n) & (a[3] > steep); P.append(np.stack([u[k], v[k], a[2][k] + add, a[3][k] ** 2 * trust]).astype(np.float32))
+        for f in files: a = pings(f); u = (((a[0] - lon) * mx - x) / cell + n / 2).astype(np.float32); v = (((lat - a[1]) * mz - z) / cell + n / 2).astype(np.float32); k = (u >= 0) & (v >= 0) & (u < n) & (v < n) & (a[3] > steep); P.append(np.stack([u[k], v[k], a[2][k] + add, a[3][k] ** 2 * trust]).astype(np.float32))
     P = np.concatenate(P, 1); q = lambda: (P[1].astype(int), P[0].astype(int)); i = P[1].astype(int) * n + P[0].astype(int); o = np.lexsort((P[2], i)); i = i[o]; Z = P[2][o]; st = np.flatnonzero(np.r_[True, i[1:] != i[:-1]]); ct = np.diff(np.r_[st, len(i)]); med = np.full(n * n, np.nan); med[i[st]] = Z[st + ct // 2]; med = med.reshape(n, n); hit = float((~np.isnan(med)).mean()); total = P.shape[1]
     med = nd.median_filter(med[tuple(nd.distance_transform_edt(np.isnan(med), return_distances=False, return_indices=True))], 9); P = P[:, abs(P[2] - med[q()]) < np.maximum(120, .04 * P[2])]
     def mean(s):

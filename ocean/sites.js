@@ -25,6 +25,26 @@ return {
       { id: 'axis', name: 'Along the trench', note: 'Hanging 3 km over the floor. Black until you make it clear', at: [-30000, -7900, 2500], yaw: 78, pitch: -.3 },
       { id: 'wall', name: 'The deepest fish, 7,500 m down', note: 'On the north wall, where the snailfish live', at: [6000, -7490, -26450], yaw: 165, pitch: -.12, over: 3 },
       { id: 'south', name: 'The Pacific plate, going under', note: 'Ridges cracked open as the plate bends down', at: [0, -5200, 26000], yaw: 340, pitch: -.35, over: 1200 }
+    ] },
+  monterey: { name: 'Monterey Bay, California', short: 'Monterey Bay', note: 'Kelp forest at the shore, a canyon 2 km deep outside', data: 'data/monterey/', near: 32, band: [-10300, -560, -8340], area: { near: [-2250, 2250, -2250, 2250], far: [-68000, 34000, -57000, 45000] }, look: { rock: [.12, .095, .085], mud: [.27, .25, .2], coral: 0, sand: [.5, .46, .37] },
+    set: { chl: 1.5, wind: 5, from: 310, swell: 1, period: 12, sun: 48, az: 200 }, swellTo: 120, chlNote: 'Here it changes a lot: about 0.2 in winter, 1 to 3 and more when deep water wells up in spring and summer. 1.5 is a choice.', hello: 'Cold, green water, full of life. Now make it clear.',
+    missing: 'Red urchins, anemones, sea lions, krill, sardines, grown squid and most of the hundreds of fish and seaweeds. Sunflower stars are left out on purpose: a disease wiped them out here after 2013. Only the 4.6 km wide map has kelp; farther along the coast it is missing.', spots: [
+      { id: 'kelp', name: 'Kelp forest', note: 'Off Lovers Point, 12 m deep. Kelp from the bottom to the surface', at: [40, -8, -320], yaw: 300, pitch: .1, over: 3.5 },
+      { id: 'point', name: 'Outer kelp forest', note: 'At Point Pinos, on the open coast', at: [-1240, -5, -1840], yaw: 250, pitch: .02 },
+      { id: 'float', name: 'Between the otters', note: 'At the surface, half in, half out', at: [-60, .35, -260], yaw: 200, pitch: -.12 },
+      { id: 'sand', name: 'Sand, 35 m deep', note: 'Where squid lay their eggs', at: [750, -33, -700], yaw: 60, pitch: -.3, over: 1.2 },
+      { id: 'edge', name: 'Edge of the canyon', note: 'The bottom drops from 100 m to over 1,000 m', at: [-4200, -100, -15200], yaw: 340, pitch: -.3, over: 60 },
+      { id: 'canyon', name: 'On the canyon floor', note: 'About 1,570 m down. Canyon walls on both sides', at: [-10300, -1560, -8340], yaw: 60, pitch: .05, over: 4, low: 400 },
+      { id: 'over', name: 'Over the canyon', note: 'Near the surface. Make it clear and look down', at: [-7600, -25, -9500], yaw: 280, pitch: -.6 }
+    ] },
+  davidson: { name: 'Octopus Garden, Davidson Seamount', short: 'Davidson Seamount', note: 'An old volcano under the sea, and thousands of octopuses on their eggs', data: 'data/davidson/', near: 30, band: [-2870, -560, 7500], area: { near: [-20000, 20000, -20000, 20000], far: [-50000, 50000, -50000, 50000] }, look: { rock: [.07, .062, .06], mud: [.36, .33, .27], steep: [.01, .12, .02], coral: 0 },
+    set: { chl: .3, wind: 7, from: 320, swell: 2, period: 12, sun: 40, az: 215 }, swellTo: 130, chlNote: 'No value was found for this spot. Water off this coast is given as 0.5 to 2 near the bay and less farther out; 0.3 is a choice.', hello: 'A mountain 2,400 m tall stands below you, and its top is still 1,270 m down. Now make it clear.',
+    missing: 'Where the octopuses sit is a guess: no source that could be opened gives the position. They are put on the only small, separate hill beside the mountain that fits the published depth (3,175 to 3,300 m; this one is 3,176 to 3,290 m). The warm springs, anemones, shrimps and snails among them are left out.', spots: [
+      { id: 'top', name: 'Over the mountain', note: 'Near the surface. Make it clear and look down', at: [5200, -20, -15500], yaw: 235, pitch: -.32 },
+      { id: 'garden', name: 'Octopus Garden', note: 'About 3,180 m down: 23 octopuses in every 100 m²', at: [-2895, -3170, 7535], yaw: 40, pitch: -.35, over: 1.3 },
+      { id: 'hill', name: 'The hill from outside', note: 'Hanging 200 m over it', at: [-2300, -3000, 8600], yaw: 335, pitch: -.2 },
+      { id: 'crest', name: 'Corals at the top', note: '1,270 m down, with bubblegum corals as tall as a person', at: [-320, -1274, -12280], yaw: 215, pitch: -.12, over: 2.2 },
+      { id: 'side', name: 'The mountain from the side', note: '2,400 m down, looking along its flank', at: [9000, -2400, -2500], yaw: 296, pitch: .02 }
     ] }
 };
 });
