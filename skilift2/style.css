@@ -88,3 +88,4 @@ body[data-mode=ski] #tags .run{opacity:.86}
 .pad.two{display:grid;grid-template-columns:1fr 1fr}#ks{grid-column:1/-1}.pad.three{display:grid;grid-template-columns:repeat(3,1fr)}#act .pad button{min-height:50px}#act .pad button.off{opacity:.55}
 @media(max-height:480px){#act .pad button{min-height:42px}}
 .moves{border-collapse:collapse;width:100%}.moves td{text-align:left;white-space:normal;padding:7px 8px 4px 0;border-top:1px solid var(--line);vertical-align:top}.moves td:nth-child(2){white-space:nowrap;font-weight:600}.moves td:first-child{font-weight:800;white-space:nowrap}
+#home{width:max-content;color:var(--ink);background:var(--paper);border-radius:6px;font-size:14px;font-weight:600;text-decoration:none;padding:5px 10px 2px;pointer-events:auto;box-shadow:0 1px 7px rgba(24,40,60,.22)}#home[hidden]{display:none}#home:not([hidden]){flex:0 0 auto;margin-right:calc(100% - 160px)}

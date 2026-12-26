@@ -140,12 +140,14 @@ let last = 0, tick = 0, lag = 0; function frame(now) {
   const reach = camera(dt); clear(real, tick % 6 === 0); const me = mode === 'ride' && ride ? P => P.add(ride.m, ride.P, 7, { me: 1 }, ['helmet', 'face', 'torso']) : F.me; view.draw(dt, { reach, near: mode === 'ski', me, ride: ride && ride.on ? { chair: ride.on } : null }); if (tick % 6 === 0) { bar(); if (open === 'Map') drawMap(); } if (tick++ % 2 === 0) tags();
 }
 const fit = () => { view.size(innerWidth, innerHeight); drawMap(); };
+const FILES = ['data/ground.png', 'data/mid.png', 'data/midwood.png', 'data/far.png', 'data/farwood.png', 'data/trees.png', 'data/map.json', 'data/ropes.json'];   // whole names, so the website's offline copy finds them
 async function boot() {
-  const say = (t, p) => { $('loadText').textContent = t; $('bar').style.setProperty('--p', p + '%'); }, get = async n => { const r = await fetch('data/' + n); if (!r.ok) throw Error(n + ' did not load'); return r.arrayBuffer(); }, rest = () => new Promise(r => setTimeout(r, 20));
+  const say = (t, p) => { $('loadText').textContent = t; $('bar').style.setProperty('--p', p + '%'); }, get = async n => { const r = await fetch(FILES.find(f => f.endsWith('/' + n))); if (!r.ok) throw Error(n + ' did not load'); return r.arrayBuffer(); }, rest = () => new Promise(r => setTimeout(r, 20));
   try { const [L, shapes] = await Promise.all([Land.load(get, f => say('Loading the mountain', 85 * f)), get('ropes.json').then(b => JSON.parse(new TextDecoder().decode(b)))]); land = L; say('Hanging the ropes', 88); await rest(); lifts = Baker.plans(land, shapes).map(p => new Baker.FixedLift(p)); crowd = new Crowd(land, lifts, small ? 140 : 260); say('Planting the trees', 93); await rest(); view = new World($('c'), small, land, lifts); view.crowd = crowd; }
   catch (e) { $('loadText').textContent = /WebGL/i.test(e.message) ? 'This page needs WebGL, and this browser has it turned off.' : 'The mountain did not load. Reload the page to try again.'; throw e; }
   for (const l of lifts) wire(l); makeSigns(); if (F.boot) F.boot(); fit(); addEventListener('resize', fit); $('load').hidden = true; $('hud').hidden = false; flyTo(HOME.at, HOME.to); for (let i = 0; i < 20; i++) { crowd.step(0.1); } requestAnimationFrame(frame);
 }
+if (/(^|\.)github\.io$/.test(location.hostname)) $('home').hidden = false;
 window.SIM = { F, go, show, startRide, lookAt, flyTo, reset, droneHere, mouse, keys, drone, eyes, hush, get land() { return land; }, get lifts() { return lifts; }, get view() { return view; }, get crowd() { return crowd; }, get mode() { return mode; }, get ride() { return ride; }, get look() { return [lookYaw, lookPitch]; }, set look(v) { [lookYaw, lookPitch] = v; }, get open() { return open; }, pick(q) { picked = q; card(); } };
 boot();
 }

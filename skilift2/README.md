@@ -1,8 +1,8 @@
 # Ski lift V2
 
-The Mt. Baker ski area on its real lidar ground: Chairs 1 to 8, the mapped runs, trees, skiers. Private page, separate from `skilift/` (V1). What is measured, solved, fitted, estimated and simplified is listed on the page under About.
+The Mt. Baker ski area on its real lidar ground: Chairs 1 to 8, the mapped runs, trees, skiers. What is measured, solved, fitted, estimated and simplified is listed on the page under About.
 
-- `rope.js`, `lift.js`, `sky.js`, `lib/drone-engine.js`: copies from V1.
+- `rope.js`, `lift.js`, `sky.js`, `lib/drone-engine.js`: shared with the first ski lift sim (V1).
 - `chairs.js`: `FixedLift`, a real fixed-grip lift on `RopeLoop`; "live" (rope solved) or "light" (chairs run along the settled shape). `plans(land, rest)` holds the facts and estimates per lift.
 - `land.js`: ground, slopes, runs, trees. `crowd.js`: skiers on the runs. `people.js`: jointed bodies. `world.js`: drawing. `app.js`: camera, controls, panels.
 - `skier.js`: one skier, solved (no drawing). `play.js`: skiing on the page: keys, buttons, camera, falls, tracks, spray.
@@ -11,7 +11,7 @@ The Mt. Baker ski area on its real lidar ground: Chairs 1 to 8, the mapped runs,
 
 ## Reusable
 
-- `rope.js` (`RopeLoop`): moving rope loop on towers. Test: `skilift/tests` and `tests/test.js ropes`. Limits: no sideways wind, no rope bending stiffness.
+- `rope.js` (`RopeLoop`): moving rope loop on towers. Test: `node tests/test.js ropes`. Limits: no sideways wind, no rope bending stiffness.
 - `chairs.js` (`FixedLift`): any fixed-grip chairlift from its ends, towers and ground. Limits: straight lines, no detachable grips.
 - `skier.js` (`Skier`): needs only `ground(x, z)` and an optional `hit(x, y, z, r)`. Limits: one ski, no fore-and-aft balance, one kind of snow; steering, leg and balance numbers are fitted.
 - `land.js`: 16-bit height PNG reader (browser and Node), tree lookup. `people.js`: jointed bodies.
