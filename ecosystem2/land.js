@@ -87,6 +87,35 @@
     };
     // Fire that the Hand carries. It goes out here, and catches there if it is dry enough.
     w.moveFire = (x0, y0, x, y, R) => { let n = 0; w.cellsNear(x0, y0, R, i => { if (w.burning.delete(i)) { n++; w.scorch[i] = 1; } }); return n ? w.paint('fire', x, y, 1.5, 0.35) : false; };
+    /* THE HAND AND WATER, ANYWHERE. MADE UP: the Hand digs a hollow with a level bed, so that water stays, and puts up a small island where something has to stand in water. After that the usual rules hold: water runs downhill, soaks in, dries up and is refilled by rain.
+       Poured water only moves. A new pond comes from outside and w.waterIn counts it. The trees that stood there fall and rot. */
+    const wetAt = i => w.water[i] > Eco.BUCKET + 30, topUp = i => FULL + (w.deeper ? w.deeper[i] : 0);
+    function hollow(x, y, R) {
+      const L = []; let bed = Infinity, was = false; w.cellsNear(x, y, R, i => { if (ground[i] === SEA) return; if (w.maw && Math.hypot(i % W + 0.5 - w.maw.x, ((i / W) | 0) + 0.5 - w.maw.y) < 2.5) return; L.push(i); bed = Math.min(bed, height[i]); if (w.dug[i] > 0.002) was = true; });
+      if (!was) bed -= 0.008; for (const i of L) { const d = height[i] - bed; if (d > 0) { w.dug[i] += d; height[i] -= d; } if (w.tree[i] > 0) { w.litter[i] += w.tree[i]; w.kgs[6 * w.kindT[i] + 4] += w.tree[i]; w.tree[i] = 0; } ground[i] = LOAM; w.cave[i] = 0; w.warm[i] = 0; w.lava[i] = w.glow[i] = w.melt[i] = 0; if (w.burning.delete(i)) w.doused = (w.doused || 0) + 1; }
+      w.landed = true; return L;
+    }
+    const after = () => { settle(); if (w.opt.solid) { stand(); settle(); } };
+    // Camps whose ground is now water move to the nearest shore.
+    function clearCamps() {
+      const P = w.people, moved = []; if (!P) return moved; const wet = (x, y) => x < 1 || y < 1 || x >= W - 1 || y >= H - 1 || wetAt(w.cellOf(x, y));
+      for (const c of P.camps) { const homes = c.houses.filter(h => !h.down), bad = (x, y) => { let n = 0; for (const h of homes) if (wet(x + h.x, y + h.y)) n++; return n; }; if (!wetAt(w.cellOf(c.x, c.y)) && !homes.some(h => wetAt(w.cellOf(w.foldX(c.x + h.x), w.foldY(c.y + h.y))))) continue; let best = null, least = Infinity; for (let r = 1; r < 60 && !(least < r); r++) for (let k = 0; k < 24; k++) { const x = c.x + r * Math.cos(k * 0.2618), y = c.y + r * Math.sin(k * 0.2618); if (wet(x, y)) continue; const q = r + 8 * bad(x, y); if (q < least) { least = q; best = [x, y]; } } if (best) { P.carry(c, ...best); moved.push(c); } }
+      return moved;
+    }
+    // A new pond, or more of one, anywhere. Liters that came.
+    w.pond = (x, y, R = 3) => { w.doused = 0; const L = hollow(x, y, R); let mm = 0; for (const i of L) { const d = topUp(i) - w.water[i]; if (d > 0) { w.water[i] += d; w.waterIn += d; mm += d; } } if (!L.length) return { liters: 0, moved: 0, sea: true }; after(); return { liters: mm * Eco.CELL * Eco.CELL, moved: clearCamps().length }; };
+    // Water taken here and poured out there, where it stays. What does not fit stays where it was.
+    w.pour = (x0, y0, x, y, R = 3) => {
+      w.doused = 0; const from = [], to = []; let all = 0, room = 0; w.cellsNear(x, y, R, i => to.push(i)); const aim = new Set(to); w.cellsNear(x0, y0, R, i => { const q = 0.6 * (w.water[i] - Eco.BUCKET); if (q > 3 && !aim.has(i)) { from.push([i, q]); all += q; } }); if (!(all > 0)) return { liters: 0, moved: 0 };
+      if (to.every(i => ground[i] === SEA)) room = to.length * 150; else { hollow(x, y, R); for (const i of to) room += Math.max(0, FULL - w.water[i]); }
+      const mm = Math.min(all, room); for (const [i, q] of from) w.water[i] -= q * mm / all; const salt = to.every(i => ground[i] === SEA); for (const i of to) w.water[i] += salt ? mm / to.length : mm * Math.max(0, FULL - w.water[i]) / room;
+      after(); return { liters: mm * Eco.CELL * Eco.CELL, moved: clearCamps().length };
+    };
+    // Dry ground in water, for what has to stand. The water that was there leaves the map, and w.waterOut counts it.
+    w.island = (x, y, R) => {
+      const L = []; w.cellsNear(x, y, R, i => { if (wetAt(i)) L.push([i, height[i] + (w.water[i] - Eco.BUCKET) / 1e6 + 0.0005]); }); if (!L.length) return false;
+      for (const [i, top] of L) { const grass = ground[i] !== SEA; w.lay(i, 'beach', 1, 0); if (grass) ground[i] = LOAM; const d = top - height[i]; if (d > 0) { height[i] += d; w.lift[i] += d; } } after(); return true;
+    };
     survey();
   }
   root.EcoLand = { add, SEA }; if (typeof module !== 'undefined') module.exports = root.EcoLand;

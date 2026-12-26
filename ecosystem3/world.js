@@ -567,10 +567,13 @@
     let raining = false; const { sky } = w, wetAt = c => water[c] > BUCKET + OPEN && ground_[c] !== SEA || snow[c] > 1 || (raining && sky[c] > 0);
     function findWater() {          // for each square the nearest one with open water, spreading out from all of them at once
       let a = 0, b = 0; for (let i = 0; i < N; i++) if (water[i] > BUCKET + OPEN && ground_[i] !== SEA) { toWater[i] = i; queue[b++] = i; } else toWater[i] = -1;
-      w.springs = []; if (w.dryDays < SPRING) for (let v = 0; v < 4; v++) for (let u = 0; u < 5; u++) { let low = -1; for (let y = (v * H / 4) | 0; y < (((v + 1) * H / 4) | 0); y++) for (let x = (u * W / 5) | 0; x < (((u + 1) * W / 5) | 0); x++) { const i = y * W + x; if (ground_[i] !== SEA && (low < 0 || w.height[i] < w.height[low])) low = i; } if (low < 0) continue; w.springs.push(low); if (toWater[low] < 0) { toWater[low] = low; queue[b++] = low; } }
+      w.springs = []; if (w.dryDays < SPRING) for (let v = 0; v < 4; v++) for (let u = 0; u < 5; u++) { let low = -1; for (let y = (v * H / 4) | 0; y < (((v + 1) * H / 4) | 0); y++) for (let x = (u * W / 5) | 0; x < (((u + 1) * W / 5) | 0); x++) { const i = y * W + x; if (ground_[i] !== SEA && (low < 0 || w.height[i] < w.height[low])) low = i; } if (w.springAt && w.springAt[5 * v + u] >= 0 && ground_[w.springAt[5 * v + u]] !== SEA) low = w.springAt[5 * v + u]; if (low < 0) continue; w.springs.push(low); if (toWater[low] < 0) { toWater[low] = low; queue[b++] = low; } }
       while (a < b) { const i = queue[a++], x = i % W, from = toWater[i]; if (x > 0 && toWater[i - 1] < 0) { toWater[i - 1] = from; queue[b++] = i - 1; } if (x < W - 1 && toWater[i + 1] < 0) { toWater[i + 1] = from; queue[b++] = i + 1; } if (i >= W && toWater[i - W] < 0) { toWater[i - W] = from; queue[b++] = i - W; } if (i < N - W && toWater[i + W] < 0) { toWater[i + W] = from; queue[b++] = i + W; } }
     }
-    w.findWater = findWater; w.bears = i => 0.12 + 0.3 * A.save[i];
+    w.findWater = findWater;
+    // The Hand carries a spring somewhere else, and there the ground water comes up from then on. MADE UP.
+    w.moveSpring = (i, j) => { if (ground_[j] === SEA || w.springs.includes(j)) return false; const at = w.springAt || new Array(20).fill(-1), part = (q, n, size) => { for (let k = n - 1; k > 0; k--) if (q >= ((k * size / n) | 0)) return k; return 0; }; let k = at.indexOf(i); if (k < 0) k = 5 * part((i / W) | 0, 4, H) + part(i % W, 5, W); at[k] = j; w.springAt = at; findWater(); return true; };
+    w.bears = i => 0.12 + 0.3 * A.save[i];
     const daily = (i, T) => 0.099 * Math.pow(A.m[i], 0.9) * (1 + 0.04 * Math.max(0, T - 25)) * (1 - 0.8 * A.save[i]);
     // Water in and out for the day. ate: kg of dry food. It returns true if the animal dies.
     function sip(i, cell, T, ate, green) {
