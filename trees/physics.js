@@ -113,7 +113,7 @@
   /* ---- Wind ---- */
   const airDensity = world => 101325 * world.pressure * 0.0289644 / (R_GAS * T_AIR);                   // LAW: ideal gas
   const windAt = (z, gust) => gust * Math.pow(Math.max(z, 0.3) / 10, 0.2);                             // FIT: power law with height
-  const DRAG_LEAF = 0.25, DRAG_WOOD = 1.0, BEND_FROM = 9, BEND_POWER = -0.8;                           // MEASURED range: leaf area in crowns 0.15 to 0.3 (m); round rod about 1. FIT: above about 9 m/s (CHOSEN) drag grows as U^1.2; whole small conifers gave 0.9 to 1.3 (review by de Langre 2019, arXiv 1905.08055)
+  const DRAG_LEAF = 0.25, DRAG_WOOD = 1.0, BEND_FROM = 9, BEND_POWER = -0.8;                           // MEASURED range: leaf area in crowns 0.15 to 0.3 (m); round rod about 1. FIT: above about 9 m/s (CHOSEN) drag grows as U^1.2; whole small conifers gave 0.9 to 1.3 (review by de Langre 2019, arXiv 1905.08055); one large lone oak gave 1.8, so for large trees this may be too little drag
   const fold = U => U > BEND_FROM ? Math.pow(U / BEND_FROM, BEND_POWER) : 1;
   const gumbel = (u, usual) => usual * (1 - 0.14 * Math.log(-Math.log(Math.min(0.999999, Math.max(1e-9, u)))));   // the strongest gust of a year varies like this (Gumbel 1958); 0.14 is CHOSEN within the usual range
 

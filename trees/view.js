@@ -25,10 +25,10 @@
       if (p[k + 10] > 0) { const hw = p[k + 10] / 2, f = b * 4, tint = 0.9 + 0.2 * hash(i); [[x0, y0, z0, 1], [x0, y0, z0, -1], [x1, y1, z1, 1], [x1, y1, z1, -1]].forEach((g, j) => { const e = (f + j) * 3; bp[e] = g[0] + u.x * hw * g[3]; bp[e + 1] = Math.max(0.01, g[1] + u.y * hw * g[3]); bp[e + 2] = g[2] + u.z * hw * g[3]; bc[e] = 0.09 * tint; bc[e + 1] = 0.34 * tint; bc[e + 2] = 0.2 * tint; }); bi.set([f, f + 1, f + 2, f + 1, f + 3, f + 2], b * 6); b++; }
       if (p[k + 14]) flowers.push(x1, y1, z1, Math.min(0.09, 0.025 + r0));
       const L = p[k + 8]; if (L > 0) {
-        const size = p[k + 9], real = L / size, n0 = Math.max(1, Math.min(9, real)), n = n0 * thin, cnt = Math.floor(n) + (hash(i + 0.5) < n % 1 ? 1 : 0), one = L / Math.max(n0 * thin, 1e-3) / 0.42, l = Math.sqrt(one) * 0.98, big = size > 0.12, tough = Math.min(1, Math.max(0, (p[k + 18] - 0.05) / 0.25));
+        const size = p[k + 9], real = L / size, thinLeaf = size < 2e-4, n0 = Math.max(1, Math.min(thinLeaf ? 16 : 9, real)), n = n0 * thin, cnt = Math.floor(n) + (hash(i + 0.5) < n % 1 ? 1 : 0), one = L / Math.max(n0 * thin, 1e-3) / 0.42, l = Math.sqrt(one) * (thinLeaf ? 1.5 : 0.98), big = size > 0.12, tough = Math.min(1, Math.max(0, (p[k + 18] - 0.05) / 0.25));
         for (let e = 0; e < cnt; e++) {
           const t = i * 2.4 + e * 2.4 + hash(i * 3 + e) * 0.6, cs = Math.cos(t), sn = Math.sin(t); o.set(u.x * cs + w.x * sn + d.x * 0.45, u.y * cs + w.y * sn + d.y * 0.45 + 0.12, u.z * cs + w.z * sn + d.z * 0.45).normalize(); up.set(0.25 * (hash(i + e * 7) - 0.5), 1, 0.25 * (hash(i * 2 + e) - 0.5)); z.crossVectors(o, up); if (z.lengthSq() < 1e-4) z.set(1, 0, 0); z.normalize(); up.crossVectors(z, o);
-          const f = big ? 0 : (cnt > 1 ? e / cnt : 0.1) * len, W = big ? 0.75 : 1; m.set(o.x * l, up.x * l, z.x * l * W, x1 - d.x * f + o.x * r1, o.y * l, up.y * l, z.y * l * W, Math.max(0.01, y1 - d.y * f + o.y * r1), o.z * l, up.z * l, z.z * l * W, z1 - d.z * f + o.z * r1, 0, 0, 0, 1);
+          const f = big ? 0 : (cnt > 1 ? e / cnt : 0.1) * len, W = big ? 0.75 : thinLeaf ? 0.4 : 1; m.set(o.x * l, up.x * l, z.x * l * W, x1 - d.x * f + o.x * r1, o.y * l, up.y * l, z.y * l * W, Math.max(0.01, y1 - d.y * f + o.y * r1), o.z * l, up.z * l, z.z * l * W, z1 - d.z * f + o.z * r1, 0, 0, 0, 1);
           const hue = 0.255 + 0.05 * tough + 0.03 * (hash(i + e * 13) - 0.5), lit = 0.30 - 0.13 * tough + 0.07 * hash(i * 5 + e); c.setHSL(hue, 0.52, lit); (big ? M2 : M1).push(m.clone()); (big ? C2 : C1).push(c.clone());
         }
       }

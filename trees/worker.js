@@ -1,6 +1,6 @@
 /* Runs the growth code away from the page, so that the page never stops. Messages in: { do, id, ... }. */
 'use strict';
-importScripts('genome.js', 'physics.js', 'random.js', 'grow.js', 'form.js', 'stand.js');
+importScripts('genome.js', 'physics.js', 'random.js', 'grow.js', 'form.js', 'stand.js', 'species.js');
 const Gen = self.TreeGenome, Grow = self.TreeGrow, Form = self.TreeForm, P = self.TreePhysics;
 let now = 0, stand = null, run = false, pace = 0;
 const wait = () => new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); });
@@ -12,7 +12,7 @@ const forms = t => { const s = Form.shapes(t), h = Form.halle(t); return { words
 async function grow(m) {
   const mine = ++now, s = new Grow.Site({ world: m.world, seed: m.seed, trees: [{ genes: m.genes, seed: m.seed, cap: m.cap }] }), t = s.trees[0]; t.site = s;
   for (let y = 0; y < m.years && t.alive; y++) { s.year(); if (mine !== now) return; const pic = Grow.picture(t); postMessage({ id: m.id, year: y + 1, pic, facts: facts(t) }, [pic.buffer]); if (y % 2) await wait(); if (mine !== now) return; }
-  postMessage({ id: m.id, end: true, facts: facts(t), forms: t.n > 3 && (t.alive || t.why === 'flowered once and died') ? forms(t) : null });
+  postMessage({ id: m.id, end: true, facts: Object.assign(facts(t), t.alive && t.n > 3 ? { real: self.TreeSpecies.measure(t) } : null), forms: t.n > 3 && (t.alive || t.why === 'flowered once and died') ? forms(t) : null });
 }
 const across = t => { let w = 0; for (let i = 0; i < t.n; i++) w = Math.max(w, Math.hypot(t.x[i], t.y[i]) + t.flat[i] / 2); return w; };      // half the width, green blades included
 function thumb(m) { const t = Grow.growTree(m.genes, { world: m.world, seed: m.seed, years: m.years, cap: m.cap, fine: 18 }), pic = Grow.picture(t); postMessage({ id: m.id, pic, alive: t.alive, why: t.why, age: t.age, height: t.height || 0, wide: t.wide || 0 }, [pic.buffer]); }

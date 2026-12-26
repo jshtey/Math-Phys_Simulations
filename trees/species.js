@@ -22,7 +22,9 @@
   function miss(key, v, lo, hi) { if (!isFinite(v)) return 9; if (SHARE.has(key)) return Math.max(0, lo - v, v - hi) * 1.5; if (key === 'angle') return Math.max(0, lo - v, v - hi) / 60; v = Math.max(v, 1e-9); return Math.max(0, Math.log(lo / v), Math.log(v / hi)); }
   /* inside: in the range.  close: within about 15% of it (shares 0.1, angles 8 degrees).  far: more. */
   const word = d => d <= 1e-9 ? 'inside' : d <= 0.14 ? 'close' : 'far';
-  function compare(m, wants) { return Object.keys(wants).map(k => { const w = wants[k], d = miss(k, m[k], w[0], w[1]); return { key: k, got: m[k], lo: w[0], hi: w[1], off: d, word: word(d) }; }); }
-  const api = { measure, compare, miss, word };
+  /* The published range for this tree. A curve gives the crown width for the trunk it has. */
+  function range(w, m) { if (Array.isArray(w)) return [w[0], w[1], w[2]]; const D = m.trunk, [a, b, c, p] = w.curve, v = a + b * Math.pow(D, p) + c * D * D; return [v * (1 - w.spread), v * (1 + w.spread), w.note]; }
+  function compare(m, wants) { return Object.keys(wants).map(k => { const [lo, hi, note] = range(wants[k], m), d = miss(k, m[k], lo, hi); return { key: k, got: m[k], lo, hi, note, off: d, word: word(d) }; }); }
+  const api = { measure, compare, range, miss, word };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TreeSpecies = api;
 })(typeof self !== 'undefined' ? self : globalThis);

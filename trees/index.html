@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Tree space</title>
-<meta name="claude:search" content="A 3D simulation where trees grow from genes. Grow a random tree, breed, cross and edit genes, slide between two genomes, explore a map of small trees, change gravity, star, air, wind and water, and watch a stand evolve. Procedural trees, artificial life, evolution, plant growth simulator.">
+<meta name="claude:search" content="A 3D simulation where trees grow from genes. Grow a random tree, breed, cross and edit genes, slide between two genomes, explore a map of small trees, change gravity, star, air, wind and water, and grow real species found in the gene space, watch a stand evolve. Procedural trees, artificial life, evolution, plant growth simulator.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -14,14 +14,15 @@
 <div id="years"><button id="play" class="round" aria-label="Play growth again"><svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg></button><input id="year" type="range" min="1" max="25" value="25" aria-label="Age of the tree, years"><output id="yearText">25 years</output></div>
 <section id="panel" hidden aria-live="off"><div class="top"><h2 id="panelTitle"></h2><button id="close" class="round" aria-label="Close this panel"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" class="s"/></svg></button></div><div id="body"></div></section>
 <nav id="bar" aria-label="Tools">
-<div class="main"><button id="random" class="go">New tree</button><button id="mutate" class="go">Mutate</button><button id="undo" class="round" aria-label="Back to the last tree" disabled><svg viewBox="0 0 24 24"><path d="M9 7L4 12l5 5M4 12h10a6 6 0 0 1 0 12" class="s" transform="translate(0 -2)"/></svg></button><button id="keep" class="round" aria-label="Keep this tree"><svg viewBox="0 0 24 24"><path d="M7 4h10v16l-5-4-5 4z" class="s"/></svg></button></div>
-<div class="tabs" id="tabs"><button data-p="tree">Readings</button><button data-p="genes">Genes</button><button data-p="breed">Breed</button><button data-p="path">Path</button><button data-p="map">Map</button><button data-p="found">Found</button><button data-p="world">World</button><button data-p="stand">Evolve</button><button data-p="about">About</button></div>
+<div class="main"><button id="random" class="go">New tree</button><button id="mutate" class="go">Mutate</button><button id="undo" class="round" aria-label="Back to the last tree" disabled><svg viewBox="0 0 24 24"><path d="M9 7L4 12l5 5M4 12h10a6 6 0 0 1 0 12" class="s" transform="translate(0 -2)"/></svg></button><button id="keep" class="round" aria-label="Keep this tree"><svg viewBox="0 0 24 24"><path d="M7 4h10v16l-5-4-5 4z" class="s"/></svg></button><button id="reset" title="Original settings: the first tree, Earth, and nothing kept">Reset</button></div>
+<div class="tabs" id="tabs"><button data-p="species">Real species</button><button data-p="tree">Readings</button><button data-p="genes">Genes</button><button data-p="breed">Breed</button><button data-p="path">Path</button><button data-p="map">Map</button><button data-p="found">Found</button><button data-p="world">World</button><button data-p="stand">Evolve</button><button data-p="about">About</button></div>
 </nav>
 <div id="toast" role="status"></div>
 <script src="vendor/three.min.js"></script>
 <script src="vendor/light-engine.js"></script>
 <script src="genome.js"></script><script src="physics.js"></script><script src="random.js"></script>
 <script src="found.js"></script>
+<script src="species.js"></script><script src="species-found.js"></script>
 <script src="view.js"></script>
 <script src="app.js"></script>
 </body>
