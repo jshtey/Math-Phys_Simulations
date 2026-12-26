@@ -69,6 +69,16 @@ Checks: `node tests/test.js` (or `node tests/test.js door` for one block).
 
 ## Chosen here, not measured
 
+* **Room temperatures.** Personal saunas aim at 80-90 C. The pool sauna aims at 80 C: the middle
+  of the three public pool saunas with a published temperature (Grande Prairie, Canada, set to
+  70 C, usually 67-70; Fairfax County, Virginia, 180-200 F = 82-93 C at 10-15% humidity;
+  Toronto Metropolitan University, about 80-90 C), with Alberta's pool standards capping a dry
+  sauna at 85 C. Three places is not a survey, so that is a middle, not an average, and those
+  are wall-thermometer or set temperatures, which depend on where the sensor hangs. Those pages
+  could not be opened from the machine that built this, so they are second-hand. All three ban
+  water on the heater, so pouring is a rule of each place, not of public saunas in general.
+  The IMA's 75 C came from the person who asked for the sim, written with a question mark, so
+  it is their guess. Every room's aim can be changed on the page.
 * Every room's size and layout, and how many people come.
   **The IMA's size (about 4 x 5 m, 15+ people), its 75 C and its layout were given by the
   person who asked for this sim**, not measured; the IMA publishes none of them. Its rules are

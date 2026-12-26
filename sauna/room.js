@@ -63,11 +63,11 @@ const PLACES = {
   ima: { name: 'The IMA, UW', kind: 'public', cell: .15, size: [4.6, 3.6, 2.3], wall: [['cedar', .02], ['concrete', .15]], outside: { T: 24, rh: .55 },
     benches: [[0, 0, .45, 4.6, .6, .45], [0, .6, .9, 4.6, .6, .9], [4.0, 1.2, .45, .6, 2.4, .45]], heater: { at: [.2, 3.0, 0], kW: 9, rocks: 25, size: [.5, .5, .9], guard: true },
     door: { wall: 'x0', at: 2.3, w: .9, h: 2.0 }, vents: [{ wall: 'x0', at: [3.8, .14], w: .3, h: .12 }, { wall: 'y1', at: [2.3, 2.0], w: .3, h: .12 }],
-    pour: false, ice: false, target: 75, crowd: .55, about: 'A large dry sauna in Locker Room 3. No water on the heater: the IMA asks for a towel to sit on and swimwear or clean workout clothes. Its size, 75 C and layout were given to me by the person who asked for this sim, not measured.' },
+    pour: false, ice: false, target: 75, crowd: .55, about: 'A large dry sauna in Locker Room 3. No water on the heater: the IMA asks for a towel to sit on and swimwear or clean workout clothes. Its size, layout and 75 C were given to me by the person who asked for this sim, who wrote the temperature with a question mark, so take it as their guess. Public dry saunas elsewhere run 67 to 93 C. Change it with the dial.' },
   pool: { name: 'Seattle public pool sauna', kind: 'public', cell: .14, size: [3.2, 2.6, 2.2], wall: [['cedar', .02], ['concrete', .15]], outside: { T: 27, rh: .7 },
     benches: [[0, 0, .45, 3.2, .6, .45], [0, .6, .9, 3.2, .6, .9]], heater: { at: [2.9, 2.2, 0], kW: 7, rocks: 20, size: [.45, .45, .8], guard: true }, door: { wall: 'x0', at: 1.6, w: .85, h: 1.95 },
     vents: [{ wall: 'x0', at: [2.6, .14], w: .22, h: .11 }, { wall: 'y1', at: [1.0, 1.9], w: .22, h: .11 }], pour: false, ice: false, target: 80, crowd: .4,
-    about: 'A dry electric sauna beside a warm pool deck, as Seattle Parks pools have (Evans, Medgar Evers, Rainier Beach, Southwest). Size and layout here are a stand-in: the city publishes none.' }
+    about: 'A dry electric sauna beside a warm pool deck, as Seattle Parks pools have (Evans, Medgar Evers, Rainier Beach, Southwest). Size and layout here are a stand-in: the city publishes none. 80 C is the middle of three public pool saunas that do publish theirs, not a true average.' }
 };
 
 /* ---- the activities a person can do, and how long each takes ---- */

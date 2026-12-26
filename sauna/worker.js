@@ -20,7 +20,7 @@ function post(full) {
     core: p.body.core, skin: p.body.skin.slice(), wet: p.body.wetness(), sweat: p.body.sweat, rate: p.body.rate * 3600, began: p.body.began, evap: p.body.evap, cond: p.body.cond,
     in: p.in, stay: p.stay, stand: Sauna.ROUTINE[p.act].stand, flow: p.body.flow, hatT: p.body.hatT }));
   const smell = room.smell(you), post = { kind: 'state', t: room.t, field: out.buffer, nx, ny, nz, dx, size: room.place.size, sum: s, people: ppl, smell,
-    rock: room.rockT - K0, water: room.water, door: room.doorOpen, ice: room.ice, farts: room.farts.map(f => ({ at: f.at, t: f.t, vol: f.f.vol, left: f.left })), speed, real: room.realRate || 0 };
+    target: room.target, rock: room.rockT - K0, water: room.water, door: room.doorOpen, ice: room.ice, farts: room.farts.map(f => ({ at: f.at, t: f.t, vol: f.f.vol, left: f.left })), speed, real: room.realRate || 0 };
   if (full) { post.solid = room.solid; post.heater = room.heater; post.openings = room.openings.map(o => ({ what: o.what, wall: o.wall, rect: o.rect, open: o.open, w: o.w, h: o.h, at: o.at }));
     post.place = { ...room.place, benches: room.place.benches }; post.volume = room.volume; post.seats = room.seats(); post.you = { traits: you.body.t, gut: you.gut }; }
   self.postMessage(post, [out.buffer]);

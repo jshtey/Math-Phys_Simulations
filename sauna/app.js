@@ -47,6 +47,9 @@ function fitPlace(m) {
   drone.where = new DroneEngine.Place(mid[0] - back * .62, mid[1] + back * .34, mid[2] - back * .78);
   drone.face([back * .62, -back * .34, back * .78]); drone.velocity = [0, 0, 0]; drone.dial = 0; drone.trip = null;
   home = drone.save(); seatPlace = [seat.x, seat.z + .72, seat.y + .3];
+  const want = round(m.target || m.place.target || 85);
+  $('tgtS').innerHTML = [60, 65, 70, 75, 80, 85, 90, 95].concat(want).filter((v, i, a) => a.indexOf(v) === i).sort((a, b) => a - b)
+    .map(v => `<option value="${v}"${v === want ? ' selected' : ''}>${v}\u00b0 aim</option>`).join('');
   $('pourB').disabled = !m.place.pour; $('iceB').disabled = !m.ice;
   if (!m.place.pour) $('pourB').title = 'This sauna does not allow water on the heater';
   say(m.place.about);
@@ -80,6 +83,7 @@ $('hatB').onclick = e => { const on = !e.target.classList.contains('on'); e.targ
 $('doorB').onclick = e => { const open = !e.target.classList.contains('on'); e.target.classList.toggle('on', open); e.target.textContent = open ? 'Shut the door' : 'Open door'; worker.postMessage({ cmd: 'door', v: open ? 1 : 0 }); if (open) say('The door is open. Watch the cold pour in along the floor.'); };
 $('pourB').onclick = () => worker.postMessage({ cmd: 'pour', v: .2 });
 $('heatB').onclick = e => { const on = !e.target.classList.contains('on'); e.target.classList.toggle('on', on); e.target.textContent = on ? 'Heater on' : 'Heater off'; worker.postMessage({ cmd: 'heater', v: on }); };
+$('tgtS').onchange = e => { worker.postMessage({ cmd: 'target', v: +e.target.value }); say('The heater now aims at ' + e.target.value + ' \u00b0C, measured at 1.6 m in the middle of the room.'); };
 $('addB').onclick = () => { worker.postMessage({ cmd: 'add' }); say('Someone else comes in.'); };
 $('dietS').onchange = e => worker.postMessage({ cmd: 'gut', v: { diet: e.target.value } });
 $('fartB').onclick = () => worker.postMessage({ cmd: 'fart' });
