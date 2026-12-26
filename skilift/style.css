@@ -62,3 +62,4 @@ header{gap:6px}h1{font-size:16px;padding:8px 10px 5px;flex-direction:column;gap:
 @media(max-height:480px) and (min-width:732px){footer{flex-wrap:nowrap;gap:6px}#run,#groups{width:auto;flex-wrap:nowrap;gap:4px}#go{min-width:58px}#run button,#groups button{flex:0 1 auto;font-size:14px;padding-inline:7px;white-space:nowrap}}
 sup{white-space:nowrap}
 @media(max-height:480px) and (max-width:731px) and (min-width:560px){#groups{flex-wrap:nowrap}#groups button{flex:1 1 0;font-size:14px}}
+@media(max-height:480px) and (min-width:560px){#panel{width:min(330px,50vw);justify-self:end}}

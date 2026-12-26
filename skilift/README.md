@@ -59,5 +59,5 @@ r.settle(); r.run(2); r.shape(0); r.grip(); r.energy();
 
 - One loop, two strands, a straight line seen from above, supports in order along x.
 - Slope of the rope below about 45 degrees next to a support, and support arcs must not overlap. It stops with a clear message if they do.
-- The time step follows the speed of sound in the rope and the piece length: about 0.7 ms for 6 m pieces. Finer pieces cost the square.
+- The time step follows the speed of sound in the rope and the piece length: about 0.7 ms for 5 m pieces. Finer pieces cost the square.
 - Tested for spans up to a few hundred meters and speeds up to 7 m/s.
