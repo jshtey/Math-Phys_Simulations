@@ -1,0 +1,4 @@
+/* Grows every named start with the engine and writes it to starts/<name>.json, so that the page opens on finished land. node terrain/tests/grow.js [names] */
+'use strict';
+const T = require('../engine/terrain.js'), fs = require('fs'), path = require('path'), names = process.argv.slice(2); fs.mkdirSync(path.join(__dirname, '..', 'starts'), { recursive: true });
+for (const k of names.length ? names : Object.keys(T.starts)) { const s = T.starts[k], t = new T(Object.assign({ seed: 3 }, s.p)), t0 = Date.now(); t.run(s); t.p.startName = k; const o = { name: k, summary: t.summary(), state: t.state(true) }; fs.writeFileSync(path.join(__dirname, '..', 'starts', k + '.json'), JSON.stringify(o)); console.log(k, ((Date.now() - t0) / 1000).toFixed(0) + ' s', (fs.statSync(path.join(__dirname, '..', 'starts', k + '.json')).size / 1024).toFixed(0) + ' KB', t.budget().gap.toExponential(1)); }

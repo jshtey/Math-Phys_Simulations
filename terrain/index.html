@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Terrain Engine</title>
+<meta name="claude:search" content="A 3D terrain generator where land is grown from physical causes: plates, rock, rain, rivers, ice, wind, sand, waves, climate and plants. Pick one of 25 starting lands or a random one, change the causes with sliders, sculpt with brushes, set off avalanches and floods, and watch the land change over years. It looks like a block of earth cut out and floating in the sky, a landscape sandbox or world builder.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="stage"><canvas id="view" aria-label="The land in 3D. Drag to turn, scroll to zoom." tabindex="0"></canvas></main>
+<header id="head"><p id="brand">Terrain Engine</p><h1 id="name">Opening the land</h1><p id="line">The engine is loading.</p></header>
+<nav id="rail" aria-label="Sections"></nav>
+<aside id="panel" hidden><div id="grip"><h2 id="ptitle"></h2><button id="close" aria-label="Close">Close</button></div><div id="body">
+  <section id="s-lands"><div class="row"><button id="random" class="main">Random land</button><button id="again" class="ghost">Same causes, new seed</button></div><p class="small">Each land below is a point in one space of causes, already grown by the engine. Random picks any point, and you watch it grow.</p><div id="cards"></div><button id="grow2" class="ghost wide">Grow this land from the beginning</button></section>
+  <section id="s-causes"><p class="small">Change these while time runs. The land answers from then on.</p><div id="live"></div><h3>Needs a new land</h3><div id="lifts" role="radiogroup" aria-label="What lifts the land"></div><div id="shape"></div><button id="make" class="main wide">Grow a new land from these causes</button></section>
+  <section id="s-tools"><div id="tools" role="radiogroup" aria-label="Tool"></div><p class="small" id="how"></p><div id="sizes"></div></section>
+  <section id="s-look"><div id="looks"></div><h3>Color the land by</h3><div id="layers" role="radiogroup" aria-label="Layer"></div></section>
+  <section id="s-facts"><div id="facts"></div><button id="copy" class="ghost wide">Copy this land for another sim</button><p class="small">Copies the land in the format of solver 89, so the ecosystem, moist air and drone sims can open it.</p></section>
+  <section id="s-about">
+    <p>No land here is a picture that was stored as a type. The engine starts from causes, such as moving plates, rock, rain and wind, and the shapes come out of them.</p>
+    <h3>Solved from laws</h3><ul>
+      <li>Rock, soil and sand add up in every step. The facts panel shows by how much they do not.</li><li>The plate bends under the weight of rock, ice and sea.</li><li>Water runs downhill, fills lakes and spills. Lakes lose water to dry air.</li><li>Ice flows and slides under its own weight.</li><li>Wind over dunes: the pressure of air over low hills, sand set moving above a threshold, and the lag before the wind is full of sand. Slopes steeper than 34° slip.</li><li>Avalanches and landslides: moving mass on real ground, with friction. Floods: the shallow water equations.</li><li>Sunlight by latitude and season, the water balance of the soil, and how deep the ground thaws.</li></ul>
+    <h3>Fits to measurements</h3><ul>
+      <li>How fast rivers and glaciers cut rock, and how fast slopes creep.</li><li>How fast rock turns to soil.</li><li>Snow and ice melt for each warm day.</li><li>Sand moved along a shore by slanting waves, and how fast cliffs step back (rates of 1,680 real cliffs).</li><li>Average temperature by latitude, and how plant growth follows warmth and rain.</li><li>Which plants can live where: limits on cold, warmth and water from global plant maps. This is not a law.</li></ul>
+    <h3>Simplified</h3><ul>
+      <li>Rain is the steady rain of a mountain in one wind. The moist-air engine has a slot waiting for it.</li><li>Single dunes need cells of 20 m or less, so they show on maps about 2 km wide. Wider maps get sand sheets.</li><li>Dunes grow about 40% too slowly when they lie slantwise to the grid.</li><li>Every wind is one strong gale that carries what all the year's winds would.</li><li>Waves are the year's average, with no tides, currents or river deltas pushed by waves.</li><li>A flood runs over the land and does not wear it.</li><li>Gravity changes sand, waves on the shore, and slides. Rivers and glaciers stay as measured on Earth.</li><li>Dry cold forest, as in Yakutia, comes out as grassland. Real larch lives there on water kept by frozen ground.</li></ul>
+    <h3>Drawn only</h3><ul>
+      <li>Trees and shrubs. They stand where the engine says they can live and as thick as it says, but far larger than life.</li><li>The grain of the ground, the bands in the rock and the ripples on the water.</li><li>Rivers are drawn wider than they are. Heights are stretched so that flat land can be read. The view panel shows by how much and lets you set 1×, true to life.</li><li>Lakes look frozen where the yearly mean is below −10 °C.</li></ul>
+    <h3>Left out</h3><ul><li>Caves, arches and overhangs, because the land is one height for each spot.</li><li>Folded rock and thrust faults, coral reefs, groundwater, limestone that dissolves, peat, and sea ice.</li><li>Ripples and pingos of frozen ground. Only the depth of thaw is worked out.</li></ul>
+    <h3>How it was tested</h3><div class="scroll"><table class="stack" id="checks"><thead><tr><th>What</th><th>Came out</th><th>Known</th></tr></thead><tbody></tbody></table></div>
+    <h3>Known faults</h3><ul><li>Coarse cells make valleys straight and side by side, like a comb, on long even slopes.</li><li>Rivers cross flat ground in straight lines.</li><li>Fjords come out short and broad. The ice needs finer cells to cut narrow ones.</li><li>At the cut edge of a map, ice and water behave as if the land went on the same way.</li></ul>
+  </section></div></aside>
+<div id="legend" hidden><b id="ln"></b><i id="lbar"></i><span id="lo"></span><span id="hi"></span></div>
+<p id="tip" hidden></p><p id="note" role="status" hidden></p>
+<footer id="time"><button id="back" hidden>Wider map</button><button id="undo" disabled>Undo</button><button id="play" class="main">Run time</button><button id="less" aria-label="Shorter steps">−</button><p><b id="year">Year 0</b><span id="pace"></span></p><button id="more" aria-label="Longer steps">+</button><button id="grow">From the beginning</button></footer>
+<script src="three.min.js"></script><script src="view.js"></script><script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+# Terrain Engine V1
+
+Any land is a point in one space of causes: what lifts it, rock hardness, sea level, latitude and warmth, rain, wind, sand, ice, waves and time.
+Nothing in the engine knows a word like "desert". Names are only starting points (`Terrain.starts`).
+
+```js
+const Terrain = require('./engine/terrain.js');
+const t = new Terrain({ ...Terrain.starts.pnw.p, seed: 7 });    // or Terrain.random(12), or your own causes
+t.run({ years: 5e5 });                                           // or t.step(t.pace())
+t.z, t.loose, t.sand, t.ice, t.lake, t.biome, t.cover, t.summary(), t.save()
+```
+
+| Part | File | Test (`node terrain/tests/...`) | Good for | Limits |
+|---|---|---|---|---|
+| Shared land, clock, starts, random, zoom, save | `engine/terrain.js` | `terrain.js`, `checklist.js` | any map | one height per cell: no caves |
+| Wind-blown sand and dunes, plants on dunes | `engine/dunes.js` | `dunes.js` | cells up to 20 m, side a power of 2 | slantwise dunes grow 40% too slowly |
+| Climate, plants, frozen ground | `engine/climate.js` | `climate.js` | any place on Earth | fits; 17 of 20 real places right |
+| Avalanches, landslides, slope strength | `engine/slides.js` | `slides.js` | cells up to 60 m | dry or fully mixed flow, no pick-up of new snow |
+| Coasts: sand along the shore, cliffs | `engine/coast.js` | `coast.js` | sand: cells up to 150 m; cliffs: any | no tides, currents or wave-bending round islands |
+| Plates, rivers, rain, glaciers, slopes (22 to 26, 71) | `engine/reused/plates.js`, `mountain.js` | their own | copies, unchanged | see the Solver map |
+| Flowing water (28) | `engine/reused/water.js` | its own | cloudbursts | copy, unchanged; erosion in a flood (73) is not switched on |
+
+Slot for the moist-air engine: set `land.weather = land => land.rainfall.set(...)` (m of water a year). Until then it is solver 24.
+Its snow has no effect yet: glaciers and snow cover still split rain from snow by warmth.
+
+`tests/grow.js` grows every start and writes `starts/`. The page is `index.html`, `style.css`, `app.js` (buttons), `view.js` (drawing), `worker.js` (runs the engine).
+The engine has no page code. To see the page, serve this folder: `npx http-server terrain`.
