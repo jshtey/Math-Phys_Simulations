@@ -22,7 +22,7 @@
     tube(P, color, sides = 6, twist = 0) {
       const rows = P.map((p, i) => {
         const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)]; let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...d) || 1; d = d.map(v => v / L); let s = Math.abs(d[2]) > 0.9 ? [1, 0, 0] : [d[1] * 0 - d[0] * 0, 0, 1]; const e = s[0] * d[0] + s[2] * d[2]; s = [s[0] - e * d[0], -e * d[1], s[2] - e * d[2]]; L = Math.hypot(...s) || 1; s = s.map(v => v / L); const u = [s[1] * d[2] - s[2] * d[1], s[2] * d[0] - s[0] * d[2], s[0] * d[1] - s[1] * d[0]], up = p[3], side = p[4] === undefined ? p[3] : p[4], row = [];
-        for (let k = 0; k < sides; k++) { const t = T * k / sides + twist, C = Math.cos(t) * up, D = Math.sin(t) * side; row.push([p[0] + u[0] * C + s[0] * D, p[1] + u[1] * C + s[1] * D, p[2] + u[2] * C + s[2] * D]); } return row;
+        for (let k = 0; k < sides; k++) { const t = T * k / sides + twist, C = Math.cos(t) * up, D = -Math.sin(t) * side; row.push([p[0] + u[0] * C + s[0] * D, p[1] + u[1] * C + s[1] * D, p[2] + u[2] * C + s[2] * D]); } return row;
       });
       for (let i = 0; i + 1 < P.length; i++) { const a = P[i], b = P[i + 1], r = q => q[3] * (q[4] === undefined ? q[3] : q[4]); this.vol += Math.PI * (r(a) + r(b)) / 2 * Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]); }
       const cap = (row, p) => row.map(() => [p[0], p[1], p[2]]); rows.unshift(cap(rows[0], P[0])); rows.push(cap(rows[0], P[P.length - 1])); return this.sheet(rows, color);
