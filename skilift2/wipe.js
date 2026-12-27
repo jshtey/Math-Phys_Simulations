@@ -1,0 +1,27 @@
+/* A ski that has come off, solved. No drawing. Global Wipe, or require() in Node.
+   LAWS      Newton and Euler for one stiff ski: gravity, the snow's push at the edges of tip, middle and tail, friction. A ski that comes off keeps the speed it had. Energy can only go down.
+   MEASURED  weight and length of the ski (skier.js, KITS).
+   ESTIMATE  friction 0.9: the two arms of the ski brake dig in (no measured number found), how fast the boot twists the ski away (up to 5 rad/s), the all-round ski: 1.8 m, 1.9 kg. FIT: the spring of the snow.
+   SIMPLE    the ski does not bend, does not dig in and does not meet the skier or the other ski. Both skis come off in every fall, as before; real bindings sometimes hold. */
+(function (root) {
+'use strict';
+const { hypot, sqrt, max, min, sin, cos } = Math, G = 9.81, H = 1 / 240;
+class Wipe {
+  /** world: {ground(x, z), touch}; at: {x, y, z, m (9 numbers: forward, up, right)}; v: [3]; w: turning (rad/s) */
+  constructor(world, at, v, w, o = {}) { this.world = world; this.x = at.x; this.y = at.y; this.z = at.z; this.m = at.m.slice(); this.v = v.slice(); this.w = w.slice(); this.kg = o.kg || 1.9; this.len = o.len || 1.8; this.wide = (o.waist || 80) / 1000; this.mu = o.mu || 0.9; const L = this.len, a = this.kg / 12; this.J = [a * 0.02, a * L * L, a * L * L]; this.J[0] = max(this.J[0], 0.02); this.P = []; for (const f of [-0.47, 0, 0.47]) for (const s of [-0.5, 0.5]) this.P.push([f * L, 0, s * this.wide]); this.rest = 0; this.t = 0; this.left = 0; }
+  under(x, y, z) { const T = this.world.touch && this.world.touch(x, y, z, 0); if (T) return T; const e = 0.3, h = this.world.ground, y0 = h(x, z), a = (h(x + e, z) - h(x - e, z)) / (2 * e), b = (h(x, z + e) - h(x, z - e)) / (2 * e), l = 1 / hypot(1, a, b); return { n: [-a * l, l, -b * l], gap: (y - y0) * l }; }
+  get energy() { const w = this.w, m = this.m; let e = 0; for (let i = 0; i < 3; i++) e += this.J[i] * (w[0] * m[3 * i] + w[1] * m[3 * i + 1] + w[2] * m[3 * i + 2]) ** 2 / 2; return e + this.kg * (this.v[0] ** 2 + this.v[1] ** 2 + this.v[2] ** 2) / 2 + this.kg * G * this.y; }
+  step(dt) { this.left += dt; while (this.left >= H) { this.left -= H; this.tick(H); } return this; }
+  tick(h) {
+    if (this.rest > 0.6) return; this.t += h; const m = this.m, w = this.w, v = this.v, k = 260 * this.kg, c = 9 * this.kg, f = [0, -this.kg * G, 0], q = [0, 0, 0], e0 = this.energy, near = this.near && (this.age = (this.age || 0) + 1) % 4 ? this.near : this.near = this.under(this.x, this.y, this.z), n = near.n, gap0 = near.gap, at = this.near === near && this.from && this.age % 4 ? this.from : this.from = [this.x, this.y, this.z]; let on = 0;
+    for (const p of this.P) { const a = p[0] * m[0] + p[2] * m[6], b = p[0] * m[1] + p[2] * m[7], d = p[0] * m[2] + p[2] * m[8], gap = gap0 + (this.x - at[0] + a) * n[0] + (this.y - at[1] + b) * n[1] + (this.z - at[2] + d) * n[2]; if (gap >= 0) continue; on++; const u = [v[0] + w[1] * d - w[2] * b, v[1] + w[2] * a - w[0] * d, v[2] + w[0] * b - w[1] * a], un = u[0] * n[0] + u[1] * n[1] + u[2] * n[2], N = max(0, -k * max(gap, -0.15) - c * un), s = u.map((t, i) => t - un * n[i]), l = hypot(...s), g = min(this.mu * N, l * this.kg / 6 / h * 0.5) / max(l, 1e-6), F = [0, 1, 2].map(i => N * n[i] - g * s[i]); for (let i = 0; i < 3; i++) f[i] += F[i]; q[0] += b * F[2] - d * F[1]; q[1] += d * F[0] - a * F[2]; q[2] += a * F[1] - b * F[0]; }
+    { const u = v.slice(); for (let i = 0; i < 3; i++) v[i] += f[i] / this.kg * h; this.x += (u[0] + v[0]) / 2 * h; this.y += (u[1] + v[1]) / 2 * h; this.z += (u[2] + v[2]) / 2 * h; }
+    const J = this.J, o = [0, 1, 2].map(i => w[0] * m[3 * i] + w[1] * m[3 * i + 1] + w[2] * m[3 * i + 2]), L = [0, 1, 2].map(i => q[0] * m[3 * i] + q[1] * m[3 * i + 1] + q[2] * m[3 * i + 2]), rate = o => [(L[0] - (J[2] - J[1]) * o[1] * o[2]) / J[0], (L[1] - (J[0] - J[2]) * o[2] * o[0]) / J[1], (L[2] - (J[1] - J[0]) * o[0] * o[1]) / J[2]], r0 = rate(o), r1 = rate(o.map((u, i) => u + r0[i] * h / 2)), r = o.map((u, i) => u + r1[i] * h); for (let i = 0; i < 3; i++) w[i] = r[0] * m[i] + r[1] * m[3 + i] + r[2] * m[6 + i]; { const s = hypot(...w); if (s > 40) for (let i = 0; i < 3; i++) w[i] *= 40 / s; }
+    for (let i = 0; i < 3; i++) { const a = m[3 * i], b = m[3 * i + 1], d = m[3 * i + 2]; m[3 * i] += (w[1] * d - w[2] * b) * h; m[3 * i + 1] += (w[2] * a - w[0] * d) * h; m[3 * i + 2] += (w[0] * b - w[1] * a) * h; }
+    { let l = hypot(m[0], m[1], m[2]); for (let i = 0; i < 3; i++) m[i] /= l; const d = m[0] * m[3] + m[1] * m[4] + m[2] * m[5]; for (let i = 0; i < 3; i++) m[3 + i] -= d * m[i]; l = hypot(m[3], m[4], m[5]); for (let i = 3; i < 6; i++) m[i] /= l; m[6] = m[1] * m[5] - m[2] * m[4]; m[7] = m[2] * m[3] - m[0] * m[5]; m[8] = m[0] * m[4] - m[1] * m[3]; }
+    /* the turning rates belong to the ski, so they go along with it */ for (let i = 0; i < 3; i++) w[i] = r[0] * m[i] + r[1] * m[3 + i] + r[2] * m[6 + i];
+    this.on = on; const over = this.energy - e0; if (over > 0 && !on) { /* rounding only */ } else if (over > 0) { const move = this.energy - this.kg * G * this.y, s = sqrt(max(0, 1 - over / max(move, 1e-9))); for (let i = 0; i < 3; i++) { v[i] *= s; w[i] *= s; } }
+    if (on && hypot(...v) < 0.25 && hypot(...w) < 0.6) this.rest += h; else this.rest = 0; if (this.rest > 0.6) { v.fill(0); w.fill(0); } }
+}
+if (typeof module === 'object' && module.exports) module.exports = Wipe; else root.Wipe = Wipe;
+})(typeof self !== 'undefined' ? self : this);

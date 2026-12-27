@@ -1,4 +1,4 @@
-# Ski lift V3.2
+# Ski lift V3.4
 
 The Mt. Baker ski area on its real lidar ground: Chairs 1 to 8, the mapped runs, trees, skiers. What is measured, solved, fitted, estimated and simplified is listed on the page under About.
 
@@ -60,3 +60,7 @@ The Mt. Baker ski area on its real lidar ground: Chairs 1 to 8, the mapped runs,
 - Simple: a window of 960 m (640 m on phones) of 4 m squares; what leaves it is gone. No splashes, nothing soaks in, freezes or melts snow. Water is not remembered after a reload.
 - Endless worlds (V3.3): `Field.endless('pipes' | 'jumps', seed)` is a ground without an end. `land.grow(s)` makes jumps and trees up to 950 m past s, always the same for the same seed; the hill itself is a formula. `endless.js` only draws it, in stretches of 60 m. `Park.middle(q)` gives the line a rider steers back to after a picked trick. Calm air. Test: `node tests/endless.js [km] [jumps]`. Limits: tested to 3 km a ride; at very long distances (about 100 km) the picture would start to shake because graphics numbers are rounded.
 - Halfpipe takeoff (V3.3): `Skier.flight(v, [radius, end angle])` is the time in the air from a curved wall down to 0.55 m inside its edge (law; the 0.55 m is a FIT). The push off the wall that gets you there is at most 1 m/s and allows for the wind. Strong wind (8 m/s) can still end in a fall.
+- Loose ski (V3.4): `new Wipe(world, {x, y, z, m}, v, w, {kg, len, waist, mu})`, `wipe.js`, one stiff ski that slides and tumbles over any ground (law: Newton and Euler, friction, energy only down; estimate: friction 0.9 with the ski brake; fit: the snow's spring). Test: `node tests/wipe.js` (sliding distance against v^2 / 2 mu g: 10.20 and 10.19 m). Limits: does not bend, meets no other body.
+- Kinds of skis (V3.4): `Skier.KITS`, set `skier.kit`; `Tricks.load(skier)` adds the skis' share to the spin. Measured sizes, weights and radii, sources in `skier.js`. Test: `node tests/skis.js`. No measured bending stiffness found for these models.
+- Replay (V3.4): `replay.js` keeps 25 s of drawn poses and plays them back with an orbit camera that stays out of the ground and buildings. No physics. Flying snow is not kept.
+- Cliffs (V3.4): `F.CLIFFS` in `play.js`, found in the lidar ground. Test: `node tests/cliffs.js [all]`: 28 of 30 rides landed in powder, 20 of 30 on packed snow.
