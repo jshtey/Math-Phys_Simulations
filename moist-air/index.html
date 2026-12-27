@@ -3,92 +3,84 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Moist air engine V1</title>
-<meta name="claude:search" content="A simulator of wind blowing over a mountain, shown as a dark vertical slice. Air rises, cools and forms a cloud where it reaches saturation. Pick a case, move sliders for wind, humidity, temperature and mountain height, switch the color map between temperature, vapor and vertical wind, and tap to read the air. Other names: mountain wave, cap cloud, lenticular cloud, orographic cloud simulator.">
+<title>Moist air engine V2</title>
+<meta name="claude:search" content="A dark 3D weather simulator over a mountain range. Clouds, fog, rain, snow and high ice clouds form by themselves from wind, sunlight and damp air. Pick a day, turn the view or fly a drone through the clouds, move sliders for wind, warmth and dampness, and watch a snow line, valley fog or a summer storm appear. Like a small mountain weather model.">
 <style>
-:root{color-scheme:dark;--bg:#161b2c;--page:#0b0e18;--ink:#ebeef7;--mute:#a4afc8;--rule:#36405c;--acc:#5fa5ff}
+:root{color-scheme:dark;--page:#0a0d15;--panel:#141a28;--ink:#eef1f7;--mute:#a7b1c6;--rule:#313b52;--acc:#ffb867}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
-html,body{margin:0}
-body{background:var(--page);color:var(--ink);font:16px/1.55 "Avenir Next","Segoe UI",system-ui,-apple-system,sans-serif;overflow-x:clip}
-h1,h2{font-weight:600;letter-spacing:-.01em;margin:0}
-:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-button,input{font:inherit;color:inherit}button{cursor:pointer}
-a{color:var(--acc)}
-.top{font-size:15px}.top a{display:inline-flex;align-items:center;min-height:44px;color:var(--ink);text-decoration:none;font-weight:600}.top a:hover{text-decoration:underline}
-.band{max-width:1360px;margin-inline:auto;padding-inline:max(4vw,16px)}
-header{padding-block:6px 12px;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 24px}
-h1{font-size:30px;line-height:1.1}header p{margin:0;color:var(--mute);flex:1 1 320px;max-width:66ch}
-.app{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,350px);gap:0 28px;align-items:start}
-.stage{position:sticky;top:0;background:var(--page);z-index:2;padding-block:4px 8px}
-.cv{position:relative;width:100%;height:clamp(340px,calc(100vh - 250px),640px);border:1px solid var(--rule);border-radius:10px;overflow:hidden;background:var(--bg)}
-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y;user-select:none;-webkit-user-select:none}
-#tip{position:absolute;pointer-events:none;background:#0b0e18e8;border:1px solid var(--rule);border-radius:8px;padding:6px 10px;font-size:13px;line-height:1.45;white-space:nowrap;font-variant-numeric:tabular-nums}
-#msg{position:absolute;inset:auto 12px 40px;margin:0;background:#0b0e18e8;border-radius:8px;padding:10px 14px;text-align:center}
-.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
-.ib{flex:none;display:inline-grid;place-items:center;width:44px;height:44px;border-radius:50%;border:1px solid var(--rule);background:var(--bg);padding:0}
-.ib svg{width:20px;height:20px;fill:currentColor}.pri{background:var(--acc);color:#080d18;border-color:var(--acc)}
-.seg{display:inline-flex;border:1px solid var(--rule);border-radius:22px;overflow:hidden}
-.seg button{border:0;background:none;min-height:42px;padding:0 14px;font-size:14px;line-height:1.2;color:var(--mute)}
-.seg button+button{border-left:1px solid var(--rule)}
-[aria-pressed=true]{background:var(--acc)!important;color:#080d18!important;border-color:var(--acc)!important}
-.nums{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px 14px;margin:10px 0 0}
-.nums div{display:flex;flex-direction:column}.nums dt{font-size:13px;line-height:1.3;color:var(--mute)}.nums dd{margin:0;font-size:17px;font-variant-numeric:tabular-nums;order:-1}
-.ctl section{border-top:1px solid var(--rule);padding:16px 0 18px}.ctl section:first-child{border-top:0;padding-top:4px}
-h2{font-size:19px;line-height:1.2;margin-bottom:10px}
-.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{min-height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--rule);background:var(--bg);font-size:14px}
-.sl{display:grid;grid-template-columns:7.2em minmax(0,1fr) 4.6em;align-items:center;gap:10px;font-size:14px}.sl output{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+html,body{margin:0}body{background:var(--page);color:var(--ink);font:16px/1.5 "Avenir Next","Segoe UI",system-ui,-apple-system,sans-serif;overflow-x:clip}
+h1,h2{font-weight:600;letter-spacing:-.01em;margin:0}:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer}a{color:var(--acc)}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 350px;height:100vh;height:100dvh;min-height:560px}
+.stage{position:relative;overflow:hidden;background:#05070c}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}canvas:active{cursor:grabbing}
+.hud{position:absolute;left:18px;top:14px;pointer-events:none;text-shadow:0 1px 6px #000a}
+#clock{font-size:38px;font-weight:600;line-height:1.05;font-variant-numeric:tabular-nums}#sub{font-size:14px;color:#e4e8f2}
+.play{position:absolute;left:14px;right:14px;bottom:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ib{flex:none;min-width:46px;height:46px;padding:0 14px;border-radius:23px;border:1px solid #ffffff2e;background:#0a0d15b8;font-size:14px;display:inline-flex;align-items:center;justify-content:center;gap:8px}.ib svg{width:18px;height:18px;fill:currentColor}
+.pri{background:var(--acc);color:#1a1005;border-color:var(--acc);font-weight:600}
+[aria-pressed=true]{background:var(--acc)!important;color:#1a1005!important;border-color:var(--acc)!important}
+#north{position:absolute;right:16px;top:16px;width:84px;height:84px;padding:0;border:0;border-radius:50%;background:none}#north svg{display:block;width:100%;height:100%}#north circle{fill:#0a0d15b8;stroke:#ffffff2e;stroke-width:1.5}#north .n{fill:#ff6a55}#north .s{fill:#dfe5f1}#north text{fill:#fff;font-size:20px;font-weight:700;text-anchor:middle}#north .o{font-size:13px;font-weight:500;fill:#c3cbdc}#north .w{fill:#6cc4ff;stroke:#0a0d15;stroke-width:1.5}
+#fly{margin-top:10px;font-size:14px;line-height:1.45;max-width:min(330px,60vw);font-variant-numeric:tabular-nums}#fly[hidden]{display:none}#fly>*{display:block}#fly b{font-size:19px;font-weight:600}#flyr{color:var(--acc)}#flyh{color:#e4e8f2;margin-top:4px}
+#pad{position:absolute;right:12px;bottom:112px;display:flex;flex-direction:column;gap:6px}#pad .ib{touch-action:none;user-select:none;-webkit-user-select:none}.flying #above,.flying #again{display:none}.flying canvas{cursor:crosshair}
+#msg{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);margin:0;background:#0a0d15e0;border-radius:10px;padding:12px 18px;max-width:86%;text-align:center}
+#tip{position:absolute;pointer-events:none;background:#0a0d15e8;border:1px solid var(--rule);border-radius:8px;padding:6px 10px;font-size:13px;line-height:1.45;white-space:nowrap;font-variant-numeric:tabular-nums}
+#key{margin-top:8px;width:180px;text-shadow:none;font-size:13px;background:#0a0d15b8;border-radius:8px;padding:8px 10px}#key i{display:block;height:8px;border-radius:4px;margin:4px 0;background:linear-gradient(90deg,#303d8c,#2999b8 40%,#ede08c 70%,#db592e)}#key div{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums}
+.top a{display:inline-flex;align-items:center;min-height:44px;color:var(--ink);text-decoration:none;font-weight:600;font-size:15px}.top a:hover{text-decoration:underline}
+.side{overflow-y:auto;padding:16px 20px 28px;background:var(--page)}
+h1{font-size:23px;line-height:1.15}h2{font-size:16px;margin:0 0 8px}
+.side section{border-top:1px solid var(--rule);padding:16px 0}.side section:first-of-type{border:0;padding-top:12px}
+.days{display:grid;grid-template-columns:1fr 1fr;gap:6px}.chip{min-height:46px;padding:6px 12px;border-radius:10px;border:1px solid var(--rule);background:var(--panel);font-size:14px;line-height:1.2;text-align:left}
+#say{margin:10px 0 0;font-size:14px;color:var(--mute)}
+.nums{display:grid;grid-template-columns:1fr 1fr;gap:8px 16px;margin:0}.nums dt{font-size:13px;line-height:1.3;color:var(--mute)}.nums dd{margin:0;font-size:18px;font-variant-numeric:tabular-nums}
+.sl{display:grid;grid-template-columns:6.2em minmax(0,1fr) 4.6em;align-items:center;gap:10px;font-size:14px}.sl output{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 input[type=range]{-webkit-appearance:none;appearance:none;background:none;height:44px;width:100%;margin:0;cursor:pointer;touch-action:pan-y}
 input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:var(--rule)}input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:var(--rule)}
-input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-9px;border-radius:50%;background:var(--acc);border:3px solid var(--page)}input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--acc);border:3px solid var(--page)}
-.hint{margin:8px 0 0;font-size:14px;line-height:1.45;color:var(--mute)}
-.notes{border-top:1px solid var(--rule);margin-top:20px;padding-block:24px 44px;font-size:15px}
-.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px 36px}
-.cols ul{margin:0;padding-left:18px}.cols li{margin-bottom:6px}
-.scroll{overflow-x:auto;margin-top:26px}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;vertical-align:top;padding:8px 14px 8px 0;border-top:1px solid var(--rule)}th{color:var(--mute);font-weight:400;border:0}
-@media (max-width:960px){.app{grid-template-columns:minmax(0,1fr)}.stage{border-bottom:1px solid var(--rule)}.cv{height:clamp(240px,40vh,400px);height:clamp(240px,40svh,400px)}.ctl section:first-child{padding-top:16px}}
-@media (max-width:600px){h1{font-size:26px}header{padding-block:12px 8px}.seg button{padding:0 11px}.nums{grid-template-columns:repeat(3,minmax(0,1fr))}.nums dd{font-size:15px}.nums .far{display:none}}
-@media (max-width:960px) and (max-height:560px){.stage{position:static}}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:var(--acc);margin-top:-8px}input[type=range]::-moz-range-thumb{width:20px;height:20px;border:0;border-radius:50%;background:var(--acc)}
+.row{display:grid;grid-template-columns:6.2em minmax(0,1fr);align-items:center;gap:10px;font-size:14px;min-height:50px}select{width:100%;height:44px;border-radius:10px;border:1px solid var(--rule);background:var(--panel);padding:0 10px;font-size:16px}
+.note{font-size:14px;color:var(--mute);margin:8px 0 0}
+.more{max-width:1240px;margin:auto;padding:36px max(4vw,16px) 60px}.more h2{font-size:24px;margin:34px 0 10px}.more p,.more li{max-width:74ch}.more h2:first-child{margin-top:0}.more ul{padding-left:18px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}td,th{text-align:left;padding:8px 14px 8px 0;border-top:1px solid var(--rule);vertical-align:top}th{color:var(--mute);font-weight:500;border:0}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px} .three h3{font-size:17px;margin:0 0 6px}.three ul{margin:0;padding-left:18px;font-size:15px}
+@media(max-width:860px){.app{display:block;height:auto;min-height:0}.stage{position:sticky;top:0;height:56vh;height:56svh;z-index:2}.side{overflow:visible}.three{grid-template-columns:minmax(0,1fr)}#clock{font-size:30px}.hud{left:14px;top:10px}.play{left:8px;right:8px;bottom:8px;gap:5px}.ib{height:44px;padding:0 11px;min-width:44px;font-size:13px}#key{width:150px}#north{width:64px;height:64px;right:10px;top:10px}.table3 thead{display:none}.table3 tr{display:block;padding:8px 0;border-top:1px solid var(--rule)}.table3 td{display:block;border:0;padding:2px 0}}
 </style>
 </head>
 <body>
-<nav class="band top"><a href="../index.html">&#8592; All simulations</a></nav>
-<header class="band"><h1>Moist air engine V1</h1><p>Wind meets a mountain. The air rises, cools, and turns to cloud where it can no longer hold its vapor.</p></header>
-<main class="band app">
-<section class="stage" aria-label="Simulation">
-  <div class="cv" id="box"><canvas id="cv" role="img" aria-label="Vertical slice through the air over a mountain, with the wind as moving streaks and the cloud in white"></canvas><div id="tip" hidden></div><p id="msg" role="status" hidden></p></div>
-  <div class="bar">
-    <button class="ib pri" id="play" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="pico" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
-    <button class="ib" id="reset" aria-label="Reset to the start of this case"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V1L6.5 6 12 11V7.2a5.3 5.3 0 1 1-5.2 6.4H4.5A7.5 7.5 0 1 0 12 5z"/></svg></button>
-    <span class="seg" id="map" role="group" aria-label="Color map"><button data-v="w" aria-pressed="true">Vertical wind</button><button data-v="T" aria-pressed="false">Temperature</button><button data-v="qv" aria-pressed="false">Vapor</button></span>
-  </div>
-  <dl class="nums">
-    <div><dd id="n-time">0:00</dd><dt>hours of weather</dt></div>
-    <div><dd id="n-fast">–</dd><dt>times faster than real</dt></div>
-    <div><dd id="n-base">–</dd><dt>cloud base</dt></div>
-    <div class="far"><dd id="n-lcl">–</dd><dt>base expected for air from the ground</dt></div>
-    <div class="far"><dd id="n-up">–</dd><dt>fastest rise and fall</dt></div>
-  </dl>
-</section>
-<div class="ctl">
-  <section><h2>Cases</h2><div class="chips" id="cases"></div><p class="hint" id="about"></p></section>
-  <section><h2>Air and mountain</h2>
-    <label class="sl"><span>Wind</span><input type="range" id="wind" min="0" max="30" step="1"><output id="o-wind"></output></label>
-    <label class="sl"><span>Humidity</span><input type="range" id="RH" min="5" max="98" step="1"><output id="o-RH"></output></label>
-    <label class="sl"><span>Temperature</span><input type="range" id="T" min="-5" max="32" step="1"><output id="o-T"></output></label>
-    <label class="sl"><span>Mountain</span><input type="range" id="height" min="0" max="3500" step="100"><output id="o-height"></output></label>
-    <p class="hint">Humidity and temperature are those at sea level, far upwind. Moving a slider starts over.</p></section>
-  <section><h2>Detail</h2><span class="seg" id="detail" role="group" aria-label="Grid detail"><button data-v="auto" aria-pressed="true">Auto</button><button data-v="0" aria-pressed="false">Low</button><button data-v="1" aria-pressed="false">Medium</button><button data-v="2" aria-pressed="false">High</button></span><p class="hint" id="grid"></p></section>
+<div class="app">
+<div class="stage" id="stage"><canvas id="cv" aria-label="The mountain range with its clouds, seen from the air"></canvas>
+<div class="hud"><div id="clock"></div><div id="sub"></div><div id="key" hidden><span id="keyn"></span><i></i><div><span id="k0"></span><span id="k1"></span></div></div><div id="fly" hidden><b id="flyv"></b><span id="flyw"></span><span id="flyr"></span><span id="flyh"></span></div></div>
+<button id="north" aria-label="Compass. Press to face north"><svg viewBox="-50 -50 100 100" aria-hidden="true"><circle r="48"/><g id="rose"><path class="n" d="M0-30L8 0H-8z"/><path class="s" d="M0 30L8 0H-8z"/><text y="-33">N</text><text class="o" x="38" y="5">E</text><text class="o" y="44">S</text><text class="o" x="-38" y="5">W</text><g id="from"><path class="w" d="M0-22L-8-38H-3V-49H3V-38H8z"/></g></g></svg></button>
+<p id="msg">Building the air</p><div id="tip" hidden></div>
+<div class="play"><button class="ib pri" id="go" aria-label="Pause"></button><button class="ib" id="again">Start over</button><button class="ib" id="wind" aria-pressed="false">Wind</button><button class="ib" id="clouds" aria-pressed="true">Clouds</button><button class="ib" id="above" aria-pressed="false">From above</button><button class="ib" id="drone" aria-pressed="false">Drone</button></div>
+<div id="pad" hidden><button class="ib" data-n="1">Faster</button><button class="ib" data-stop="1">Stop</button><button class="ib" data-n="-1">Slower</button><button class="ib" data-c="1">Up</button><button class="ib" data-c="-1">Down</button></div></div>
+<div class="side"><nav class="top"><a href="../index.html">&#8592; All simulations</a></nav><h1>Moist air engine V2</h1>
+<section><div class="days" id="days"></div><p id="say"></p></section>
+<section><dl class="nums" id="nums"></dl></section>
+<section><h2>The air</h2><p class="note" style="margin:0">A change starts the day again.</p><div id="sliders"></div></section>
+<section><h2>View</h2>
+<div class="row"><label for="pace">Speed</label><select id="pace"><option value="0">As fast as it goes</option><option value="60">1 minute a second</option><option value="180">3 minutes a second</option><option value="10">10 seconds a second</option></select></div>
+<div class="row"><label for="show">On the land</label><select id="show"><option value="0">As it looks</option><option value="1">Warmth of the ground</option><option value="2">Snow lying</option><option value="3">Rain and snow so far</option><option value="4">Sunlight</option></select></div>
+<div class="row"><label for="land">Land</label><select id="land"><option value="a">Range A</option><option value="b">Range B</option><option value="own" disabled>Your own mountain</option></select></div>
+<div class="row"><label for="size">Detail of the air</label><select id="size"><option value="s">Quick: 48 × 48 × 32</option><option value="m">Normal: 64 × 64 × 40</option><option value="l">Fine: 96 × 96 × 48</option></select></div>
+<div class="row"><label for="fluff">Fine fluff on clouds</label><select id="fluff"><option value="1">On (drawn, not computed)</option><option value="0">Off</option></select></div>
+<p class="note"><label for="file">Open a mountain saved in the mountain simulator:</label> <input type="file" id="file" accept=".json,application/json" style="font-size:14px;width:100%;margin-top:6px"></p></section>
+</div></div>
+<div class="more" id="more">
+<h2>What you are looking at</h2>
+<p>A box of air about 32 km wide and 13 km high over a mountain range (14 km wide and 9 km high on the fog day). The wind, warmth and water in every cell are computed as you watch. Nobody places a cloud: one appears where rising air cools until it can hold no more vapor. Drag to turn, scroll or pinch to zoom, drag with two fingers or the right button to slide, and tap the ground to read it.</p>
+<p>The drone is a camera, not flight physics: it has no weight and the air does not feel it. Scroll to fly faster, back to slow down and reverse, and press the wheel or F to stop. Click the picture or press T to take the mouse, and T or Escape to give it back. With the mouse taken, moving it looks around, holding left goes down and holding right goes up. Space or E also goes up, Q or Alt down, and Shift with the wheel zooms. The compass turns with the view: red points north, and the blue arrow comes in from where the day's wind starts out. Press it, or N, to face north. The wind it reads is the computed wind of the cell it is in.</p>
+<p>The land itself was grown by rivers, landslides and moving plates in a land simulator. You can open a mountain you saved in the mountain simulator instead.</p>
+<div class="three">
+<div><h3>Solved from laws</h3><ul><li>The wind in 3D: Newton's laws for air that is thinner higher up (Pauluis 2008), pushing round the land</li><li>Where cloud and ice form, and the heat this frees, from energy and water that are kept, and Clausius and Clapeyron's law</li><li>Snow that melts on the way down cools the air; rain that freezes warms it</li><li>Where the Sun stands, how steep each slope faces it, and the shadow of one mountain on another</li><li>Heat soaking into five layers of soil</li></ul></div>
+<div><h3>Fitted to measurements by others</h3><ul><li>How fast drops, crystals and snowflakes grow, stick, melt and fall: WSM5 (Hong, Dudhia and Chen 2004), as in the weather model WRF</li><li>Sunlight lost in air and cloud: Dudhia (1989), Stephens (1978)</li><li>Heat rays from vapor and gas: Geen, Czaja and Haigh (2016); from cloud: the values in WRF</li><li>Rubbing, heat and vapor between ground and air: Monin and Obukhov's theory with the curves in WRF</li><li>Whirls smaller than a cell: Smagorinsky and Lilly</li><li>How dark, damp and rough the forest floor is: WRF's table of land</li></ul></div>
+<div><h3>Simplified or chosen</h3><ul><li>Each day's starting air and wind are chosen by me to be typical, not measured</li><li>All land is forest to the air. Lakes are only drawn</li><li>Snow turns the ground bright over the first 10 mm, a chosen blend</li><li>Clouds shade the ground straight below, not along the Sun's slant</li><li>Left out: the turning of the Earth, hail, warmth passed between slopes, fog drops settling, rivers</li><li>Drawn, not computed: the fine fluff on clouds, the colors of the land, the plain beyond the box, a full moon every night, and light that bounces often inside clouds</li></ul></div>
 </div>
-</main>
-<section class="band notes">
-  <div class="cols">
-    <div><h2>Solved from laws</h2><ul><li>Wind and pressure: Newton's law for air whose density falls with height (anelastic equations, in the form of Pauluis 2008).</li><li>Heat: the first law. Condensing warms the air and evaporating cools it.</li><li>Cloud: vapor above saturation turns to drops, by the Clausius-Clapeyron law.</li><li>Water and energy: every kilogram and joule is counted. The count now closes to <b id="closes">–</b>.</li></ul></div>
-    <div><h2>Taken from measurements</h2><ul><li>The air far upwind: 6.5 °C colder per km (U.S. Standard Atmosphere 1976) unless the case says otherwise, and even above 11 km.</li><li>Its humidity falls with height as in Weisman and Klemp (1982).</li><li>Constants for air and water: those of Bryan and Fritsch (2002).</li></ul></div>
-    <div><h2>Simplified</h2><ul><li>No rain, ice, sunlight, spin of the Earth, or heat and friction from the ground. Below 0 °C the drops stay liquid.</li><li>Flat: the mountain is an endless ridge, so air goes over it and never around.</li><li>Swirls smaller than a cell are smoothed away, and their energy is not returned as heat.</li><li>Air at the sides and above 11 km is drawn back to the upwind air. That zone is not shown.</li><li>How white a cloud looks is a drawing choice.</li></ul></div>
-    <div><h2>Where it stops being right</h2><ul><li>Wind over about 100 m/s, because sound is left out.</li><li>Slopes over 45°. A mountain 5 cells wide on each side comes out about 15% off, and with 10 cells about 6%.</li><li>Storm towers: real ones turn in three dimensions and rain out.</li><li>Winds near the ground, which real friction slows.</li></ul></div>
-  </div>
-  <div class="scroll" id="tests"></div>
-</section>
-<script src="app.js"></script>
+<h2>Checked against known answers</h2>
+<p>The rule for each check was written before it ran. All passed.</p>
+<div class="scroll"><table class="table3"><thead><tr><th>Check</th><th>Rule</th><th>Result</th></tr></thead><tbody id="checks"></tbody></table></div>
+<h2>What is rough</h2>
+<ul><li>Cells are 335 to 670 m wide (147 to 293 m on the fog day), so one summer cloud is a few cells across and looks smoother than a real one. Small clouds are missing.</li><li>The snow line falls where the starting air puts it. It has not been compared with a measured storm.</li><li>The box repeats at its sides. A strip near them eases the air back to the starting day, so weather there means little.</li><li>The numbers above the sliders are single extremes over the whole box, not a forecast.</li><li>Fine detail runs slowly on most computers. Use Quick on a phone.</li></ul>
+</div>
+<script src="drone-engine.js"></script><script src="view.js"></script><script src="scenes.js"></script><script src="app.js"></script>
 </body>
 </html>

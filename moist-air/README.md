@@ -1,56 +1,43 @@
-# Moist air engine V1
+# Moist air engine V2 (3D)
 
-Wind, temperature, pressure, vapor and cloud water in a vertical slice over ground of any shape. `moist-air.js` is the engine: one file, no page code, no libraries. It runs in a page, a worker and Node.
+Wind, clouds, fog, rain, ice clouds and snow over any height map, with sunlight and a ground that warms by day and cools at night. The 2D slice still works: `ny: 1`. V1, the 2D engine (`moist-air.js`, `README-2d.md`), is needed for its starting-air helpers.
+
+| File | What it is |
+| --- | --- |
+| `air3d.js` | The engine. No page code. Node or a Web Worker |
+| `air3d.c`, `build.sh` | The inner loops, and how to compile them (clang and wasm-ld) |
+| `air3d-wasm.js` | Compiled, 32-bit numbers: for pages |
+| `air3d-wasm-long.js` | Compiled, 64-bit numbers (`long: true`): for checks |
+| `scenes.js` | Five starting days. Chosen, not measured |
+| `test.js`, `test-ref.json` | 15 known-answer checks: `node test.js`, about 4 minutes |
+| `moist-air.js`, `test-2d.js`, `README-2d.md` | V1: the engine in a 2D slice, its 16 tests and its notes |
+| `index.html`, `app.js`, `view.js`, `worker.js`, `land-a.json`, `land-b.json` | The page |
+
+The page flies the shared drone engine, `drone-engine.js`, copied unchanged from commit 9635910. It is only a camera: the air does not feel it.
+
+## Use
 
 ```js
-const MoistAir = require('./moist-air.js');              // in a page: <script src>, in a worker: importScripts
-const a = new MoistAir({
-  nx: 192, nz: 80, dx: 625, dz: 200,                     // cells and their size in m; nx a multiple of 8, best with many 2s
-  ground: x => 1500 / (1 + ((x - 52000) / 6000) ** 2),   // heights in m (0 or more), or an array of nx heights
-  air: MoistAir.standardAir({ T: 288.15, RH: 0.8 }),     // or steadyN, evenT, or your own (z, p, thermo) => ({ T, q })
-  wind: 12,                                              // m/s, or z => m/s
-  sponge: { side: 15000, top: 5000, time: 100 }          // edges that let waves out; leave it out for a box that wraps round at the sides
-});
-a.run(3600);
-a.fields();        // T, p, qv, ql, u, w, B at cell centers; cell (i, k) is at i * (nz + 1) + k
-a.at(60000, 2500); // one point
-a.budget();        // where every kilogram and joule went
-a.cloudBase(); a.save(); MoistAir.load(saved);
-const s = MoistAir.slice(savedMountain, { from: [0, 32000], to: [64000, 32000] });   // a cut through a "mountain-terrain" file: { ground, width, low }
+const land = Air3D.landFor(source, { x, y, nx: 64, ny: 64, dx: 500, rim: 5000 });  // source: { nx, ny, cell, ground } or anything with heightAt(x, y)
+const a = new Air3D({ nx: 64, ny: 64, nz: 40, dx: 500, dz: Air3D.layers(40, 90, 13000), ground: land.ground,
+  air: MoistAir.standardAir({ T: 280, RH: 0.9 }), wind: z => [10, 0], day: { lat: 47, date: 45, hour: 9 }, sponge: { side: 4000, top: 3500, time: 150 } });
+a.run(3600); a.field('ql'); a.map('snow'); a.map('pack'); a.at(16000, 16000, 2000); a.budget();
 ```
 
-`node test.js` runs all 11 tests, `node test.js 4` one of them. `index.html` with `app.js` and `worker.js` is the page.
+x points east, y south, z up. The laws, fits and choices, with their sources, are listed at the top of `air3d.js`.
 
-## Why not the gas solver (30)
+## Speed
 
-It was measured first. A frictionless swirl should keep all its energy. In solver 30, after one trip across 32 cells, it kept 95% at Mach 0.3 but 65% at Mach 0.03 (about 10 m/s), and that took 2,438 steps, because sound sets the step. Slow wind is what this engine is for. So sound is left out (anelastic flow), and the step follows the wind. The pressure then comes from Poisson's equation. Solver 31's method, multigrid, was the right idea, but its code is for gravity in a cube of equal cells, so it was written anew with walls, thinning air and whole columns solved at once.
+On one core of the cloud machine it was built on, with everything on: 48 x 48 x 32 cells take 50 to 150 ms a step, and a step is 5 to 20 s of weather, so 1.5 to 5 minutes of weather pass in a second. 64 x 64 x 40 is about 2.2 times slower. Not measured on a real laptop or phone.
 
-## What is solved, fit and simplified
+## Limits
 
-**Solved from laws:** Newton's second law and mass conservation (anelastic), the first law of thermodynamics with heat of condensation, Clausius-Clapeyron, ideal gases, water conservation. Cloud appears exactly at saturation.
+- Cells of 300 to 700 m: fog in valleys needs 300 m or finer; single clouds are a few cells wide.
+- Left out: Earth's spin, hail, rays between slopes, cloud shade along the Sun's slant, soil water, fog drops settling, snow as a blanket.
+- The WRF comparison uses WRF's program text turned into Python line by line, not a run of WRF itself.
+- Melting snow also evaporates here, as in WSM6; WRF's WSM5 file leaves that out.
+- The sides repeat. The strip near them is a sponge, not weather.
 
-**Measured or fit:** the constants of air and water (Bryan and Fritsch 2002, as listed in arXiv:1311.4265); the standard atmosphere's 6.5 C per km; how humidity falls with height (Weisman and Klemp 1982). The cases on the page choose their own lapse rate, 4.5 to 6.5 C per km, and say so.
+## V1's low storm rain
 
-**Simplified:** two dimensions; no rain, ice, sunlight, Earth's spin, or heat, water and friction from the ground; no model of swirls smaller than a cell (the upwinding smooths them, and their energy is counted as lost, not turned to heat); air at the sides and top is drawn back to the background.
-
-## Where it stops being valid
-
-- **Wind:** up to about 100 m/s (Mach 0.3). Faster air squashes, which is left out.
-- **Heights:** tested to 30 km. The warmth may not stray far from the background: tested to 15 C.
-- **Cells:** with 5 cells across its half width, the wind over a mountain was 15% off, with 10 cells 6%, with 20 cells 2% (test 7). Cloud base came out 20 to 80 m high with cells 100 m high. Under about 100 m, real air has 3D swirls this does not have.
-- **Slopes:** tested to 45 degrees and one cliff. Wind along steep ground is rough: the ground is slippery, and cells cut by it are only first-order accurate.
-- **Cloud towers:** in 2D they are rolls, not towers, and with no rain they keep all their water.
-
-## Sources that could not be opened
-
-Pauluis (2008), Bryan and Fritsch (2002), Straka et al. (1993), Romps (2017), Smith and Barstad (2004), Weisman and Klemp (1982) and the numerics papers are behind sites this session could not reach. Their benchmark numbers come from open papers that quote them: arXiv:1409.2861 (moist bubble), arXiv:2110.00853 and 2404.19559 (cold bubble), arXiv:2412.04395 (cold bubble with and without sound), arXiv:2004.05784 (mountain waves). Pauluis's equations were derived again here from the first law, and the energy ledger tests them. Romps's formula and Weisman and Klemp's profile were written from memory. A direct search checks the first; nothing here checks the second.
-
-## Against solver 24 (mountain rain)
-
-Over a 600 m ridge in nearly saturated air, the engine carries 23 kg/s of cloud water over each meter of crest, and Smith and Barstad's formula with solver 24's numbers gives 46. The formula condenses more for each meter of lift: 3.3e-6 kg per m3 near the ground, where the heat laws here give about 2.1e-6. The rest of the gap has not been explained. Solver 24 is meant for average rain, so this is a comparison and not a test.
-
-## Mistakes found on the way
-
-- Still air crept at 0.2 m/s where the air differed from the background: buoyancy was taken at the wrong height in cut cells.
-- Ground steeper than about 30 degrees fed the wind until it ran away, worse with finer cells. The energy ledger showed it. Air from behind a closed side now brings only the momentum it came in with, and pressure and inertia use the same mass. Test 11 watches for it.
-- The first momentum-flux formula in test 5 had lost a factor k.
+V1's test storm (`node test-2d.js`) rained less than the published range at 6000 and 9000 s. Cause: V1 stirs water and its latent heat between cells at 200 m2/s, and the published equations of that test do not stir water. Without that stirring V1 gives 29, 64 and 65 mm at 3000, 6000 and 9000 s, against the published 20-55, 63-104 and 62-172. V1 is left as it was.
