@@ -17,11 +17,20 @@
 <main class="band app">
 <section class="stage" aria-label="Simulation">
   <div class="cv" id="cv"><canvas tabindex="0" role="img" aria-label="A mountain range in 3D. Drag to turn it, scroll or pinch to zoom, tap to cut a cross-section. Arrow keys turn it, plus and minus zoom."></canvas>
-    <p id="now"><b id="year">Starting…</b><span id="facts"></span></p><div id="legend" hidden></div><p id="fail" role="alert" hidden></p></div>
+    <p id="now"><b id="year">Starting…</b><span id="facts"></span></p><div id="legend" hidden></div><p id="fail" role="alert" hidden></p>
+    <button id="compass" aria-label="Compass"></button>
+    <div id="drone" hidden>
+      <div id="read"><b id="flyyear"></b><span><b id="alt"></b> above sea level</span><span><b id="agl"></b> above ground</span><span id="under"></span><span id="face"></span><span id="mouse"></span></div>
+      <div id="flynav"><button class="btn pri" id="leave">Leave the drone</button><button class="btn" id="next">Next sight</button><button class="btn" id="grow">Let time run</button></div>
+      <div id="stick" aria-hidden="true"><span>Steer</span><i></i></div>
+      <div id="pad"><div id="ud"><button class="btn" id="upB" aria-label="Climb"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg></button><button class="btn" id="dnB" aria-label="Descend"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></button></div>
+        <div id="dialbox"><b id="kmh">0 km/h</b><span id="means">Hovering</span><svg id="dial" viewBox="-100 -100 200 200" tabindex="0" role="slider" aria-label="Speed dial" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"></svg></div></div>
+      <p id="msg" role="status"></p></div></div>
   <div class="bar">
     <button class="ib pri" id="play" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="pico" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
-    <button class="btn" id="fresh">New random range</button>
+    <button class="btn" id="fresh">New <span class="long">random </span>range</button>
     <button class="btn" id="again">Start over</button>
+    <button class="btn" id="hop"><span class="long">Hop in the </span><span class="word">drone</span></button>
     <span class="grow"><input type="range" id="past" min="0" max="1" step="any" value="0" aria-label="Go back in time"><output id="when">Now</output></span>
   </div>
 </section>
@@ -32,7 +41,7 @@
   <div class="sl"><label for="temp">Temperature</label><input type="range" id="temp" min="0" max="30" step="1"><output id="tempout"></output></div>
   <div class="sl"><label for="hardness">Rock hardness</label><input type="range" id="hardness" min="-1" max="1" step="0.02"><output id="hardnessout"></output></div>
   <div class="sl"><label for="windFrom">Wind from</label><select id="windFrom"><option value="270">West</option><option value="315">North-west</option><option value="0">North</option><option value="45">North-east</option><option value="90">East</option><option value="135">South-east</option><option value="180">South</option><option value="225">South-west</option></select><span></span></div>
-  <p class="hint">Changes take effect from the newest year on. Uplift is at the fastest-rising spot, rain is far from the mountains, and temperature is the yearly mean at sea level. Cool it down for glaciers, then warm it up to see the valleys they leave.</p>
+  <p class="hint">On the compass, the blue arrow points the way the wind blows. Press the compass to face north. Changes take effect from the newest year on. Uplift is at the fastest-rising spot, rain is far from the mountains, and temperature is the yearly mean at sea level. Cool it down for glaciers, then warm it up to see the valleys they leave.</p>
 </section>
 <section><h2>Range</h2><div class="chips" id="shapes" role="group" aria-label="Where the ground rises"></div>
   <form class="row" id="seedform"><label for="seed">Number</label><input type="text" id="seed" inputmode="numeric" autocomplete="off"><button class="btn">Make this one</button></form>
@@ -47,6 +56,7 @@
 <section id="savebox"><h2>Use it in another sim</h2><div class="row"><button class="btn" id="save">Save this terrain</button><span id="saved" class="hint" role="status"></span></div><p class="hint">Saves the newest year: rock, ice, lakes, rain and rivers. The notes below show how to open it.</p></section>
 </div>
 </main>
+<p class="band hint" id="flyfail" hidden>The drone view could not start on this device.</p>
 <section class="band notes">
 <div><h2>Solved from laws</h2><ul>
 <li><b>Where water goes.</b> Does water take the path of least resistance? Close: it goes downhill, and here each cell sends all its water to its steepest lower neighbor. Hollows fill until they spill, and become lakes. Adding up the rain upstream of every cell gives the average river, not moving water. (Priority flood: Barnes and others 2014.)</li>
@@ -84,6 +94,18 @@
 <li>Ice kept its books: gains equal snow minus melt to better than 1 part in a million. The ice used for carving was within 4% of fully settled ice in volume, and that was within 0.2% of the slow, true-time way.</li>
 <li>The weakest part is cell size. Between maps of 144 and 256 cells across, rock cut by rivers fell by about 23%, by glaciers rose by 11 to 22%, and landslides more than tripled. Halving the time step changed river and glacier totals by less than 3% and landslides by up to 9%. Runs in very cold climates are slow.</li></ul>
 <p class="hint">I could not open most of the papers themselves. The equations and constants come from published code (PISM, OGGM, Bueler's ice notes, FastScape, the orographic-precipitation package) and from search results that quote the papers.</p></div>
+<div class="wide"><h2>The drone</h2>
+<p>It flies over the range you made, at true height, and goes where you look.</p><ul>
+<li><b>Speed:</b> scroll forward to go faster, back to slow down and then fly backward. W and S do the same. On the dial, forward is right and backward is left.</li>
+<li><b>Stop:</b> press the scroll wheel, or F.</li>
+<li><b>Look:</b> click the picture or press T, then just move the mouse. T or Escape gives the mouse back. You can also drag with the left button, or use the arrow keys.</li>
+<li><b>Zoom:</b> Shift + scroll, from the normal wide view up to 15×.</li>
+<li><b>Up and down:</b> Space or E climbs, Q or Alt descends. After you click the picture, holding left click goes down and holding right click goes up. Escape leaves the drone once the mouse is free.</li></ul><ul>
+<li><b>From the engine:</b> the height of every cell, ice, snow, lakes and where rivers run.</li>
+<li><b>Calculated:</b> sky and haze, from sunlight scattering once in a clear standard atmosphere. The curve of the Earth. The speed of sound at your height, from the 1976 US Standard Atmosphere.</li>
+<li><b>Only for looks:</b> each cell is a few hundred meters wide, so a smooth surface is drawn through their heights. That is why the mountains look rounded: cliffs and gullies are too small for this sim. The grain in the ground and the ragged edge of the snow are made up. So is the sea past the edge of the map: this sim knows nothing out there. The drone flies over the smooth surface, not the grain.</li>
+<li><b>Simplified:</b> a river is drawn 5 m wide times the square root of its flow in m³ a second. The 5 is my choice, and thin rivers are drawn wider from far away so you can see them.</li>
+<li><b>Pretend:</b> the flying. The drone is a camera with no forces on it: the dial sets a speed, and there is no thrust, drag, wind or battery. The fastest real quadcopter averaged 658 km/h, and this one reaches 18,000.</li></ul></div>
 <div><h2>Using the terrain in other sims</h2>
 <p>The engine is one file, <code>mountain.js</code>, with no page code. A saved terrain opens like this:</p>
 <pre>const t = Mountain.terrain(json);
@@ -95,6 +117,8 @@ t.rainfall, t.flow, t.lake // one number per cell</pre>
 </section>
 <script src="mountain.js"></script>
 <script src="view.js"></script>
+<script src="drone.js"></script>
+<script src="compass.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

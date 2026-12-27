@@ -7,7 +7,7 @@ class View {
     if (!gl) throw new Error('no WebGL2');
     this.setup();
     this.cv.addEventListener('webglcontextlost', e => e.preventDefault());
-    this.cv.addEventListener('webglcontextrestored', () => { this.setup(); if (this.frame) this.show(this.frame); });
+    this.cv.addEventListener('webglcontextrestored', () => { this.setup(); if (this.drone) this.drone.made = null; if (this.frame) this.show(this.frame); });
     this.watch = new ResizeObserver(() => this.draw()); this.watch.observe(box);
     this.hands();
   }
@@ -60,7 +60,7 @@ class View {
     this.top = [0, Math.max(50, ice), Math.max(0.5, rain), Math.max(100, cut), 0];
     this.light(); const put = (i, inner, fmt, data) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, this.tex[i]); gl.texImage2D(gl.TEXTURE_2D, 0, inner, n, n, 0, fmt, gl.FLOAT, data); };
     put(0, gl.R32F, gl.RED, s); put(1, gl.RGBA16F, gl.RGBA, G); put(2, gl.RGBA16F, gl.RGBA, D); put(3, gl.RGBA16F, gl.RGBA, R);
-    this.rivers(); this.draw();
+    this.rivers(); if (this.drone && this.drone.on) this.drone.load(f); this.draw();
   }
   // Slopes, the sun's shadows and a little valley shade
   light() {
@@ -80,9 +80,9 @@ class View {
   setLine(a, b) { const o = []; if (a) { const k = 40; for (let i = 0; i < k; i++) { const p = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; o.push(...p(i / k), ...p((i + 1) / k), 2.2); } } this.fill(this.mark, o); this.draw(); }
   look() { const { yaw, tilt } = this, a = Math.max(0.3, this.cv.clientWidth / Math.max(1, this.cv.clientHeight)), f = Math.tan(0.3), dist = this.size * (0.52 / f) * Math.max(1, 1.5 / a) / this.zoom, ct = Math.cos(tilt), st = Math.sin(tilt);
     const back = [Math.sin(yaw) * ct, st, Math.cos(yaw) * ct], right = [Math.cos(yaw), 0, -Math.sin(yaw)], up = [-Math.sin(yaw) * st, ct, -Math.cos(yaw) * st], tg = [this.at[0], this.stretch * 0.6, this.at[1]], eye = tg.map((v, i) => v + back[i] * dist); return { a, f, dist, back, right, up, eye }; }
-  draw() { if (!this.asked) { this.asked = true; requestAnimationFrame(() => { this.asked = false; this.paint(); }); } }
+  draw() { if (this.drone && this.drone.on) return; if (!this.asked) { this.asked = true; requestAnimationFrame(() => { this.asked = false; this.paint(); if (this.onDraw) this.onDraw(); }); } }
   paint() {
-    if (!this.frame) return; const { gl, n, cv } = this, dpr = Math.min(2, devicePixelRatio || 1), w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr); if (!w || !h) return; if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    if (!this.frame || (this.drone && this.drone.on)) return; const { gl, n, cv } = this, dpr = Math.min(2, devicePixelRatio || 1), w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr); if (!w || !h) return; if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     const { a, f, dist, back, right, up, eye } = this.look(), near = dist * 0.05, far = dist + this.size * 2, X = 1 / (f * a), Y = 1 / f, A = -(far + near) / (far - near), B = -2 * far * near / (far - near), dot = u => -(u[0] * eye[0] + u[1] * eye[1] + u[2] * eye[2]);
     const cam = new Float32Array(16); for (let i = 0; i < 3; i++) { cam[i * 4] = right[i] * X; cam[i * 4 + 1] = up[i] * Y; cam[i * 4 + 2] = back[i] * A; cam[i * 4 + 3] = -back[i]; } cam[12] = dot(right) * X; cam[13] = dot(up) * Y; cam[14] = dot(back) * A + B; cam[15] = -dot(back);
     gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); this.tex.forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); });
@@ -100,15 +100,15 @@ class View {
   zoomBy(k) { this.zoom = Math.max(0.6, Math.min(12, this.zoom * k)); this.draw(); }
   slide(dx, dy) { const { dist, f } = this.look(), k = 2 * dist * f / this.cv.clientHeight, s = this.size / 2, c = Math.cos(this.yaw), q = Math.sin(this.yaw), e = dy * k / Math.max(0.3, Math.sin(this.tilt)); this.at[0] = Math.max(-s, Math.min(s, this.at[0] - dx * k * c - e * q)); this.at[1] = Math.max(-s, Math.min(s, this.at[1] + dx * k * q - e * c)); this.draw(); }
   turn(dx, dy) { this.yaw -= dx * 0.007; this.tilt = Math.max(0.12, Math.min(1.5, this.tilt + dy * 0.006)); this.draw(); }
-  hands() { const cv = this.cv, at = new Map(); let moved = 0, two = null;
+  hands() { const cv = this.cv, at = new Map(), flying = () => this.drone && this.drone.on; let moved = 0, two = null;
     cv.addEventListener('contextmenu', e => e.preventDefault());
-    cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); at.set(e.pointerId, [e.clientX, e.clientY]); if (at.size === 1) moved = 0; two = null; });
+    cv.addEventListener('pointerdown', e => { if (flying()) return; cv.setPointerCapture(e.pointerId); at.set(e.pointerId, [e.clientX, e.clientY]); if (at.size === 1) moved = 0; two = null; });
     cv.addEventListener('pointermove', e => { const p = at.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; at.set(e.pointerId, [e.clientX, e.clientY]);
       if (at.size === 1) { moved += Math.abs(dx) + Math.abs(dy); if (moved < 5) return; if (e.buttons & 2 || e.shiftKey) this.slide(dx, dy); else this.turn(dx, dy); }
       else { moved = 99; const [a, b] = [...at.values()], now = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.hypot(a[0] - b[0], a[1] - b[1])]; if (two) { this.slide(now[0] - two[0], now[1] - two[1]); if (two[2] > 0) this.zoomBy(now[2] / two[2]); } two = now; } });
     const up = e => { if (!at.delete(e.pointerId)) return; two = null; if (e.type === 'pointerup' && !at.size && moved < 5 && this.onpick) { const c = this.pick(e.clientX, e.clientY); if (c) this.onpick(c); } };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-    cv.addEventListener('wheel', e => { e.preventDefault(); this.zoomBy(Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015))); }, { passive: false });
-    cv.addEventListener('keydown', e => { const k = { ArrowLeft: () => this.turn(15, 0), ArrowRight: () => this.turn(-15, 0), ArrowUp: () => this.turn(0, 12), ArrowDown: () => this.turn(0, -12), '+': () => this.zoomBy(1.2), '=': () => this.zoomBy(1.2), '-': () => this.zoomBy(1 / 1.2) }[e.key]; if (k) { e.preventDefault(); k(); } });
+    cv.addEventListener('wheel', e => { e.preventDefault(); if (!flying()) this.zoomBy(Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015))); }, { passive: false });
+    cv.addEventListener('keydown', e => { if (flying()) return; const k = { ArrowLeft: () => this.turn(15, 0), ArrowRight: () => this.turn(-15, 0), ArrowUp: () => this.turn(0, 12), ArrowDown: () => this.turn(0, -12), '+': () => this.zoomBy(1.2), '=': () => this.zoomBy(1.2), '-': () => this.zoomBy(1 / 1.2) }[e.key]; if (k) { e.preventDefault(); k(); } });
   }
 }

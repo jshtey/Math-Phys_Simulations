@@ -62,7 +62,7 @@ input[type=text],select{height:44px;font-size:16px;padding:0 10px;border:1px sol
 .cv{cursor:grab;touch-action:none;background:linear-gradient(#0f1424,#1d2740)}
 .cv:active{cursor:grabbing}
 .cv canvas{outline-offset:-3px}
-#now{position:absolute;left:14px;top:10px;right:14px;pointer-events:none;margin:0;font-size:14px;line-height:1.4;color:#d5dbea;text-shadow:0 0 4px #0b0e18,0 0 8px #0b0e18}
+#now{position:absolute;left:14px;top:10px;right:92px;pointer-events:none;margin:0;font-size:14px;line-height:1.4;color:#d5dbea;text-shadow:0 0 4px #0b0e18,0 0 8px #0b0e18}
 #now b{display:block;font-size:26px;line-height:1.15;letter-spacing:-.01em;color:#fff;font-variant-numeric:tabular-nums}
 #legend{position:absolute;left:14px;bottom:12px;width:min(260px,calc(100% - 28px));pointer-events:none;margin:0;font-size:13px;color:#d5dbea;text-shadow:0 0 4px #0b0e18}
 #legend i{display:block;height:8px;border-radius:4px;margin:4px 0}
@@ -88,3 +88,31 @@ input[type=text],select{height:44px;font-size:16px;padding:0 10px;border:1px sol
 .notes pre{overflow-x:auto;background:var(--bg);border:1px solid var(--rule);border-radius:10px;padding:12px 14px;font-size:13px;line-height:1.5}
 @media (max-width:960px){.notes{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:480px){.simhead h1{font-size:26px}.simhead p{font-size:15px}.bar{gap:6px}.bar .btn{padding:0 12px}#now b{font-size:21px}#now{font-size:13px}.grow{order:5;flex-basis:100%}#fresh{flex:1}}
+
+/* The drone */
+html.flying,html.flying body{overflow:hidden}
+.cv.fly{position:fixed;inset:0;z-index:50;height:100vh;height:100dvh;border:0;border-radius:0}
+.fly #now,.fly #legend{display:none}html.flying .stage{z-index:50;position:static}
+#drone{position:absolute;inset:0;pointer-events:none;color:#fff;text-shadow:0 1px 3px #0b0e18,0 0 9px #0b0e18}
+#drone button,#drone #dial,#drone #stick{pointer-events:auto;text-shadow:none;-webkit-user-select:none;user-select:none;touch-action:none}
+#read{position:absolute;left:16px;top:14px;display:grid;font-size:15px;line-height:1.4;font-variant-numeric:tabular-nums}#read b{font-size:18px}#read>b{font-size:22px;line-height:1.2}
+#flynav{position:absolute;right:16px;top:14px;display:grid;gap:8px;justify-items:end}
+#pad{position:absolute;right:16px;bottom:16px;display:flex;align-items:flex-end;gap:12px}
+#ud{display:grid;gap:8px}#ud button{width:56px;height:56px;padding:0;display:grid;place-items:center;border-radius:14px}#ud svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+#dialbox{width:176px;text-align:center;display:grid;gap:2px}#kmh{font-size:24px;line-height:1.1;font-variant-numeric:tabular-nums}#means{font-size:14px;line-height:1.25;margin-bottom:4px}
+#dial{display:block;width:100%;aspect-ratio:1;cursor:pointer;border-radius:50%}#dial text{font-size:14px;font-weight:600;fill:#ebeef7;text-anchor:middle}#dial .stop{fill:#0b0e18;font-size:17px;pointer-events:none}
+#stick{position:absolute;left:20px;bottom:20px;width:128px;height:128px;border-radius:50%;border:2px solid #5b6a94;background:#161b2c99}#stick i{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px;border-radius:50%;background:#ebeef7}#stick span{position:absolute;left:0;right:0;top:-25px;text-align:center;font-size:14px;text-shadow:0 1px 3px #0b0e18,0 0 8px #0b0e18}
+#msg{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);margin:0;max-width:min(400px,calc(100% - 540px));background:#161b2ce6;border-radius:12px;padding:10px 16px;font-size:15px;line-height:1.35;text-align:center;text-shadow:none}#msg:empty{display:none}
+@media (max-width:760px){#msg{bottom:auto;top:256px;width:max-content;max-width:calc(100% - 32px)}}
+@media (max-width:520px){#read{left:12px;top:10px;font-size:14px}#read>b{font-size:19px}#read b{font-size:16px}#flynav{right:12px;top:10px}#pad{right:10px;bottom:14px;gap:8px}#stick{left:12px;bottom:16px;width:112px;height:112px}#ud button{width:46px;height:52px}#dialbox{width:156px}}
+@media (max-height:480px){#dialbox{width:140px}#flynav{grid-auto-flow:column}#kmh{font-size:19px}#ud button{height:46px}#msg{top:98px;bottom:auto;left:205px;transform:none;max-width:calc(100% - 400px)}}
+.fly canvas{outline:0!important}
+.bar .btn{white-space:nowrap}.word{display:inline-block}
+@media (max-width:480px){.bar .long{display:none}.word::first-letter{text-transform:uppercase}}
+
+/* the compass */
+#compass{position:absolute;right:10px;top:8px;z-index:1;width:70px;padding:0;border:0;background:none;color:#8cc3ff;font-family:inherit;font-size:13px;font-weight:600;line-height:1.1;text-align:center;cursor:pointer;text-shadow:0 0 4px #0b0e18,0 0 8px #0b0e18;touch-action:manipulation}
+#compass svg{display:block;width:70px;height:70px;filter:drop-shadow(0 0 3px #0b0e1888)}#compass .n{fill:#fff;font:700 19px system-ui,sans-serif;text-shadow:none}#compass span{display:block;margin-top:-4px;white-space:nowrap}
+#compass:hover circle{stroke:#8cc3ff}#compass:focus-visible{outline:2px solid #5fa5ff;outline-offset:2px;border-radius:12px}
+.fly #compass{top:160px}
+@media (max-height:480px){.fly #compass{top:6px;right:385px}}
