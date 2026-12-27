@@ -1,4 +1,4 @@
-# Ski lift V3.1
+# Ski lift V3.2
 
 The Mt. Baker ski area on its real lidar ground: Chairs 1 to 8, the mapped runs, trees, skiers. What is measured, solved, fitted, estimated and simplified is listed on the page under About.
 
@@ -36,6 +36,9 @@ The Mt. Baker ski area on its real lidar ground: Chairs 1 to 8, the mapped runs,
 - Look ahead (V3.1): `skier.js` `twin()` copies the skier, `ahead(seconds, change)` skis on with the same laws and says why it ends in a fall, or ''. The warnings use it (1.2 s, 2.2 s near a park's end). `Tricks.choose` uses the same idea: it flies the jump in the head and throws the biggest trick asked for that lands. Limits: it knows the ground, trees and rails, not other people. Test: `tests/preset.js`, `tests/slip.js`.
 - Side-slip (V3.1, `input.slip`): laws are gravity, friction up to what the edges hold, and the balance of a leaning body. The pace (1.5 m/s) and how firmly it is held (GAIN) are choices.
 - Falls (V3.1): `Park.solid(x, y, z, r)` gives rails and boxes as solid blocks, so a fallen body is never shoved out of one. Test: `tests/falls.js`.
+
+- Park (V3.2): `Park.jump` takes `raise` (the landing stands higher and rolls out) and `hip` (it slopes to the side); `Park.quarter` is a wall across the way you go, two arcs up to 87.5 degrees. All of them are in `Builder.KINDS` (mega, hip, quarter). `field.js` (`Field.ground('practice')`) is the snowfield with the long practice park: a steep start 40 m up, three lines, rails, halfpipe, a second steep start, mega, hip and quarter. Laws: gravity, friction and drag give the speed, landings follow Hubbard's equation. Sizes: a park jump goes up to about 100 ft (Wikipedia, Terrain park), quarter pipes of 18 ft stood at Mt. Hood Meadows (saminfo.com); angles and radii are ESTIMATES, none published. Limits: the hip's side slope has no equal-fall design of its own. Test: `tests/pieces.js`.
+- Rails (V3.2): you may land on one at any angle, `input.half = 1` or `-1` turns the feet around on it, and leaving it sideways the feet turn on. Law: nothing steers on steel. Simple: you are guided along the middle. Test: `tests/rails.js`.
 
 ## Build menu (V3.1)
 `tools.js` is the menu, the mouse and the circle on the ground; each tool is an entry in `F.box`. `move.js` moves lifts, `hang.js` is the worker that hangs the new rope.
