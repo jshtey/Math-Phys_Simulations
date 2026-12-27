@@ -97,3 +97,6 @@ body[data-mode=ski] #tags .run{opacity:.86}
 .tick{display:flex;align-items:center;gap:9px;margin-top:10px;font-weight:600;min-height:44px}.tick input[type=checkbox]{width:20px;height:20px;accent-color:var(--ink)}.tick input[type=range]{flex:1}
 #easy[aria-pressed=true]{background:var(--yellow)}#top{flex-wrap:wrap;max-width:560px}#skip{grid-column:1/-1;grid-row:3;align-self:end;justify-self:center;min-height:56px;padding-inline:26px}#skip[hidden]{display:none}#how b{background:var(--ink);color:#fff;border-radius:4px;padding:3px 7px 1px;font-size:13px}
 .wide{width:100%;min-height:52px;margin-top:10px;font-size:18px;font-weight:800}
+
+.pair{--n:2;margin:0 0 8px}.pair button{min-height:44px;padding:0 6px}.pair button[aria-pressed=true]{background:var(--yellow);color:var(--ink,#1b2327)}
+@media(max-height:480px){#top{flex-wrap:nowrap;max-width:none}#top svg{display:none}#top button{padding:0 9px;font-size:14px}}
