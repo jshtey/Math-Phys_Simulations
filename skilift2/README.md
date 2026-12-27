@@ -1,4 +1,4 @@
-# Ski lift V2.7
+# Ski lift V2.8
 
 The Mt. Baker ski area on its real lidar ground: Chairs 1 to 8, the mapped runs, trees, skiers. What is measured, solved, fitted, estimated and simplified is listed on the page under About.
 
@@ -20,3 +20,5 @@ The Mt. Baker ski area on its real lidar ground: Chairs 1 to 8, the mapped runs,
 - `sound.js`: wind, skis, landings and lift, made in the browser from the sim's numbers. Loudness and tone are chosen by ear.
 - `land.js`: 16-bit height PNG reader (browser and Node), tree lookup, smooth curve through coarse height points (`coarse`). `people.js`: jointed bodies.
 - `cover.js` (`Cover`): likely snow at each spot from height, sun, wind, trees and grooming, as shares of ice, slush and powder on an 8 m grid. Needs a `Land` and `Skier.SNOW`. Laws: sun position and angle. Measured: 6.5 C per 1,000 m. The rest is estimate or fit. Test: `tests/cover.js`.
+- `tricks.js` (`Tricks`): trick keys. Guesses the time in the air by free fall over the real ground ahead, sets the takeoff momentum within `Skier` limits, folds the body in the air to finish on time. Needs a `Skier`. Law: angular momentum. Fit: how hard a skier can throw, and the timing skill. Limits: one body with two moments of inertia, spin and flip separate (no tilted axis). Test: `tests/tricks.js`.
+- `look.js`: clothes, hat, goggles, skis, skin. Drawing only.
