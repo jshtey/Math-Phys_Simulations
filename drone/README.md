@@ -22,7 +22,7 @@ const drone = new DroneEngine({
     solid: p => Math.hypot(p[0] - 50, p[1] - 60, p[2]) - 10   // m to the nearest solid thing, below 0 inside it: here a ball
   }
 });
-drone.dial = 0.3;                                          // easy mode: 0 to 1 on the speed dial
+drone.dial = 0.3;                                          // easy mode: -1 to 1 on the speed dial, below 0 is backward
 drone.input.turn = 0.2;                                    // turn, look, climb, forward, side: each -1 to 1
 for (let i = 0; i < 120; i++) drone.step(1 / 60);          // once a picture
 const eye = drone.view(), r = drone.readout();             // fwd, right, up of the camera; speed, height, size as text, and r.reality
@@ -36,6 +36,47 @@ check(Math.hypot(...drone.velocity) < 0.05 && drone.readout().battery.watts > 10
 Each plug-in gets `(p, t, place, size)`: plain meters `[x, y, z]`, the time in s, the exact `Place`, and how big the visitor is. `ground` alone gets `(x, z)`, as in the mountain sims. On a round world use `height: p => m above the ground` and `up: p => [x, y, z]` in place of `ground`.
 
 **Always show `readout().reality.text`** when it isn't empty. Level 2 means that nothing, or no quadcopter, can move like that.
+
+## The controls, the same in every sim
+
+One call gives a page all of them. After it, `drone.step()` reads the controls by itself.
+
+```js
+const hand = drone.controls(canvas, { fov: () => camera.fov, then: what => say(what), mouse: state => show(state) });
+camera.fov = hand.lens(60);                                // each picture: your widest view in degrees, zoomed in
+```
+
+| Control | Does |
+| --- | --- |
+| Scroll forward, back | Faster; slower, and past zero backward. It rests at a standstill for three notches first |
+| Press the scroll wheel, or F | Stops, always |
+| Click on the picture, or T | Takes the mouse; T or Escape gives it back |
+| Move the mouse, while taken | Looks around |
+| Hold left click, right click, while taken | Down, up |
+| Left click and drag, while the mouse is free | Looks around |
+| Shift + scroll, or a pinch on a trackpad | Zooms, from your widest view to 15 times |
+| Space or E, Q or Alt | Up, down |
+| W S | Speed in easy mode; forward and back in real mode |
+| A D | Turn in easy mode; sideways in real mode |
+| Arrows | Turn and look |
+
+In real mode, scrolling sets `drone.cruise`, a speed that the autopilot keeps with no key held. The dial stays the speed at full stick. `hand.touch = { climb, turn, look, forward, side }` adds sticks on the screen, `hand.stop()` is for a stop button, and `hand.off()` takes all of it away. For your own buttons, `drone.nudge(0.04)` is one notch faster. Don't also write to `drone.input`: `step()` overwrites it.
+
+**Mouse look.** While the drone has the mouse, both buttons belong to it and nothing else on the page hears them. So tools work while the mouse is free, and T switches. The click that takes the mouse doesn't move the drone. The `mouse: state => show(state)` option tells the page who has it: `'locked'`, `'free'` or `'refused'`. While it is locked, always show the way out, such as "Left click down, right click up. T or Esc: free the mouse". After Escape, browsers refuse for about a second, so it asks once more by itself. During a trip, moving the mouse does nothing. `mouse: false` leaves mouse look out. Call `hand.off()` when the drone stops flying: until then, a click on the picture takes the mouse.
+
+Ctrl and Shift are not flying keys: Ctrl + W closes the tab. On Windows, Alt + Space opens the window's menu, and no page can block that.
+
+## Stopping
+
+`controls` includes this. A page with its own controls can have it alone:
+
+```js
+drone.wheelStops(what => say(what));                       // what: 'stopped', 'braking', 'no air', 'thin air' or 'empty battery'
+```
+
+Or call `drone.stop()` from your own button. Easy mode stops at once and the dial goes to 0. In real mode the autopilot brakes as hard as it can (90% of full thrust), then holds the place where it comes to rest. That also ends `assist: 'drift'` and `raw`, and starts the motors if they were off in the air. `cruise` goes to 0. The dial stays, because in real mode it only sets the speed at full stick. Without enough air, or with an empty battery, real mode can't stop.
+
+A control that was on at the press does nothing until its `input` goes back to 0. If your page turns keys into a dial setting, clear those keys in the callback, and ignore `keydown` events with `repeat`.
 
 ## For the stellar nursery
 
@@ -71,6 +112,8 @@ Wind over a mountain, from the moist air engine (a 2D slice, west to east): `win
 | Power and battery | Watts, volts, time left | `power`, `battery` | 8 | Lithium-polymer cells, 5 to 70 C; hover flight time 11% long; cold and age left out |
 | Exact places | Add and compare positions at any size | `DroneEngine.Place` | 9, 10 | About 32 digits |
 | Easy camera | Go where you look, without passing through things | `stepEasy` | 11, 12 | No forces |
+| Stop | Ends any flight: at once in easy mode, by braking in real mode | `stop`, `wheelStops` | 19 | Real mode needs air and battery |
+| Controls | Mouse and keys for any sim | `controls`, `nudge`, `cruise` | 20, and in a browser | One drone per page |
 | Trips | A smooth flight from 1 m to light-years | `flyTo` | 10 | A camera move; goes in a straight line, but not through the ground |
 | Is it possible? | Compares a speed with real craft and light | `reality`, `tripTimes` | 15 | Records as of Dec 2025; times ignore speeding up and the slower clocks of fast travelers |
 | Words for numbers | mm to light-years, microseconds to billions of years | `lengthText`, `speedText`, `timeText` | 16 | Metric only |
