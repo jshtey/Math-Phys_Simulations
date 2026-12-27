@@ -7,7 +7,7 @@ The Mt. Baker ski area on its real lidar ground: Chairs 1 to 8, the mapped runs,
 - `land.js`: ground, slopes, runs, trees. `crowd.js`: skiers on the runs. `people.js`: jointed bodies. `world.js`: drawing. `app.js`: camera, controls, panels.
 - `skier.js`: one skier, solved (no drawing). `play.js`: skiing on the page: keys, buttons, camera, falls, tracks, spray.
 - `data/`: made by `tools/make_data.py` (needs the raw downloads) and `tools/make_rest.js` (run again after changing a rope, tower or the ground).
-- Tests: `node tests/test.js` (area, lifts, crowd), `node tests/ski.js` (skier, snowboard), `node tests/wild.js` (moguls, stumps, Mt. Shuksan), `node tests/climb.js` (climbing, letting go of a turn), `node tests/cover.js` (which snow lies where).
+- Tests: `node tests/test.js` (area, lifts, crowd), `node tests/ski.js` (skier, snowboard), `node tests/wild.js` (moguls, stumps, Mt. Shuksan), `node tests/builder.js` (own jumps), `node tests/climb.js` (climbing, letting go of a turn), `node tests/cover.js` (which snow lies where).
 
 ## Reusable
 
@@ -21,4 +21,7 @@ The Mt. Baker ski area on its real lidar ground: Chairs 1 to 8, the mapped runs,
 - `land.js`: 16-bit height PNG reader (browser and Node), tree lookup, smooth curve through coarse height points (`coarse`). `people.js`: jointed bodies.
 - `cover.js` (`Cover`): likely snow at each spot from height, sun, wind, trees and grooming, as shares of ice, slush and powder on an 8 m grid. Needs a `Land` and `Skier.SNOW`. Laws: sun position and angle. Measured: 6.5 C per 1,000 m. The rest is estimate or fit. Test: `tests/cover.js`.
 - `tricks.js` (`Tricks`): trick keys. Guesses the time in the air by free fall over the real ground ahead, sets the takeoff momentum within `Skier` limits, folds the body in the air to finish on time. Needs a `Skier`. Law: angular momentum. Fit: how hard a skier can throw, and the timing skill. Limits: one body with two moments of inertia, spin and flip separate (no tilted axis). Test: `tests/tricks.js`.
+  In the air: `throwIn(kind, skier)`. In Real life it counts only up to 0.4 s after the takeoff, as part of that push. In Easy it is a game helper (later, and flips up to 1.6 times as hard).
+- `builder.js` (`Builder`): your own jumps and rails on any slope of 6 to 62 %. `plan(land, {k, x, z, dir})` fits an even bed to the ground and solves the landing for that slope (`Park.jump`), or says why not; `add` and `remove` change the ground and put it back exactly. Test: `tests/builder.js`. Limits: at most 4 m of snow moved, no two pieces within 8 m, inside the 2 m ground only. Page part: `build.js`.
+- `night.js`: a first try at night skiing. To take it out, delete the file and its line in `index.html`. Laws: inverse square and angle of the light, moonlight has sunlight's colors. Measured: full moon 0.25 lux (0.05 to 0.3, Wikipedia, Lux). Estimate: 20 lux under the lamps, 400 lumen headlamp, 10 m poles, all places made up. Simple: moonlight is drawn 4 times too bright, lamps cast no shadows, the stars are not the real sky.
 - `look.js`: clothes, hat, goggles, skis, skin. Drawing only.

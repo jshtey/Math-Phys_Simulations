@@ -31,7 +31,8 @@ class Crowd {
     const env = min(1, r.s / 25, (R.length - r.s) / 25 + 0.15), w = r.wide * half * env, a = clamp(w * sin(r.s / r.beat + r.ph) + r.shift, -half - 1, half + 1), da = w / r.beat * cos(r.s / r.beat + r.ph); let x = P[lo][0] + tx * f - tz / L * a, z = P[lo][1] + tz * f + tx / L * a; const slope = (R.y[lo] - R.y[hi]) / max(0.5, R.at[hi] - R.at[lo]);
     let want = atan2(tz, tx) + Math.atan(da); if (r.from) { r.f = min(1, r.f + dt / 3); const e = r.f * r.f * (3 - 2 * r.f); x = r.from[0] + (x - r.from[0]) * e; z = r.from[1] + (z - r.from[1]) * e; if (r.f >= 1) r.from = null; }
     if (dt) { const vx = x - r.x, vz = z - r.z; if (hypot(vx, vz) > 0.2 * dt) want = atan2(vz, vx); const d = atan2(sin(want - r.dir), cos(want - r.dir)); const w1 = clamp(d / dt, -2.5, 2.5) ; r.dir += w1 * dt; r.lean += (clamp(Math.atan(r.v * w1 / 9.81), -0.6, 0.6) - r.lean) * min(1, dt * 5); } else r.dir = want;
-    r.x = x; r.z = z; r.y = this.land.height(x, z); r.slope = slope; r.stretch = sqrt(1 + da * da);
+    // over a jump somebody built: a free flight until the snow is back
+    r.x = x; r.z = z; { const y = this.land.height(x, z), K = this.land.park, s = dt && K && K.sites.length > 2 && !r.from ? K.find(x, z) : null; if (s && s.o.own) { r.vy = (r.vy === undefined ? -slope * r.v : r.vy) - 9.81 * dt; const fly = r.y + r.vy * dt; if (fly > y + 0.02) r.y = fly; else { r.vy = clamp((y - r.y) / dt, -30, 6); r.y = y; } } else { r.y = y; r.vy = undefined; } } r.slope = slope; r.stretch = sqrt(1 + da * da);
   }
   /** Who is about to run into whom: closest approach within 2.2 s if both keep going. me: the player, {x, z, vx, vz} */
   watch(me) {

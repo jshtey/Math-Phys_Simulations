@@ -62,7 +62,7 @@ class Skier {
   get speed() { return hypot(this.vx, this.vy, this.vz); }
   get energy() { return M * (G * this.y + this.speed ** 2 / 2); }
   /** Spring up. The deeper the crouch, the higher. A turn held after the crouch began winds up a spin (against the snow: in the air there is nothing to push on), input.flip a backflip. */
-  jump(ask) { if (this.down || this.air) return; const p = 0.45 + 0.55 * this.squat; this.hop = 0.22; this.windY = this.wind * WIND * p; this.wind = 0; this.windF = this.input.flip ? FLIP * p : 0; if (ask) { const m = max(p, 0.8); this.windY = clamp(ask.spin, -WIND * m, WIND * m); this.windF = clamp(ask.flip, -FLIP * m, FLIP * m); } this.squat = 0; this.wound = 1; }
+  jump(ask) { if (this.down || this.air) return; const p = 0.45 + 0.55 * this.squat; this.hop = 0.22; this.windY = this.wind * WIND * p; this.wind = 0; this.windF = this.input.flip ? FLIP * p : 0; if (ask) { const m = max(p, 0.8) * (ask.help || 1); this.windY = clamp(ask.spin, -WIND * m, WIND * m); this.windF = clamp(ask.flip, -FLIP * m, FLIP * m); } this.squat = 0; this.wound = 1; }
   /** On skis, Easy is gear and leg skill only. On a snowboard it keeps the game helper. */
   get helped() { return !!(this.easy && (this.board || this.help)); }
   sharp(W) { if (!this.easy) return W; if (this.dull === W) return this.keen; this.dull = W; const f = W.hold < 0.7 ? GEAR.ice + (GEAR.edge - GEAR.ice) * clamp((W.hold - 0.5) / 0.2, 0, 1) : GEAR.edge; return this.keen = { ...W, hold: W.hold * f, skid: W.skid * f }; }

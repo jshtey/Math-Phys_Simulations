@@ -113,3 +113,6 @@ header{padding-right:72px;flex-wrap:nowrap}header:has(#home:not([hidden])){flex-
 #hud:has(#look[aria-expanded=true]) #warn{display:none}@media(max-width:720px),(max-height:480px){#hud:has(#look[aria-expanded=true]) #top button:not(#look){display:none}}
 #top button{min-width:max-content}
 @media(max-height:480px){#hud:has(#panel:not([hidden])) #top button:not([aria-expanded=true]){display:none}}
+
+/* Park builder and night */
+.mine{display:flex;align-items:center;gap:6px;margin-top:8px}.mine b{flex:1}.mine button{background:var(--tint);padding-inline:12px}.row.three{grid-template-columns:1fr 1.6fr 1fr;margin-top:8px}.row.three button{padding-inline:4px}#buildPut[aria-disabled=true]{opacity:.45}[data-own^=kind]{font-size:14px!important;padding-inline:0!important}#buildSay{min-height:2.7em;margin-bottom:0}.touch{margin-top:6px}@media(pointer:fine){#panel .touch{display:none}}@media(pointer:coarse){#panel .keys{display:none}}
