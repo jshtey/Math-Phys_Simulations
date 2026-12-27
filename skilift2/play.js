@@ -49,7 +49,7 @@ F.under = under; F.shown = k => { if (k === 'Snow' && $('snowNow')) $('snowNow')
 F.unload = (X, Z, dir, v) => { begin(X, Z, dir, v); say('Off you go!', 3); };
 /** Straight down the hill at a spot */
 const down = (x, z) => { const s = S.land.slope(x, z, 10); return atan2(-s.gz, -s.gx); };
-F.wild = k => { if (k === 'moguls') { const o = S.land.moguls, p = o.world(-9, 0); begin(p[0], p[1], o.dir); say('Slow down before the bumps. Knees soft, eyes ahead', 5); } else { begin(5082, 2895, down(5082, 2895)); say('Mt. Shuksan', 4); } S.show(''); };
+F.wild = k => { if (k === 'moguls') { const r = S.land.runs.find(r => r.name === 'North Face'), i = r.p.findIndex((p, i) => i < r.p.length - 12 && (r.y[i] - r.y[i + 12]) / (r.at[i + 12] - r.at[i]) > 0.42 && r.p.slice(i, i + 12).every(q => S.land.moguls && S.land.moguls.size(...q) > 0.35)), p = r.p[max(0, i)]; begin(p[0], p[1], down(...p)); say('Slow down before the bumps. Knees soft, eyes ahead', 5); } else { begin(5082, 2895, down(5082, 2895)); say('Mt. Shuksan', 4); } S.show(''); };
 /** From the drone: down to the snow below it */
 function here() { const w = S.drone.where.xyz, v = S.drone.view().fwd, r = S.land.runAt(w[0], w[2], 60); if (!S.land.inside(w[0], w[2], 60)) { if (!S.land.known(w[0], w[2], 500)) return F.ski(S.land.runs.find(k => k.name === 'Daytona')); return begin(w[0], w[2], down(w[0], w[2])); } let d = atan2(v[2], v[0]); if (r) { const p = r.run.p, a = p[max(0, r.i - 2)], b = p[min(p.length - 1, r.i + 2)]; d = atan2(b[1] - a[1], b[0] - a[0]); begin(p[r.i][0], p[r.i][1], d); } else begin(w[0], w[2], d); }
 F.skier = () => me && !me.down ? me : null;

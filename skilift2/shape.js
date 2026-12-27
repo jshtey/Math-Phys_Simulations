@@ -56,7 +56,7 @@ function drop(dt) { for (let i = falling.length; i--;) { const f = falling[i], p
 
 // ---------- the tools ----------
 const pace = k => { fast = k; if (W) W.postMessage({ t: 'speed', k: S.frozen ? 0 : k }); }; F.still = () => pace(fast);
-let told = 0; const say = (t, s = 0) => { if (s) told = s; else if (told > 0) return; F.sayTool(t); }, shut = 'This ground keeps its shape: the park, moguls, buildings and the map’s edge.';
+let told = 0; const say = (t, s = 0) => { if (s) told = s; else if (told > 0) return; F.sayTool(t); }, shut = 'This ground keeps its shape: the park, buildings and the map’s edge.';
 function begin() { ready(); E.begin(); stroke = true; } function finish() { const u = E.end(); stroke = false; if (u) { undo.push(u); if (undo.length > 8) undo.shift(); } if (S.open === 'Build' && F.box[F.tool].land) rows(); }
 const rows = () => { const e = $('shapeRow'); if (e) e.innerHTML = buttons(); }, buttons = () => { const t = F.box[F.tool]; return t.land ? `<button data-shape="undo"${undo.length ? '' : ' disabled'}>Undo</button><button data-shape="reset">All land back</button>` : `<button data-shape="dry" style="grid-column:1/-1">Remove all water</button>`; };
 const pos = (v, a, b) => round(1000 * log(v / a) / log(b / a)), val = (p, a, b) => a * exp(p / 1000 * log(b / a)), SIZE = [4, 150], slide = (id, name, v, [a, b], out) => `<label class="slide" for="${id}"><span>${name}</span><output id="${id}Out">${out}</output></label><input type="range" id="${id}" min="0" max="1000" value="${pos(v, a, b)}" style="--p:${pos(v, a, b) / 10}%">`;

@@ -2,7 +2,7 @@
    LAWS      Land is kept: every cubic meter that slides from one square arrives in the next, and what you lift is exactly what you hold and drop.
    MEASURED  Piled snow stands at up to 38 degrees (Wikipedia, Angle of repose). Steeper than that it slides down, unless the ground was already steeper there when you came: rock and old firm snow stay.
    SIMPLE    One material. It slides without speed or momentum: this is the shape at rest, not an avalanche. The circle's round profile is chosen. So is the 3 m of snow over the earth in the picture. Dig and Build make land go away and appear.
-   The terrain park, the moguls, buildings and the edge of the map keep their shape (shut). */
+   Moguls ride along on top. The terrain park, buildings and the edge of the map keep their shape (shut). */
 (function (root) {
 'use strict';
 const { min, max, abs, floor, ceil, hypot, sqrt, tan, PI } = Math, clamp = (v, a, b) => v < a ? a : v > b ? b : v, REPOSE = tan(38 * PI / 180), DEEP = 150, MOST = 250;
