@@ -1,0 +1,14 @@
+/* node tests/falls.js : a fall can only lose energy. Falls beside, on, against and across every rail, box, lip, landing and pipe wall, at many speeds and body angles. */
+const fs = require('fs'), path = require('path'), D = path.join(__dirname, '..'), Land = require(D + '/land.js'), Skier = require(D + '/skier.js'), { max, min, hypot, PI } = Math; let n = 0, bad = 0; const ok = (t, v, x = '') => { n++; if (!v) bad++; console.log((v ? 'ok   ' : 'FAIL ') + t + ': ' + x); };
+let s0 = 11; const R = (a = 0, b = 1) => { s0 = s0 * 16807 % 2147483647; return a + (b - a) * s0 / 2147483647; }, get = async f => { const b = fs.readFileSync(D + '/data/' + f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
+const all = s => { const B = s.down, m = B.m, w = B.w, J = Skier.IB; let e = s.energy + (B.held || 0); for (let i = 0; i < 3; i++) e += J[i] * (w[0] * m[3 * i] + w[1] * m[3 * i + 1] + w[2] * m[3 * i + 2]) ** 2 / 2; return e / Skier.M / 9.81; };   // energy as meters of height
+(async () => {
+  for (const plan of ['practice', 'sticks']) {
+    const L = await Land.load(get, () => {}, plan), P = L.park, W = { ground: (x, z) => L.height(x, z), touch: (...a) => P.touch(...a), solid: P.solid && ((...a) => P.solid(...a)) };
+    const run = (name, o, place, N) => { let worst = 0, high = 0, at = null, fast = 0; for (let i = 0; i < N; i++) { const [s, t, up, ride] = place(), [x, z] = P.world(o, s, t), a = R(-PI, PI), v = R(0, 16), k = new Skier(W).reset(x, z, o.dir + (R() < 0.5 ? 0 : a), v); k.easy = R() < 0.5; if (ride) { k.rail = ride; } k.y += up; k.lean = R(-1.2, 1.2); k.leanRate = R(-3, 3); if (up > 0.3) { k.air = 0.2; k.flip = R(-3, 3); k.flipRate = R(-5, 5); k.spin = R(-6, 6); } if (R() < 0.3) { k.vx = v * Math.cos(o.dir + a); k.vz = v * Math.sin(o.dir + a); } k.fall('test'); k.step(1 / 240); let e = all(k), lo = e, rise = 0; for (let j = 0; j < 180; j++) { k.step(1 / 60); const q = all(k); rise = max(rise, q - lo); lo = min(lo, q); high = max(high, k.y - L.height(k.x, k.z)); } if (rise > worst) { worst = rise; at = [s, t, up, v].map(q => +q.toFixed(2)); } if (rise > 0.1) fast++; } ok(`${plan}: ${name}`, worst < 0.1, `most energy gained ${worst.toFixed(2)} m of height, ${fast} of ${N} falls gain` + (worst > 0.1 ? ', worst at ' + at : '')); };
+    for (const o of P.sites) for (const r of o.rails || []) run('falls around ' + (r.name || 'rail ' + r.a), o, () => [R(r.a - 3, r.b + 1.5), r.t + R(-1.3, 1.3), R() < 0.4 ? 0 : R(0, 1.5), R() < 0.4 ? r : null], 120);
+    for (const o of P.sites) for (const j of (o.J || []).slice(0, 8)) run('falls around ' + j.name + ' ' + j.n, o, () => [R(j.lip - j.long - 1, j.lip + j.gap), j.t + R(-1.4, 1.4) * (j.hw + 1), R() < 0.5 ? 0 : R(0, 3)], 80);
+    if (P.pipe) run('falls in the halfpipe', P.pipe, () => [R(P.pipe.from + 2, P.pipe.to - 25), R(-8, 8), R() < 0.6 ? 0 : R(0, 2)], 200);
+  }
+  console.log(n - bad + ' of ' + n + ' passed'); process.exit(bad ? 1 : 0);
+})();

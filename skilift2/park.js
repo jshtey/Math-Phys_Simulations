@@ -63,15 +63,24 @@ class Park {
   /** Pipe: height square to the bed across the pipe */
   cross(t) { const p = this.pipe, a = abs(t); return a <= p.flat ? 0 : a < p.lip ? p.R - sqrt(max(0, p.R * p.R - (a - p.flat) ** 2)) : a < p.deck ? p.H : p.H * (1 - soft((a - p.deck) / (p.half - p.deck))); }
   walls(s) { const p = this.pipe; return min(soft((s - p.from + p.fade) / p.fade), 1 - soft((s - p.to) / p.fade)); }
-  surface(o, s, t) { let y = this.bed(o, s); if (o === this.pipe) y += this.cross(t) * this.walls(s) / o.cb; else y += this.shape(o, s, t)[0]; const e = hypot(max(0, -s, s - o.len), max(0, abs(t) - o.half)); if (e <= 0) return y; const [x, z] = this.world(o, s, t); return y + (this.raw(x, z) - y) * soft(e / (o.edge || B)); }
+  /** Height of the built snow. Around a bed it fades into the hill; where two fades overlap both count, so there is never a step between them. */
+  surface(o, s, t) { const own = (o, s, t) => this.bed(o, s) + (o === this.pipe ? this.cross(t) * this.walls(s) / o.cb : this.shape(o, s, t)[0]), out = (o, s, t) => hypot(max(0, -s, s - o.len), max(0, abs(t) - o.half)) / (o.edge || B); const y = own(o, s, t); if (out(o, s, t) <= 0) return y;
+    const [x, z] = this.world(o, s, t); let up = this.raw(x, z), sum = 1; for (const p of this.sites) { const [a, b] = this.local(p, x, z), e = out(p, a, b); if (e <= 0) return own(p, a, b); if (e >= 1) continue; const w = soft(e), k = (1 - w) / max(w, 1e-9); up += k * own(p, a, b); sum += k; } return up / sum; }
   /** What the skis stand on, for a body at (x, y, z): {y, n, gap, steep, rail} or null for plain ground. on: the rail already ridden. */
   touch(x, y, z, on) {
     const q = this.find(x, z, 0); if (!q) return null; const { o, s, t } = q, cb = o.cb, sb = o.m * cb, up = [sb * o.c, cb, sb * o.s], R = [-o.s, 0, o.c];
     if (o === this.pipe) { if (s < o.from || s > o.to) return null; const h = (y - this.bed(o, s)) * cb, a = abs(t), k = t < 0 ? -1 : 1; let gap, nt = 0, nu = 1, lip = false; if (a > o.half) return null;
       if (a <= o.flat) gap = h; else { const f = atan2(a - o.flat, o.R - h); if (f <= o.end && h < o.R) { gap = o.R - hypot(a - o.flat, o.R - h); nt = -sin(f); nu = cos(f); } else if (a >= o.lip) { if (a > o.deck) return null; gap = h - o.H; } else { gap = hypot(a - o.lip, h - o.H); nt = (a - o.lip) / gap; nu = (h - o.H) / gap; lip = true; if (nu < 0.05) { nu = 0.12; nt = -0.993; } } }
       nt *= k; const n = up.map((v, i) => v * nu + R[i] * nt); return { y: y - gap / n[1], n, gap, steep: nu < 0.9, pipe: true, lip, side: k, wall: up.map((v, i) => v * cos(o.end) - R[i] * k * sin(o.end)) }; }
-    const r = o.rails.find(r => s >= r.a && s <= r.b && abs(t - r.t) < (on === r ? 0.6 : 0.45)); if (r) { const gap = (y - this.bed(o, s) - r.top) * cb; if (on === r || gap > 0.6) return { y: this.bed(o, s) + r.top, n: up, gap, rail: r, off: t - r.t, across: R, along: [cb * o.c, -sb, cb * o.s], dir: o.dir }; }
+    const r = on === 0 ? null : o.rails.find(r => s >= r.a && s <= r.b && abs(t - r.t) < (on === r ? 0.6 : 0.45)); if (r) { const gap = (y - this.bed(o, s) - r.top) * cb; if (on === r || gap > 0.6) return { y: this.bed(o, s) + r.top, n: up, gap, rail: r, off: t - r.t, across: R, along: [cb * o.c, -sb, cb * o.s], dir: o.dir }; }
     let S = s, T = t, h, n, gap; for (let i = 0; i < 3; i++) { const [e, a, b] = this.shape(o, S, T), gs = -o.m + a, l = 1 / hypot(1, gs, b); h = this.bed(o, S) + e; gap = ((y - h) + gs * (S - s) + b * (T - t)) * l; const ns = -gs * l, nt = -b * l, S2 = s - clamp(gap, 0, 1) * ns; n = [ns * o.c - nt * o.s, l, ns * o.s + nt * o.c]; if (o.J.some(j => abs(t - j.t) < j.hw + j.fall && (S2 - j.lip) * (S - j.lip) < 0)) break; S = S2; T = t - clamp(gap, 0, 1) * nt; } return { y: y - gap / n[1], n, gap };
+  }
+  /** A ball of radius r at (x, y, z) against the rails and boxes, as solid blocks: {n, d: how deep} or null. For a fallen body, which can lie beside one, against it or over it. */
+  solid(x, y, z, r) {
+    const q = this.find(x, z, 0); if (!q || !q.o.rails.length) return null; const { o, s, t } = q, cb = o.cb, sb = o.m * cb, h = (y - this.bed(o, s)) * cb, S = (s - h * sb) / cb;
+    for (const b of o.rails) { const e = max(0.1, b.w) / 2, H = b.top * cb, low = b.w > 0.3 ? -1 : H - b.w, a0 = b.a / cb, a1 = b.b / cb; if (S < a0 - r || S > a1 + r || abs(t - b.t) > e + r || h > H + r || h < low - r) continue;
+      let nu = 0, nt = 0, ns = 0, d; const X = clamp(S, a0, a1), Y = clamp(h, low, H), Z = clamp(t - b.t, -e, e), dx = S - X, dy = h - Y, dz = t - b.t - Z, l = hypot(dx, dy, dz); if (l > 0) { if (l >= r) continue; ns = dx / l; nu = dy / l; nt = dz / l; d = r - l; } else { const up = H - h, side = e - abs(Z), back = S - a0, fore = a1 - S, m = min(up, side, back, fore); if (m === up) nu = 1; else if (m === side) nt = Z < 0 ? -1 : 1; else ns = m === back ? -1 : 1; d = r + m; }
+      return { d, n: [nu * sb * o.c + ns * cb * o.c - nt * o.s, nu * cb - ns * sb, nu * sb * o.s + ns * cb * o.s + nt * o.c] }; } return null;
   }
   /** Trees that stood where the park is */
   trees() { const T = this.land.trees, keep = []; for (let i = 0; i < T.n; i++) if (!this.find(T.x[i], T.z[i], 4)) keep.push(i); this.felled = T.n - keep.length; for (const k of ['x', 'z', 'h']) T[k] = Float32Array.from(keep, i => T[k][i]); T.n = keep.length; }
