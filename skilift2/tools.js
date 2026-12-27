@@ -26,8 +26,8 @@ const circle = (x, z, r, y = 0) => { const n = 72, p = Array.from({ length: n + 
 // ---------- the menu ----------
 F.sayTool = t => { if (t === said) return; said = t; const e = $('toolSay'); if (e) e.textContent = t; };
 const body = () => { said = ''; const e = $('toolBody'); if (e) e.innerHTML = now().html ? now().html() : ''; }; F.toolBody = body;
-S.PANELS.Build = { title: 'Build', html: () => F.groups.map(([t, l]) => `<div class="tools" role="group" aria-label="${t}"><b>${t}</b>${l.map(([k, n]) => `<button data-tool="${k}" aria-pressed="${k === F.tool}">${n}</button>`).join('')}</div>`).join('') + `<div id="toolBody">${now().html ? now().html() : ''}</div>` };
-function use(k) { if (k === F.tool) { return; } if (now().leave) now().leave(); down = null; F.tool = k; for (const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === k); body(); if (now().enter) now().enter(); }
+S.PANELS.Build = { title: 'Build', html: () => F.groups.filter(([t]) => !(F.blank && F.blank.on || F.laying && F.laying()) || t === 'Park').map(([t, l]) => `<div class="tools" role="group" aria-label="${t}"><b>${t}</b>${l.map(([k, n]) => `<button data-tool="${k}" aria-pressed="${k === F.tool}">${n}</button>`).join('')}</div>`).join('') + `<div id="toolBody">${now().html ? now().html() : ''}</div>` };
+function use(k) { if (k === F.tool || F.blank && F.blank.on && k !== 'park') return; if (now().leave) now().leave(); down = null; F.tool = k; for (const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === k); body(); if (now().enter) now().enter(); }
 /** Open or close the menu. In the park, or on skis: the drone comes first. */
 F.openBuild = k => { if (S.open === 'Build' && !k) return S.show(''); if (k && k !== F.tool) use(k); if (S.mode !== 'fly' && F.tool !== 'park') S.droneHere(); S.show('Build'); if (now().enter) now().enter(); };
 /** T in the drone: the mouse comes free and the tools come up; T again and you fly on */
