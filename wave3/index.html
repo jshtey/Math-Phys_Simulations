@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Wave sim V3</title>
+<meta name="description" content="Waves inside 3D shapes and on surfaces, with a choice of equation, harmonics and sound, solved from the wave equation.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="head">
+<a class="back" href="../index.html" aria-label="All simulations">&#8592;<span> All simulations</span></a>
+<h1>Wave sim V3</h1>
+<span class="seg" id="view" role="group" aria-label="What to look at"><button data-v="solid" aria-pressed="true">3D shapes</button><button data-v="waves" aria-pressed="false">Surfaces</button><button data-v="chladni" aria-pressed="false">Chladni<span> patterns</span></button></span>
+<nav id="groups" aria-label="Controls"><button class="btn" data-g="tools" aria-expanded="false">Tools</button><button class="btn" data-g="shapes" aria-expanded="false">Shapes</button><button class="btn" data-g="equation" aria-expanded="false">Equation</button><button class="btn" data-g="harmonics" aria-expanded="false">Harmonics</button><button class="btn" data-g="sound" aria-expanded="false">Sound</button><button class="btn" data-g="view" aria-expanded="false">View</button><button class="btn" id="drone" aria-pressed="false">Drone</button><button class="btn" data-g="about" aria-expanded="false">About</button></nav>
+</header>
+<main class="stage" aria-label="Simulation">
+  <div class="pick on-ws"><div class="chips" id="equations" role="group" aria-label="Equation"></div><div class="chips on-s" id="solids" role="group" aria-label="3D shape"></div><div class="chips on-w" id="surfaces" role="group" aria-label="Surface"></div></div>
+  <div class="mid">
+  <div class="fig"><div class="cv" id="cv" role="img" tabindex="0" aria-label="In the 3D shapes view, a see-through solid with a plane through it and waves inside. In the Surfaces view, a surface with waves on it. Press on the plane or the surface and drag up or down to pull it, and let go to make waves. Crests are gold and troughs are blue. In the Chladni view, a vibrating plate with sand on it. Drag beside the shape to turn it."><div class="on-c" id="read"></div><div class="on-w" id="moved" role="status"></div></div>
+  <button class="ib on-ws" id="sound" aria-pressed="false" aria-label="Turn the sound on"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="soundico" d="M4 9v6h4l5 4V5L8 9zM16.5 9.5l5 5M21.5 9.5l-5 5"/></svg></button>
+  <div class="on-ws" id="keys"></div>
+  <label class="on-s planebar"><span>Plane</span><input type="range" id="plane" min="0" max="1000" step="1" value="500" aria-label="Where the plane cuts the shape"></label>
+  <button class="btn on-s" id="moveplane" aria-pressed="false">Move plane</button>
+  <div id="hud" hidden><div id="flight"></div><div class="row"><button class="btn" id="take" hidden>Fly again (T)</button><button class="ib" id="helpdrone" aria-label="Show the drone's controls">?</button><button class="btn" id="leave">Leave drone</button></div>
+    <div id="dronehelp" hidden><b>Camera drone</b><dl><dt>Move the mouse, arrows</dt><dd>look around</dd><dt>Scroll, W and S</dt><dd>faster, slower, then backward</dd><dt>Press the wheel, F</dt><dd>stop</dd><dt>Shift + scroll</dt><dd>zoom</dd><dt>Right click, Space, E</dt><dd>up</dd><dt>Left click, Q, Alt</dt><dd>down</dd><dt>A and D</dt><dd>sideways</dd><dt>T or Esc</dt><dd>get your mouse back</dd></dl></div></div>
+  <div id="pads" hidden><button class="btn" id="padup">Up</button><button class="btn" id="padstop">Stop</button><button class="btn" id="paddown">Down</button><button class="btn" id="padout">Leave</button><label class="grow">Speed<input type="range" id="throttle" min="-100" max="100" step="1" value="0" aria-label="Speed, forward and backward"></label></div>
+  </div>
+  <aside id="panel" aria-label="Controls" hidden><button class="ib" id="shut" aria-label="Close">&#215;</button>
+<section class="on-c" data-g="tools"><h2>Shake it</h2>
+  <canvas id="curve" role="img" aria-label="Response curve: how fast the plate shakes at each frequency. Its peaks are marked. The buttons below step through them."></canvas>
+  <p class="hint cap">How fast the plate shakes at each frequency in Hz, both on log scales. Tap a peak.</p>
+  <div class="sl"><label for="freq">Frequency</label><input type="range" id="freq" min="0" max="4000" step="1" value="0"><output id="freqout"></output></div>
+  <div class="row"><button class="btn" id="prev">Peak before</button><button class="btn" id="next">Next peak</button><button class="btn" id="sweep" aria-pressed="false">Sweep</button><button class="btn" id="center">Driver to center</button></div>
+  <p class="hint" id="warn" hidden>The plate now swings more than half its thickness. The equation is for small bending, so push more gently.</p>
+  <p class="hint" id="quiet" hidden>The plate shakes with less than 1 g everywhere, so the sand stays where it is. Go to a peak or push harder.</p>
+  <div class="sl"><label for="push">Push</label><input type="range" id="push" min="0" max="1000" step="1" value="500"><output id="pushout"></output></div>
+  <div class="sl"><label for="eta">Damping, <i>η</i></label><input type="range" id="eta" min="0" max="1000" step="1" value="500"><output id="etaout"></output></div>
+</section>
+<section class="on-c" data-g="harmonics"><h2>The plate’s own modes</h2>
+  <button class="btn" id="ownmodes" aria-pressed="false">Show an own mode</button>
+  <div class="sl"><label for="mode">Mode</label><input type="range" id="mode" min="1" max="40" step="1" value="5"><output id="modeout"></output></div>
+  <p class="hint" id="aboutmode" aria-live="polite"></p>
+</section>
+<section class="on-c" data-g="shapes"><h2>Plate</h2><div class="chips" id="plates"></div><div class="chips" id="metals"></div>
+  <div class="sl"><label for="side" id="sidename">Side</label><input type="range" id="side" min="16" max="40" step="1" value="24"><output id="sideout"></output></div>
+  <div class="sl"><label for="thick">Thickness</label><input type="range" id="thick" min="0.5" max="2" step="0.1" value="1"><output id="thickout"></output></div>
+</section>
+<section class="on-s" data-g="tools"><h2>Plane</h2>
+  <p class="hint byshift">You pull on the plane. To move it, hold Shift and scroll. Or hold Shift and drag: a corner slides along an edge of the shape’s box, a side slides over a face of it, and anywhere else the whole plane slides. “Level” sets it straight again.</p><p class="hint bybutton">You pull on the plane. To move it, tap “Move plane” and drag: a corner slides along an edge of the shape’s box, a side slides over a face of it, and anywhere else the whole plane slides. “Level” sets it straight again.</p>
+  <div class="sl"><label for="plane2">Position</label><input type="range" id="plane2" min="0" max="1000" step="1" value="500"><output id="planeout"></output></div>
+  <div class="chips" id="ways" role="group" aria-label="Which way the plane lies"><button class="chip" data-v="level">Level</button><button class="chip" data-v="front">Front</button><button class="chip" data-v="side">Side</button><button class="chip" data-v="facing">Facing you</button></div>
+</section>
+<section class="on-ws" data-g="tools"><h2>Circle</h2>
+  <div class="sl"><label for="brush">Size</label><input type="range" id="brush" min="2" max="40" step="1" value="7"><output id="brushout"></output></div>
+  <p class="hint">Scroll to change the size: up is larger. It is measured against the shape’s width.</p>
+</section>
+<section class="on-s" data-g="tools"><h2>Walls</h2>
+  <span class="seg" id="walls" role="group" aria-label="What the wall does"><button data-v="hard">Hard</button><button data-v="held">Held at zero</button></span>
+  <p class="hint" id="wallwhy"></p>
+</section>
+<section class="on-s" data-g="shapes"><h2>Your own 3D shape</h2>
+  <form id="typed3" class="typed" hidden><input type="text" id="inside" aria-label="Inequality for the inside of the shape in x, y and z" value="x^2 + y^2 + (z - x^2)^2 &lt; 1" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn">Show</button></form>
+  <p id="error3" class="error" role="alert" hidden></p>
+  <p class="hint">Pick “Your own” to type an inequality, or bring any shape from a file, .stl or .obj.</p><button class="btn" id="openfile">Open a 3D file</button><input type="file" id="file" accept=".stl,.obj" hidden>
+</section>
+<section class="on-w" data-g="shapes"><h2>Your own surface</h2><p class="hint" id="howown">Pick “Your own” to type an equation.</p>
+  <form id="typed" class="typed" hidden><input type="text" id="equation" aria-label="Equation of the surface in x, y and z" value="x^4 + y^4 + z^4 = 1" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn">Show</button></form>
+  <p id="error" class="error" role="alert" hidden></p>
+  <p class="hint" id="flatonly" hidden>Flat shapes only. <span id="flatwhy"></span></p>
+  <div class="sl" id="edgerow" hidden><span>Edge</span><span class="seg" id="edge" role="group" aria-label="The plate's edge"><button data-v="free" aria-pressed="true">Free</button><button data-v="held" aria-pressed="false">Held</button></span></div>
+</section>
+<section class="on-ws" id="lawbox" data-g="equation"><h2>Equation</h2>
+  <p id="law"></p><p class="hint" id="look" aria-live="polite"></p>
+  <div class="sl"><label for="c">Wave speed, <i>c</i></label><input type="range" id="c" min="0.1" max="1.6" step="0.05" value="0.8"><output id="cout"></output></div>
+  <div class="sl"><label for="T">Tension, <i>T</i></label><input type="range" id="T" min="0" max="2.5" step="0.02" value="0.64"><output id="Tout"></output></div>
+  <div class="sl"><label for="E">Elasticity, <i>E</i></label><input type="range" id="E" min="0" max="10" step="0.1" value="5.3"><output id="Eout"></output></div>
+  <div class="sl"><label for="D">Stiffness, <i>D</i></label><input type="range" id="D" min="0" max="10" step="0.1" value="1.6"><output id="Dout"></output></div>
+  <div class="sl"><label for="m">Pull back, <i>m</i></label><input type="range" id="m" min="0" max="20" step="0.5" value="6"><output id="mout"></output></div>
+  <div class="sl"><label for="alpha">Spreading, <i>α</i></label><input type="range" id="alpha" min="0" max="0.05" step="0.001" value="0.01"><output id="alphaout"></output></div>
+  <div class="sl"><label for="damp">Damping, <i>γ</i></label><input type="range" id="damp" min="0" max="1" step="0.02" value="0.24"><output id="dampout"></output></div>
+  <p class="hint" id="units" hidden><span id="unitsD"><i>D</i> is in thousandths. </span>The weight <i>ρh</i> is 1, and the shape’s rim or corners are at distance 1.</p>
+</section>
+<section class="on-w" data-g="harmonics"><h2>Harmonics</h2>
+  <button class="btn" id="sing" aria-pressed="false">Play a standing wave</button>
+  <div id="harmonics" hidden>
+    <div class="sl"><label for="one" id="onename"></label><input type="range" id="one" step="1"><output id="oneout"></output></div>
+    <div class="sl" id="tworow"><label for="two" id="twoname"></label><input type="range" id="two" step="1"><output id="twoout"></output></div>
+    <p class="hint" id="about" aria-live="polite"></p>
+  </div>
+</section>
+<section class="on-s" data-g="harmonics"><h2>Harmonics</h2>
+  <button class="btn" id="sing3" aria-pressed="false">Play a standing wave</button>
+  <div id="harmonics3" hidden>
+    <div class="sl"><label for="p1" id="p1name"></label><input type="range" id="p1" step="1"><output id="p1out"></output></div>
+    <div class="sl"><label for="p2" id="p2name"></label><input type="range" id="p2" step="1"><output id="p2out"></output></div>
+    <div class="sl"><label for="p3" id="p3name"></label><input type="range" id="p3" step="1"><output id="p3out"></output></div>
+    <p class="hint" id="about3" aria-live="polite"></p>
+  </div>
+</section>
+<section class="on-ws" id="soundbox" data-g="sound"><h2>Sound</h2>
+  <div class="row"><button class="btn" id="sound2" aria-pressed="false">Turn the sound on</button><button class="btn" id="raise" aria-pressed="false" hidden>Raise it into hearing (not its real pitch)</button></div>
+  <div class="sl" id="listenrow"><span>What you hear</span><span class="seg" id="listen" role="group" aria-label="What you hear"><button data-v="flow" aria-pressed="true">Moving wave</button><button data-v="ring" aria-pressed="false">Real ring</button></span></div>
+  <p class="hint" id="way"></p>
+  <p class="hint" id="note" aria-live="polite"></p>
+  <div class="chips" id="skinmetals" hidden></div>
+  <div class="sl"><label for="volume">Volume</label><input type="range" id="volume" min="0" max="100" step="1" value="70"><output id="volumeout"></output></div>
+  <div class="sl"><label for="reach">Middle to edge</label><input type="range" id="reach" min="5" max="60" step="1" value="15"><output id="reachout"></output></div>
+  <div class="sl" id="mufflerow"><label for="muffle">Muffle</label><input type="range" id="muffle" min="0" max="100" step="1" value="0"><output id="muffleout"></output></div>
+  <p class="hint" id="object"></p>
+</section>
+<section class="on-s" data-g="view"><h2>What you see</h2>
+  <span class="seg" id="looks" role="group" aria-label="What to draw"><button data-v="both">Plane and fog</button><button data-v="plane">Plane</button><button data-v="fog">Fog</button></span>
+  <div class="sl"><label for="fogthick">Fog</label><input type="range" id="fogthick" min="1" max="40" step="1" value="8"><output></output></div>
+  <p class="hint" id="nofog" hidden>This browser can’t draw the fog, so you see the plane only.</p>
+</section>
+<section data-g="view"><h2>Camera</h2>
+  <div class="sl"><label for="zoom">Zoom</label><input type="range" id="zoom" min="-100" max="300" step="1" value="0"><output></output></div>
+  <button class="btn" id="straight">Back to the first view</button>
+  <p class="hint"><span class="byhand">Drag beside the shape, or drag with the right button, to turn it. Press the wheel and drag to move the view. Zoom with a trackpad pinch, Ctrl and scroll, or + and −.</span><span class="on-w"> Shift and scroll zooms too.</span></p>
+</section>
+<section class="on-s notes" data-g="about"><h2>What is real here</h2>
+<p>The wave equation, <i>u<sub>tt</sub></i> = <i>c</i>²∇²<i>u</i>, inside a solid shape instead of on a surface. <i>u</i> is one number at every point of the inside. In a box of air it is how far the pressure is above or below normal.</p>
+<p><b>Solved from laws.</b> The shape is filled with about 200,000 small cubes (90,000 on a phone), and each trades with its six neighbors. Cubes that the wall goes through keep only the part that is inside, so a round wall is round and not a staircase. Time goes in small leapfrog steps, which keep the energy. Klein–Gordon adds the pull back, −<i>m</i>²<i>u</i>. Heat, <i>u<sub>t</sub></i> = <i>α</i>∇²<i>u</i>, runs in steps of the Runge–Kutta–Legendre kind.</p>
+<p><b>Walls.</b> Hard walls let nothing through: the slope of <i>u</i> across the wall is zero, as for sound in a closed box. The other kind holds <i>u</i> at zero, like the rim of a drum.</p>
+<p><b>Harmonics.</b> A standing wave is a shape with ∇²<i>f</i> = −<i>k</i>²<i>f</i> that swings in place. The cube has cosines (sines when held), the sphere has spherical Bessel functions times spherical harmonics, and the cylinder has Bessel functions times cosines. For every other shape they are calculated from the cubes.</p>
+<p><b>The sound.</b> It plays the moving wave: every harmonic at its real pitch, as loud as it is moving on the screen now. The pitches are those of air in a shape of the size you choose, with sound at 343 m/s. How long it lasts is not real: the picture runs thousands of times slower than the air. You hear the pressure at two points inside, one for each ear. Only the lowest harmonics are heard: 80 for the cube, sphere and cylinder, 40 for the others. How a real box fades, through its walls and the air’s friction, is left out, so there is no “real ring” here.</p>
+<p><b>Drawn, not solved.</b> The height on the plane shows <i>u</i>. Nothing in the air really moves up. The fog is <i>u</i> too: gold above zero, blue below, thicker where it is stronger. Waves in 3D thin out fast, so weak ones are drawn stronger, up to ten times taller, and the colors follow the strongest wave.</p>
+<p><b>Simplified.</b> A pull is a soft ball around the point you press, as wide as the circle, and it starts from rest. With hard walls its average is taken out, because nothing would pull a change of the whole inside back. Next to a held wall it is flattened to meet the wall. Friction, 2<i>γu<sub>t</sub></i>, is the same everywhere and is yours to set. Waves shorter than about ten cubes travel a little too slowly. The drone is only a camera.</p>
+<p><b>Checked</b> against exact answers: the pitches of the cube, sphere and cylinder come out within 0.2% for the 30 lowest, with both kinds of wall. A pulse followed inside the cube stays within 1% of the exact answer, and one that has crossed the sphere twice within 5%. The energy holds to a billionth.</p>
+<p><b>Your own shape.</b> Type an inequality in <i>x</i>, <i>y</i> and <i>z</i>, such as <code>x^4 + y^4 + z^4 &lt; 1</code>, read from −2 to 2. Or open an .stl or .obj file: it stays on your computer. The file’s surface has to close around something. Parts thinner than two or three cubes, about 5% of the width, are lost.</p>
+<p>Sources: <a href="https://en.wikipedia.org/wiki/Wave_equation">wave equation</a>, <a href="https://en.wikipedia.org/wiki/Klein%E2%80%93Gordon_equation">Klein–Gordon equation</a>, <a href="https://en.wikipedia.org/wiki/Heat_equation">heat equation</a>, <a href="https://en.wikipedia.org/wiki/Speed_of_sound">speed of sound</a>, <a href="https://en.wikipedia.org/wiki/Helmholtz_equation">standing waves by formula</a>.</p>
+</section>
+<section class="on-w notes" data-g="about"><h2>What is real here</h2>
+<p>The sound is worked out, not recorded, and there are two ways to listen. <b>Moving wave</b> plays the picture. The wave on the screen is a mix of the surface’s own modes. Many times a second the page works out how strongly each mode is moving, and plays it that loud, at the pitch it would really have. So a new pull, a second wave, damping, Calm and Pause are heard as they happen. What is real here: the pitches, and how well each mode reaches your ears. What is not: how long it lasts and how it swells. Those belong to the picture, which runs hundreds of times slower than the real thing. A real drum does all of this in a fraction of a second.</p>
+<p><b>Real ring</b> is that real sound, in real time: let go of a pull, and every mode starts to swing, each by as much as the pull contains of it, and fades as it would. In both, the page adds up the air pressure that all modes make at two ears, 17 cm apart, one meter away and off to one side. On flat shapes that is Rayleigh’s integral: every bit of the surface sends out sound by how fast it speeds up.</p>
+<p>The pitch comes from a real object. Skins weigh 245 g per square meter and are pulled to 1822 N/m, the values given for a tabla, and <i>c</i> or <i>T</i> changes that tension. Plates are aluminum, brass or steel, and <i>D</i> is their thickness: 1.6 is 1 mm. The size is yours to choose. A drum shaped like a torus or a sphere doesn’t exist, so there both size and tension are choices. Klein–Gordon is heard as a skin on soft springs. Heat has no swing and no sound.</p>
+<p>How long the real ring lasts has three causes. Skins lose energy inside, by a value used for timpani and tabla. Metals lose heat between their squeezed and stretched sides, by Zener’s formula, and a little more inside: 0.00037 of the energy per radian, measured on an aluminum plate and used here for brass and steel too, because no measured value for them was found. And all of them lose what they send out as sound. The damping <i>γ</i> calms the picture, and with it the sound of the moving wave. It doesn’t act on the real ring, where at full speed it would turn every sound into a thud. To rest a cloth on the real thing, use Muffle.</p>
+<p>The stretchy skin is where a real boing comes from. A pull makes the skin longer, which tightens it, so the note starts high and falls as the swing dies. The rule is Berger’s: the extra tension is the same everywhere, <i>S</i>. The thickness, 0.18 mm, and <i>E</i> are those of a plastic drumhead, and a pull of the usual height counts as 1 mm. In the moving wave the pitch follows the tension that the skin on the screen has now, so it wavers with the swing. Nothing bends the pitch by hand. Compared with the full equations for a stretching drum, Berger’s rule makes the lowest shape stiffen 21% too much, and the next two round ones 16% and 28% too little. The plain membrane leaves stretching out.</p>
+<p>What the sound simplifies: flat shapes are heard as if set in a wide wall, so sound can’t slip around the edge. A real loose plate is quieter in its low notes. The air also weighs a skin down, which lowers its notes, and that is included on flat shapes. On curved surfaces it is left out, each patch sends sound out as if nothing were in its way, and only the lowest harmonics are heard: 80 on the torus and sphere, 40 on the others. On the drum, the moving wave leaves out ripples finer than about ten waves across. Against the exact answer for a ringing ball, that rule is off by 3 decibels on average and 5 at most. There is no room, no echo and no drum body. For the free plate <i>ν</i> is 0.3 in its shapes. The time the sound takes to reach you is left out.</p>
+<p>Checks: for a real aluminum plate, 35 by 40 cm and 2 mm thick, 13 of its 14 lowest measured notes come out within 3%, and the lowest one 5% too high. Its fading comes out between half and three times the measured one. Small speakers can’t play notes below about 150 Hz, so use headphones for big drums. The volume has a ceiling that nothing passes. It is matched once for each object, because a skin pulled 1.6 mm is about a hundred times louder than a brass plate pulled 1/12 mm. On one object, a bigger pull is louder, until waves pile up: then the moving wave is turned down as a whole. While you hold a patch, its rise under your hand makes no sound.</p>
+<p>Sources for the sound: skin weight, tension and inner loss, and the drum in a wide wall: <a href="https://hal.science/hal-04102160">hal-04102160</a>. Drumhead thickness and <i>E</i>: <a href="https://arxiv.org/abs/2104.06616">arXiv:2104.06616</a>; its Poisson’s ratio, 0.4: <a href="https://arxiv.org/abs/1601.00575">arXiv:1601.00575</a>. The metals’ stiffness and weight: <a href="https://arxiv.org/abs/2610.29194">arXiv:2610.29194</a>. Berger’s equation: <a href="https://hal.science/hal-03447059">hal-03447059</a>. Losses in aluminum, Zener’s formula and the measured plate: <a href="https://hal.science/hal-01024479">hal-01024479</a>. Heat properties: Wikipedia’s tables of <a href="https://en.wikipedia.org/wiki/Thermal_expansion">expansion</a>, <a href="https://en.wikipedia.org/wiki/List_of_thermal_conductivities">conductivity</a> and <a href="https://en.wikipedia.org/wiki/Table_of_specific_heat_capacities">heat capacity</a>.</p>
+<p>Pick an equation and the surface obeys it. <i>u</i> is the height, ∇² follows the surface’s curves, and 2<i>γu<sub>t</sub></i> is friction. The membrane, Klein–Gordon and heat equations run on about 16,000 points joined into triangles, by finite elements, stepped by leapfrog (heat by small forward steps). Edges are held at zero, so waves reflect from them upside down.</p>
+<p>The stretchy skin and the two equations with bending, ∇⁴, are solved another way: as a sum of the plate’s own modes, up to about 14 waves across the shape. Each mode’s swing has a formula, so there is no time step, except for the skin’s extra tension, which is added in small steps. The plate’s edge can be free, with no bending moment and no shear, or held at zero and able to turn. A drumhead under tension has to be held. Poisson’s ratio is 0.3. On a free plate each pull has its average and tilt taken out, since nothing would pull those back.</p>
+<p>Sources: <a href="https://en.wikipedia.org/wiki/Wave_equation">wave equation</a>, <a href="https://en.wikipedia.org/wiki/Klein%E2%80%93Gordon_equation">Klein–Gordon equation</a>, <a href="https://en.wikipedia.org/wiki/Heat_equation">heat equation</a>, and for the plate and the plate under tension <a href="https://arxiv.org/abs/2008.01693">arXiv:2008.01693</a>. The slider values in the picture are free choices, not measurements.</p>
+<p>Bending is offered on flat shapes only. ∇⁴ is the law of a thin, flat plate that bends a little. On a curved surface bending also stretches the material, and the two have to be solved together with shell equations.</p>
+<p>For your own surface, type any equation in <i>x</i>, <i>y</i> and <i>z</i>, such as <code>z = x y</code> or <code>x^2 + y^2 = z^2 + 0.3</code>. It is drawn for <i>x</i>, <i>y</i> and <i>z</i> from −2 to 2, and gets an edge where it is cut off. You can use sin, cos, exp, sqrt and abs.</p>
+<p>A harmonic, or standing wave, is a shape that swings in place: ∇²<i>f</i> = −<i>k</i>²<i>f</i>, at <i>ck</i>/2π swings a second. Every surface of finite size has them, an endless list of them, and any wave on it is a mix of them. Only a few shapes have a formula: sines on the flat sheet, Bessel functions on the drum, spherical harmonics on the sphere. For every other shape this page calculates the lowest ones from the same triangles that the waves run on. On a shape with symmetry, several harmonics can share one frequency. Any mix of those is a harmonic too, so which ones you see is then arbitrary. A standing wave plays without damping until you pull on the surface.</p>
+<p>How accurate it is: on the drum and the sphere the answer is known: pulses agree with it to within about 6% after crossing the surface. Calculated harmonics agree with the formulas on the sheet, drum and sphere to within 0.1% in frequency, and on the torus with a separate calculation. Higher harmonics are less exact than low ones. Other surfaces have no formula to compare with, so there the only checks are that energy is kept and that the answer settles as the triangles get smaller: pulses on the pretzel, hills and sponge change by a few percent with five times as many points.</p>
+<p>Where it simplifies: <i>u</i> is one number at each point, drawn as color and as height out of the surface. Small waves are drawn up to about three times taller so that you can see them. The shape itself never bends or stretches, so this is not a real skin or metal shell. While you hold a patch, your hand carries it and waves already there pass through as if it were free; when you let go it starts from rest. On a closed surface, or a closed piece of one, each pull has its average taken out, since nothing would pull the whole piece back.</p>
+</section>
+<section class="on-c notes" data-g="about"><h2>What is real here</h2>
+<p>The plate follows the Kirchhoff–Love law for thin plates, <i>ρh u<sub>tt</sub></i> = −<i>D</i>∇⁴<i>u</i>, with stiffness <i>D</i> = <i>Eh</i>³/12(1 − <i>ν</i>²). It holds for thin, flat plates that bend a little. The shortest wave here is always more than ten times the plate’s thickness.</p>
+<p>All edges are free, which is not the same as <i>u</i> = 0. A free edge has no bending moment, <i>u<sub>nn</sub></i> + <i>ν u<sub>ss</sub></i> = 0, and no effective shear, <i>u<sub>nnn</sub></i> + (2 − <i>ν</i>) <i>u<sub>nss</sub></i> = 0 on a straight edge, and a square’s corners carry no force, <i>u<sub>xy</sub></i> = 0. Here <i>n</i> points out of the edge, <i>s</i> runs along it, and <i>ν</i> is Poisson’s ratio. The page doesn’t impose these. It uses Ritz’s method: write the bending energy, <i>ν</i> included, and find the shapes that make it stationary among many polynomials. The edge conditions then come out by themselves. The well-known cos·cos formula is not used, because it is only close.</p>
+<p>The plate’s own modes, checked against published values: a free square at <i>ν</i> = 0.3 gives <i>ωa</i>²√(<i>ρh</i>/<i>D</i>) = 13.468, 19.596, 24.270 and 34.801, where Leissa and Narita have 13.468, 19.596, 24.271 and 34.801. A free round plate agrees with Leissa’s tables to 0.1%.</p>
+<p>The driver is a steady push at one point. Every mode answers it, most strongly near its own frequency, and the picture is the sum of their steady swings. That is why a peak’s pattern is close to an own mode but not always equal to it, and why a mode with a still line under the driver doesn’t show on the curve. In a round plate driven at its center only rings can answer: move the driver to get lines across. A real shaker is bolted on, which adds weight and shifts the peaks. That is left out, and so is the push of the air.</p>
+<p>Damping is a complex stiffness, <i>D</i>(1 + <i>iη</i>). The value of <i>η</i> is yours to set, not a measured one. It starts where the peaks are wide enough to find with a slider.</p>
+<p>The sand is a simple rule, not the bouncing of real grains. A grain stays put where the plate’s acceleration is under 1 g, because there it never leaves the plate. Elsewhere it steps in a random direction, farther where the plate swings more, up to a limit. Random walkers gather where their steps are small, and that is how real sand has been found to behave too. The length and pace of the steps are chosen for the screen. A step off the edge isn’t taken, though real sand falls off. With a weak push the quiet strips are wide and sand stops at their borders, so a line can look double.</p>
+<p>The swing is drawn slowed down, about one a second, and far taller than it is. Weak shaking is drawn taller than strong shaking, by a square root. The numbers on the picture are the real ones. The sweep slows down on every peak to give the sand time.</p>
+<p>Sources: the law, the edge and corner conditions: <a href="https://arxiv.org/abs/2008.01693">arXiv:2008.01693</a>. Free square values, quoting Leissa and Narita: <a href="https://arxiv.org/abs/2102.05088">arXiv:2102.05088</a>. Round plate values, quoting Leissa, and the metals (middle of each range for <i>E</i>): <a href="https://arxiv.org/abs/2610.29194">arXiv:2610.29194</a>. Complex stiffness: <a href="https://arxiv.org/abs/1210.3333">arXiv:1210.3333</a>. Sand as random walkers, and the 1 g rule: <a href="https://arxiv.org/abs/2606.05930">arXiv:2606.05930</a>.</p>
+</section>
+  </aside>
+  </div>
+  <div class="bar">
+    <button class="ib pri" id="play" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="pico" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
+    <span class="seg on-c" id="touch" role="group" aria-label="What pressing the plate does"><button data-v="sand" aria-pressed="true"><span>Add </span>sand</button><button data-v="driver" aria-pressed="false"><span>Move </span>driver</button></span>
+    <span class="seg on-ws" id="tool" role="group" aria-label="What dragging does"><button data-v="1" aria-pressed="true">Pull up</button><button data-v="-1" aria-pressed="false">Push down</button></span>
+    <span class="size" role="group" aria-label="Circle size"><button class="ib" id="less" aria-label="Smaller circle">&#8722;</button><button class="ib" id="more" aria-label="Larger circle">+</button></span>
+    <button class="btn on-ws" id="calm">Calm</button>
+    <button class="btn on-c" id="fresh">Fresh sand</button>
+    <span class="zooms" role="group" aria-label="Zoom"><button class="btn" id="zoomout" aria-label="Zoom out">Zoom &#8722;</button><button class="btn" id="zoomin" aria-label="Zoom in">Zoom +</button></span>
+    <button class="btn" id="reset">Reset</button>
+  </div>
+</main>
+<script src="exact.js"></script>
+<script src="surface.js"></script>
+<script src="shapes.js"></script>
+<script src="harmonics.js"></script>
+<script src="plate.js"></script>
+<script src="equations.js"></script>
+<script src="solid.js"></script>
+<script src="chladni.js"></script>
+<script src="voice.js"></script>
+<script src="engine.js"></script>
+<script src="sound.js"></script>
+<script src="draw.js"></script>
+<script src="brush.js"></script>
+<script src="stage.js"></script>
+<script src="volume.js"></script>
+<script src="drone.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
