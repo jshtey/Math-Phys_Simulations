@@ -83,12 +83,15 @@ class Air3D {
     const lev = e => Math.floor(e / NXY) - 3, floorAt = e => { const k = lev(e), r = e - (k + 3) * NXY, j = Math.floor(r / NX) - 3, i = r % NX - 3; return kf[((j % ny) + ny) % ny * nx + ((i % nx) + nx) % nx]; };
     const okS = e => vol[e] > 0, okU = e => ax[e] > 0, okV = e => ay[e] > 0, okW = e => { const k = lev(e); return az[e] > 0 || k === nz || k === floorAt(e); }, nU = e => ax[e] > 0 || vol[e] > 0 || vol[e - 1] > 0, nV = e => ay[e] > 0 || vol[e] > 0 || vol[e - NX] > 0;
     const st = [1, NX, NXY], open = [ax, ay, az], kinds = [[okS, null, 0, nz - 1], [okU, nU, 1, nz - 1], [okV, nV, NX, nz - 1], [okW, null, NXY, nz]];
+    // all lists are made first and stored last: storing can make the engine's memory grow, and every view of it from before then reads as empty
+    const later = [], keep = (put, L) => later.push([put, L]);
     kinds.forEach(([ok, near, own, last], n) => { for (let d = 0; d < 3; d++) { const s = st[d], L = []; const inside = e => { const k = lev(e); return k >= 0 && k <= last; }; if (ny > 1 || d !== 1 && n !== 2) for (let k = d === 2 ? 1 : 0; k <= last; k++) for (let j = 0; j < ny + (d === 1); j++) for (let i = 0; i < nx + (d === 0); i++) { const e = this.c(i, j, k); if (!(open[d][e] || own && open[d][e - own])) continue;
         const y = p => inside(e + p * s) && ok(e + p * s), w = p => inside(e + p * s) && near(e + p * s), q = y(-1) && y(0) ? y(-2) && y(1) ? y(-3) && y(2) ? 5 : 3 : 1 : near && w(-1) && w(0) ? 1 : y(-1) ? 2 : 4; if (q !== 5) L.push(e, q); }
-      const p = x.list(3 * n + d, L.length / 2); new Int32Array(x.memory.buffer, p, L.length).set(L); } });
-    [[ax, nU], [ay, nV]].forEach(([a, near], n) => { const L = []; if (n && ny === 1) { x.pockets(n, 0); return; } for (let k = nz - 1; k >= 0; k--) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const e = this.c(i, j, k); if (!this.view(x.arr(NAMES.indexOf(n ? 'ay' : 'ax')), this.N)[e] && near(e)) L.push(e); } const p = x.pockets(n, L.length); new Int32Array(x.memory.buffer, p, L.length).set(L); });
+      keep(() => x.list(3 * n + d, L.length / 2), L); } });
+    [[ax, nU], [ay, nV]].forEach(([a, near], n) => { const L = []; if (n && ny === 1) { keep(() => x.pockets(n, 0), L); return; } for (let k = nz - 1; k >= 0; k--) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const e = this.c(i, j, k); if (!this.view(x.arr(NAMES.indexOf(n ? 'ay' : 'ax')), this.N)[e] && near(e)) L.push(e); } keep(() => x.pockets(n, L.length), L); });
     // slivers: join cells upward until the group holds at least half a cell of air
-    ['vol', 'ax', 'ay', 'az'].forEach((name, n) => { const a = V(name), L = []; if (n !== 2 || ny > 1) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { let k = 0; while (k < nz && !a[this.c(i, j, k)]) k++; let s = 0, q = 0; while (k + q < nz && a[this.c(i, j, k + q)] && s < .5) { s += a[this.c(i, j, k + q)]; q++; } if (q > 1) L.push(this.c(i, j, k), q); } const p = x.groups(n, L.length / 2); new Int32Array(x.memory.buffer, p, L.length).set(L); });
+    ['vol', 'ax', 'ay', 'az'].forEach((name, n) => { const a = V(name), L = []; if (n !== 2 || ny > 1) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { let k = 0; while (k < nz && !a[this.c(i, j, k)]) k++; let s = 0, q = 0; while (k + q < nz && a[this.c(i, j, k + q)] && s < .5) { s += a[this.c(i, j, k + q)]; q++; } if (q > 1) L.push(this.c(i, j, k), q); } keep(() => x.groups(n, L.length / 2), L); });
+    for (const [put, L] of later) { const p = put(); new Int32Array(x.memory.buffer, p, L.length).set(L); }
   }
   /* Edges: near the sides and the top the air is drawn back to what it is far away (Klemp & Lilly 1978), so that waves leave. Numerical, not physics; budget() counts what it adds or takes. */
   makeSponge(s) { this.edges = 0; if (!s) return; this.edges = 1; const { nx, ny, nz, dx, dy, zf } = this, side = s.side || 0, deep = s.top || 0, rate = 1 / (s.time || 60), up = 1 / (s.topTime || s.time || 60), ease = x => Math.sin(Math.PI / 2 * clamp(x, 0, 1)) ** 2;
@@ -109,9 +112,10 @@ class Air3D {
     this.settle(); return this; }
   enthalpy(T, q, r, s, p) { const t = this.th, d = T - t.T0, dry = 1 - q - r - s, e = t.es(T), qv = Math.min(q, dry * t.eps * e / (p - e)); return (dry * t.cpd + (q + r) * t.cl + s * ICE.ci) * d + qv * t.L(T) - s * ICE.Lf; }
 
+  /* A slice (ny = 1) may stand at any angle: day.turn is its direction in radians, from east toward south. Its land goes on unchanged to both sides, so only the part of the Sun's direction along the slice makes slopes bright and shadows long */
   sunNow() { const d = this.day; return d ? sun(d.lat, d.date, d.hour + this.time / 3600) : null; }
   safeStep() { return Math.min(this.cfl / this.x.fastest(), this.o.maxStep || 30); }
-  step(dt) { dt = dt || this.safeStep(); if (this.day && this.time - this.lit >= this.day.every - 1e-6) { const s = this.sunNow(); this.x.radiate(s.x, s.y, s.z, s.z > 0 && !this.day.dark ? s.solar : 0); this.lit = this.time; } this.x.step(dt, this.tol, this.rounds, this.edges); this.time += dt; this.steps++; return dt; }
+  step(dt) { dt = dt || this.safeStep(); if (this.day && this.time - this.lit >= this.day.every - 1e-6) { const s = this.sunNow(), r = this.day.turn || 0, one = this.ny === 1; this.x.radiate(one ? s.x * Math.cos(r) + s.y * Math.sin(r) : s.x, one ? 0 : s.y, s.z, s.z > 0 && !this.day.dark ? s.solar : 0); this.lit = this.time; } this.x.step(dt, this.tol, this.rounds, this.edges); this.time += dt; this.steps++; return dt; }
   run(seconds, limit = Infinity) { const end = this.time + seconds; let n = 0; while (end - this.time > 1e-6 && n++ < limit) { const d = this.safeStep(), l = end - this.time; this.step(l < d ? l : l < 2 * d ? l / 2 : d); if (!isFinite(this.f.u[this.c(1, 0, this.nz - 2)] + this.x.fastest())) throw new Error('The air blew up: the numbers are no longer finite'); } return this; }
 
   /* ---------- reading it ---------- */

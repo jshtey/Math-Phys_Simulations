@@ -9,9 +9,10 @@ Wind, clouds, fog, rain, ice clouds and snow over any height map, with sunlight 
 | `air3d-wasm.js` | Compiled, 32-bit numbers: for pages |
 | `air3d-wasm-long.js` | Compiled, 64-bit numbers (`long: true`): for checks |
 | `scenes.js` | Five starting days. Chosen, not measured |
-| `test.js`, `test-ref.json` | 15 known-answer checks: `node test.js`, about 4 minutes |
+| `test.js`, `test-ref.json` | 19 known-answer checks: `node test.js`, about 4 minutes |
 | `moist-air.js`, `test-2d.js`, `README-2d.md` | V1: the engine in a 2D slice, its 16 tests and its notes |
-| `index.html`, `app.js`, `view.js`, `worker.js`, `land-a.json`, `land-b.json` | The page |
+| `cut.js` | Reads the solved air along any line (solves nothing), and places a 2D slice under a line |
+| `index.html`, `app.js`, `view.js`, `section.js`, `worker.js`, `land-a.json`, `land-b.json` | The page |
 
 The page flies the shared drone engine, `drone-engine.js`, copied unchanged from commit 9635910. It is only a camera: the air does not feel it.
 
@@ -25,6 +26,16 @@ a.run(3600); a.field('ql'); a.map('snow'); a.map('pack'); a.at(16000, 16000, 200
 ```
 
 x points east, y south, z up. The laws, fits and choices, with their sources, are listed at the top of `air3d.js`.
+
+## Cross sections and 2D
+
+`CUT.cut(a, [ax, ay, bx, by], n)` gives warmth, humidity, cloud, ice, rain, snow and the wind along, up and through the line, at n places and every layer. Meters from the middle of the box, x east, y south.
+
+The page's 2D option is the same engine with `ny: 1` on the ground under the line, turned to the line's direction (`day.turn` turns the Sun with it). It is not V1: the laws and fits are those of the 3D air. Wind across the line is left out. Flat land is added past both ends, 0.375 of the width of the box. Rain depends on that length (wave day, most rain in 3 h: 4.7, 8.1 and 11.7 mm for 5, 12 and 30 km); cloud cover hardly does.
+
+## Fixed: near-ground lists in 3D
+
+Until this version the lists of cell sides near the ground were partly empty in 3D, because the engine's memory grew while they were being stored. Air behind steep steps was carried wrongly, by up to 52% of the strongest rise over a 1000 m ridge. 2D slices were right. Check 18 guards it. The hill of check 10 is now within 6.3% of theory (it was 8.2%).
 
 ## Speed
 
