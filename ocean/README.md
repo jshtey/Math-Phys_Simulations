@@ -33,6 +33,10 @@ Octopus Garden: no source that could be opened gives its position. The octopuses
 Challenger Deep: 83% of the 100 m cells were hit by a sounding. One sonar beam covers about 200 by 400 m at the bottom, so real detail is coarser than the cells. The 2010 depths were 10 m greater all over than the 2019 ones and were moved to match; both are within 0.1% of the pressure-gauge depth. Animal numbers there come from search excerpts, not from opened papers, and most trench animals have no count per area at all: the page marks each one.
 Make the maps again: `tools/build_seafloor.py`, `tools/build_trench.py`, `tools/build_california.py` (`tools/soundings.py` reads the sonar files, `tools/maps.py` writes the maps).
 
+## Map
+
+`map.js` draws the whole area of a place from above, from the same height maps. North is up. Colors fit the depths in view. The relief shading is made stronger than real (up to 40 times) so that shapes show. Distances are on a flat map; at the edge of the widest one (256 km from the middle) east-west distances are about 1% off.
+
 ## Solved, fitted, simplified
 
 - **Solved from laws:** bending and mirroring at the surface; light lost along each path; wave speed; how rays bunch on a flat bottom; the drone's motion.
