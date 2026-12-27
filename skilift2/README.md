@@ -69,3 +69,4 @@ The Mt. Baker ski area on its real lidar ground: Chairs 1 to 8, the mapped runs,
 - Your run survives a page update (V3.6): `keep.js`, with `F.keep()` and `F.take()` in `play.js`. The host's `claude.hot` notes first, else this browser's own, up to 60 s old. It comes back paused.
 - Climbing (V3.6): the same law and walking rule as before, with time 15 times faster (`HURRY` in `play.js`), a game rule.
 - Lift skip (V3.6): onto a chair past the last tower, 8 to 16 s before you get off.
+- Tracks (V3.6): laid out in the plane of the snow itself, so they stay on walls of any steepness; gone when you change worlds. Giant ski jump: the distance stops at the first touch, and a fall never counts as your best.
