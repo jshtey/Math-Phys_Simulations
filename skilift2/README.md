@@ -1,4 +1,4 @@
-# Ski lift V3.4
+# Ski lift V3.5
 
 The Mt. Baker ski area on its real lidar ground: Chairs 1 to 8, the mapped runs, trees, skiers. What is measured, solved, fitted, estimated and simplified is listed on the page under About.
 
@@ -64,3 +64,4 @@ The Mt. Baker ski area on its real lidar ground: Chairs 1 to 8, the mapped runs,
 - Kinds of skis (V3.4): `Skier.KITS`, set `skier.kit`; `Tricks.load(skier)` adds the skis' share to the spin. Measured sizes, weights and radii, sources in `skier.js`. Test: `node tests/skis.js`. No measured bending stiffness found for these models.
 - Replay (V3.4): `replay.js` keeps 25 s of drawn poses and plays them back with an orbit camera that stays out of the ground and buildings. No physics. Flying snow is not kept.
 - Cliffs (V3.4): `F.CLIFFS` in `play.js`, found in the lidar ground. Test: `node tests/cliffs.js [all]`: 28 of 30 rides landed in powder, 20 of 30 on packed snow.
+- Giant ski jump (V3.5): `hill.js`. `Hill.areas(angle)` gives lift and drag areas from the wind tunnel table, `Hill.wing()` hooked to `skier.wing` flies any skier, `Hill.ground()` is the hill (Lysgårdsbakken, HS 140). `leap.js` draws it. Test: `node tests/hill.js`: 91.8 km/h at the edge, push 2.6 to 3.0 m/s, best jump 111 m against 110.4 m measured in 1993. Limits: angles 2 to 44 degrees, no wind, no ground effect, the jumper cannot tip over, curves of the hill estimated.
