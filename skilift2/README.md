@@ -26,6 +26,9 @@ The Mt. Baker ski area on its real lidar ground: Chairs 1 to 8, the mapped runs,
 - `night.js`: a first try at night skiing. To take it out, delete the file and its line in `index.html`. Laws: inverse square and angle of the light, moonlight has sunlight's colors. Measured: full moon 0.25 lux (0.05 to 0.3, Wikipedia, Lux). Estimate: 20 lux under the lamps, 400 lumen headlamp, 10 m poles, all places made up. Simple: moonlight is drawn 4 times too bright, lamps cast no shadows, the stars are not the real sky.
 - `look.js`: clothes, hat, goggles, skis, skin. Drawing only.
 
+- `help.js`: pause (P), the list of controls and the big trick name. `Tricks.called(skier.done, grab)` names what the body did.
+- After a turn (V3.1): `skier.js` RISE and SQUARE. Before, letting go in mid-turn could leave the balance rule stuck, so the skis swung out and whipped back. Law behind it: an inverted pendulum stands up only when its foot goes further than it leans. The four numbers are a fit. Test: "settle after every turn" in `tests/ski.js`.
+
 ## Build menu (V3.1)
 `tools.js` is the menu, the mouse and the circle on the ground; each tool is an entry in `F.box`. `move.js` moves lifts, `hang.js` is the worker that hangs the new rope.
 `chairs.js`: `Baker.near(land, options, a, b, end)` finds the nearest line that can be built, `Baker.moved()` gives the options for it, `new FixedLift(options)` hangs the rope. Test: `node tests/move.js` (about 90 s).

@@ -42,7 +42,7 @@ $('compass').addEventListener('click', goNorth);
 
 // ---------- modes ----------
 const hush = () => { for (const l of lifts) if (l.live_ && !(ride && ride.l === l)) l.goLight(); };
-function go(m) { if (mode === 'ride' && m !== 'ride') endRide(); if (F.leave && mode === 'ski' && m !== 'ski') F.leave(); mode = m; homing = false; $('fly').hidden = m !== 'fly'; $('skip').hidden = m !== 'ride'; $('drone').setAttribute('aria-pressed', m === 'fly'); if (m === 'ride') mouse.free(); lookYaw = 0; lookPitch = m === 'ride' ? -0.12 : 0; mouse.tell(); document.body.dataset.mode = m; menu(); if (F.mode) F.mode(m); if (m !== 'fly') $('c').focus({ preventScroll: true }); }
+function go(m) { if (SIM.frozen) SIM.freeze(false); if (mode === 'ride' && m !== 'ride') endRide(); if (F.leave && mode === 'ski' && m !== 'ski') F.leave(); mode = m; homing = false; $('fly').hidden = m !== 'fly'; $('skip').hidden = m !== 'ride'; $('drone').setAttribute('aria-pressed', m === 'fly'); if (m === 'ride') mouse.free(); lookYaw = 0; lookPitch = m === 'ride' ? -0.12 : 0; mouse.tell(); document.body.dataset.mode = m; menu(); if (F.mode) F.mode(m); if (m !== 'fly') $('c').focus({ preventScroll: true }); }
 function droneHere() { const p = view.cam.position, f = view.cam.getWorldDirection(new THREE.Vector3()); flyTo([p.x, p.y + 2, p.z], [p.x + 100 * f.x, p.y + 2 + 100 * f.y, p.z + 100 * f.z]); }
 /** Stand in line at a lift, sit down on its next chair and ride up. */
 function startRide(l, at = 'lo') { const seat = 1; if (ride) endRide(); l.goLive(); l.advance(0.01); ride = { l, at, seat, on: null, t: 0 }; hush(); view.lineOf(l, at)[0][seat] = -1; view.me = ride; go('ride'); show(small ? '' : open === 'Map' ? '' : open); view.draw(0, { reach: 40 }); if (always) skip(); }
@@ -89,6 +89,7 @@ function camera(dt) { if (bird && !(mode === 'fly' && chase)) bird.visible = fal
   addEventListener('keydown', e => { const field = /INPUT|SELECT/.test(e.target.tagName), button = /BUTTON|SUMMARY|^A$/.test(e.target.tagName); if (e.metaKey || e.ctrlKey) return; if (e.key === 'Escape') { if (mouse.busy) mouse.free(); else if (open) show(''); return; }
     if (mode === 'ride' && (e.code === 'Space' || e.code === 'KeyK') && !field && !button) { e.preventDefault(); if (!e.repeat) skip(); return; }
     if (e.code === 'KeyV' && mode === 'fly' && !field) { if (!e.repeat && F.swap) F.swap(); return; }
+    if (e.code === 'KeyP' && !field) { if (!e.repeat) SIM.freeze(!SIM.frozen); return; }
     if (e.code === 'KeyN' && !field) { if (!e.repeat) goNorth(); return; }
     if (e.code === 'KeyT' && !field) { e.preventDefault(); if (!e.repeat) { const was = mouse.locked; mouse.flip(); if (mode === 'fly' && F.tools) F.tools(was); } return; } if (mode === 'ski' && F.key && !field) { if (button && (e.code === 'Space' || e.code === 'Enter')) return; if (F.key(e.code, 1, e.repeat)) e.preventDefault(); return; }
     if (mode !== 'fly' || !FLY.test(e.code) || field && e.code.startsWith('Arrow') || button && e.code === 'Space') return; e.preventDefault(); if (e.repeat) return; if (e.code === 'KeyF') halt(); else keys[e.code] = 1; });
@@ -163,10 +164,10 @@ function reset() { mouse.free(); if (ride) endRide(); if (F.reset) F.reset(); pi
 
 // ---------- running ----------
 let last = 0, tick = 0, lag = 0; function frame(now) {
-  requestAnimationFrame(frame); const real = min(0.1, (now - last) / 1000 || 0.016), dt = min(real, 0.05); last = now; if (document.hidden) return; clock += dt; const t0 = performance.now();
-  for (const l of lifts) if (!l.held) l.advance(dt); crowd.step(dt, mode === 'ski' && F.others && F.others() ? F.skier && F.skier() : null); if (F.weather) F.weather(dt); if (F.step) F.step(dt); slow = clamp(slow + (real > 0.055 && performance.now() - t0 > 30 ? 1 : -1), 0, 90);
+  requestAnimationFrame(frame); const real = min(0.1, (now - last) / 1000 || 0.016), dt = SIM.frozen ? 0 : min(real, 0.05); last = now; if (document.hidden) return; clock += dt; const t0 = performance.now();
+  if (SIM.frozen) { if (F.build) F.build(0); } else { for (const l of lifts) if (!l.held) l.advance(dt); crowd.step(dt, mode === 'ski' && F.others && F.others() ? F.skier && F.skier() : null); if (F.weather) F.weather(dt); if (F.step) F.step(dt); } if (F.help) F.help(real); slow = clamp(slow + (real > 0.055 && performance.now() - t0 > 30 ? 1 : -1), 0, 90);
   lag = max(0, lag + (real > 0.036 ? 1 : -1)); if (lag > 50) { lag = 0; if (view.ease()) fit(); }
-  const reach = camera(dt); compass(real); clear(real, tick % 6 === 0); const me = mode === 'ride' && ride ? P => P.add(ride.m, ride.P, 'me', { me: 1, hat: F.hat }, ['helmet', 'face', 'torso']) : F.me; view.draw(dt, { reach, near: mode === 'ski', me, ride: ride && ride.on ? { chair: ride.on } : null }); if (tick % 6 === 0) { bar(); if (open === 'Map') drawMap(); } if (tick++ % 2 === 0) tags();
+  const reach = camera(SIM.frozen && mode !== 'fly' ? min(real, 0.05) : dt); compass(real); clear(real, tick % 6 === 0); const me = mode === 'ride' && ride ? P => P.add(ride.m, ride.P, 'me', { me: 1, hat: F.hat }, ['helmet', 'face', 'torso']) : F.me; view.draw(dt, { reach, near: mode === 'ski', me, ride: ride && ride.on ? { chair: ride.on } : null }); if (tick % 6 === 0) { bar(); if (open === 'Map') drawMap(); } if (tick++ % 2 === 0) tags();
 }
 const fit = () => { view.size(innerWidth, innerHeight); drawMap(); };
 const FILES = ['data/ground.png', 'data/mid.png', 'data/midwood.png', 'data/far.png', 'data/farwood.png', 'data/trees.png', 'data/map.json', 'data/ropes.json'];   // whole names, so the website's offline copy finds them

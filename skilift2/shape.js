@@ -10,7 +10,7 @@ const join = (a, b) => a ? { i0: min(a.i0, b.i0), j0: min(a.j0, b.j0), i1: max(a
 // ---------- land ----------
 const marks = () => F.mine ? F.mine().length : 0; let marked = -1; const ready = () => { if (marked !== marks()) { marked = marks(); E.mark(); } };
 /** Every picture while land moves: slide, draw, tell the water. When it rests: trees, runs, snow, lifts, save. */
-function land(dt) { if (E.slide) E.settle(3); const b = E.changed(); if (b) { S.view.reground(b); dirty = join(dirty, b); rested = false; wash(b); } if (rested || stroke) return; if (E.slide) { if ((wait -= dt) < 0) { wait = 0.4; S.view.regrow(dirty); } return; } rested = true; const d = dirty; dirty = null; calm(d); }
+function land(dt) { if (S.frozen) return; if (E.slide) E.settle(3); const b = E.changed(); if (b) { S.view.reground(b); dirty = join(dirty, b); rested = false; wash(b); } if (rested || stroke) return; if (E.slide) { if ((wait -= dt) < 0) { wait = 0.4; S.view.regrow(dirty); } return; } rested = true; const d = dirty; dirty = null; calm(d); }
 function calm(d) { const L = S.land, x0 = L.x0 + d.i0 * 2, x1 = L.x0 + d.i1 * 2, z0 = L.z0 + d.j0 * 2, z1 = L.z0 + d.j1 * 2; S.view.regrow(d); F.fresh([x0, z0, x1, z1]); F.resign(); keep(); lifts(); }
 const under = new Map(), line = l => { const n = Math.ceil(l.o.x1 / 3); return Float32Array.from({ length: n + 1 }, (_, i) => S.land.height(...l.place(l.o.x1 * i / n, 0))); };
 /** Lifts whose ground has moved are built again */
@@ -55,7 +55,7 @@ function release(kind, vol, g) { if (!(vol > 1)) return say('Nothing in your han
 function drop(dt) { for (let i = falling.length; i--;) { const f = falling[i], p = f.m.position; f.v += G * dt; p.y -= f.v * dt; p.x += (f.x - p.x) * min(1, dt * 6); p.z += (f.z - p.z) * min(1, dt * 6); if (p.y - f.s * 0.6 > S.land.height(f.x, f.z)) continue; falling.splice(i, 1); S.view.S.remove(f.m); f.m.geometry.dispose(); f.m.material.dispose(); if (F.thump) F.thump(0.2 + f.s / 60); if (f.kind === 'land') { ready(); begin(); if (!E.drop(f.x, f.z, max(f.r, f.s), f.vol)) { E.load += f.vol; } finish(); } else if (window_(f.x, f.z, f.r)) W.postMessage({ t: 'pour', x: f.x, z: f.z, r: max(f.r, f.s), vol: f.vol }); } }
 
 // ---------- the tools ----------
-const pace = k => { fast = k; if (W) W.postMessage({ t: 'speed', k }); };
+const pace = k => { fast = k; if (W) W.postMessage({ t: 'speed', k: S.frozen ? 0 : k }); }; F.still = () => pace(fast);
 let told = 0; const say = (t, s = 0) => { if (s) told = s; else if (told > 0) return; F.sayTool(t); }, shut = 'This ground keeps its shape: the park, moguls, buildings and the map’s edge.';
 function begin() { ready(); E.begin(); stroke = true; } function finish() { const u = E.end(); stroke = false; if (u) { undo.push(u); if (undo.length > 8) undo.shift(); } if (S.open === 'Build' && F.box[F.tool].land) rows(); }
 const rows = () => { const e = $('shapeRow'); if (e) e.innerHTML = buttons(); }, buttons = () => { const t = F.box[F.tool]; return t.land ? `<button data-shape="undo"${undo.length ? '' : ' disabled'}>Undo</button><button data-shape="reset">All land back</button>` : `<button data-shape="dry" style="grid-column:1/-1">Remove all water</button>`; };

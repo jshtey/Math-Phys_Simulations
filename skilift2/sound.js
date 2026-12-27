@@ -2,7 +2,7 @@
    wind: loudness grows with speed squared, like the push of the air. Skis: edge force, sideways slip and speed. Lift: distance to its rope. */
 {
 const S = window.SIM, F = S.F, { min, max, abs, sqrt, hypot } = Math, clamp = (v, a, b) => min(b, max(a, v)), $ = i => document.getElementById(i); let A = null, N = {}, vol = 0.7, off = false, was = {}; try { const s = JSON.parse(localStorage.getItem('skilift-sound') || '{}'); if (s.vol >= 0) vol = s.vol; off = !!s.off; } catch (e) {}
-const keep = () => { try { localStorage.setItem('skilift-sound', JSON.stringify({ vol, off })); } catch (e) {} if (A) N.out.gain.setTargetAtTime(off ? 0 : vol, A.currentTime, 0.05); shown(); }, shown = () => { $('sound').setAttribute('aria-pressed', !off); $('sound').textContent = off ? 'Sound off' : 'Sound on'; };
+const keep = () => { try { localStorage.setItem('skilift-sound', JSON.stringify({ vol, off })); } catch (e) {} if (A) N.out.gain.setTargetAtTime(off || S.frozen ? 0 : vol, A.currentTime, 0.05); shown(); }, shown = () => { $('sound').setAttribute('aria-pressed', !off); $('sound').textContent = off ? 'Sound off' : 'Sound on'; };
 function start() { if (A) { if (A.state === 'suspended') A.resume(); return; } const C = window.AudioContext || window.webkitAudioContext; if (!C) return; A = new C(); const n = A.sampleRate * 3, b = A.createBuffer(1, n, A.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; N.noise = b;
   N.out = A.createGain(); N.out.gain.value = off ? 0 : vol; const lim = A.createDynamicsCompressor(); N.out.connect(lim); lim.connect(A.destination);
   const band = (type, f, q) => { const s = A.createBufferSource(), B = A.createBiquadFilter(), g = A.createGain(); s.buffer = b; s.loop = true; B.type = type; B.frequency.value = f; B.Q.value = q; g.gain.value = 0; s.connect(B); B.connect(g); g.connect(N.out); s.start(0, Math.random() * 2); return { f: B.frequency, g: g.gain }; };
@@ -19,6 +19,6 @@ function tick() { if (!A || A.state !== 'running') return; const me = S.skier, s
   go(N.glide.g, glide); go(N.glide.f, PITCH[k]); go(N.scrape.g, scrape); go(N.deep.g, deep); go(N.rail.g, rail);
   let near = 1e9; const c = S.view.cam.position; for (const l of S.lifts) { const [x, z] = l.back(c.x, c.z), e = max(0, -x, x - l.o.x1); near = min(near, hypot(e, z, S.mode === 'fly' ? max(0, c.y - S.land.height(c.x, c.z) - 12) : 0)); } go(N.lift, document.hidden ? 0 : 0.28 / (1 + (near / 14) ** 2)); }
 const boot = F.boot; F.boot = () => { boot && boot(); shown(); setInterval(tick, 50); }; for (const e of ['pointerdown', 'keydown', 'touchend']) addEventListener(e, start, { passive: true });
-$('sound').addEventListener('click', () => { off = !off; keep(); }); F.volume = v => { if (v !== undefined) { vol = v; off = v === 0; keep(); } return off ? 0 : vol; }; F.audio = () => ({ A, N });
+F.quiet = keep; $('sound').addEventListener('click', () => { off = !off; keep(); }); F.volume = v => { if (v !== undefined) { vol = v; off = v === 0; keep(); } return off ? 0 : vol; }; F.audio = () => ({ A, N });
 document.addEventListener('input', e => { if (e.target.id === 'vol') F.volume(e.target.value / 100); });
 }
