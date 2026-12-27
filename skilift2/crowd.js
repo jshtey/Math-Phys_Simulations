@@ -10,14 +10,15 @@ class Crowd {
     this.land = land; this.lifts = lifts; this.most = most; this.list = []; this.id = 10000; this.off = [];   // off: just got up from a chair
     this.bottoms = []; this.tops = []; for (const l of lifts) { const o = l.o, L = o.x1; this.bottoms.push({ l, at: 'lo', p: l.place(-4, 0) }); for (const q of o.stops) if (q.load) this.bottoms.push({ l, at: 'mid', p: l.place(q.x, 0) }); if (o.shared) { this.bottoms.push({ l, at: 'hi', p: l.place(L + 4, 0) }); this.tops.push({ l, at: 'top', p: l.place(o.top, 0) }); } else this.tops.push({ l, at: 'hi', p: l.place(L, 0) }); }
     this.graph(); for (const l of lifts) l.onUnload = (c, at) => this.unload(l, c, at);
-    this.off = []; const good = land.runs.filter(r => this.goes[r.id] !== null); for (let i = 0; i < most * 0.62; i++) { const r = good[floor(rnd() * good.length)], s = rnd() * r.length; this.start(r, s, ++this.id, null); }
+    this.off = [];
+    const good = land.runs.filter(r => this.goes[r.id] !== null); for (let i = 0; i < most * 0.62; i++) { const r = good[floor(rnd() * good.length)], s = rnd() * r.length; this.start(r, s, ++this.id, null); }
   }
   /** What follows each run: {run, s} choices, 'end' at a lift, null for a dead end. */
   graph() {
     const R = this.land.runs, near = (p, r) => { let d = 1e9, s = 0; r.p.forEach((q, i) => { const e = hypot(q[0] - p[0], q[1] - p[1]); if (e < d) { d = e; s = r.at[i]; } }); return { d, s }; }, lift = p => this.bottoms.some(b => hypot(b.p[0] - p[0], b.p[1] - p[1]) < 75);
     this.next = R.map(r => { const e = r.p[r.p.length - 1]; if (lift(e)) return 'end'; const o = []; for (const q of R) { if (q === r) continue; const n = near(e, q); if (n.d < 34 && n.s < q.length - 25) o.push({ run: q, s: n.s }); } return o; });
-    // keep only what reaches a lift
-    const ok = this.goes = R.map((r, i) => this.next[i] === 'end' && r.drop > 0 ? 0 : null); for (let k = 1, more = true; more && k < 40; k++) { more = false; R.forEach((r, i) => { if (ok[i] === null && r.drop > -2 && Array.isArray(this.next[i]) && this.next[i].some(n => ok[n.run.id] !== null)) { ok[i] = k; more = true; } }); }
+    // keep only what reaches a lift, and keep the others out of the terrain park
+    const K = this.land.park, shut = R.map(r => !!K && r.p.some(p => K.find(...p, 0))), ok = this.goes = R.map((r, i) => !shut[i] && this.next[i] === 'end' && r.drop > 0 ? 0 : null); for (let k = 1, more = true; more && k < 40; k++) { more = false; R.forEach((r, i) => { if (!shut[i] && ok[i] === null && r.drop > -2 && Array.isArray(this.next[i]) && this.next[i].some(n => ok[n.run.id] !== null)) { ok[i] = k; more = true; } }); }
     this.next = this.next.map(n => Array.isArray(n) ? n.filter(q => ok[q.run.id] !== null) : n);
     for (const t of this.tops) t.runs = R.map(r => ({ run: r, ...near(t.p, r) })).filter(n => n.d < 60 && n.s < 60 && ok[n.run.id] !== null);
   }

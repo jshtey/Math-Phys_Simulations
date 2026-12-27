@@ -19,7 +19,8 @@ class Land {
     const L = new Land(), names = ['map.json', 'ground.png', 'mid.png', 'midwood.png', 'far.png', 'farwood.png', 'trees.png'], size = [50, 2182, 395, 174, 660, 294, 60]; let done = 0;
     const [m, g, md, mw, fr, fw, tr] = await Promise.all(names.map(async (n, i) => { const b = await get(n), r = i ? await png(b) : JSON.parse(new TextDecoder().decode(b)); step((done += size[i]) / 3815); return r; }));
     L.map = m; L.a = wide(g, 1 / 50, 700); [L.x0, L.z0, L.d, L.w, L.h] = m.ground; L.mid = { a: wide(md, 1 / 16, 0), wood: mw.d, x0: m.mid[0], z0: m.mid[1], d: m.mid[2], n: m.mid[3] }; L.far = { a: wide(fr, 1 / 16, 0), wood: fw.d, x0: m.far[0], z0: m.far[1], d: m.far[2], n: m.far[3] };
-    const n = tr.w, d = tr.d; L.trees = { n, x: new Float32Array(n), z: new Float32Array(n), h: new Float32Array(n) }; for (let i = 0; i < n; i++) { L.trees.x[i] = L.x0 + (d[i] * 256 + d[n + i]) / 16; L.trees.z[i] = L.z0 + (d[2 * n + i] * 256 + d[3 * n + i]) / 16; L.trees.h[i] = d[4 * n + i] / 5; }
+    const d = tr.d; let n = tr.w; L.trees = { n, x: new Float32Array(n), z: new Float32Array(n), h: new Float32Array(n) }; for (let i = 0; i < n; i++) { L.trees.x[i] = L.x0 + (d[i] * 256 + d[n + i]) / 16; L.trees.z[i] = L.z0 + (d[2 * n + i] * 256 + d[3 * n + i]) / 16; L.trees.h[i] = d[4 * n + i] / 5; }
+    const P = typeof Park !== 'undefined' ? Park : typeof require === 'function' ? require('./park.js') : null; if (P) { L.park = new P(L); n = L.trees.n; }
     L.cells = new Map(); for (let i = 0; i < n; i++) { const k = floor(L.trees.x[i] / 16) * 4096 + floor(L.trees.z[i] / 16); L.cells.has(k) ? L.cells.get(k).push(i) : L.cells.set(k, [i]); }
     L.lanes(); return L;
   }
