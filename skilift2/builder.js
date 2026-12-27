@@ -1,4 +1,4 @@
-/* Park builder: your own jumps and rails anywhere in the ski area. Builder.plan() turns {k, x, z, dir} into a graded site for park.js, or says why it can't stand there. No drawing.
+/* Park builder: your own jumps and rails anywhere in the ski area. Builder.plan() turns {k, x, z, dir, as: other sizes} into a graded site for park.js, or says why it can't stand there. No drawing.
    LAWS      Landings: the same constant-fall-height shape as in the terrain park (park.js), solved again for the slope where you build.
    ESTIMATE  Speeds and sizes of the pieces, and how much snow a snowcat may move (DEEP). Trees in the way are cut, and come back when the piece goes.
    Global Builder, or require() in Node. */
@@ -14,7 +14,7 @@ const KINDS = {   // up: lip angle above level (degrees), v: least speed the lan
 function down(L, x, z) { const e = 6; return atan2(L.height(x, z - e) - L.height(x, z + e), L.height(x - e, z) - L.height(x + e, z)); }
 /** The site for a piece whose lip (jump) or start (rail) is at x, z: {site} or {why, site?}. blocked(x, z): what stands there, or null. */
 function plan(L, it, blocked) {
-  const K = L.park, D = KINDS[it.k], dir = it.dir, c = cos(dir), s = sin(dir), slope = d => (K.raw(it.x - d * c, it.z - d * s) - K.raw(it.x + d * c, it.z + d * s)) / (2 * d);
+  const K = L.park, D = it.as ? { ...KINDS[it.k], ...it.as } : KINDS[it.k], dir = it.dir, c = cos(dir), s = sin(dir), slope = d => (K.raw(it.x - d * c, it.z - d * s) - K.raw(it.x + d * c, it.z + d * s)) / (2 * d);
   if (!L.inside(it.x, it.z, 80)) return { why: 'Too far out. Build inside the ski area' }; let m = slope(12); if (m < 0.06) return { why: 'Too flat here. Jumps need a slope' }; if (m > (D.steep || 0.62)) return { why: D.steep && m <= 0.62 ? 'Too steep for a ' + D.name.toLowerCase() + '. Try a smaller one' : 'Too steep here' };
   let o; for (let k = 0; k < 3; k++) { o = make(D, m, it); let n = 0, A = 0, B = 0, AB = 0, AA = 0; for (let q = 0; q <= o.len; q += 2) for (let t = -o.half; t <= o.half; t += o.half / 2) { const y = K.raw(...K.world(o, q, t)); n++; A += q; B += y; AB += q * y; AA += q * q; } const g = -(n * AB - A * B) / (n * AA - A * A); o.y0 = (B + g * A) / n; if (abs(g - m) < 0.002) { o.m = g; break; } m = clamp(g, 0.05, D.steep || 0.65); if (k === 2) { o = make(D, m, it); o.y0 = (B + m * A) / n; } }
   o.cb = 1 / hypot(1, o.m); o.own = it; if (o.m < 0.06) return { why: 'Too flat here. Jumps need a slope', site: o };

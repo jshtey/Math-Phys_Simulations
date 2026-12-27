@@ -101,7 +101,7 @@ body[data-mode=ski] #tags .run{opacity:.86}
 @media(max-height:480px){#top{flex-wrap:nowrap;max-width:none}#top svg{display:none}#top button{padding:0 9px;font-size:14px}}
 
 header{padding-right:72px;flex-wrap:nowrap}header:has(#home:not([hidden])){flex-wrap:wrap}@media(max-width:720px){header{padding-right:0}}
-#warn p.hint small{display:block;font-size:15px;font-weight:600;line-height:1.2;margin-top:1px}#kc{grid-column:1/-1}#quick[aria-pressed=true]{background:var(--ink);color:#fff}
+#warn p.hint small{display:block;font-size:15px;font-weight:600;line-height:1.2;margin-top:1px}#kc{grid-column:1/-1}
 #warn{grid-row:3;align-self:start;margin-top:104px;z-index:1}#hud:has(#panel:not([hidden])) #warn{max-width:calc(100% - 380px)}@media(max-width:720px){#warn{margin-top:112px}#hud:has(#panel:not([hidden])) #warn{max-width:none}}@media(max-height:480px){#warn{margin-top:50px}#warn p.hint{font-size:19px;padding:7px 14px 4px}}
 @media(max-height:480px) and (min-width:560px){#warn{max-width:calc(100% - 340px)}#top button{white-space:nowrap}#hud:has(#panel:not([hidden])) #top{max-width:calc(100% - 340px);flex-wrap:wrap}}
 
@@ -140,3 +140,5 @@ header{padding-right:72px;flex-wrap:nowrap}header:has(#home:not([hidden])){flex-
 .kinds{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}.kinds button{background:var(--tint);text-align:left;padding:8px 12px 5px;line-height:1.2}.kinds button span{display:block;font-weight:400;font-size:13px;margin-top:1px;color:var(--soft)}.kinds button[aria-pressed=true]{background:var(--ink);color:#fff}.kinds button[aria-pressed=true] span{color:#cfd8dc}
 @media(max-width:720px) and (min-height:481px){#replay{position:fixed;right:max(8px,env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 172px)}body:has(#panel:not([hidden])) #replay,body:has(#panel:not([hidden])) #warn{display:none!important}}
 .leap #kl,.leap #kr,.leap #kz,.leap #kc{display:none!important}
+
+#goon{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);width:min(300px,calc(100vw - 32px));background:var(--paper);border-radius:10px;padding:18px 22px 20px;display:grid;gap:4px;z-index:6;box-shadow:0 1px 7px rgba(24,40,60,.22)}#goon b{font-size:24px;font-weight:800;line-height:1.1}#goon button{margin-top:10px}

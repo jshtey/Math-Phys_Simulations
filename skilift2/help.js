@@ -5,7 +5,7 @@ S.frozen = false;
 /** Everything stops where it is: you, the others, lifts, weather, water, falling things. Looking around still works. */
 S.freeze = v => { S.frozen = v; $('pause').setAttribute('aria-pressed', v); $('pause').textContent = v ? 'Go on' : 'Pause'; if (F.still) F.still(); if (F.quiet) F.quiet(); };
 $('pause').addEventListener('click', e => { S.freeze(!S.frozen); e.currentTarget.blur(); });
-let left = 0; F.did = (name, more) => { const d = $('did'); d.children[0].textContent = name; d.children[1].textContent = more; d.hidden = false; left = 3.5; };
+let left = 0; F.undid = () => { $('did').hidden = true; left = 0; }; F.did = (name, more) => { const d = $('did'); d.children[0].textContent = name; d.children[1].textContent = more; d.hidden = false; left = 3.5; };
 const LIST = small ? {
   ski: [['Go', 'push off, then tuck'], ['Stop', 'skis across'], ['Left', 'hold for sharper'], ['Right', 'hold for sharper'], ['Jump', 'hold, then let go'], ['Climb', 'when you stand'], ['Side-slip', 'sideways, slowly down'], , ['Flip', 'front flip'], ['Backflip', 'the Stop button'], ['Left', 'spin left'], ['Right', 'spin right'], ['Replay', 'your last trick, slowly']],
   fly: [['Drag', 'look around'], ['Pinch', 'zoom'], ['Speed', 'the slider'], ['Up', 'climb'], ['Down', 'sink'], ['Hover', 'stop in the air']], ride: [['Drag', 'look around']]

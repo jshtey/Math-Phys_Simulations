@@ -1,4 +1,4 @@
-# Ski lift V3.5
+# Ski lift V3.6
 
 The Mt. Baker ski area on its real lidar ground: Chairs 1 to 8, the mapped runs, trees, skiers. What is measured, solved, fitted, estimated and simplified is listed on the page under About.
 
@@ -65,3 +65,7 @@ The Mt. Baker ski area on its real lidar ground: Chairs 1 to 8, the mapped runs,
 - Replay (V3.4): `replay.js` keeps 25 s of drawn poses and plays them back with an orbit camera that stays out of the ground and buildings. No physics. Flying snow is not kept.
 - Cliffs (V3.4): `F.CLIFFS` in `play.js`, found in the lidar ground. Test: `node tests/cliffs.js [all]`: 28 of 30 rides landed in powder, 20 of 30 on packed snow.
 - Giant ski jump (V3.5): `hill.js`. `Hill.areas(angle)` gives lift and drag areas from the wind tunnel table, `Hill.wing()` hooked to `skier.wing` flies any skier, `Hill.ground()` is the hill (Lysgårdsbakken, HS 140). `leap.js` draws it. Test: `node tests/hill.js`: 91.8 km/h at the edge, push 2.6 to 3.0 m/s, best jump 111 m against 110.4 m measured in 1993. Limits: angles 2 to 44 degrees, no wind, no ground effect, the jumper cannot tip over, curves of the hill estimated.
+- Practice park (V3.6): `field.js`, 2.4 km. The first park's lines and rails, the hip jump beside them, two more steep starts with the big pieces, the halfpipe and a quarter pipe at the bottom. `STEPS` is the slope, `PIECES` the list (`as` overrides a size of `Builder.KINDS`). All speed is gravity. Top to bottom hands off: 65 mph standing, 95 mph in a tuck (V3.5: 59 and 81). Tests: `node tests/pieces.js`, and `node tests/fling.js`, which hunts for anything that flings a skier.
+- Your run survives a page update (V3.6): `keep.js`, with `F.keep()` and `F.take()` in `play.js`. The host's `claude.hot` notes first, else this browser's own, up to 60 s old. It comes back paused.
+- Climbing (V3.6): the same law and walking rule as before, with time 15 times faster (`HURRY` in `play.js`), a game rule.
+- Lift skip (V3.6): onto a chair past the last tower, 8 to 16 s before you get off.
