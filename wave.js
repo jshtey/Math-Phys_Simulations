@@ -120,17 +120,13 @@
   cv.addEventListener('contextmenu', e => e.preventDefault());
 
   // Scrolling over the water changes the brush size: up is larger, down is smaller, one size for each click of a mouse wheel.
-  // Up means your finger or the wheel moves away from you, also on a trackpad that is set to move the page along with your fingers.
-  // The browser reports that backwards there; few say so themselves, so take it from the kind of device: a wheel turns in clicks.
+  // Up is what the browser calls up. Only Safari also tells that a device is set to scroll the other way round, and then up is
+  // where your finger goes. Nothing is guessed from the kind of device.
   let rolled = 0, flip = 1, lastRoll = -1e9;
   cv.addEventListener('wheel', e => {
     if (e.ctrlKey) return;   // that is how a pinch arrives, to zoom the page
     e.preventDefault(); follow(e);
-    if (e.timeStamp - lastRoll > 250) {
-      const click = e.deltaMode === 1 || (e.wheelDeltaY && Math.abs(e.wheelDeltaY) % 120 === 0);
-      flip = e.webkitDirectionInvertedFromDevice === undefined ? (click ? 1 : -1) : e.webkitDirectionInvertedFromDevice ? -1 : 1;
-      rolled = 0;
-    }
+    if (e.timeStamp - lastRoll > 250) { flip = e.webkitDirectionInvertedFromDevice ? -1 : 1; rolled = 0; }
     lastRoll = e.timeStamp;
     rolled -= flip * Math.max(-1, Math.min(1, e.deltaY * (e.deltaMode ? 0.4 : 0.01)));
     const sizes = Math.trunc(rolled * 1.01); rolled -= sizes;

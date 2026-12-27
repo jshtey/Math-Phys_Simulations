@@ -102,8 +102,8 @@
   const cubePart = (a0, a1, a2, a3, b0, b1, b2, b3) => (six(a0, a1, a2, a3, b0, b1, b2, b3) + six(a1, a2, a3, a0, b1, b2, b3, b0) + six(a2, a3, a0, a1, b2, b3, b0, b1) + six(a3, a0, a1, a2, b3, b0, b1, b2)) / 4;
 
   // held: u = 0 on the wall. coarse: 2 or 4 for the same shape on cubes that much larger.
-  function SolidSim(solid, { held = false, cells = CELLS, coarse = 1 } = {}) {
-    const f = solid.f; let { h, n, at } = solid.G || frame(solid.half, volumeOf(solid), cells, solid.by); h *= coarse; n = n.map(v => v / coarse);
+  function SolidSim(solid, { held = false, cells = CELLS, coarse = 1, times = 1 } = {}) {
+    const f = solid.f; let { h, n, at } = solid.G || frame(solid.half, volumeOf(solid), cells, solid.by); h *= coarse; n = n.map(v => v / coarse); if (times > 1) { h /= times; n = n.map(v => (v - 8) * times + 8); at = n.map(v => -v * h / 2); }   // times: as in card.js
     const [nx, ny, nz] = n, N = nx * ny * nz, sx = 1, sy = nx, sz = nx * ny, mass = new Float32Array(N), wx = new Float32Array(N), wy = new Float32Array(N), wz = new Float32Array(N), wall = new Float32Array(N);   // w: between a cube and the next one along x, y, z
     const X = i => at[0] + (i + 0.5) * h, Y = j => at[1] + (j + 0.5) * h, Z = k => at[2] + (k + 0.5) * h, A = nx + 1, B = ny + 1;
     if (!held) {
@@ -170,6 +170,20 @@
         out[q] = v; cells.push(q); for (const [t, w] of [[sx, wx], [sy, wy], [sz, wz]]) { if (w[q] && !seen[q + t]) { seen[q + t] = 1; list.push(q + t); } if (w[q - t] && !seen[q - t]) { seen[q - t] = 1; list.push(q - t); } }
       }
       s.level(out, piece[q0]); return out;
+    };
+    // The same ball for card.js, whose cubes are `times` times smaller: for each cube here, whether it is reached, the average to take out, and the distance to a held wall.
+    s.reachOf = (p, r, times = 1) => {
+      const q0 = s.nearest(p); if (q0 < 0) return null; const out = new Float32Array(4 * N), seen = new Uint8Array(N), list = [q0], foot = Math.exp(-4.5), far2 = (3 * r + h) ** 2; seen[q0] = 1; let sum = 0;
+      for (let c = 0; c < list.length; c++) {
+        const q = list[c], k = Math.floor(q / sz), j = Math.floor(q / nx) - k * ny, i = q % nx, x = X(i) - p[0], y = Y(j) - p[1], z = Z(k) - p[2]; if (x * x + y * y + z * z > far2 && c) continue; out[4 * q] = 1;
+        if (!held) for (let a = 0; a < times; a++) for (let b = 0; b < times; b++) for (let e = 0; e < times; e++) { const o = v => h * ((v + 0.5) / times - 0.5), d2 = (x + o(a)) ** 2 + (y + o(b)) ** 2 + (z + o(e)) ** 2; if (d2 < 9 * r * r) sum += mass[q] * (Math.exp(-d2 / (2 * r * r)) - foot) / (1 - foot) / times ** 3; }
+        for (const [t, w] of [[sx, wx], [sy, wy], [sz, wz]]) { if (w[q] && !seen[q + t]) { seen[q + t] = 1; list.push(q + t); } if (w[q - t] && !seen[q - t]) { seen[q - t] = 1; list.push(q - t); } }
+      }
+      // Cubes outside, right beside: small cubes in them can still be inside.
+      const reached = list.filter(q => out[4 * q]), id = piece[q0], mean = held ? 0 : sum / whole[id]; for (const q of reached) for (let c = -1; c < 2; c++) for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) { const o = q + c * sz + b * sy + a; if (!mass[o]) out[4 * o] = 1; }
+      if (mean) { const beside = whole.length > 1; for (let q = 0; q < N; q++) if (!beside || piece[q] === id) out[4 * q + 1] = mean; if (beside) for (let q = sz + sy + 1; q < N - sz - sy - 1; q++) if (!mass[q]) for (const t of [1, -1, sy, -sy, sz, -sz]) if (piece[q + t] === id) { out[4 * q + 1] = mean; break; } }
+      if (held) { const e = h / 4; for (let q = sz + sy + 1; q < N - sz - sy - 1; q++) if (out[4 * q]) { const i = q % nx, k = Math.floor(q / sz), j = Math.floor(q / nx) - k * ny, x = X(i), y = Y(j), z = Z(k), S = Math.hypot(f(x + e, y, z) - f(x - e, y, z), f(x, y + e, z) - f(x, y - e, z), f(x, y, z + e) - f(x, y, z - e)) / (2 * e); out[4 * q + 2] = S ? -f(x, y, z) / S : 1; } }
+      return out;
     };
     s.level = (f, only = -1) => { if (held) return f; const sum = new Float64Array(whole.length); for (let q = 0; q < N; q++) if (mass[q]) sum[piece[q]] += mass[q] * f[q]; for (let q = 0; q < N; q++) if (mass[q] && (only < 0 || piece[q] === only)) f[q] -= sum[piece[q]] / whole[piece[q]]; return f; };
     return s;
@@ -245,6 +259,6 @@
     const sum = u => { box.fill(0); const { row, mass } = fine; for (let r = 0; r < row.length; r += 2) { const a = row[r], k = Math.floor(a / (nx * ny)), j = Math.floor(a / nx) - k * ny, o = (k >> 1) * mx * my + (j >> 1) * mx, s = a - a % nx; for (let q = a; q < row[r + 1]; q++) box[o + ((q - s) >> 1)] += mass[q] * u[q]; } return Float64Array.from(at, q => box[q]); };
     return function* (p, u) { const a = sum(p), b = sum(u), n = a.length, P = new Float64Array(F.length), U = new Float64Array(F.length); yield; for (let j = 0; j < F.length; j++) { const f = F[j]; let x = 0, y = 0; for (let i = 0; i < n; i++) { x += f[i] * a[i]; y += f[i] * b[i]; } P[j] = x * h3; U[j] = y * h3; if (j % 10 === 9) yield; } return [P, U]; };
   }
-  Object.assign(W2, { SOLIDS, SOLVED, SolidSim, typedSolid, readTriangles, meshSolid, sphFlat, besselFlat, listed, lowest, solidModes, polish, finer, gathering, CELLS });
+  Object.assign(W2, { SOLIDS, SOLVED, SolidSim, typedSolid, readTriangles, meshSolid, sphFlat, besselFlat, listed, lowest, solidModes, polish, finer, gathering, CELLS, SLIVER, part, cubePart });
   if (typeof module !== 'undefined') module.exports = W2;
 })(typeof window === 'undefined' ? globalThis : window);

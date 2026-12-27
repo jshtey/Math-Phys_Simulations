@@ -8,6 +8,7 @@
      { dots: true, pos, count, color, size }
      { sheet: true, pos, count, color }          triangles in one see-through color (WebGL only)
      { shell: true, pos, nrm, idx, count }       a wall you can see through (WebGL only)
+     { custom: f }                               draws itself: f(gl, matrix, camera), see card.js
      { volume: true, data, n, at, h, plane, side, gain }   a wave in space, as glowing fog (WebGL 2 only): see below
    pos and nrm hold x, y, z for each point. count is how many indices (or points) to draw. */
 (function (root) {
@@ -52,7 +53,7 @@
       ['p', 'n', 'v'].forEach((a, i) => gl.bindAttribLocation(p, i, a));
       gl.linkProgram(p);
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return null;
-      const at = {}; ['M', 'L', 'E', 'gain', 'lit', 'c', 'size', 'glass', 'at', 'R', 'U', 'lo', 'hi', 'plane', 'side', 'tex', 'thick'].forEach(u => { at[u] = gl.getUniformLocation(p, u); });
+      const at = {}; ['M', 'L', 'E', 'gain', 'lit', 'c', 'size', 'glass', 'at', 'R', 'U', 'lo', 'hi', 'plane', 'side', 'tex', 'thick', 'fine'].forEach(u => { at[u] = gl.getUniformLocation(p, u); });
       return { p, at };
     };
     const mesh = program(
@@ -74,24 +75,24 @@
       `#version 300 es
       in vec3 p;out vec2 q;void main(){q=p.xy;gl_Position=vec4(p.xy,0.,1.);}`,
       `#version 300 es
-      precision highp float;precision highp sampler3D;in vec2 q;out vec4 o;uniform sampler3D tex;uniform vec3 at,E,R,U,lo,hi;uniform vec4 plane;uniform float side,gain,thick;
+      precision highp float;precision highp sampler3D;in vec2 q;out vec4 o;uniform sampler3D tex;uniform vec3 at,E,R,U,lo,hi;uniform vec4 plane;uniform float side,gain,thick,fine;
       void main(){vec3 d=q.x*R+q.y*U-E,a=(lo-at)/d,b=(hi-at)/d,m=min(a,b),x=max(a,b);float t0=max(.02,max(m.x,max(m.y,m.z))),t1=min(x.x,min(x.y,x.z));
       float s0=dot(plane.xyz,at)-plane.w,sd=dot(plane.xyz,d),tc=-s0/(abs(sd)<1e-6?1e-6:sd);
       if(side>0.){if(tc<=0.)discard;t0=max(t0,tc);}else if(side<0.&&tc>0.)t1=min(t1,tc);
-      if(t1<=t0)discard;float len=length(d),n=clamp(ceil((t1-t0)*len*36.),2.,72.),dt=(t1-t0)/n,j=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))));vec3 c=vec3(0.);float A=0.;
+      if(t1<=t0)discard;float len=length(d),n=clamp(ceil((t1-t0)*len*fine),2.,2.*fine),dt=(t1-t0)/n,j=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))));vec3 c=vec3(0.);float A=0.;
       for(float i=0.;i<n;i++){vec3 w=(at+d*(t0+(i+j)*dt)-lo)/(hi-lo);float v=(texture(tex,w).r*255.-128.)/127.*gain;float s=min(1.,abs(v));s=max(0.,s-.05);
       float k=1.-exp(-thick*s*s*dt*len);c+=(1.-A)*k*(v>0.?${vec(CREST)}:${vec(TROUGH)});A+=(1.-A)*k;if(A>.98)break;}o=vec4(c,A);}`) : null;
     const paste = deep && program('attribute vec3 p;varying vec2 q;void main(){q=p.xy*.5+.5;gl_Position=vec4(p.xy,0.,1.);}', 'precision mediump float;varying vec2 q;uniform sampler2D tex;void main(){gl_FragColor=texture2D(tex,q);}');
     const full = deep && gl.createBuffer(); if (deep) { gl.bindBuffer(gl.ARRAY_BUFFER, full); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), gl.STATIC_DRAW); }
     let small = null;
     function fog(it, c, w, h) {
-      const f = Math.min(1, 560 / Math.max(w, h)), W = Math.round(w * f), H = Math.round(h * f); let box = store.get(it.data); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+      const f = Math.min(1, 560 / Math.max(w, h)), W = Math.round(w * f), H = Math.round(h * f); let box = it.tex ? { id: it.tex, turn: it.turn } : store.get(it.data); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
       if (!small) small = { tex: gl.createTexture(), frame: gl.createFramebuffer() }; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, small.tex);
       if (small.W !== W || small.H !== H) { small.W = W; small.H = H; gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); gl.bindFramebuffer(gl.FRAMEBUFFER, small.frame); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, small.tex, 0); }
       gl.bindFramebuffer(gl.FRAMEBUFFER, small.frame); gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.useProgram(deep.p);
       if (!box) { for (const o of boxes) gl.deleteTexture(o.id); boxes.length = 0; store.set(it.data, box = { id: gl.createTexture(), turn: -1 }); boxes.push(box); gl.bindTexture(gl.TEXTURE_3D, box.id); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage3D(gl.TEXTURE_3D, 0, gl.R8, ...it.n, 0, gl.RED, gl.UNSIGNED_BYTE, null); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_R, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_3D, k, v); }
       gl.bindTexture(gl.TEXTURE_3D, box.id); if (box.turn !== it.turn) { box.turn = it.turn; gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, ...it.n, gl.RED, gl.UNSIGNED_BYTE, it.data); }
-      const a = deep.at; gl.uniform1i(a.tex, 0); gl.uniform3fv(a.at, c.at); gl.uniform3fv(a.E, c.e); gl.uniform3fv(a.R, c.r.map(v => v * c.aspect / c.K)); gl.uniform3fv(a.U, c.u.map(v => v / c.K)); gl.uniform3fv(a.lo, it.at); gl.uniform3fv(a.hi, it.at.map((v, d) => v + it.n[d] * it.h)); gl.uniform4fv(a.plane, it.plane); gl.uniform1f(a.side, it.side); gl.uniform1f(a.gain, it.gain); gl.uniform1f(a.thick, it.thick);
+      const a = deep.at; gl.uniform1i(a.tex, 0); gl.uniform3fv(a.at, c.at); gl.uniform3fv(a.E, c.e); gl.uniform3fv(a.R, c.r.map(v => v * c.aspect / c.K)); gl.uniform3fv(a.U, c.u.map(v => v / c.K)); gl.uniform3fv(a.lo, it.at); gl.uniform3fv(a.hi, it.at.map((v, d) => v + it.n[d] * it.h)); gl.uniform4fv(a.plane, it.plane); gl.uniform1f(a.side, it.side); gl.uniform1f(a.gain, it.gain); gl.uniform1f(a.thick, it.thick); gl.uniform1f(a.fine, it.fine || 36);
       gl.bindBuffer(gl.ARRAY_BUFFER, full); gl.enableVertexAttribArray(0); gl.disableVertexAttribArray(1); gl.disableVertexAttribArray(2); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.useProgram(paste.p); gl.uniform1i(paste.at.tex, 0); gl.bindTexture(gl.TEXTURE_2D, small.tex); gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.enable(gl.DEPTH_TEST); gl.clearColor(...BACK.map(v => v / 255), 1);
@@ -106,7 +107,7 @@
     gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.clearColor(...BACK.map(v => v / 255), 1);
     return {
-      name: 'WebGL', deep: !!deep,
+      name: 'WebGL', deep: !!deep, gl,
       draw(items, c, gain) {
         const w = canvas.width, h = canvas.height, { e, r, u, at, far } = c, K = c.K, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], dist = dot(e, at), z = (far + NEAR) / (far - NEAR), z2 = 2 * far * NEAR / (far - NEAR);
         gl.viewport(0, 0, w, h); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -114,6 +115,7 @@
         for (let i = 0; i < 3; i++) { M[4 * i] = r[i] * K / c.aspect; M[4 * i + 1] = u[i] * K; M[4 * i + 2] = -e[i] * z; M[4 * i + 3] = -e[i]; }
         M[12] = -dot(r, at) * K / c.aspect; M[13] = -dot(u, at) * K; M[14] = dist * z - z2; M[15] = dist;
         for (const it of items) {
+          if (it.custom) { gl.disableVertexAttribArray(1); gl.disableVertexAttribArray(2); it.custom(gl, M, c); continue; }
           if (it.volume) { if (deep) fog(it, c, w, h); continue; }
           if (!it.count) continue;
           let kept = store.get(it); if (!kept) store.set(it, kept = {});
@@ -157,7 +159,7 @@
         px.fill(pack(...BACK)); depth.fill(0);
         const kx = K / c.aspect * w / 2, ky = K * h / 2;
         for (const it of items) {
-          if (!it.count || it.shell || it.sheet || it.volume) continue;
+          if (!it.count || it.custom || it.shell || it.sheet || it.volume) continue;
           const n = it.idx ? it.pos.length / 3 : it.count, P = it.pos;
           if (S.length < 6 * n) S = new Float32Array(6 * n);
           // For each point: its place on the picture, 1 / distance, and its color.
@@ -229,6 +231,6 @@
     return { get at() { return x; }, get goal() { return goal; }, to(g, quick = 20) { goal = g; w = quick; }, set(g) { x = goal = g; v = 0; },
       step(dt) { const d = x - goal, c = (v + w * d) * dt, e = Math.exp(-w * dt); x = goal + (d + c) * e; v = (v - w * c) * e; if (Math.abs(x - goal) < 1e-4 && Math.abs(v) < 1e-3) { x = goal; v = 0; } return x; } };
   }
-  root.W2 = Object.assign(root.W2 || {}, { Glide, glRenderer, plainRenderer, camera, eyeAt, ray, LENS: K, colour, normals });
+  root.W2 = Object.assign(root.W2 || {}, { TONES: { BACK, FLAT, CREST, TROUGH }, Glide, glRenderer, plainRenderer, camera, eyeAt, ray, LENS: K, colour, normals });
   if (typeof module !== 'undefined') module.exports = root.W2;
 })(typeof window === 'undefined' ? globalThis : window);

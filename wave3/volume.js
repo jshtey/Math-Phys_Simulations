@@ -39,15 +39,42 @@
     let disp, bytes, fills, fog, stencil, amp = 0.3, low = 0.3, owed = 0, held = null, show = 0, sliding = 0, opened = false;
     let playing = false, open = false, picks = [2, 1, 0], modes = null, work = null, mode = null;   // harmonics
     const skin = { mesh: true, glass: true }, rim = { lines: true, color: [0.9, 0.93, 1, 0.9] }, ring = { lines: true, color: [0.95, 0.95, 0.95, 1], pos: new Float32Array(6 * 96), count: 0 }, dots = { dots: true, color: [0.4, 0.95, 0.75, 1], size: 9, pos: new Float32Array(6), count: 2 };
+    const plate = {}, edge_ = {}, loop = { pos: ring.pos, moves: true };   // the same for the graphics card, which adds the height itself
     const hold = { ready: {} }, wallName = () => soft ? 'held' : 'hard';
+
+    /* ---- the room ----
+       On the graphics card the same waves run on many more cubes (card.js), so the shape is `times` as wide for them. Lengths here are measured
+       in the shape, so the circle is `times` smaller and a wave takes `times` longer to cross. Without a card that is up to it, or
+       while harmonics play, everything runs on the grid of solid.js: a standing wave looks the same in any size. */
+    const phone = matchMedia('(pointer: coarse)').matches, MOSTBYTES = phone ? 1.5e8 : (navigator.deviceMemory || 8) <= 4 ? 2.5e8 : 8e8, FRAME = 12;   // FRAME: ms of a picture that the card may spend on the wave
+    let card = null, want = 'auto', cap = 4, making = null, done = 0, why = '', trust = null, each = 0, lag = 0;
+    const live = () => !!card && !open && !making, times = () => live() ? card.times : 1, high = () => HIGH / Math.sqrt(times()), perFrame = () => page.law().speed / (60 * sim.dt) + 2;   // steps for one picture, and about two more for drawing it
+    const drop = () => { if (card) card.free(); card = null; };
+    function* prepare() {
+      const gl = page.gl(); why = ''; if (!gl) { why = 'This browser can’t run the wave on a graphics card.'; return; }
+      if (trust === null) try {
+        trust = false; const off = yield* W2.selfTest(gl); if (!(off < 0.005)) { why = 'Your graphics card doesn’t get the same waves as the processor, so it isn’t used.'; return; }
+        const small = yield* W2.CardSim(gl, W2.SOLIDS.cube, W2.SolidSim(W2.SOLIDS.cube, { cells: 100000 }), 1); each = small.time1() / small.live; small.free(); trust = true;
+      } catch (e) { console.info(e.message); why = 'Your graphics card can’t run the wave.'; return; }
+      if (!trust) { why = 'Your graphics card can’t run the wave.'; return; }
+      let full = false; for (let t = want === 'auto' ? cap : want; t > 1; t--) {
+        if (W2.cardBytes(sim, t) > MOSTBYTES) { full = true; continue; } if (want === 'auto' && each * sim.live * t ** 3 * perFrame() > 1.5 * FRAME) continue;
+        let c = null; try { c = yield* W2.CardSim(gl, solid, sim, t); if (want !== 'auto' || c.time1() * perFrame() < FRAME) { card = c; break; } c.free(); } catch (e) { console.info(e.message); why = `Your graphics card couldn’t make ${t}× for this shape.`; }
+      }
+      if (!card && !why) why = full && want !== 'auto' ? 'This shape would need too much memory there.' : 'Your graphics card is too slow for more room.'; else if (card && want !== 'auto' && card.times < want) why = why || `${want}× needs too much memory for this shape.`;
+    }
+    let quiet = false;
+    function begin(q = false) { quiet = q; drop(); lag = 0; calm(); if (want === 1) { making = null; after(); return; } done = 0; making = prepare(); sync(); }
+    function after() { making = null; pull(); if (card && open) return; aim(); if (!quiet) start(); quiet = false; sync(); }
+    const lost = () => { card = null; making = null; trust = false; why = 'The graphics card stopped, so the wave runs on the processor again.'; if (sim) { held = null; pull(); aim(); if (!open) start(); sync(); } };
 
     /* ---- the shape ---- */
     const shapeOf = k => k === 'own' ? W2.typedSolid(ownText || $('inside').value) : k === 'file' ? ownFile : W2.SOLIDS[k];
     function choose(k, keepPlane) {
       if (k === 'file' && !ownFile || k !== 'own' && k !== 'file' && !W2.SOLIDS[k]) k = 'cube'; const next = shapeOf(k), made = W2.SolidSim(next, { held: soft, cells });   // an error here leaves the shape as it was
-      const same = k === id && solid; id = k; solid = next; sim = made; disp = new Float32Array(sim.N); bytes = new Uint8Array(sim.N).fill(128); cam = cams[k] || (cams[k] = home()); held = null; playing = false; mode = modes = work = null; amp = low = 0.1; owed = 0; hold.voice = null; pull();
+      const same = k === id && solid; id = k; solid = next; sim = made; disp = new Float32Array(sim.N); bytes = new Uint8Array(sim.N).fill(128); cam = cams[k] || (cams[k] = home()); held = null; playing = false; mode = modes = work = null; amp = low = 0.1; owed = 0; hold.voice = null; making = null; drop(); pull();
       fog = { volume: true, data: bytes, n: sim.n, at: sim.at, h: sim.h, turn: 0 }; edges(); if (!same || !wall) { wall = solid.box || solid.turned ? exactWall(solid) : wallOf(solid); lines = solid.lines ? { lines: true, color: [0.62, 0.68, 0.82, 0.55], pos: Float32Array.from(solid.lines), count: solid.lines.length / 3 } : null; findEnds(); }
-      if (!keepPlane) plane.d = 0; aim(); if (open) first(); else start(); sync();
+      if (!keepPlane) plane.d = 0; aim(); if (open) first(); else begin(); sync();
     }
     // Next to a hard wall the picture carries the wave up to it: an empty cube shows the average of its neighbors inside.
     function edges() { const { n: [nx, ny], N, mass } = sim, near = [], at = [], from = [0], list = []; for (let k = -1; k < 2; k++) for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) if (i || j || k) near.push(i + nx * (j + ny * k)); fills = { at, from, list }; if (soft) return; const pad = nx * ny + nx + 1; for (let q = pad; q < N - pad; q++) if (!mass[q]) { const c = list.length; for (const s of near) if (mass[q + s]) list.push(q + s); if (list.length > c) { at.push(q); from.push(list.length); } } fills = { at: Uint32Array.from(at), from: Uint32Array.from(from), list: Uint32Array.from(list) }; }
@@ -58,7 +85,8 @@
       reach = [a + 0.015, b - 0.015]; plane.d = Math.max(reach[0], Math.min(reach[1], plane.d)); slice();
     }
     function slice() {
-      cut = cutThrough(solid.f, plane.N, plane.d, drag ? 36 : 60); poly = corners(plane); const c = cut.pos.length / 3, { h, at, n: [nx, ny] } = sim; skin.pos = new Float32Array(cut.pos); skin.nrm = new Float32Array(3 * c); skin.val = new Float32Array(c); skin.idx = cut.tri; skin.count = cut.tri.length; rim.pos = new Float32Array(3 * cut.rim.length); rim.count = cut.rim.length;
+      cut = cutThrough(solid.f, plane.N, plane.d, (drag ? 36 : 60) * Math.min(2, times())); poly = corners(plane); const c = cut.pos.length / 3, { h, at, n: [nx, ny] } = sim; skin.pos = new Float32Array(cut.pos); skin.nrm = new Float32Array(3 * c); skin.val = new Float32Array(c); skin.idx = cut.tri; skin.count = cut.tri.length; rim.pos = new Float32Array(3 * cut.rim.length); rim.count = cut.rim.length;
+      plate.pos = skin.pos; plate.idx = cut.tri; plate.count = cut.tri.length; edge_.count = cut.rim.length; edge_.pos = new Float32Array(3 * edge_.count); cut.rim.forEach((i, k) => { for (let d = 0; d < 3; d++) edge_.pos[3 * k + d] = cut.pos[3 * i + d]; });
       stencil = { at: new Uint32Array(c), w: new Float32Array(3 * c) }; for (let i = 0; i < c; i++) { let q = 0; for (let d = 2; d >= 0; d--) { const v = (cut.pos[3 * i + d] - at[d]) / h - 0.5, f = Math.max(0, Math.min(sim.n[d] - 2, Math.floor(v))); stencil.w[3 * i + d] = v - f; q = q * (d === 2 ? 1 : d === 1 ? ny : nx) + f; } stencil.at[i] = q; }
     }
     const value = (q, a, b, c) => { const [nx, ny] = sim.n, s = nx * ny, m = p => (1 - b) * ((1 - a) * disp[p] + a * disp[p + 1]) + b * ((1 - a) * disp[p + nx] + a * disp[p + nx + 1]); return (1 - c) * m(q) + c * m(q + s); };
@@ -137,25 +165,28 @@
     /* ---- hands ---- */
     // Where the line of sight meets the plane inside the shape.
     function pick(p) { const c = page.lens(), { from, dir } = W2.ray(c, p.x, p.y), s = dot(plane.N, dir); if (Math.abs(s) < 1e-4) return null; const t = (plane.d - dot(plane.N, from)) / s; if (t < 0.03) return null; const h = from.map((v, i) => v + t * dir[i]); return solid.f(...h) < 0 ? h : null; }
-    const wide = () => size / UNIT, bump = p => sim.bump(p, wide());
+    const wide = () => size / UNIT / times(), bump = p => live() ? card.aim(p, wide()) : sim.bump(p, wide());
     function grab(e, sign, point) {
-      const p = pick(point); if (!p) return false; const f = bump(p); if (!f) return false; const c = page.lens(), pixel = 2 / page.box.clientHeight * dot(c.e, c.at.map((v, i) => v - p[i])) / c.K;
-      held = { p, f, r: size, sign, y: e.clientY, now: 0, want: MOST * Math.tanh(sign / MOST), age: 0, touch: point.touch, gain: Math.max(0, pixel) / HIGH / Math.max(0.5, Math.abs(dot(plane.N, c.u))) }; return true;
+      if (making) return false; const p = pick(point); if (!p) return false; const f = bump(p); if (!f) return false; const c = page.lens(), pixel = 2 / page.box.clientHeight * dot(c.e, c.at.map((v, i) => v - p[i])) / c.K;
+      held = { p, f, r: size, sign, y: e.clientY, now: 0, want: MOST * Math.tanh(sign / MOST), age: 0, touch: point.touch, gain: Math.max(0, pixel) / high() / Math.max(0.5, Math.abs(dot(plane.N, c.u))) }; return true;
     }
     const pullBy = e => { held.want = MOST * Math.tanh((held.sign + (held.y - e.clientY) * held.gain) / MOST); };
-    const release = (f, k) => { if (eq === 'heat') for (let q = 0; q < sim.N; q++) { sim.u[q] += k * f[q]; sim.prev[q] += k * f[q]; } else sim.add(f, k); };
+    const release = (f, k) => { if (live()) card.add(k, eq === 'heat'); else if (eq === 'heat') for (let q = 0; q < sim.N; q++) { sim.u[q] += k * f[q]; sim.prev[q] += k * f[q]; } else sim.add(f, k); };
     const letGo = () => { if (held) { release(held.f, held.want); if (playing) { playing = false; sync(); } } held = null; };
-    const calm = () => { held = null; playing = false; sim.reset(); };
+    const calm = () => { held = null; playing = false; owed = 0; if (card) card.reset(); sim.reset(); };
     function middle() { for (const [x, y] of [[0, 0], [0.15, 0], [-0.2, -0.1], [0.3, 0], [0, -0.3], [0.45, 0], [-0.45, 0], [0, 0.3], [0.6, 0]]) { const p = pick({ x, y }); if (p) return p; }
       let best = null, deep = 0; for (let i = 0; i < cut.pos.length; i += 21) { const p = cut.pos.slice(i, i + 3), f = solid.f(...p); if (f < deep) { deep = f; best = [...p]; } } return best; }   // off the middle of the picture: the deepest place on the plane
     function start() { const p = middle(), f = p && bump(p); if (f) release(f, 1.6); }
 
     /* ---- the clock ---- */
-    const speed = () => page.law().speed, rate = k => Math.hypot(speed() * k, eq === 'kg' ? page.law().mass : 0), pull = () => { if (sim) sim.mu2 = eq === 'kg' ? Math.min(page.law().mass / speed(), 0.95 * sim.mostPull) ** 2 : 0; };
+    const speed = () => page.law().speed / times(), rate = k => Math.hypot(speed() * k, eq === 'kg' ? page.law().mass : 0), pull = () => { if (sim) sim.mu2 = eq === 'kg' ? Math.min(page.law().mass / speed(), 0.95 * sim.mostPull) ** 2 : 0; if (card) card.mu2 = eq === 'kg' ? Math.min(page.law().mass * card.times / page.law().speed, 0.95 * card.mostPull) ** 2 : 0; };
     function frame(dt) {
-      if (!sim) return; const c = page.lens(), point = page.pointer(), running = page.running(), grips = !held && page.grips(),  hit = point && !grips && !drag && !page.turning() && pick(point);
+      if (!sim) return;
+      if (making) { const until = performance.now() + 25; try { let r; do r = making.next(); while (!r.done && performance.now() < until); if (r.done) after(); else done = Math.max(done, r.value || 0); } catch (e) { why = e.message; after(); } }
+      const c = page.lens(), point = page.pointer(), running = page.running() && !making, grips = !held && page.grips(),  hit = point && !grips && !drag && !page.turning() && pick(point);
       if (work) { const until = performance.now() + (dt > 0.045 ? 80 : 20); try { while (work && performance.now() < until) { const r = work.next(); if (r.done) { work = null; modes = r.value; if (open) sing(); } } } catch (e) { work = null; $('about3').textContent = e.message; } }
       if (held) { held.age += dt; if (held.r !== size) { held.r = size; held.f = bump(held.p); } if (held.age > (held.touch ? 0.07 : 0)) held.now += (held.want - held.now) * (1 - Math.exp(-dt / 0.04)); }
+      if (live()) { try { wave(dt, running, c, point, grips, hit); } catch (e) { const gl = page.gl(); if (gl && gl.isContextLost()) return; drop(); trust = false; why = 'The graphics card had a problem, so the wave runs on the processor again.'; after(); } return; }   // a lost card: the browser is about to say so
       if (running && eq === 'heat') { if (page.law().spread > 0) sim.heat(dt * page.law().spread); owed = 0; }
       else if (running) { sim.damp = playing ? 0 : page.law().fade / speed(); owed += dt * speed() / sim.dt; const until = performance.now() + 24; while (owed >= 1) { sim.step(); owed--; if (performance.now() > until) owed = Math.min(owed, 0.99); } }   // a slow computer shows it slower, not in jumps
       if (drag && wanted) { moveTo(wanted); wanted = null; }
@@ -166,7 +197,7 @@
       if (playing) top = TALL; amp += (Math.max(0.05, 0.6 * top) - amp) * 0.15; low = Math.max(Math.min(1, top), low + (0.1 - low) * 0.05);   // small waves are drawn stronger: up to 10 times taller
       // On the plane.
       room += ((page.byButton() ? 1 : 0) - room) * (1 - Math.exp(-dt / 0.15)); if (room < 1e-3) room = 0;
-      const { pos, val, nrm } = skin, { N } = plane, flat = cut.pos, m = val.length, size_ = v => HIGH * Math.max(-MOST, Math.min(MOST, v / low));
+      const { pos, val, nrm } = skin, { N } = plane, flat = cut.pos, m = val.length, size_ = v => high() * Math.max(-MOST, Math.min(MOST, v / low));
       for (let i = 0; i < m; i++) { const v = val[i] = value(stencil.at[i], stencil.w[3 * i], stencil.w[3 * i + 1], stencil.w[3 * i + 2]), g = size_(v); pos[3 * i] = flat[3 * i] + g * N[0]; pos[3 * i + 1] = flat[3 * i + 1] + g * N[1]; pos[3 * i + 2] = flat[3 * i + 2] + g * N[2]; }
       W2.normals(pos, cut.tri, nrm); cut.rim.forEach((i, k) => { for (let d = 0; d < 3; d++) rim.pos[3 * k + d] = pos[3 * i + d]; });
       show -= dt; sliding = Math.max(0, sliding - dt); rim.color[0] = sliding ? 1 : 0.8; rim.color[1] = sliding ? 0.82 : 0.86; rim.color[2] = sliding ? 0.4 : 1;
@@ -175,6 +206,22 @@
       const items = [], far = look !== 'plane' && page.deep(); if (far) { const g = 127 / amp; for (let r = 0; r < row.length; r += 2) for (let q = row[r]; q < row[r + 1]; q++) { if (!sim.mass[q]) continue; const v = disp[q] * g; bytes[q] = 128.5 + (v > 127 ? 127 : v < -127 ? -127 : v); } fog.turn++; fog.gain = 1; fog.thick = thick; }
       const both = look !== 'fog', P = [...N, plane.d]; if (far) { fog.plane = P; fog.side = both ? 1 : 0; items.push({ ...fog }); } if (grips || drag) items.push(spread()); if (both) items.push(skin, rim); if (lines) items.push(lines); items.push(ring); if (far && both) items.push({ ...fog, side: -1 }); if (hold.voice && page.sound.state().on) { dots.pos.set(hold.voice.points.flat()); items.push(dots); } items.push(wall); if (grips || drag) items.push(...handles(point));
       page.draw(items, c, 1 / amp); if (page.sound.state().on) page.sound.frame();
+    }
+
+    // The same picture when the wave is on the graphics card, which also makes the fog and the plane.
+    function wave(dt, running, c, point, grips, hit) {
+      const R = card.times, heat = eq === 'heat'; if (running && heat) { if (page.law().spread > 0) card.heat(dt * page.law().spread / R ** 2); owed = 0; }
+      else if (running) { card.damp = page.law().fade / speed(); owed += dt * speed() / card.dt; const n = Math.min(12, Math.floor(owed)); if (n) card.step(n); owed = Math.min(owed - n, 0.99); }
+      if (card.bad) { drop(); trust = false; why = 'The numbers on the graphics card went wrong, so the wave runs on the processor again.'; after(); return; }
+      if (want === 'auto' && running) { const t = performance.now(), gone = Math.min(0.5, (t - (wave.last || t)) / 1000); wave.last = t; lag += ((gone > 0.034 ? 1 : 0) - lag) * Math.min(1, gone / 2); if (lag > 0.85) { cap = R - 1; begin(); return; } }   // two pictures out of three late, for seconds: less room
+      if (drag && wanted) { moveTo(wanted); wanted = null; } page.sound.flow(dt);
+      const now = held ? held.now : 0, part = running && !heat || !heat ? owed : 1, top = Math.max(card.largest, Math.abs(now)); card.look(part);
+      amp += (Math.max(0.05, 0.6 * top) - amp) * 0.15; low = Math.max(Math.min(1, top), low + (0.1 - low) * 0.05); room += ((page.byButton() ? 1 : 0) - room) * (1 - Math.exp(-dt / 0.15)); if (room < 1e-3) room = 0;
+      show -= dt; sliding = Math.max(0, sliding - dt); const where = held ? held.p : hit || (show > 0 ? middle() : null), { N } = plane, on = { N, A: cut.A, B: cut.B }, how = { part, now, tall: high(), low, most: MOST, gain: 1 / amp }; loop.count = 0;
+      if (where) { let k = 0, last = null; const r = wide(); for (let i = 0; i <= 96; i++) { const a = i * Math.PI / 48, p = where.map((v, d) => v + r * (Math.cos(a) * cut.A[d] + Math.sin(a) * cut.B[d])), inside = solid.f(...p) < 0; if (inside && last && k + 6 <= ring.pos.length) { ring.pos.set(last, k); ring.pos.set(p, k + 3); k += 6; } last = inside ? p : null; } loop.count = k / 3; } ring.count = loop.count;
+      const items = [], both = look !== 'fog', far = look !== 'plane', mist = far && { ...card.fog(part, now, 1 / amp), gain: 1, thick: thick * Math.sqrt(R), fine: 36 * Math.sqrt(R), plane: [...N, plane.d] };
+      if (far) items.push({ ...mist, side: both ? 1 : 0 }); if (grips || drag) items.push(spread()); if (both) items.push(card.onPlane(plate, on, how), card.onPlane(edge_, on, { ...how, color: sliding ? [1, 0.82, 0.4, 0.9] : [0.8, 0.86, 1, 0.9] })); if (lines) items.push(lines); if (loop.count) items.push(card.onPlane(loop, on, { ...how, lift: dot(N, c.e) < 0 ? -0.008 : 0.008, color: ring.color })); if (far && both) items.push({ ...mist, side: -1 });
+      if (hold.voice && page.sound.state().on) { dots.pos.set(hold.voice.points.flat()); items.push(dots); } items.push(wall); if (grips || drag) items.push(...handles(point)); page.draw(items, c, 1 / amp); if (page.sound.state().on) page.sound.frame();
     }
 
     /* ---- harmonics ---- */
@@ -199,17 +246,17 @@
       if (F) { big = W2.SolidSim(solid, { ...opt, coarse: 2 }); yield; list = []; for (const { n, k } of W2.listed(id, soft, 80)) { list.push({ k, f: big.level(big.sample(F.f(+soft, ...n))) }); yield; } }
       else { if (!modes) { if (!work) work = W2.solidModes(solid, opt, 40); while (!modes) { if (!work) throw new Error('no modes'); const r = work.next(); if (r.done) { work = null; modes = r.value; if (open && !playing) sing(); } else yield; } } big = modes.big; list = modes.modes; }
       const set = list.map(m => { const a = 1 / Math.sqrt(big.dot(m.f, m.f)); return { k: m.k, f: m.f.map(v => v * a) }; }), spots = [[-0.42, -0.31, 0.17], [0.42, -0.23, -0.11]].map(p => big.nearest(near(p, big))), [nx, ny] = big.n, places = spots.map(q => [big.X(q % nx), big.Y(Math.floor(q / nx) % ny), big.Z(Math.floor(q / nx / ny))]); yield;
-      const mics = spots.map(q => Float64Array.from(set, m => m.f[q])), pullAt = big.bump(near([0.23, 0.17, 0], big), 0.175), zero = new Float64Array(set.length);
-      return hold.voice = { flat: false, solid: true, k: set.map(m => m.k), points: places, area: 1, gather: W2.gathering(big, sim, set), usual: () => Float64Array.from(set, m => 1.6 * big.dot(m.f, pullAt)), ears: [[mics[0], zero], [mics[1], zero]] };
+      const mics = spots.map(q => Float64Array.from(set, m => m.f[q])), spot = near([0.23, 0.17, 0], big), slow = W2.gathering(big, sim, set), onCard = new WeakMap(), quick = () => { if (!onCard.has(card)) onCard.set(card, card.gather(big, set)); return onCard.get(card); }, zero = new Float64Array(set.length);
+      return hold.voice = { flat: false, solid: true, k: set.map(m => m.k), points: places, area: 1, gather: (p, u) => live() ? quick()() : slow(p, u), usual: () => { const pullAt = big.bump(spot, 0.175); return Float64Array.from(set, m => 1.6 * big.dot(m.f, pullAt) / times() ** 3); }, ears: [[mics[0], zero], [mics[1], zero]] };
     }
     function near(p, s) { let best = null, far = Infinity; for (let q = 0; q < s.N; q++) if (s.mass[q] > 0.9) { const c = [s.X(q % s.n[0]), s.Y(Math.floor(q / s.n[0]) % s.n[1]), s.Z(Math.floor(q / s.n[0] / s.n[1]))], d = Math.hypot(c[0] - p[0], c[1] - p[1], c[2] - p[2]); if (d < far) { far = d; best = c; } } return best; }
-    const source = () => sim && { solid: voice, key: sim, name: id };
+    const source = () => sim && { solid: voice, key: live() ? card : sim, name: id };
 
     /* ---- controls ---- */
     function sync() {
       const press = (sel, v) => document.querySelectorAll(sel).forEach(b => b.setAttribute('aria-pressed', String((b.dataset.k || b.dataset.v) === v))); press('#solids button', id); press('#walls button', wallName()); press('#ways button', way); press('#looks button', look);
       const span = reach[1] - reach[0]; for (const e of ['plane', 'plane2']) $(e).value = Math.round(1000 * (plane.d - reach[0]) / span); $('planeout').textContent = Math.round(100 * (plane.d - reach[0]) / span) + '%'; $('fogthick').value = thick; $('typed3').hidden = id !== 'own'; $('wallwhy').textContent = soft ? 'The wave is held at zero on the wall, so it comes back upside down.' : 'Nothing passes through the wall, as for sound in a closed box. The wave comes back the same way up.';
-      $('nofog').hidden = page.deep(); describe(); page.sound.sync();
+      $('nofog').hidden = page.deep(); press('#roomy button', String(want)); $('roomsay').textContent = making ? 'Making room…' : (live() ? `Now ${card.times}×: ${Math.max(...card.n) - 8} cubes across, ${(card.live / 1e6).toFixed(1)} million in all, on your graphics card.` : `Now 1×: ${Math.max(...sim.n) - 8} cubes across, on your processor.${open && card ? ' Harmonics always play here: a standing wave looks the same in any size.' : ''}`) + (why && want !== 1 ? ' ' + why : ''); describe(); page.sound.sync();
     }
     const complain = t => { $('error3').textContent = t; $('error3').hidden = !t; if (t) page.show('shapes'); };
     function pickShape(k, text) { const old = ownText; complain(''); try { if (k === 'own') ownText = text || $('inside').value; choose(k); return true; } catch (e) { ownText = old; complain(e.message); return false; } }
@@ -220,16 +267,17 @@
     $('openfile').onclick = () => $('file').click(); $('file').onchange = e => { if (e.target.files[0]) load(e.target.files[0]); e.target.value = ''; };
     $('walls').onclick = e => { const v = e.target.dataset.v; if (v && v !== wallName()) { soft = v === 'held'; choose(id, true); } }; $('ways').onclick = e => { const v = e.target.dataset.v; if (v) turnPlane(v); }; $('looks').onclick = e => { const v = e.target.dataset.v; if (v) { look = v; sync(); } };
     for (const e of ['plane', 'plane2']) $(e).oninput = ev => { if (held) return; plane.d = reach[0] + (reach[1] - reach[0]) * ev.target.value / 1000; slice(); sliding = 1; sync(); }; $('fogthick').oninput = e => { thick = +e.target.value; };
-    $('sing3').onclick = () => { if (open) { open = false; work = hold.voice || !page.sound.state().on ? null : work; calm(); } else { open = true; first(); } sync(); };
+    $('sing3').onclick = () => { if (open) { open = false; work = hold.voice || !page.sound.state().on ? null : work; calm(); if (card || want === 1) { pull(); aim(); } else begin(true); } else { open = true; if (making) making = null; aim(); first(); } sync(); };
+    $('roomy').onclick = e => { const v = e.target.dataset.v; if (!v) return; want = v === 'auto' ? v : +v; cap = 4; if (open) { drop(); why = ''; } else begin(); sync(); };
     ['p1', 'p2', 'p3'].forEach((e, i) => { $(e).oninput = () => { picks[i] = +$(e).value; sing(); }; });
     return {
-      frame, grab, pull: pullBy, letGo, drop: () => { held = null; }, hold: hold4, carry: p => { wanted = p; }, leave: leave4, get room() { return room; }, get carrying() { return !!drag; }, calm: () => { calm(); sync(); }, slide, sync, start, source, rate, repull: pull, pick: pickShape, load, describe,
+      frame, grab, lost, pull: pullBy, letGo, drop: () => { held = null; }, hold: hold4, carry: p => { wanted = p; }, leave: leave4, get room() { return room; }, get carrying() { return !!drag; }, calm: () => { calm(); sync(); }, slide, sync, start, source, rate, repull: pull, pick: pickShape, load, describe,
       open(k) { if (!opened || k !== id) { opened = true; return pickShape(k); } sync(); return true; },
-      reset() { ({ eq, held: soft, size, look, thick, way } = original); open = false; drag = over = wanted = null; plane = { N: [0, 0, 1], d: 0 }; delete cams[original.id]; $('inside').value = $('inside').defaultValue; },
-      points: () => wall && wall.pos, ends: () => ends, motion: () => sim && page.running() && eq !== 'heat' ? { sim, speed: speed(), part: owed } : null, moving: () => { for (let q = 0; q < sim.N; q += 13) if (Math.abs(sim.u[q]) > 1e-6 || Math.abs(sim.prev[q]) > 1e-6) return true; return false; },
-      resize(k) { size = Math.max(6, Math.min(40, size + k)); show = 0.9; }, object: R => ({ speed: AIR / SOUND / R, lift: 1, unit: 1, h: 0, metres: AIR * speed() / SOUND }),
-      get held() { return held; }, get cam() { return cam; }, get size() { return size; }, get id() { return id; }, get eq() { return eq; }, set eq(v) { eq = v; pull(); }, get read() { const s = reach[1] - reach[0]; return `Plane ${Math.round(100 * (plane.d - reach[0]) / s)}% · circle ${Math.round(100 * wide())}% of its width`; },
-      state: () => ({ id, eq, soft, size, plane, reach, playing, open, picks, busy: !!work, sim, held: held && held.now, skin, flat: cut && cut.pos, ring: ring.count, look, way, poly, ends, over: over && over.kind, dragging: drag && drag.kind, seen: p => seen(page.lens(), p), voice: hold.voice, top: (() => { let t = 0; for (const v of disp || []) t = Math.max(t, Math.abs(v)); return t; })() }), hit: (x, y) => pick({ x, y })
+      reset() { ({ eq, held: soft, size, look, thick, way } = original); want = 'auto'; cap = 4; open = false; drag = over = wanted = null; plane = { N: [0, 0, 1], d: 0 }; delete cams[original.id]; $('inside').value = $('inside').defaultValue; },
+      points: () => wall && wall.pos, ends: () => ends, motion: () => sim && page.running() && eq !== 'heat' ? { sim: live() ? card : sim, speed: speed(), part: owed } : null, moving: () => { if (live()) return card.largest > 1e-6; for (let q = 0; q < sim.N; q += 13) if (Math.abs(sim.u[q]) > 1e-6 || Math.abs(sim.prev[q]) > 1e-6) return true; return false; },
+      resize(k) { size = Math.max(6, Math.min(40, size + k)); show = 0.9; }, object: R => ({ speed: AIR / SOUND / R * times(), lift: 1, unit: 1, h: 0, metres: AIR * page.law().speed / SOUND }),
+      get held() { return held; }, get cam() { return cam; }, get size() { return size; }, get id() { return id; }, get eq() { return eq; }, set eq(v) { eq = v; pull(); }, get read() { const s = reach[1] - reach[0]; return `Plane ${Math.round(100 * (plane.d - reach[0]) / s)}% · circle ${Math.round(100 * wide())}% of its width${making ? ' · making room…' : live() ? ` · room ${card.times}×` : ''}`; },
+      state: () => ({ id, eq, soft, size, plane, reach, playing, open, picks, busy: !!work, sim, held: held && held.now, skin, flat: cut && cut.pos, ring: ring.count, look, way, poly, ends, times: times(), card, making: !!making, want, why, trust, each, over: over && over.kind, dragging: drag && drag.kind, seen: p => seen(page.lens(), p), voice: hold.voice, top: (() => { if (live()) return card.largest; let t = 0; for (const v of disp || []) t = Math.max(t, Math.abs(v)); return t; })() }), hit: (x, y) => pick({ x, y })
     };
   };
   Object.assign(W2, { cutThrough, wallOf });

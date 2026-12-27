@@ -16,11 +16,12 @@
   const HIGH = 0.05, MOST = 0.45 / HIGH;   // a wave of height 1 is drawn 0.05 of a radius tall; nothing is drawn or pulled taller than 0.45
 
   /* ---- the picture ---- */
+  let losses = 0;   // the graphics card gave up: try once more without the extra room, then draw without it
   function makeRenderer(plain) {
     if (canvas) canvas.remove();
     const fresh = () => { canvas = document.createElement('canvas'); box.append(canvas); };
     fresh(); renderer = null;
-    if (!plain) { try { renderer = W2.glRenderer(canvas); } catch { renderer = null; } if (renderer) canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); makeRenderer(true); }); else { canvas.remove(); fresh(); } }
+    if (!plain) { try { renderer = W2.glRenderer(canvas); } catch { renderer = null; } if (renderer) canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); if (vol) vol.lost(); makeRenderer(++losses > 1); }); else { canvas.remove(); fresh(); } }
     if (!renderer) renderer = W2.plainRenderer(canvas);
     fit();
   }
@@ -227,13 +228,13 @@
   box.addEventListener('pointerleave', () => { if (!down.size) point = null; });
   box.addEventListener('contextmenu', e => e.preventDefault());
 
-  // Scrolling up makes the brush larger, one size for each click of a wheel. Up means that your finger or the wheel
-  // moves away from you, also on a trackpad set to move the page along with your fingers: the same rule as in wave.js.
+  // Scrolling up makes the brush larger, one size for each click of a wheel. Up is what the browser calls up. Only Safari also tells that a
+  // device is set to scroll the other way round, and then up is where your finger goes. Nothing is guessed from the kind of device.
   let rolled = 0, flip = 1, lastRoll = -1e9;
   box.addEventListener('wheel', e => {
     e.preventDefault(); if (e.ctrlKey) { const d = -e.deltaY * (e.deltaMode ? 0.06 : 0.01); zoom(Math.exp(Math.max(-0.2, Math.min(0.2, d))), Math.abs(d) < 0.2 ? 40 : 20); return; }   // a pinch on a trackpad sends many small steps, Ctrl and a wheel one large one
-    const across = !e.deltaY && e.shiftKey, delta = across ? e.deltaX : e.deltaY, raw = across ? e.wheelDeltaX : e.wheelDeltaY;   // with Shift, many browsers turn the wheel sideways
-    if (e.timeStamp - lastRoll > 250) { const click = e.deltaMode === 1 || (raw && Math.abs(raw) % 120 === 0); flip = e.webkitDirectionInvertedFromDevice === undefined ? (click ? 1 : -1) : e.webkitDirectionInvertedFromDevice ? -1 : 1; rolled = 0; }
+    const across = !e.deltaY && e.shiftKey, delta = across ? e.deltaX : e.deltaY;   // with Shift, many browsers turn the wheel sideways
+    if (e.timeStamp - lastRoll > 250) { flip = e.webkitDirectionInvertedFromDevice ? -1 : 1; rolled = 0; }
     lastRoll = e.timeStamp; const notch = -flip * Math.max(-1, Math.min(1, delta * (e.deltaMode ? 0.4 : 0.01)));
     if (drone.flying) { drone.wheel(e, -Math.max(-1, Math.min(1, delta * (e.deltaMode ? 0.4 : 0.01)))); return; }   // plainly by the direction the browser gives, as in the other sims
     if (e.shiftKey) { if (view === 'solid' && !drone.on) vol.slide(0.03 * notch); else zoom(Math.exp(0.12 * notch)); return; }   // Shift and scroll moves the plane through a 3D shape
@@ -307,7 +308,7 @@
   function panel(g) { group = g; const list = g ? sections(g) : []; document.querySelectorAll('#panel section').forEach(e => e.classList.toggle('show', list.includes(e))); $('panel').hidden = !list.length; document.body.classList.toggle('paneled', !!list.length); $('panel').scrollTop = 0; document.querySelectorAll('#groups [data-g]').forEach(b => { b.setAttribute('aria-expanded', String(b.dataset.g === g && list.length > 0)); b.hidden = !sections(b.dataset.g).length; }); if (view === 'chladni') stage.redraw(); }
   $('groups').onclick = e => { const g = e.target.dataset.g; if (g) panel(g === group ? '' : g); }; $('shut').onclick = () => panel('');
   $('zoom').oninput = e => { zoom(2 ** (e.target.value / 100) / Math.exp(aimed().goal), 40); }; $('zoomin').onclick = () => zoom(1.25); $('zoomout').onclick = () => zoom(0.8); $('straight').onclick = () => { const c = eye(); glide.cam = null; c.zoom = 1; delete c.pan; if (view === 'solid') { c.yaw = -1; c.pitch = 0.5; } else if (view === 'waves') { delete cams[id]; const top = id !== 'own' && W2.SURFACES[id].top; Object.assign(c, { yaw: top ? -Math.PI / 2 : -1, pitch: top ? 1.15 : 0.6 }); cams[id] = c; } else { c.yaw = -Math.PI / 2; c.pitch = 1.12; } sync(); };
-  const vol = W2.Volume({ $, box, lens: looking, pointer: () => drone.flying ? null : point, turning: () => turning, grips, byButton: () => byButton, running: () => running, law: () => ({ speed, fade, mass, spread }), deep: () => !!renderer && !!renderer.deep, draw: (items, c, gain) => renderer.draw(items, c, gain), sound: { flow: d => sound.flow(d), frame: () => sound.frame(), sync: () => sound.sync(), state: () => sound.state() },
+  const vol = W2.Volume({ $, box, lens: looking, pointer: () => drone.flying ? null : point, turning: () => turning, grips, byButton: () => byButton, running: () => running, law: () => ({ speed, fade, mass, spread }), deep: () => !!renderer && !!renderer.deep, gl: () => renderer && renderer.deep && renderer.gl, draw: (items, c, gain) => renderer.draw(items, c, gain), sound: { flow: d => sound.flow(d), frame: () => sound.frame(), sync: () => sound.sync(), state: () => sound.state() },
     show: g => { if (view === 'solid') panel(g); }, go: k => { if (vol.pick(k)) { history.replaceState(null, '', '#3d-' + k); sync(); } } });
   const drone = W2.Drone({ $, box, lens: looking }); let byTouch = false; $('drone').addEventListener('pointerdown', e => { byTouch = e.pointerType === 'touch'; }); $('drone').onclick = () => { panel(''); held = point = null; vol.drop(); drone.start(byTouch); };
   // Reset: the original settings of the view you are in, and the sound's.

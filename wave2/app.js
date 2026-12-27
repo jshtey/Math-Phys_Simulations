@@ -137,12 +137,12 @@
   box.addEventListener('pointerleave', () => { if (!down.size) point = null; });
   box.addEventListener('contextmenu', e => e.preventDefault());
 
-  // Scrolling up makes the brush larger, one size for each click of a wheel. Up means that your finger or the wheel
-  // moves away from you, also on a trackpad set to move the page along with your fingers: the same rule as in wave.js.
+  // Scrolling up makes the brush larger, one size for each click of a wheel. Up is what the browser calls up. Only Safari also
+  // tells that a device is set to scroll the other way round, and then up is where your finger goes: the same rule as in wave.js.
   let rolled = 0, flip = 1, lastRoll = -1e9;
   box.addEventListener('wheel', e => {
     e.preventDefault(); if (e.ctrlKey) { zoom(Math.exp(-e.deltaY * 0.01)); return; }   // a pinch on a trackpad, or Ctrl and the wheel
-    if (e.timeStamp - lastRoll > 250) { const click = e.deltaMode === 1 || (e.wheelDeltaY && Math.abs(e.wheelDeltaY) % 120 === 0); flip = e.webkitDirectionInvertedFromDevice === undefined ? (click ? 1 : -1) : e.webkitDirectionInvertedFromDevice ? -1 : 1; rolled = 0; }
+    if (e.timeStamp - lastRoll > 250) { flip = e.webkitDirectionInvertedFromDevice ? -1 : 1; rolled = 0; }
     lastRoll = e.timeStamp; rolled -= flip * Math.max(-1, Math.min(1, e.deltaY * (e.deltaMode ? 0.4 : 0.01)));
     const n = Math.trunc(rolled * 1.01); if (n) { rolled -= n; resize(n); }
   }, { passive: false });

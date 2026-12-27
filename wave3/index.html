@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Wave sim V3</title>
+<title>Wave sim V3.1</title>
 <meta name="description" content="Waves inside 3D shapes and on surfaces, with a choice of equation, harmonics and sound, solved from the wave equation.">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=3.1">
 </head>
 <body>
 <header class="head">
 <a class="back" href="../index.html" aria-label="All simulations">&#8592;<span> All simulations</span></a>
-<h1>Wave sim V3</h1>
+<h1>Wave sim V3.1</h1>
 <span class="seg" id="view" role="group" aria-label="What to look at"><button data-v="solid" aria-pressed="true">3D shapes</button><button data-v="waves" aria-pressed="false">Surfaces</button><button data-v="chladni" aria-pressed="false">Chladni<span> patterns</span></button></span>
 <nav id="groups" aria-label="Controls"><button class="btn" data-g="tools" aria-expanded="false">Tools</button><button class="btn" data-g="shapes" aria-expanded="false">Shapes</button><button class="btn" data-g="equation" aria-expanded="false">Equation</button><button class="btn" data-g="harmonics" aria-expanded="false">Harmonics</button><button class="btn" data-g="sound" aria-expanded="false">Sound</button><button class="btn" data-g="view" aria-expanded="false">View</button><button class="btn" id="drone" aria-pressed="false">Drone</button><button class="btn" data-g="about" aria-expanded="false">About</button></nav>
 </header>
@@ -50,6 +50,11 @@
   <p class="hint byshift">You pull on the plane. To move it, hold Shift and scroll. Or hold Shift and drag: a corner slides along an edge of the shape’s box, a side slides over a face of it, and anywhere else the whole plane slides. “Level” sets it straight again.</p><p class="hint bybutton">You pull on the plane. To move it, tap “Move plane” and drag: a corner slides along an edge of the shape’s box, a side slides over a face of it, and anywhere else the whole plane slides. “Level” sets it straight again.</p>
   <div class="sl"><label for="plane2">Position</label><input type="range" id="plane2" min="0" max="1000" step="1" value="500"><output id="planeout"></output></div>
   <div class="chips" id="ways" role="group" aria-label="Which way the plane lies"><button class="chip" data-v="level">Level</button><button class="chip" data-v="front">Front</button><button class="chip" data-v="side">Side</button><button class="chip" data-v="facing">Facing you</button></div>
+</section>
+<section class="on-s" data-g="tools"><h2>Room</h2>
+  <span class="seg" id="roomy" role="group" aria-label="How much room the wave has"><button data-v="auto">Auto</button><button data-v="1">1×</button><button data-v="2">2×</button><button data-v="3">3×</button><button data-v="4">4×</button></span>
+  <p class="hint">How many times wider the shape is, for waves of the same size. At 4× a wave takes four times as long to cross.</p>
+  <p class="hint" id="roomsay" aria-live="polite"></p>
 </section>
 <section class="on-ws" data-g="tools"><h2>Circle</h2>
   <div class="sl"><label for="brush">Size</label><input type="range" id="brush" min="2" max="40" step="1" value="7"><output id="brushout"></output></div>
@@ -122,12 +127,13 @@
 <section class="on-s notes" data-g="about"><h2>What is real here</h2>
 <p>The wave equation, <i>u<sub>tt</sub></i> = <i>c</i>²∇²<i>u</i>, inside a solid shape instead of on a surface. <i>u</i> is one number at every point of the inside. In a box of air it is how far the pressure is above or below normal.</p>
 <p><b>Solved from laws.</b> The shape is filled with about 200,000 small cubes (90,000 on a phone), and each trades with its six neighbors. Cubes that the wall goes through keep only the part that is inside, so a round wall is round and not a staircase. Time goes in small leapfrog steps, which keep the energy. Klein–Gordon adds the pull back, −<i>m</i>²<i>u</i>. Heat, <i>u<sub>t</sub></i> = <i>α</i>∇²<i>u</i>, runs in steps of the Runge–Kutta–Legendre kind.</p>
+<p><b>Room.</b> If your graphics card is up to it, the same law runs there on many more cubes: 8 times as many at 2×, 64 times at 4×. A wave keeps its size in cubes, so the shape is that many times wider for it. Lengths and speeds are still measured in the shape, so on the screen the circle and the waves are smaller, and a wave takes longer to cross. The card counts with 7 digits instead of 16. Before it is used, it has to give the same waves as the processor in a short test. “Auto” times your card and picks the most room that still runs smoothly. The size you choose under Sound stays the size of the shape, so the pitches don’t change.</p>
 <p><b>Walls.</b> Hard walls let nothing through: the slope of <i>u</i> across the wall is zero, as for sound in a closed box. The other kind holds <i>u</i> at zero, like the rim of a drum.</p>
 <p><b>Harmonics.</b> A standing wave is a shape with ∇²<i>f</i> = −<i>k</i>²<i>f</i> that swings in place. The cube has cosines (sines when held), the sphere has spherical Bessel functions times spherical harmonics, and the cylinder has Bessel functions times cosines. For every other shape they are calculated from the cubes.</p>
 <p><b>The sound.</b> It plays the moving wave: every harmonic at its real pitch, as loud as it is moving on the screen now. The pitches are those of air in a shape of the size you choose, with sound at 343 m/s. How long it lasts is not real: the picture runs thousands of times slower than the air. You hear the pressure at two points inside, one for each ear. Only the lowest harmonics are heard: 80 for the cube, sphere and cylinder, 40 for the others. How a real box fades, through its walls and the air’s friction, is left out, so there is no “real ring” here.</p>
 <p><b>Drawn, not solved.</b> The height on the plane shows <i>u</i>. Nothing in the air really moves up. The fog is <i>u</i> too: gold above zero, blue below, thicker where it is stronger. Waves in 3D thin out fast, so weak ones are drawn stronger, up to ten times taller, and the colors follow the strongest wave.</p>
 <p><b>Simplified.</b> A pull is a soft ball around the point you press, as wide as the circle, and it starts from rest. With hard walls its average is taken out, because nothing would pull a change of the whole inside back. Next to a held wall it is flattened to meet the wall. Friction, 2<i>γu<sub>t</sub></i>, is the same everywhere and is yours to set. Waves shorter than about ten cubes travel a little too slowly. The drone is only a camera.</p>
-<p><b>Checked</b> against exact answers: the pitches of the cube, sphere and cylinder come out within 0.2% for the 30 lowest, with both kinds of wall. A pulse followed inside the cube stays within 1% of the exact answer, and one that has crossed the sphere twice within 5%. The energy holds to a billionth.</p>
+<p><b>Checked</b> against exact answers: the pitches of the cube, sphere and cylinder come out within 0.2% for the 30 lowest, with both kinds of wall. A pulse followed inside the cube stays within 1% of the exact answer, and one that has crossed the sphere twice within 5%. The energy holds to a billionth. On the graphics card the pitches at 2× come out within 0.1%, and the energy holds to a few parts in ten thousand over 4,000 steps. That was checked with a processor standing in for a graphics card, up to 3×.</p>
 <p><b>Your own shape.</b> Type an inequality in <i>x</i>, <i>y</i> and <i>z</i>, such as <code>x^4 + y^4 + z^4 &lt; 1</code>, read from −2 to 2. Or open an .stl or .obj file: it stays on your computer. The file’s surface has to close around something. Parts thinner than two or three cubes, about 5% of the width, are lost.</p>
 <p>Sources: <a href="https://en.wikipedia.org/wiki/Wave_equation">wave equation</a>, <a href="https://en.wikipedia.org/wiki/Klein%E2%80%93Gordon_equation">Klein–Gordon equation</a>, <a href="https://en.wikipedia.org/wiki/Heat_equation">heat equation</a>, <a href="https://en.wikipedia.org/wiki/Speed_of_sound">speed of sound</a>, <a href="https://en.wikipedia.org/wiki/Helmholtz_equation">standing waves by formula</a>.</p>
 </section>
@@ -172,22 +178,23 @@
     <button class="btn" id="reset">Reset</button>
   </div>
 </main>
-<script src="exact.js"></script>
-<script src="surface.js"></script>
-<script src="shapes.js"></script>
-<script src="harmonics.js"></script>
-<script src="plate.js"></script>
-<script src="equations.js"></script>
-<script src="solid.js"></script>
-<script src="chladni.js"></script>
-<script src="voice.js"></script>
-<script src="engine.js"></script>
-<script src="sound.js"></script>
-<script src="draw.js"></script>
-<script src="brush.js"></script>
-<script src="stage.js"></script>
-<script src="volume.js"></script>
-<script src="drone.js"></script>
-<script src="app.js"></script>
+<script src="exact.js?v=3.1"></script>
+<script src="surface.js?v=3.1"></script>
+<script src="shapes.js?v=3.1"></script>
+<script src="harmonics.js?v=3.1"></script>
+<script src="plate.js?v=3.1"></script>
+<script src="equations.js?v=3.1"></script>
+<script src="solid.js?v=3.1"></script>
+<script src="card.js?v=3.1"></script>
+<script src="chladni.js?v=3.1"></script>
+<script src="voice.js?v=3.1"></script>
+<script src="engine.js?v=3.1"></script>
+<script src="sound.js?v=3.1"></script>
+<script src="draw.js?v=3.1"></script>
+<script src="brush.js?v=3.1"></script>
+<script src="stage.js?v=3.1"></script>
+<script src="volume.js?v=3.1"></script>
+<script src="drone.js?v=3.1"></script>
+<script src="app.js?v=3.1"></script>
 </body>
 </html>

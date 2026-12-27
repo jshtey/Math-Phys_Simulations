@@ -190,7 +190,7 @@ body[data-view=solid] #equations{justify-content:flex-start;gap:6px}body[data-vi
 .pick #equations{margin-bottom:0}
 @media (min-width:761px){.pick .chips{margin-bottom:0;align-items:center}.pick .chips .chip{min-height:40px}.pick #equations{margin-left:-13px}}
 @media (min-width:761px) and (max-width:1500px){.pick #equations{margin-left:-9px}}
+@media (min-width:1501px){.pick #equations{margin-right:25px}}
 .back{color:#9fb2d8;text-decoration:none;font-size:14px;white-space:nowrap;padding:8px 2px}.back:hover{color:#fff}
 @media (max-width:1360px){.back{font-size:19px}.back span{display:none}}
-@media (min-width:1501px){.pick #equations{margin-right:25px}}
 @media (max-width:480px){.back{padding:8px 0}.head{column-gap:7px}.head h1{font-size:16px}#view button{padding-left:9px;padding-right:9px}}
