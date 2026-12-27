@@ -106,7 +106,7 @@ class World {
   /** The 2 m ground changed in this box: draw those tiles again */
   redraw(b) { for (const t of this.tiles) { if (t.i > b.i1 || t.i + t.iw < b.i0 || t.j > b.j1 || t.j + t.jh < b.j0) continue; t.mesh.forEach(m => { if (m) { this.near.remove(m); m.geometry.dispose(); } }); t.mesh = []; t.on = -1; } }
   /** Trees cut (on: true) or back again: [[number, x, z]] */
-  fell(list, on) { for (const [i] of list) { const [I, k] = this.farTree[i]; if (on) for (const q of [0, 5, 10]) I.instanceMatrix.array[16 * k + q] = 0; else I.instanceMatrix.array.set(this.treeM.subarray(16 * i, 16 * i + 16), 16 * k); I.instanceMatrix.needsUpdate = true; } this.treeAt.set(1e9, 0, 0); }
+  fell(list, on) { for (const [i] of list) { const [I, k] = this.farTree[i]; if (on) for (const q of [0, 5, 10]) I.instanceMatrix.array[16 * k + q] = 0; else { this.treeM[16 * i + 13] = this.land.height(this.treeM[16 * i + 12], this.treeM[16 * i + 14]) - 0.25; I.instanceMatrix.array.set(this.treeM.subarray(16 * i, 16 * i + 16), 16 * k); } I.instanceMatrix.needsUpdate = true; } this.treeAt.set(1e9, 0, 0); }
   /** The graded beds, jumps and pipe as finer snow over the 2 m grid, and the rails */
   parkland() {
     const K = this.land.park, B = Park.EDGE, a = K.jumps, p = K.pipe, range = this.range, parts = []; this.parkSnow = this.ground(null, [0, 0, 1, 1], true, true); this.S.add(this.site(a));
@@ -140,8 +140,9 @@ class World {
     const m = new T3.Mesh(join(parts), this.paint); m.castShadow = m.receiveShadow = true; this.S.add(m);
   }
   // ---------- lifts ----------
-  gear() {
-    this.spin = []; const steel = 0x5d6a70, dark = 0x2b3336, Y = V(0, 1, 0); this.lifted = this.lifts.map(l => {
+  /** Everything of one lift that does not move along: towers, stations, huts, boards, wheels, rope */
+  liftMesh(l) {
+    const steel = 0x5d6a70, dark = 0x2b3336, Y = V(0, 1, 0); 
       const D = l.plan, g = l.gauge / 2, G = new T3.Group(), o = l.o, h = (x, z) => this.land.height(...l.place(x, z)), parts = [], yellow = 0xf2b705; G.position.set(o.a[0], 0, o.a[1]); G.rotation.y = -atan2(o.u[1], o.u[0]);
       D.towers.forEach(t => { const y0 = h(t.x, 0) - 2, beam = t.y + 0.85, top = beam + 0.7; parts.push(cyl(0.3, 0.52, top - y0, steel, move(t.x, (top + y0) / 2, 0), 12), cyl(0.75, 0.85, 2.6, 0x9aa3a5, move(t.x, y0 + 1.3, 0), 12), box(0.3, 0.3, 2 * g + 1.3, steel, move(t.x, beam, 0, 0, 0, t.tilt)), box(0.8, 0.05, 2 * g + 0.4, 0x4a5559, move(t.x - 0.5, beam + 0.45, 0)));
         for (const s of [-1, 1]) for (const [sd, k] of t.side ? [[t.side, t.count]] : [[1, t.count], [-1, t.count]]) { const n = min(k, 12), c = (u, v) => [t.x + u * cos(t.tilt) - v * sin(t.tilt), t.y + u * sin(t.tilt) + v * cos(t.tilt)]; for (let q = 0; q < n; q++) { const a = (q - (n - 1) / 2) * 0.46 / 12, [x, y] = c(12 * sin(a), -sd * (12 * (1 - cos(a)) + 0.23)); parts.push([tint(new T3.CylinderGeometry(0.2, 0.2, 0.12, 9), 0x20272a), move(x, y, s * g, PI / 2)]); } const [x, y] = c(0, -sd * 0.23); parts.push(box((n - 1) * 0.46 + 0.3, 0.14, 0.07, 0x3a464b, move(x, y, s * (g + 0.14), 0, 0, t.tilt)), rod([t.x, beam, s * (g + 0.35)], [x, y, s * (g + 0.15)], 0.07, dark)); } });
@@ -152,7 +153,14 @@ class World {
         // boards at the loading place
         const boards = o.shared || k === 'lo'; if (boards) for (const [d, col, txt] of [[-1.5, 0xc3281c, 'WAIT'], [4.2, 0x1f9d4d, 'LOAD']]) { const s = k === 'lo' ? 1 : -1, x = E.x - q * d * (k === 'lo' ? 1 : 1), z = s * (g + 1.9); parts.push(rod([x, h(x, z), z], [x, h(x, z) + 1.5, z], 0.04, dark), box(0.05, 0.56, 1.0, col, move(x, h(x, z) + 1.55, z)), box(0.12, 0.05, 2.7, col, move(x, h(x, s * g) + 0.02, s * g))); G.add(this.word(txt, x, h(x, z) + 1.55, z, s)); } }
       for (const q of o.stops) { const s = q.unload ? [1, -1] : [1]; for (const z of s) { const x = q.x + 3 * z, zz = z * (g + 5), hy = h(x, zz); parts.push(box(2.6, 2.5, 2.4, 0x6e4730, move(x, hy + 1.2, zz)), box(3.2, 0.3, 3, 0xf3f7fa, move(x, hy + 2.6, zz)), box(2.66, 0.8, 1.7, 0x23333a, move(x, hy + 1.6, zz - z * 0.4))); } }
-      const M = new T3.Mesh(join(parts), this.shiny); M.castShadow = M.receiveShadow = true; G.add(M); this.S.add(G); G.updateMatrixWorld(); return { l, G, inv: G.matrixWorld.clone().invert(), rope: this.rope(l, G) }; });
+      const M = new T3.Mesh(join(parts), this.shiny); M.castShadow = M.receiveShadow = true; G.add(M); this.S.add(G); G.updateMatrixWorld(); return { l, G, inv: G.matrixWorld.clone().invert(), rope: this.rope(l, G) };
+  }
+  /** Draw a lift again after its line has changed */
+  relift(l) { const i = this.lifted.findIndex(g => g.l === l); this.S.remove(this.lifted[i].G); this.lifted[i].G.traverse(m => { if (m.geometry) m.geometry.dispose(); }); this.spin = this.spin.filter(s => s.l !== l); this.lifted[i] = this.liftMesh(l); this.hangers(); }
+  /** Room for every chair there is */
+  hangers() { const total = this.lifts.reduce((a, l) => a + l.at.length, 0); for (const k of ['chairs', 'bars']) { const o = this[k]; if (o.instanceMatrix.count >= total) continue; const n = new T3.InstancedMesh(o.geometry, o.material, total + 100); n.castShadow = true; n.frustumCulled = false; this.S.remove(o); o.dispose(); this.S.add(this[k] = n); } }
+  gear() {
+    this.spin = []; this.lifted = this.lifts.map(l => this.liftMesh(l));
     const seatW = this.seatW = 0.54, W = 4 * seatW, m = 0x4a565b, pad = 0x1d2b38, bar = 0xd9dfe1, c = [rod([0, 0.08, 0], [-0.1, -0.55, 0], 0.05, m), rod([-0.1, -0.55, 0], [-0.42, -2.15, 0], 0.045, m), rod([-0.42, -2.15, -W / 2], [-0.42, -2.15, W / 2], 0.04, m), box(0.3, 0.2, 0.18, 0xf2b705, move(0, 0.02, 0))]; for (const s of [-1, 1]) c.push(rod([-0.42, -2.15, s * W / 2], [-0.4, -3.5, s * W / 2], 0.035, m), rod([-0.4, -3.5, s * W / 2], [0.16, -3.56, s * W / 2], 0.03, m), rod([-0.38, -3.22, s * W / 2], [0.05, -3.26, s * W / 2], 0.028, m)); c.push(box(0.5, 0.075, W, pad, move(-0.13, -3.58, 0, 0, 0, 0.05)), box(0.07, 0.42, W, pad, move(-0.4, -3.26, 0, 0, 0, 0.12))); this.SEAT = -3.54;
     const total = this.lifts.reduce((a, l) => a + l.at.length, 0); this.chairs = new T3.InstancedMesh(join(c), this.shiny, total); this.chairs.castShadow = true; this.chairs.frustumCulled = false; this.S.add(this.chairs);
     // the bar comes down on every chair but those of Chairs 1 and 6, which have none
@@ -203,7 +211,7 @@ class World {
       for (const c of L) { p.set(c.rx - c.x, c.ry - c.y, c.rz - c.z).normalize(); q.setFromUnitVectors(DOWN, p).multiply(q2.setFromAxisAngle(Y, c.dir)); m.compose(p.set(c.x, c.y, c.z), q, one).premultiply(GW); this.chairs.setMatrixAt(n++, m); const d = hypot(c.x - ex.x, c.y - 3 - ex.y, c.z - ex.z), mine = o.ride && o.ride.chair === c.c; if (mine) this.ridden = m.clone(); const M = m.clone();
         if (bar && d < 500) { const lx = c.strand === 0 ? min(c.x - l.plan.lo.x, (l.o.shared ? l.o.top : l.plan.hi.x) - c.x) : c.strand === 1 && l.o.shared ? min(l.plan.hi.x - c.x, c.x - l.o.top) : 0, dn = c.c.n ? clamp((lx - 14) / 9, 0, 1) : 0; this.bars.setMatrixAt(nb++, m2.compose(p.set(-0.4, -2.75, 0), q2.setFromAxisAngle(V(0, 0, 1), 1.9 * (1 - dn)), one).premultiply(M)); }
         const sit = this.sitting(l, c); c.c.who.forEach((id, k) => { if (!id || id < 0) return; const S = this.seatM(M, k); if (d < nearR) want(d, () => Pe.add(S, sit < 1 ? People.blend(B.wait, B.sit, sit) : B.sit, id, { look: 0.5 * sin(l.t * 0.3 + id) })) ; else if (d < 2200) Pe.addFar(S, 'sit', id); }); }
-      this.queue(l, GW, ex, want, nearR); }
+      if (!l.held) this.queue(l, GW, ex, want, nearR); }
     this.chairs.count = n; this.bars.count = nb; this.chairs.instanceMatrix.needsUpdate = this.bars.instanceMatrix.needsUpdate = true;
     if (this.crowd) { for (const r of this.crowd.list) { const d = hypot(r.x - e.x, r.y - e.y, r.z - e.z); if (d > 2600) continue; const S = this.stand(r.x, r.y + (r.down ? 0.12 : 0), r.z, r.dir, r.down ? 1.35 : r.lean); if (d < nearR) want(d, () => r.down && !r.board ? Pe.add(S, B.lie, r.id, {}) : r.board ? Pe.add(S.multiply(SIDE[r.id % 3 ? 0 : 1]), r.down ? B.rideLow : B.ride, r.id, { ski: false, poles: false, board: 1, turn: r.id % 3 ? -0.35 : 0.35, look: r.id % 3 ? -0.85 : 0.85 }) : Pe.add(S, B.glide, r.id, { side: -0.1 * r.lean, turn: -0.25 * r.lean, bow: 0.4 * r.lean, wedge: r.run.level === 'novice' ? 0.25 : 0 })); else Pe.addFar(S, 'glide', r.id); }
       for (const r of this.crowd.off) { if (r.X === undefined) continue; const y = this.land.height(r.X, r.Z), d = hypot(r.X - e.x, y - e.y, r.Z - e.z), S = this.stand(r.X, y, r.Z, r.dir + atan2(r.l.o.u[1], r.l.o.u[0]), clamp(r.turn * 0.2, -0.3, 0.3)); if (d < nearR) { const f = clamp(r.t / 0.9, 0, 1); want(d, () => Pe.add(S, f < 1 ? People.blend(B.sit, B.wait, f) : People.blend(B.wait, B.glide, clamp((r.t - 1) / 1, 0, 1)), r.id, {})); } else Pe.addFar(S, 'stand', r.id); } }

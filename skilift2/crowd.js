@@ -8,11 +8,14 @@ const PACE = { novice: 5, easy: 8, intermediate: 11, advanced: 10, expert: 8.5, 
 class Crowd {
   constructor(land, lifts, most = 260) {
     this.land = land; this.lifts = lifts; this.most = most; this.list = []; this.id = 10000; this.off = [];   // off: just got up from a chair
-    this.bottoms = []; this.tops = []; for (const l of lifts) { const o = l.o, L = o.x1; this.bottoms.push({ l, at: 'lo', p: l.place(-4, 0) }); for (const q of o.stops) if (q.load) this.bottoms.push({ l, at: 'mid', p: l.place(q.x, 0) }); if (o.shared) { this.bottoms.push({ l, at: 'hi', p: l.place(L + 4, 0) }); this.tops.push({ l, at: 'top', p: l.place(o.top, 0) }); } else this.tops.push({ l, at: 'hi', p: l.place(L, 0) }); }
-    this.graph(); for (const l of lifts) l.onUnload = (c, at) => this.unload(l, c, at);
+    this.ends(); this.graph(); for (const l of lifts) l.onUnload = (c, at) => this.unload(l, c, at);
     this.off = [];
     const good = land.runs.filter(r => this.goes[r.id] !== null); for (let i = 0; i < most * 0.62; i++) { const r = good[floor(rnd() * good.length)], s = rnd() * r.length; this.start(r, s, ++this.id, null); }
   }
+  /** Where the lifts begin and end */
+  ends() { this.bottoms = []; this.tops = []; for (const l of this.lifts) { const o = l.o, L = o.x1; this.bottoms.push({ l, at: 'lo', p: l.place(-4, 0) }); for (const q of o.stops) if (q.load) this.bottoms.push({ l, at: 'mid', p: l.place(q.x, 0) }); if (o.shared) { this.bottoms.push({ l, at: 'hi', p: l.place(L + 4, 0) }); this.tops.push({ l, at: 'top', p: l.place(o.top, 0) }); } else this.tops.push({ l, at: 'hi', p: l.place(L, 0) }); } }
+  /** A lift has moved: find out again which runs lead where */
+  relink(l) { this.off = this.off.filter(r => r.l !== l); this.ends(); this.graph(); }
   /** What follows each run: {run, s} choices, 'end' at a lift, null for a dead end. */
   graph() {
     const R = this.land.runs, near = (p, r) => { let d = 1e9, s = 0; r.p.forEach((q, i) => { const e = hypot(q[0] - p[0], q[1] - p[1]); if (e < d) { d = e; s = r.at[i]; } }); return { d, s }; }, lift = p => this.bottoms.some(b => hypot(b.p[0] - p[0], b.p[1] - p[1]) < 75);

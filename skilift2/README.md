@@ -25,3 +25,10 @@ The Mt. Baker ski area on its real lidar ground: Chairs 1 to 8, the mapped runs,
 - `builder.js` (`Builder`): your own jumps and rails on any slope of 6 to 62 %. `plan(land, {k, x, z, dir})` fits an even bed to the ground and solves the landing for that slope (`Park.jump`), or says why not; `add` and `remove` change the ground and put it back exactly. Test: `tests/builder.js`. Limits: at most 4 m of snow moved, no two pieces within 8 m, inside the 2 m ground only. Page part: `build.js`.
 - `night.js`: a first try at night skiing. To take it out, delete the file and its line in `index.html`. Laws: inverse square and angle of the light, moonlight has sunlight's colors. Measured: full moon 0.25 lux (0.05 to 0.3, Wikipedia, Lux). Estimate: 20 lux under the lamps, 400 lumen headlamp, 10 m poles, all places made up. Simple: moonlight is drawn 4 times too bright, lamps cast no shadows, the stars are not the real sky.
 - `look.js`: clothes, hat, goggles, skis, skin. Drawing only.
+
+## Build menu (V3.1)
+`tools.js` is the menu, the mouse and the circle on the ground; each tool is an entry in `F.box`. `move.js` moves lifts, `hang.js` is the worker that hangs the new rope.
+`chairs.js`: `Baker.near(land, options, a, b, end)` finds the nearest line that can be built, `Baker.moved()` gives the options for it, `new FixedLift(options)` hangs the rope. Test: `node tests/move.js` (about 90 s).
+- Laws: the rope (rope.js), free fall, the whip after a drop.
+- Design rules: tower places and heights, rope size, motor, at most 41 degrees of bend at a tower and 45 degrees into a station.
+- Simple: a lift in the air is stiff and stands still, no air drag, towers never break.
