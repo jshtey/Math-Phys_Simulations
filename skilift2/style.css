@@ -116,5 +116,6 @@ header{padding-right:72px;flex-wrap:nowrap}header:has(#home:not([hidden])){flex-
 
 /* Park builder and night */
 .mine{display:flex;align-items:center;gap:6px;margin-top:8px}.mine b{flex:1}.mine button{background:var(--tint);padding-inline:12px}.row.three{grid-template-columns:1fr 1.6fr 1fr;margin-top:8px}.row.three button{padding-inline:4px}#buildPut[aria-disabled=true]{opacity:.45}[data-own^=kind]{font-size:14px!important;padding-inline:0!important}#buildSay{min-height:2.7em;margin-bottom:0}.touch{margin-top:6px}@media(pointer:fine){#panel .touch{display:none}}@media(pointer:coarse){#panel .keys{display:none}}
-.tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(68px,1fr));gap:6px;margin-top:4px}.tools button{background:var(--tint);padding-inline:6px}.tools button[aria-pressed=true]{background:var(--ink);color:#fff}
+.tools{display:flex;align-items:center;gap:5px;margin-top:6px}.tools b{width:46px;flex:none;font-size:14px}.tools button{flex:1;background:var(--tint);padding-inline:2px;min-height:38px;font-size:15px}.tools button[aria-pressed=true]{background:var(--ink);color:#fff}
 .building #fly :is(.row,.ends,p){display:none}
+.slide{display:flex;justify-content:space-between;margin-top:8px;font-size:14px}.slide output{color:var(--soft)}.slide+input{margin:-4px 0 -6px}

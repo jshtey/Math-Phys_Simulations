@@ -14,11 +14,12 @@ function hang(o) { return new Promise((ok, no) => { const id = ++job, plain = {}
 /** Trees under the new line are cut, and come back when the lift leaves */
 function clear(l) { const T = S.land.trees, L = l.o.x1; if (l.cut) { for (const [i, x, z] of l.cut) { T.x[i] = x; T.z[i] = z; } S.view.fell(l.cut, false); l.cut = null; } if (!top(l)) return; l.cut = []; for (let i = 0; i < T.n; i++) { if (T.x[i] > 1e6) continue; const [u, v] = l.back(T.x[i], T.z[i]); if (u > -16 && u < L + 16 && abs(v) < (u < 24 || u > L - 24 ? 13 : 7)) { l.cut.push([i, T.x[i], T.z[i]]); T.x[i] = T.z[i] = 1e7; } } S.view.fell(l.cut, true); }
 /** The lift stands on its new line from now on */
-function stand(l, o) { Object.assign(l.o, o); l.o.rest = o.rest; l.rebuild(); l.line = null; l.held = false; S.view.relift(l); clear(l); S.crowd.relink(l); F.rewall(); F.resign(); }
+function stand(l, o) { Object.assign(l.o, o); l.o.rest = o.rest; l.rebuild(); l.line = null; l.held = false; S.view.relift(l); clear(l); S.crowd.relink(l); F.rewall(); F.resign(); F.lineIs(l); }
 const keep = () => { try { localStorage.setItem('skilift-lifts', JSON.stringify(Object.fromEntries(S.lifts.filter(top).map(l => [l.o.key, l.o.turned ? [l.o.b, l.o.a] : [l.o.a, l.o.b]])))); } catch (e) {} };
 /** Work out the lift between a and b: its options with the rope at rest */
-async function plan(l, a, b) { const o = Baker.moved(S.land, l.o, a, b), h = l.o.home; o.rest = !o.tall && !(F.dug && F.dug(o)) && h.rest || await hang({ ...l.o, ...o }); return o; }
-F.replan = async l => { const a = l.o.a, b = l.o.b, o = await plan(l, a, b); if (same(l, a, b) && !l.held) stand(l, o); };
+async function plan(l, a, b) { const o = Baker.moved(S.land, l.o, a, b), h = l.o.home; o.rest = !o.tall && h.rest || await hang({ ...l.o, ...o }); return o; }
+/** The ground under a lift changed: new towers, and the rope hung again. Returns what is wrong, or ''. */
+F.replan = async l => { if (l.busy || l.held) return 'busy'; const a = l.o.a, b = l.o.b, t = Baker.sketch(S.land, l.o, a, b); if (t.why) return t.why; l.busy = true; try { stand(l, await plan(l, a, b)); } catch (e) { return 'The rope would not hang there'; } finally { l.busy = false; } return ''; };
 
 // ---------- picking ----------
 const post = (l, x, y) => { const p = l.place(x, 0); return [p[0], y, p[1]]; };
@@ -43,7 +44,7 @@ async function put(fall) { const h = hold; if (!h || h.go) return; const l = h.l
   const down = h.e ? Promise.resolve() : new Promise(r => h.down = r); try { const [o] = await Promise.all([plan(l, h.a, h.b), down]); undo.push({ l, ab: h.from }); if (undo.length > 40) undo.shift(); stand(l, o); keep(); if (fall && h.hit) crash(l, h.hit); else { S.hush(); done(l, h.off); } } catch (e) { back(h); F.sayTool('That did not work. The lift is back where it was.'); console.warn(e); } l.busy = false; hold = null; F.stroke('new'); F.toolBody(); if (watch) tell(); else F.sayTool(told); }
 let told = ''; const done = (l, off) => { told = `${l.o.name} is ${ft(l.o.slant)} long now, with ${l.plan.towers.length} towers up to ${ft(max(...l.plan.towers.map(t => t.h)))} tall.` + (l.o.turned ? ' The low end is now the bottom.' : '') + (off ? ` Moved ${ft(off)}: it was too steep right there.` : ''); };
 /** The towers stop dead; rope and chairs arrive with the speed of the fall */
-function crash(l, v) { S.hush(); l.goLive(); const r = l.rope; for (let i = 0; i < r.N; i++) if (r.on[i]) r.vy[i] -= v; watch = { l, v, t: 0, most: 0 }; }
+function crash(l, v) { if (F.thump) F.thump(v / 25); S.hush(); l.goLive(); const r = l.rope; for (let i = 0; i < r.N; i++) if (r.on[i]) r.vy[i] -= v; watch = { l, v, t: 0, most: 0 }; }
 const tell = () => { const w = watch; F.sayTool(`${w.l.o.name} hit the ground at ${round(w.v * 2.23694)} mph. ` + (w.l.rope.broken ? 'The rope broke! A crew hangs a new one.' : `The rope whipped with up to ${kN(w.most)}. It breaks at ${kN(w.l.rope.strength)}.`)); };
 function back(h) { const l = h.l; l.held = l.busy = false; const g = view(l); g.G.position.set(l.o.a[0], 0, l.o.a[1]); g.G.rotation.y = -atan2(l.o.u[1], l.o.u[0]); g.G.updateMatrixWorld(); g.inv.copy(g.G.matrixWorld).invert(); }
 function cancel() { if (!hold || hold.go) return; back(hold); hold = null; F.stroke('new'); F.toolBody(); }
@@ -67,6 +68,6 @@ const touch = matchMedia('(pointer:coarse)').matches; F.box.move = {
     if (!watch) F.sayTool(over ? over.e ? nameEnd(over.l, over.e) + '. Click it, then click where it should go.' : over.l.o.name + '. Click to pick it up.' : told || (touch ? 'Tap a lift to pick it up. Tap a yellow ring to move that end.' : 'Click a lift to pick it up. Click a yellow ring to move that end.')); if (over) told = ''; } };
 $('panel').addEventListener('click', e => { const b = e.target.closest('[data-move]'); if (!b) return; const [a, v] = b.dataset.move.split(':'); if (a === 'set') put(false); else if (a === 'fall') put(true); else if (a === 'cancel') cancel(); else if (a === 'undo') unmove(); else if (a === 'home') home(); else if (a === 'turn' && hold) hold.turn += +v * PI / 18; else if (a === 'up') up = min(400, up * 1.6); });
 addEventListener('keydown', e => { if (e.key === 'Escape' && hold && !hold.go) { e.stopImmediatePropagation(); cancel(); } }, true);
-const b0 = F.boot; F.boot = () => { b0(); let o = {}; try { o = JSON.parse(localStorage.getItem('skilift-lifts') || '{}'); } catch (e) {} (async () => { for (const l of S.lifts) { const q = o[l.o.key]; if (q && q.length === 2 && q.flat().every(Number.isFinite)) try { await jump(l, ...q); } catch (e) { console.warn(e); } } })(); };
+const b0 = F.boot; F.boot = () => { b0(); let o = {}; try { o = JSON.parse(localStorage.getItem('skilift-lifts') || '{}'); } catch (e) {} (async () => { await F.landed; for (const l of S.lifts) { const q = o[l.o.key]; if (q && q.length === 2 && q.flat().every(Number.isFinite)) try { await jump(l, ...q); } catch (e) { console.warn(e); } } })(); };
 F.holding = () => hold;
 }

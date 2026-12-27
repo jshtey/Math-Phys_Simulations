@@ -19,6 +19,8 @@ class Cover {
   }
   /** What never changes about a spot: height, slope x and z, how far it stands over the ground around it, trees */
   look(x, z, o, k) { const L = this.land, y = L.height(x, z), s = L.slope(x, z, 6); let a = 0; for (let i = 0; i < 6; i++) a += L.height(x + 40 * cos(i * PI / 3), z + 40 * sin(i * PI / 3)); let t = 0; if (L.inside(x, z)) L.near(x, z, 9, () => t++); else t = L.forest(x, z) * 0.5; o[k] = y; o[k + 1] = s.gx; o[k + 2] = s.gz; o[k + 3] = y - a / 6; o[k + 4] = min(1, t / 4); }
+  /** The ground changed between these places */
+  relook(x0, z0, x1, z1) { const L = this.land; for (let j = max(0, floor((z0 - L.z0) / CELL) - 10); j <= min(this.h - 1, (z1 - L.z0) / CELL + 10); j++) for (let i = max(0, floor((x0 - L.x0) / CELL) - 10); i <= min(this.w - 1, (x1 - L.x0) / CELL + 10); i++) this.look(L.x0 + i * CELL, L.z0 + j * CELL, this.shape, (j * this.w + i) * 5); }
   /** Shares [ice, slush, powder] from the shape of a spot */
   judge(o, k, groom, rode) {
     const [y, gx, gz, over, trees] = [o[k], o[k + 1], o[k + 2], o[k + 3], o[k + 4]], g = hypot(gx, gz), up = 1 / hypot(1, g), S = this.sun, lit = this.clear * max(0, (S[1] - gx * S[0] - gz * S[2]) * up), wind = (gx * cos(3.93) - gz * sin(3.93)) * -1;   // wind from the southwest: positive where the slope faces it

@@ -32,3 +32,15 @@ The Mt. Baker ski area on its real lidar ground: Chairs 1 to 8, the mapped runs,
 - Laws: the rope (rope.js), free fall, the whip after a drop.
 - Design rules: tower places and heights, rope size, motor, at most 41 degrees of bend at a tower and 45 degrees into a station.
 - Simple: a lift in the air is stiff and stands still, no air drag, towers never break.
+
+### Land (`earth.js`, page part `shape.js`)
+`new Earth(land)`: `begin()`, then `lift/build/dig(x, z, radius, meters)` or `drop(x, z, radius, m3)`, `settle()` each frame until false, `end()` gives an undo step; `save()/restore()`, `reset()`. Test: `node tests/earth.js`.
+- Laws: land is kept, to the cubic meter; what you let go falls at 9.81 m/s2.
+- Measured: piled snow stands at up to 38 degrees (Wikipedia, Angle of repose, from Telluride Magazine). Ground that was steeper when you came may stay so.
+- Simple: one material, slides without momentum (no avalanches), trees ride along, 3 m of snow over the earth is chosen, at most 150 m down and 250 m up. The park, moguls, buildings and the map's edge keep their shape.
+
+### Water (`pool.js`, worker `wet.js`, solver `lib/water.js`)
+`lib/water.js` is an unchanged copy of `engine/water.js` from the land and water engine. `new Pool({n, cell, x0, z0, z})`: `pour`, `take`, `rain(mm/h)`, `ground`, `open` (move the window), `run(seconds, ms)`.
+- Laws: shallow water equations, water is kept. Skier in water: drag with 1000 kg/m3.
+- Fit: Manning 0.035 for stream beds (USGS WSP 2339). Estimate: a skier's legs are 0.3 m wide together.
+- Simple: a window of 960 m (640 m on phones) of 4 m squares; what leaves it is gone. No splashes, nothing soaks in, freezes or melts snow. Water is not remembered after a reload.
