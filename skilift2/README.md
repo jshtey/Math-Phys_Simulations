@@ -13,5 +13,6 @@ The Mt. Baker ski area on its real lidar ground: Chairs 1 to 8, the mapped runs,
 
 - `rope.js` (`RopeLoop`): moving rope loop on towers. Test: `node tests/test.js ropes`. Limits: no sideways wind, no rope bending stiffness.
 - `chairs.js` (`FixedLift`): any fixed-grip chairlift from its ends, towers and ground. Limits: straight lines, no detachable grips.
-- `skier.js` (`Skier`): needs only `ground(x, z)` and an optional `hit(x, y, z, r)`. Limits: one ski, no fore-and-aft balance, one kind of snow; steering, leg and balance numbers are fitted.
+- `skier.js` (`Skier`): needs only `ground(x, z)` and an optional `hit(x, y, z, r)`. Limits: one ski, no fore-and-aft balance; steering, leg and balance numbers are fitted. `Skier.SNOW` holds four kinds of snow (`skier.snow = Skier.SNOW.powder`); edge grip on ice, slush and powder is an estimate. Tests: `tests/ski.js`, `tests/jumps.js`, `tests/snow.js`.
+- `park.js` (`Park`): jump landings with the same small fall at every speed (Hubbard's equation, no air drag), rails, and a halfpipe with exact walls. `touch(x, y, z)` gives the nearest snow, its normal and the gap. Test: `tests/park.js`. Limits: two fixed sites; halfpipe walls are the same along their length.
 - `land.js`: 16-bit height PNG reader (browser and Node), tree lookup. `people.js`: jointed bodies.
