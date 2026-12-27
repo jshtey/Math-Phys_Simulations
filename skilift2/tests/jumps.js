@@ -1,0 +1,5 @@
+/* node tests/jumps.js : many quick jumps out of turns. Prints how many end in a fall; none may be a spin nobody asked for. */
+const S = require('../skier.js'), PI = Math.PI, plane = d => ({ ground: x => -Math.tan(d * PI / 180) * x }); let n = 0, falls = 0, bad = 0, off = 0; const why = {};
+for (const d of [6, 12, 18, 25]) for (const v of [4, 7, 10, 13, 16]) for (const turn of [0.3, 0.8, 1.5]) for (const press of [0.05, 0.15, 0.3, 0.6]) for (const keep of [0, 1]) for (const side of [-1, 1]) {
+  const s = new S(plane(d)).reset(0, 0, 0, v), run = (T, f) => { for (let t = 0; t < T && !s.down; t += 1 / 60) { f && f(); s.step(1 / 60); } }; s.input.turn = side; run(turn); if (s.down) { off++; continue; } s.input.crouch = 1; run(press); s.input.crouch = 0; s.jump(); if (!keep) s.input.turn = 0; let most = 0; run(2, () => { if (s.air) most = Math.max(most, Math.abs(s.turned)); }); n++; if (most > 0.7) bad++; if (s.down) { falls++; why[s.why] = (why[s.why] || 0) + 1; } }
+console.log(`${n} quick jumps out of turns: ${falls} falls, ${bad} spins nobody asked for, ${off} fell before the jump`, why); process.exit(falls > n * 0.01 || bad ? 1 : 0);
