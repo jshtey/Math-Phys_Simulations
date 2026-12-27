@@ -1,4 +1,4 @@
-# Ski lift V2.8
+# Ski lift V3
 
 The Mt. Baker ski area on its real lidar ground: Chairs 1 to 8, the mapped runs, trees, skiers. What is measured, solved, fitted, estimated and simplified is listed on the page under About.
 

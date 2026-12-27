@@ -3,7 +3,7 @@
    FIT       How hard a skier can throw a spin or a flip (skier.js: WIND, FLIP). SKILL: judging the time in the air and folding to match. In Easy the skier leaves out what the jump is too small for; in Real life they try it anyway. */
 (function (root) {
 'use strict';
-const { PI, abs, min, max, sign, round, hypot } = Math, clamp = (v, a, b) => v < a ? a : v > b ? b : v, G = 9.81, LIMIT = { spin: 15, flip: 30 }, BODY = { spin: [3.2, 1.9], flip: [11, 4.6] }, SPARE = 0.1, UP = 1.6;   // UP: m/s that springing up adds, as skier.js gives it
+const { PI, abs, min, max, sign, round, hypot } = Math, clamp = (v, a, b) => v < a ? a : v > b ? b : v, G = 9.81, LIMIT = { spin: 15, flip: 30 }, BODY = { spin: [3.2, 1.9], flip: [11, 4.6] }, SPARE = 0.1, LATE = 0.4, UP = 1.6;   // UP: m/s that springing up adds, as skier.js gives it
 class Tricks {
   constructor() { this.clear(); }
   clear() { this.plan = this.on = this.last = null; this.note = ''; }
@@ -14,8 +14,16 @@ class Tricks {
   static time(s, up = 0, lip = 0) { const g = s.world.ground; let x = s.x, y = s.y, z = s.z, vy = s.vy + up, t = 0; if (lip > 0) { const v = hypot(s.vx, s.vz) || 1, a = s.vx / v, b = s.vz / v, d = max(0, lip - 0.2); x += a * d; z += b * d; y = g(x, z) + 1; vy = v * (g(x, z) - g(x - a * 2, z - b * 2)) / 2 + up; } const h = 0.02; while (t < 5) { t += h; vy -= G * h; x += s.vx * h; z += s.vz * h; y += vy * h; if (vy < 0 && y - g(x, z) < 0.95) break; } return t; }
   /** What is left of a wish in T seconds of air */
   static fits(p, T) { const go = max(0.1, T - SPARE), fastest = k => 0.95 * LIMIT[k] / BODY[k][1] * go, q = { ...p }; while (abs(q.flip) * 2 * PI > fastest('flip')) q.flip -= sign(q.flip); while (abs(q.spin) * PI > fastest('spin')) q.spin -= sign(q.spin); return q; }
-  /** Momentum so the turn is done in T seconds with the body half folded, or as much as the skier has */
-  static push(p, T) { const go = max(0.25, T - SPARE), I = (k, f) => BODY[k][0] + (BODY[k][1] - BODY[k][0]) * f, one = (k, a, f) => clamp(a / go * I(k, f), -LIMIT[k], LIMIT[k]), flip = one('flip', p.flip * 2 * PI, 0.55), f = flip ? clamp((BODY.flip[0] - abs(flip) * go / (abs(p.flip) * 2 * PI)) / (BODY.flip[0] - BODY.flip[1]), 0, 1) : 0.55; return { flip, spin: one('spin', p.spin * PI, f) }; }   // both turns share one fold
+  /** Momentum so the turn is done in T seconds with the body half folded, or as much as the skier has. done: turned so far (rad) */
+  static push(p, T, done = { spin: 0, flip: 0 }, help = 1) { const go = max(0.25, T - SPARE), I = (k, f) => BODY[k][0] + (BODY[k][1] - BODY[k][0]) * f, one = (k, a, f) => clamp(a / go * I(k, f), -LIMIT[k] * help, LIMIT[k] * help), toF = p.flip * 2 * PI - done.flip, flip = p.flip ? one('flip', toF, 0.55) : 0, f = flip ? clamp((BODY.flip[0] - abs(flip) * go / max(0.1, abs(toF))) / (BODY.flip[0] - BODY.flip[1]), 0, 1) : 0.55; return { flip, spin: p.spin ? one('spin', p.spin * PI - done.spin, f) : 0 }; }   // both turns share one fold
+  /** A trick asked for in the air: '' if it goes, or why it doesn't. A real skier pushes off the snow, so in Real life a press counts only up to LATE seconds after the takeoff (SIMPLE: it is taken as part of that push). HELP, a game rule and no physics: in Easy it counts later too, and is up to 1.6 times as strong. */
+  throwIn(kind, s) {
+    const T = Tricks.time(s), o = { ...(this.on || { spin: 0, flip: 0, grab: 0, t: 0 }) }, help = s.easy ? 1.6 : 1, fast = (k, a) => abs(a) <= 0.95 * help * LIMIT[k] / BODY[k][1] * (T - SPARE); if (kind === 'grab') { o.grab = 1; this.last = this.on = o; return ''; } if (!s.easy && s.air > LATE) return 'Too late: push as you leave the snow';
+    const sg = kind === 'left' || kind === 'front' ? -1 : 1, k = kind === 'left' || kind === 'right' ? 'spin' : 'flip'; if (o[k] * sg < 0) return ''; const now = k === 'spin' ? s.turned : s.flip, one = k === 'spin' ? PI : 2 * PI;
+    let g = k === 'spin' && !o.spin ? 2 : 1; if (g === 2 && !fast(k, sg * 2 * one - now)) g = 1; const to = o[k] + sg * g; if (!fast(k, to * one - now) && (s.easy || o[k])) return 'Not enough air left'; o[k] = to; const m = Tricks.push(o, T, { spin: s.turned, flip: s.flip }, help); if (o.spin) s.yawL = m.spin; if (o.flip) s.flipL = m.flip; s.wound = 1; this.last = this.on = o; return '';
+  }
+  /** A spin or flip thrown by hand (Space with a turn or a flip): the skier also times that one */
+  adopt(s) { const T = Tricks.time(s) - 0.06, turns = (L, k, one, now) => { if (abs(L) < 3) return 0; const lo = now + L / BODY[k][0] * T, hi = now + L / BODY[k][1] * T, mid = (lo + hi) / 2 / one; return sign(L) * max(1, round(abs(mid)) * one > abs(hi) ? round(abs(mid)) - 1 : round(abs(mid))); }, spin = turns(s.yawL, 'spin', PI, s.turned), flip = turns(s.flipL, 'flip', 2 * PI, s.flip); if (spin || flip) this.last = this.on = { spin, flip, grab: 0, t: 0 }; }
   /** Once a frame, before s.step(). lip: meters to the takeoff edge or null. Sets s.input and calls s.jump(). Returns true while it is steering. */
   step(s, lip, dt) {
     const I = s.input; if (s.down) { this.clear(); return false; }
