@@ -1,4 +1,4 @@
-# Ski lift V3.6
+# Ski lift V3.7
 
 The Mt. Baker ski area on its real lidar ground: Chairs 1 to 8, the mapped runs, trees, skiers. What is measured, solved, fitted, estimated and simplified is listed on the page under About.
 
@@ -70,3 +70,4 @@ The Mt. Baker ski area on its real lidar ground: Chairs 1 to 8, the mapped runs,
 - Climbing (V3.6): the same law and walking rule as before, with time 15 times faster (`HURRY` in `play.js`), a game rule.
 - Lift skip (V3.6): onto a chair past the last tower, 8 to 16 s before you get off.
 - Tracks (V3.6): laid out in the plane of the snow itself, so they stay on walls of any steepness; gone when you change worlds. Giant ski jump: the distance stops at the first touch, and a fall never counts as your best.
+- Endless halfpipe (V3.7): 35 degrees and 19 m walls instead of 17.5 and 6.7, walls at 89 degrees, for a top speed of 138 mph (was 96), where gravity balances drag and friction. `skier.over(wall)` works out the flight off a wall with gravity and air drag (it replaces `Skier.flight`, a level pipe without air), and `tricks.js` measures the speed up a wall square to the bed too; both used to treat a pipe as level, so riders on a steep pipe came down on its edge and picked tricks were skipped.
