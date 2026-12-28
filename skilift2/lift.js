@@ -117,8 +117,8 @@ class SkiLift {
   control(dt) {
     const r = this.rope, o = this.o, M = this.mass, v = r.w; let F = 0, B = 0;
     if (this.mode === 'run' || this.mode === 'stop') {
-      const goal = this.mode === 'run' ? o.speed : 0, a = goal > this.ref ? START : STOP; this.ref += clamp(goal - this.ref, -a * dt, a * dt);
-      const lim = min(1.3 * o.power / 5, o.power / max(abs(v), 0.1)), e = this.ref - v; F = 2 * M * e + this.I; this.limited = F > lim; if (abs(F) < lim || F * e < 0) this.I += 1 * M * e * dt; F = clamp(F, -lim, lim);
+      /* rush: the drive runs away to rush.top (m/s) at rush.acc, or with rush.over comes back down to its speed. A made-up fault, with a motor as strong as it takes; what the rope and the chairs do then is solved as always */ const U = this.mode === 'run' ? this.rush : null, goal = U && !U.over ? U.top : this.mode === 'run' ? o.speed : 0, a = U ? U.acc : goal > this.ref ? START : STOP; if (U && U.over && this.ref <= o.speed + 0.01) this.rush = null; this.ref += clamp(goal - this.ref, -a * dt, a * dt);
+      const power = U ? 2e7 : o.power, lim = min(1.3 * power / 5, power / max(abs(v), 0.1)), e = this.ref - v; F = 2 * M * e + this.I; this.limited = F > lim; if (abs(F) < lim || F * e < 0) this.I += 1 * M * e * dt; F = clamp(F, -lim, lim);
       if (this.mode === 'stop' && this.ref === 0 && abs(v) < 0.06) this.mode = 'held';
     } else this.limited = false;
     if (this.mode === 'held') B = o.brakeForce;
