@@ -1,4 +1,4 @@
-# Ski lift V3.8
+# Ski lift V3.9
 
 The Mt. Baker ski area on its real lidar ground: Chairs 1 to 8, the mapped runs, trees, skiers. What is measured, solved, fitted, estimated and simplified is listed on the page under About.
 
@@ -72,3 +72,4 @@ The Mt. Baker ski area on its real lidar ground: Chairs 1 to 8, the mapped runs,
 - Tracks (V3.6): laid out in the plane of the snow itself, so they stay on walls of any steepness; gone when you change worlds. Giant ski jump: the distance stops at the first touch, and a fall never counts as your best.
 - Endless halfpipe (V3.7): 35 degrees and 19 m walls instead of 17.5 and 6.7, walls at 89 degrees, for a top speed of 138 mph (was 96), where gravity balances drag and friction. `skier.over(wall)` works out the flight off a wall with gravity and air drag (it replaces `Skier.flight`, a level pipe without air), and `tricks.js` measures the speed up a wall square to the bed too; both used to treat a pipe as level, so riders on a steep pipe came down on its edge and picked tricks were skipped.
 - Safety bar (V3.8): `seat.js` (`Seat`) solves one rider on a moving chair who is only pushed by the seat, not glued to it; `lift.rush = {top, acc}` makes the drive run away and `rush.over = 1` calms it down. The bar and the runaway are in `app.js` (`sitting`), the fall is the skier's own (`F.thrown`). Test: `node tests/bar.js` (about 60 s): at normal speed nobody falls, in a runaway nearly everyone with the bar up does, nobody with it down. Limits: motion along the line only, the rider does not shake the chair.
+- Flow (V3.9): pressing one turn key right after the other now makes the body cross over the skis at once (`LINK` in `skier.js`, a fit; the balance law is the same as when standing up from a turn). Before, more than half of quick turns were lost. Test: `node tests/flow.js`. The camera follows on critically damped springs (`glide` in `play.js`).
